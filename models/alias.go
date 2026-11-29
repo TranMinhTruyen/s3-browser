@@ -193,6 +193,8 @@ type (
 	DbObject = db.DbObject
 	// DbSchema tái xuất db.DbSchema.
 	DbSchema = db.DbSchema
+	// ListDatabasesOutput tái xuất db.ListDatabasesOutput.
+	ListDatabasesOutput = db.ListDatabasesOutput
 	// SchemaTreeOutput tái xuất db.SchemaTreeOutput.
 	SchemaTreeOutput = db.SchemaTreeOutput
 	// TableColumn tái xuất db.TableColumn.

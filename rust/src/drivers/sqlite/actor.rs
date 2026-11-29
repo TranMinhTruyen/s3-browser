@@ -20,7 +20,8 @@ use crate::drivers::common::{
 };
 use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CANCELLED, DbError, DbResult, ExecuteResult, SQL_ERROR, StatementResult, TABLE_NOT_FOUND,
+    CANCELLED, DbError, DbResult, ExecuteResult, INVALID_REQUEST, SQL_ERROR, StatementResult,
+    TABLE_NOT_FOUND,
 };
 use crate::registry::{self, CancelSignal};
 use sqlx::sqlite::SqliteConnection;
@@ -141,6 +142,14 @@ pub async fn run(id: u64, mut conn: SqliteConnection, mut rx: mpsc::Receiver<Cmd
                 let _ = job
                     .reply
                     .send(res.map_err(|e| e.into_db(job.cancel.flag())));
+                reg.set_running(id, 0);
+            }
+            // Không bao giờ tới đây: `drivers::request` đã chặn; chỉ để `match` đủ biến thể.
+            Cmd::ListDatabases(job) => {
+                let _ = job.reply.send(Err(DbError::new(
+                    INVALID_REQUEST,
+                    "method not supported by driver",
+                )));
                 reg.set_running(id, 0);
             }
         }

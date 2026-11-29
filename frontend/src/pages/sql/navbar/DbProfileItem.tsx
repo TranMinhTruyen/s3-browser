@@ -5,7 +5,12 @@ import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import classes from '@/components/display/ProfileCard.module.css';
 import TruncatedText from '@/components/display/TruncatedText';
-import { type DbProfile, PROVIDER_LABEL_KEY, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import {
+  type DbProfile,
+  loginDatabase,
+  PROVIDER_LABEL_KEY,
+  useDbProfileStore,
+} from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 
 /** Chiều cao thẻ cố định, giống thẻ profile S3 để danh sách ảo có thể dùng trực tiếp. */
@@ -29,8 +34,10 @@ const getProfileBackground = (color: string | undefined, dark: boolean) => {
 };
 
 /** Dòng thứ hai của thẻ: vị trí database. */
-const getLocation = ({ provider, config }: DbProfile) =>
-  provider === 'sqlite' ? (config.filePath ?? '') : `${config.host}:${config.port}/${config.database}`;
+const getLocation = (profile: DbProfile) =>
+  profile.provider === 'sqlite'
+    ? (profile.config.filePath ?? '')
+    : `${profile.config.host}:${profile.config.port}/${loginDatabase(profile)}`;
 
 type DbProfileItemProps = {
   profileKey: string;

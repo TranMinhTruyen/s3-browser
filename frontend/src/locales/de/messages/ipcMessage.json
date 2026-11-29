@@ -108,7 +108,9 @@
     "DBE012": "Datenbankprofile können nicht geladen werden.",
     "DBE013": "Der Dateidialog kann nicht geöffnet werden.",
     "DBE014": "Profil [{name}] ist nicht verbunden.",
-    "DBE015": "Der Vorgang hat nach {timeout} das Zeitlimit überschritten."
+    "DBE015": "Der Vorgang hat nach {timeout} das Zeitlimit überschritten.",
+    "DBE016": "Verbindung zur Datenbank [{database}] auf {host}:{port} nicht möglich.",
+    "DBE017": "Die Datenbank [{database}] ist nicht geöffnet."
   },
   "master": {
     "MTE001": "Fehler beim Laden der Stammdaten."

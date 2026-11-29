@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import i18n from '@/locales/i18n';
-import type { Provider } from '@/pages/sql/stores/dbProfileStore';
 import { fetchTableRows, openTableRows, streamCursorRows } from '@/pages/sql/utils/dbObjectSource';
 
 type RowsState = { columns: string[]; rows: (string | null)[][]; hasMore: boolean; loading: boolean };
@@ -13,13 +12,13 @@ const INITIAL_STATE: RowsState = { columns: [], rows: [], hasMore: false, loadin
  * 100.000 hàng và immer sẽ sao chép, đóng băng chúng sau mỗi trang. Trang đầu tải khi mount; nếu tải thất bại thì không hiện hàng.
  * `resetKey` thay đổi theo bảng (và tab), nhờ đó state của từng bảng có thể được reset.
  */
-export function useTableRows(tabId: string, provider: Provider, profileId: string, schema: string, table: string) {
+export function useTableRows(tabId: string, profileId: string, database: string | null, schema: string, table: string) {
   const [state, setState] = useState<RowsState>(INITIAL_STATE);
   const [loadingMore, setLoadingMore] = useState(false);
   const [fetchAll, setFetchAll] = useState(false);
   // Được tăng bởi `refresh` để tải lại trang đầu.
   const [reloadCount, setReloadCount] = useState(0);
-  const key = `${tabId}|${provider}|${profileId}|${schema}|${table}`;
+  const key = `${tabId}|${profileId}|${database ?? ''}|${schema}|${table}`;
   const [stateKey, setStateKey] = useState(key);
   // Bảng khác bắt đầu từ đầu (điều chỉnh state ngay trong lúc render để không hiển thị hàng cũ).
   if (stateKey !== key) {
@@ -29,21 +28,18 @@ export function useTableRows(tabId: string, provider: Provider, profileId: strin
     setFetchAll(false);
   }
   const cursorRef = useRef<number | null>(null);
-  const loadedRef = useRef(0);
   const fetchRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     // Hàm dọn dẹp bên dưới đã hủy các lượt tải của bảng trước.
     cursorRef.current = null;
-    loadedRef.current = 0;
 
     const controller = new AbortController();
     void (async () => {
-      const page = await openTableRows(provider, tabId, { profileId, schema, table }, controller.signal);
+      const page = await openTableRows(tabId, { profileId, database, schema, table }, controller.signal);
       if (controller.signal.aborted) return;
 
       cursorRef.current = page && !page.done ? page.cursorId : null;
-      loadedRef.current = page?.rows.length ?? 0;
       setState({
         columns: page?.columns ?? [],
         rows: page?.rows ?? [],
@@ -57,7 +53,7 @@ export function useTableRows(tabId: string, provider: Provider, profileId: strin
       fetchRef.current = null;
     };
     // reloadCount chỉ chạy lại thao tác tải khi được refresh.
-  }, [tabId, provider, profileId, schema, table, reloadCount]);
+  }, [tabId, profileId, database, schema, table, reloadCount]);
 
   /** Đọc trang tiếp theo, hoặc toàn bộ hàng còn lại nếu `all`; không làm gì khi đang tải hoặc đã đọc hết. */
   const fetchPage = useCallback(
@@ -68,15 +64,13 @@ export function useTableRows(tabId: string, provider: Provider, profileId: strin
       const controller = new AbortController();
       fetchRef.current = controller;
       setLoadingMore(true);
-      const measureStream = all && provider === 'sqlite';
-      const streamStartedAt = measureStream ? performance.now() : 0;
+      const streamStartedAt = all ? performance.now() : 0;
       let streamedRows = 0;
       try {
-        if (measureStream) {
+        if (all) {
           const completed = await streamCursorRows(tabId, cursorId, controller.signal, page => {
             if (controller.signal.aborted) return;
             streamedRows += page.rows.length;
-            loadedRef.current += page.rows.length;
             if (page.done) cursorRef.current = null;
             setState(prev => ({
               ...prev,
@@ -97,28 +91,19 @@ export function useTableRows(tabId: string, provider: Provider, profileId: strin
           return;
         }
 
-        const page = await fetchTableRows(
-          provider,
-          tabId,
-          { profileId, schema, table },
-          cursorId,
-          loadedRef.current,
-          controller.signal,
-          all
-        );
+        const page = await fetchTableRows(tabId, cursorId, controller.signal);
         if (controller.signal.aborted) return;
 
         // Nếu tải thất bại thì con trỏ không còn dùng được, vì vậy grid ngừng yêu cầu thêm dữ liệu.
         const done = page?.done ?? true;
         if (done) cursorRef.current = null;
-        loadedRef.current += page?.rows.length ?? 0;
         setState(prev => ({
           ...prev,
           rows: page ? [...prev.rows, ...page.rows] : prev.rows,
           hasMore: !done,
         }));
       } catch (error) {
-        if (measureStream) {
+        if (all) {
           console.info('fetch all stream completed', {
             duration_ms: Math.round(performance.now() - streamStartedAt),
             rows: streamedRows,
@@ -141,7 +126,7 @@ export function useTableRows(tabId: string, provider: Provider, profileId: strin
         }
       }
     },
-    [tabId, provider, profileId, schema, table]
+    [tabId]
   );
 
   const loadMore = useCallback(() => fetchPage(false), [fetchPage]);

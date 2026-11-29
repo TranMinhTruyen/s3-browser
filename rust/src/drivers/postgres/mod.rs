@@ -20,6 +20,8 @@
 mod actor;
 /// Đổi mảng nhị phân sang chuỗi `{...}`.
 mod array;
+/// Đọc catalog: danh sách database, cây đối tượng, cấu trúc table, DDL.
+mod schema;
 /// Đổi giá trị ô nhị phân sang chuỗi, danh sách kiểu đọc nhị phân.
 mod value;
 

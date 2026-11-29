@@ -5,7 +5,9 @@
     "refresh": "Làm mới",
     "edit": "Chỉnh sửa",
     "export": "Xuất",
-    "delete": "Xóa"
+    "delete": "Xóa",
+    "openDatabase": "Mở cơ sở dữ liệu",
+    "closeDatabase": "Đóng cơ sở dữ liệu"
   },
   "tooltip": {
     "connect": "Kết nối",

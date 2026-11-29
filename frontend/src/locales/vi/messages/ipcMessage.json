@@ -108,7 +108,9 @@
     "DBE012": "Không thể tải danh sách hồ sơ cơ sở dữ liệu.",
     "DBE013": "Không thể mở hộp thoại chọn tệp.",
     "DBE014": "Hồ sơ [{name}] chưa được kết nối.",
-    "DBE015": "Thao tác đã hết thời gian chờ sau {timeout}."
+    "DBE015": "Thao tác đã hết thời gian chờ sau {timeout}.",
+    "DBE016": "Không thể kết nối đến cơ sở dữ liệu [{database}] trên {host}:{port}.",
+    "DBE017": "Cơ sở dữ liệu [{database}] chưa được mở."
   },
   "master": {
     "MTE001": "Lỗi khi tải dữ liệu master"

@@ -32,11 +32,7 @@ type ListRow =
 
 /** Chiều cao hàng tính bằng px ở cỡ giao diện trung bình (gồm khoảng đệm của thẻ hoặc cây). */
 const getRowHeight = (row: ListRow, index: number) =>
-  row.type === 'card'
-    ? CARD_HEIGHT + (index > 0 ? CARD_GAP : 0)
-    : row.type === 'spacer'
-      ? TREE_PADDING
-      : NODE_HEIGHT;
+  row.type === 'card' ? CARD_HEIGHT + (index > 0 ? CARD_GAP : 0) : row.type === 'spacer' ? TREE_PADDING : NODE_HEIGHT;
 
 /**
  * Danh sách hồ sơ cơ sở dữ liệu được virtualize, dùng chung menu click phải (cùng cách hoạt động với danh sách S3).
@@ -45,6 +41,8 @@ const getRowHeight = (row: ListRow, index: number) =>
 function DbProfiles() {
   const { t } = useTranslation('sqlNavbar');
   const [menuKey, setMenuKey] = useState<string | null>(null);
+  // Menu mở trên node database (PostgreSQL) thì chỉ có mục mở/đóng database.
+  const [menuDb, setMenuDb] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const keys = useDbProfileStore(useShallow(s => Object.keys(s.dbProfiles)));
@@ -62,6 +60,11 @@ function DbProfiles() {
   const selectTreeNode = useDbTreeStore(s => s.selectNode);
   const refreshTreeProfile = useDbTreeStore(s => s.refreshProfile);
   const dropTreeProfile = useDbTreeStore(s => s.dropProfile);
+  const openTreeDatabase = useDbTreeStore(s => s.openDatabase);
+  const closeTreeDatabase = useDbTreeStore(s => s.closeDatabase);
+  const menuDbStatus = useDbTreeStore(s =>
+    menuKey && menuDb !== null ? (s.trees[menuKey]?.dbs[menuDb]?.status ?? 'closed') : null
+  );
   const openedTrees = useDbTreeStore(s => s.opened);
   const trees = useDbTreeStore(s => s.trees);
   const expanded = useDbTreeStore(s => s.expanded);
@@ -73,7 +76,7 @@ function DbProfiles() {
   const activeConnected = useDbProfileStore(s => !!(activeProfileId && s.dbProfiles[activeProfileId]?.isConnected));
 
   // Handler nhận key rồi đọc hồ sơ mới nhất từ store nên luôn ổn định với các item đã memo.
-  // SQLite kết nối thật; PostgreSQL hiện chỉ cập nhật cờ. Nếu kết nối thất bại, store vẫn giữ cờ đó.
+  // Nếu kết nối thất bại, store vẫn giữ cờ chưa kết nối.
   const onClickConnect = useCallback(
     async (key: string) => {
       const profile = getDbProfileById(key);
@@ -137,15 +140,43 @@ function DbProfiles() {
   // Dùng một menu ngữ cảnh chung cho mọi hàng (mỗi hàng tạo một Menu sẽ tốn tài nguyên khi có hàng trăm hồ sơ).
   // Click phải xác định hàng từ DOM; Mantine đặt menu tại vị trí con trỏ.
   const onContextMenuRows = useCallback((e: MouseEvent<HTMLElement>) => {
-    const key = (e.target as HTMLElement).closest<HTMLElement>('[data-profile-key]')?.dataset.profileKey;
-    if (key) setMenuKey(key);
-    else e.preventDefault();
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-profile-key]');
+    if (row?.dataset.profileKey) {
+      setMenuKey(row.dataset.profileKey);
+      setMenuDb(row.dataset.database ?? null);
+    } else e.preventDefault();
   }, []);
 
   const onChangeMenu = useCallback((opened: boolean) => {
-    if (!opened) setMenuKey(null);
+    if (!opened) {
+      setMenuKey(null);
+      setMenuDb(null);
+    }
   }, []);
 
+  // Đóng database: hỏi xác nhận nếu tab bảng của database còn thay đổi chưa commit, rồi đóng ở backend và đóng các tab bảng.
+  const onClickCloseDatabase = useCallback(
+    async (key: string, database: string) => {
+      const { tabList } = useSqlTabStore.getState();
+      const dirty = Object.entries(tabList).some(
+        ([id, tab]) => tab.profileId === key && tab.database === database && tab.table && isTableDirty(id)
+      );
+      if (dirty && !(await ConfirmModal.show({ type: 'warning', confirmCode: 'C000015', params: { database } })))
+        return;
+      if (!(await closeTreeDatabase(key, database))) return;
+      closeProfileTables(key, database);
+    },
+    [closeTreeDatabase, closeProfileTables]
+  );
+
+  const onClickMenuOpenDatabase = useCallback(
+    () => menuKey && menuDb !== null && openTreeDatabase(menuKey, menuDb),
+    [menuKey, menuDb, openTreeDatabase]
+  );
+  const onClickMenuCloseDatabase = useCallback(
+    () => menuKey && menuDb !== null && onClickCloseDatabase(menuKey, menuDb),
+    [menuKey, menuDb, onClickCloseDatabase]
+  );
   const onClickMenuConnect = useCallback(() => menuKey && onClickConnect(menuKey), [menuKey, onClickConnect]);
   const onClickMenuDisconnect = useCallback(() => menuKey && onClickDisconnect(menuKey), [menuKey, onClickDisconnect]);
   const onClickMenuRefresh = useCallback(() => menuKey && refreshTreeProfile(menuKey), [menuKey, refreshTreeProfile]);
@@ -212,7 +243,10 @@ function DbProfiles() {
   useEffect(() => {
     const el = scrollRef.current;
     if (!menuOpened || !el) return;
-    const onScroll = () => setMenuKey(null);
+    const onScroll = () => {
+      setMenuKey(null);
+      setMenuDb(null);
+    };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
   }, [menuOpened]);
@@ -237,8 +271,7 @@ function DbProfiles() {
               ]
                 .filter(Boolean)
                 .join(' ');
-              const className =
-                row.type === 'card' ? (hasTreeBelow ? classes.cardOpen : undefined) : treeClassName;
+              const className = row.type === 'card' ? (hasTreeBelow ? classes.cardOpen : undefined) : treeClassName;
               return (
                 <div
                   key={item.key}
@@ -268,6 +301,7 @@ function DbProfiles() {
                       onToggle={toggleTreeNode}
                       onSelect={selectTreeNode}
                       onOpenTable={openTableTab}
+                      onOpenDatabase={openTreeDatabase}
                     />
                   ) : row.type === 'status' ? (
                     <DbTreeStatusRow status={row.status} />
@@ -279,37 +313,63 @@ function DbProfiles() {
         </Menu.ContextMenu>
 
         <Menu.Dropdown>
-          {!menuConnected && (
-            <Menu.Item leftSection={<PlugZap size="1rem" />} onClick={onClickMenuConnect}>
-              {t('contextMenu.connect')}
+          {menuDbStatus !== null && menuDbStatus !== 'ready' && (
+            <Menu.Item
+              leftSection={<PlugZap size="1rem" />}
+              disabled={menuDbStatus === 'loading'}
+              onClick={onClickMenuOpenDatabase}
+            >
+              {t('contextMenu.openDatabase')}
             </Menu.Item>
           )}
-          {menuConnected && (
+          {menuDbStatus === 'ready' && (
             <Menu.Item
               leftSection={<Unplug size="1rem" />}
               color="var(--mantine-color-red-6)"
-              onClick={onClickMenuDisconnect}
+              onClick={onClickMenuCloseDatabase}
             >
-              {t('contextMenu.disconnect')}
+              {t('contextMenu.closeDatabase')}
             </Menu.Item>
           )}
-          {menuConnected && (
-            <Menu.Item leftSection={<RefreshCw size="1rem" />} onClick={onClickMenuRefresh}>
-              {t('contextMenu.refresh')}
-            </Menu.Item>
+          {menuDbStatus === null && (
+            <>
+              {!menuConnected && (
+                <Menu.Item leftSection={<PlugZap size="1rem" />} onClick={onClickMenuConnect}>
+                  {t('contextMenu.connect')}
+                </Menu.Item>
+              )}
+              {menuConnected && (
+                <Menu.Item
+                  leftSection={<Unplug size="1rem" />}
+                  color="var(--mantine-color-red-6)"
+                  onClick={onClickMenuDisconnect}
+                >
+                  {t('contextMenu.disconnect')}
+                </Menu.Item>
+              )}
+              {menuConnected && (
+                <Menu.Item leftSection={<RefreshCw size="1rem" />} onClick={onClickMenuRefresh}>
+                  {t('contextMenu.refresh')}
+                </Menu.Item>
+              )}
+              {!menuConnected && (
+                <Menu.Item leftSection={<SquarePen size="1rem" />} onClick={onClickMenuEdit}>
+                  {t('contextMenu.edit')}
+                </Menu.Item>
+              )}
+              <Menu.Item leftSection={<FileDown size="1rem" />} onClick={notifyNoBackend}>
+                {t('contextMenu.export')}
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item
+                leftSection={<Trash size="1rem" />}
+                color="var(--mantine-color-red-6)"
+                onClick={onClickMenuDelete}
+              >
+                {t('contextMenu.delete')}
+              </Menu.Item>
+            </>
           )}
-          {!menuConnected && (
-            <Menu.Item leftSection={<SquarePen size="1rem" />} onClick={onClickMenuEdit}>
-              {t('contextMenu.edit')}
-            </Menu.Item>
-          )}
-          <Menu.Item leftSection={<FileDown size="1rem" />} onClick={notifyNoBackend}>
-            {t('contextMenu.export')}
-          </Menu.Item>
-          <Menu.Divider />
-          <Menu.Item leftSection={<Trash size="1rem" />} color="var(--mantine-color-red-6)" onClick={onClickMenuDelete}>
-            {t('contextMenu.delete')}
-          </Menu.Item>
         </Menu.Dropdown>
       </Menu>
     </div>

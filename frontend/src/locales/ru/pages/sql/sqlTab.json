@@ -9,7 +9,9 @@
   },
   "search": {
     "placeholderProfile": "Поиск профиля",
-    "emptyProfile": "Профили не найдены"
+    "emptyProfile": "Профили не найдены",
+    "placeholderDatabase": "Поиск базы данных",
+    "emptyDatabase": "Базы данных не найдены"
   },
   "result": {
     "title": "Результат {{n}}",

@@ -29,7 +29,7 @@ describe('SqlTabPage detail switch', () => {
 
   it('renders the editor, the table structure, or nothing for a tab that no longer exists', () => {
     const [sql] = Object.keys(useSqlTabStore.getState().tabList);
-    useSqlTabStore.getState().openTableTab('p1', 'main', 'users');
+    useSqlTabStore.getState().openTableTab('p1', null, 'main', 'users');
     const table = useSqlTabStore.getState().activeTab;
     strip.ids = [sql, table, 'closed'];
 

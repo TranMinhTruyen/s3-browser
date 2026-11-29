@@ -50,6 +50,7 @@ function TableStructureDetail({ tabId }: TableStructureDetailProps) {
   const profileId = useSqlTabStore(s => s.tabList[tabId]?.profileId);
   const schema = useSqlTabStore(s => s.tabList[tabId]?.table?.schema);
   const table = useSqlTabStore(s => s.tabList[tabId]?.table?.name);
+  const database = useSqlTabStore(s => s.tabList[tabId]?.database ?? null);
   const provider = useDbProfileStore(s => (profileId ? s.dbProfiles[profileId]?.provider : undefined));
   const [{ loading, info }, setState] = useState<InfoState>({ loading: true, info: null });
 
@@ -57,11 +58,11 @@ function TableStructureDetail({ tabId }: TableStructureDetailProps) {
     if (!profileId || schema === undefined || table === undefined || !provider) return;
     const controller = new AbortController();
     void (async () => {
-      const result = await loadTableInfo(provider, { profileId, schema, table }, controller.signal);
+      const result = await loadTableInfo({ profileId, database, schema, table }, controller.signal);
       if (!controller.signal.aborted) setState({ loading: false, info: result });
     })();
     return () => controller.abort();
-  }, [profileId, schema, table, provider]);
+  }, [profileId, database, schema, table, provider]);
 
   const yes = t('yes');
   const no = t('no');
@@ -109,7 +110,7 @@ function TableStructureDetail({ tabId }: TableStructureDetailProps) {
         </Tabs.List>
 
         <Tabs.Panel value="data" flex={1} style={{ minHeight: 0 }}>
-          <TableDataView tabId={tabId} provider={provider} profileId={profileId} schema={schema} table={table} />
+          <TableDataView tabId={tabId} profileId={profileId} database={database} schema={schema} table={table} />
         </Tabs.Panel>
         {GRID_TABS.map(key => (
           <Tabs.Panel key={key} value={key} flex={1} style={{ minHeight: 0 }}>

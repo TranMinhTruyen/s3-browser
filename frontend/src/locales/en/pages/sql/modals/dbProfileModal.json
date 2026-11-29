@@ -15,12 +15,15 @@
       "password": "Password (optional)",
       "sslMode": "SSL mode",
       "filePath": "Database file path",
-      "readOnly": "Open read-only"
+      "readOnly": "Open read-only",
+      "caFile": "CA certificate file"
     },
     "description": {
       "readOnly": "Changes are rejected, so the file stays untouched.",
       "disconnectToEdit": "Disconnect to edit the file path, read-only mode and database type.",
-      "keepPassword": "Leave empty to keep the saved password."
+      "keepPassword": "Leave empty to keep the saved password.",
+      "database": "Database used to sign in; it opens on Connect. Leave empty to use postgres.",
+      "caFile": "Leave empty to use the Windows certificate store."
     },
     "sslMode": {
       "disable": "Disable",

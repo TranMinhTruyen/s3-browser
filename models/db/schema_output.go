@@ -65,3 +65,8 @@ type TableInfoOutput struct {
 	ForeignKeys []TableForeignKey `json:"foreignKeys"`
 	Ddl         *string           `json:"ddl"`
 }
+
+// ListDatabasesOutput là danh sách database trên server (chỉ postgres), sắp theo tên.
+type ListDatabasesOutput struct {
+	Databases []string `json:"databases"`
+}

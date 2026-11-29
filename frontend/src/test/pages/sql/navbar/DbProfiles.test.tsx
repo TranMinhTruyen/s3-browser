@@ -1,6 +1,12 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ConnectDb, DeleteDbProfileById, DisconnectDb } from '@wails/S3Browser/internal/handlers/dbhandler';
+import {
+  CloseDatabase,
+  ConnectDb,
+  DeleteDbProfileById,
+  DisconnectDb,
+  OpenDatabase,
+} from '@wails/S3Browser/internal/handlers/dbhandler';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type UiSizeKey } from '@/common/cnst/settingConst';
@@ -13,6 +19,7 @@ import classes from '@/pages/sql/navbar/DbProfiles.module.css';
 import { type DbProfile, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
+import { buildDatabaseNodes } from '@/pages/sql/utils/dbObjectSource';
 import { setTableDirty } from '@/pages/sql/utils/dirtyTables';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
@@ -42,6 +49,9 @@ vi.mock('@tanstack/react-virtual', () => ({
 }));
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
+  CloseDatabase: vi.fn(),
+  OpenDatabase: vi.fn(),
+  ListDatabases: vi.fn(),
   ConnectDb: vi.fn(),
   DeleteDbProfileById: vi.fn(),
   DisconnectDb: vi.fn(),
@@ -140,10 +150,12 @@ describe('DbProfiles', () => {
   });
 
   describe('double click', () => {
-    it('connects a disconnected profile and toasts', async () => {
+    it('connects a disconnected profile through the backend and toasts', async () => {
+      callIPCMock.mockResolvedValue(true as never);
       renderWithProviders(<DbProfiles />);
       fireEvent.doubleClick(card('Local PostgreSQL'));
       await flush();
+      expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'mock-pg-local' }]);
       expect(profile('mock-pg-local')?.isConnected).toBe(true);
       expect(toast.success).toHaveBeenCalledWith('Connected to Local PostgreSQL');
     });
@@ -264,19 +276,22 @@ describe('DbProfiles', () => {
     });
 
     it('Connect connects the right-clicked profile', async () => {
+      callIPCMock.mockResolvedValue(true as never);
       renderWithProviders(<DbProfiles />);
       await clickMenuItem(userEvent.setup(), 'Staging PostgreSQL', 'Connect');
-      expect(callIPCMock).not.toHaveBeenCalled(); // PostgreSQL is still fake
+      expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'mock-pg-staging' }]);
       expect(profile('mock-pg-staging')?.isConnected).toBe(true);
       expect(profile('mock-pg-local')?.isConnected).toBe(false);
       expect(toast.success).toHaveBeenCalledWith('Connected to Staging PostgreSQL');
     });
 
-    it('Disconnect disconnects the profile and toasts', async () => {
+    it('Disconnect disconnects the profile through the backend and toasts', async () => {
+      callIPCMock.mockResolvedValue(true as never);
       useDbProfileStore.getState().setConnected('mock-pg-local', true);
       renderWithProviders(<DbProfiles />);
       await clickMenuItem(userEvent.setup(), 'Local PostgreSQL', 'Disconnect');
-      expect(profile('mock-pg-local')?.isConnected).toBe(false);
+      await waitFor(() => expect(profile('mock-pg-local')?.isConnected).toBe(false));
+      expect(callIPCMock).toHaveBeenCalledWith(DisconnectDb, [{ profileId: 'mock-pg-local' }]);
       expect(toast.success).toHaveBeenCalledWith('Disconnected from Local PostgreSQL');
     });
 
@@ -437,7 +452,7 @@ describe('DbProfiles', () => {
 
     /** Mở tab bảng của profile và đánh dấu có thay đổi; `dirty` false thì giữ nguyên trạng thái sạch. */
     const openTable = (profileId: string, dirty = true) => {
-      useSqlTabStore.getState().openTableTab(profileId, 'main', `t${dirtyTabs.length}`);
+      useSqlTabStore.getState().openTableTab(profileId, null, 'main', `t${dirtyTabs.length}`);
       const tab = useSqlTabStore.getState().activeTab as string;
       if (dirty) setTableDirty(tab, true);
       dirtyTabs.push(tab);
@@ -548,7 +563,10 @@ describe('DbProfiles', () => {
 
   describe('group frame classes', () => {
     const wrapper = (text: string) => screen.getByText(text).closest<HTMLElement>('[style*="translateY"]')!;
-    const meta = (kind: 'schema' | 'table', name: string) => ({ kind, schema: 'db', name });
+    /** Mọi hàng của danh sách phẳng theo thứ tự (thẻ, khoảng đệm đầu cây, node, khoảng đệm cuối cây). */
+    const wrappers = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll<HTMLElement>('[style*="translateY"]'));
+    const meta = (kind: 'schema' | 'table', name: string) => ({ kind, database: null, schema: 'db', name });
     const nodes = [
       {
         value: 'db',
@@ -561,7 +579,7 @@ describe('DbProfiles', () => {
     const openTree = (profileId: string, tree: { status: 'loading' | 'ready' | 'error'; nodes: typeof nodes }) =>
       useDbTreeStore.setState(state => ({
         opened: { ...state.opened, [profileId]: true },
-        trees: { ...state.trees, [profileId]: { ...tree, tableNames: [] } },
+        trees: { ...state.trees, [profileId]: { ...tree, tableNames: [], databases: [], dbs: {} } },
         expanded: { ...state.expanded, db: true },
       }));
 
@@ -575,45 +593,270 @@ describe('DbProfiles', () => {
       }
     });
 
-    it('marks the card open, the nodes inGroup and only the last node groupEnd', () => {
+    it('marks the card open, the spacers and nodes inGroup and only the closing spacer groupEnd', () => {
       openTree('mock-pg-local', { status: 'ready', nodes });
-      renderWithProviders(<DbProfiles />);
+      const { container } = renderWithProviders(<DbProfiles />);
 
-      expect(wrapper('Local PostgreSQL')).toHaveClass(classes.cardOpen);
-      expect(wrapper('Node db')).toHaveClass(classes.inGroup);
-      expect(wrapper('Node db')).not.toHaveClass(classes.groupEnd);
-      expect(wrapper('Node t1')).toHaveClass(classes.inGroup, classes.groupEnd);
-      // Thẻ tiếp theo nằm bên ngoài group.
-      expect(wrapper('Staging PostgreSQL').className).toBe('');
+      const [card1, start, db, t1, end, card2] = wrappers(container);
+      expect(card1).toHaveClass(classes.cardOpen);
+      expect(start).toHaveClass(classes.inGroup);
+      expect(db).toHaveClass(classes.inGroup);
+      expect(db).not.toHaveClass(classes.groupEnd);
+      expect(t1).toHaveClass(classes.inGroup);
+      expect(t1).not.toHaveClass(classes.groupEnd);
+      expect(end).toHaveClass(classes.inGroup, classes.groupEnd);
+      expect(card2.className).toBe('');
+      expect(wrapper('Staging PostgreSQL')).toBe(card2);
     });
 
     it.each([
       ['loading', 'Loading objects…'],
       ['error', 'Could not load the objects'],
-    ] as const)('closes the group on the %s status row', async (status, text) => {
+    ] as const)('closes the group with a spacer after the %s status row', async (status, text) => {
       openTree('mock-pg-local', { status, nodes: [] });
-      renderWithProviders(<DbProfiles />);
+      const { container } = renderWithProviders(<DbProfiles />);
 
       expect(wrapper('Local PostgreSQL')).toHaveClass(classes.cardOpen);
       expect(await screen.findByText(text)).toBeInTheDocument();
-      expect(wrapper(text)).toHaveClass(classes.inGroup, classes.groupEnd);
+      const list = wrappers(container);
+      expect(wrapper(text)).toHaveClass(classes.inGroup);
+      expect(wrapper(text)).not.toHaveClass(classes.groupEnd);
+      expect(list[list.indexOf(wrapper(text)) + 1]).toHaveClass(classes.inGroup, classes.groupEnd);
     });
 
-    it('closes the group on the empty status row of a ready tree without nodes', () => {
+    it('closes the group with a spacer after the empty status row of a ready tree without nodes', () => {
       openTree('mock-pg-local', { status: 'ready', nodes: [] });
-      renderWithProviders(<DbProfiles />);
+      const { container } = renderWithProviders(<DbProfiles />);
 
       expect(wrapper('Local PostgreSQL')).toHaveClass(classes.cardOpen);
-      expect(wrapper('No objects')).toHaveClass(classes.inGroup, classes.groupEnd);
+      const list = wrappers(container);
+      expect(wrapper('No objects')).toHaveClass(classes.inGroup);
+      expect(list[list.indexOf(wrapper('No objects')) + 1]).toHaveClass(classes.groupEnd);
     });
 
     it('closes the last group of the list at the end of the rows', () => {
       openTree('mock-pg-staging', { status: 'ready', nodes });
-      renderWithProviders(<DbProfiles />);
+      const { container } = renderWithProviders(<DbProfiles />);
 
+      const list = wrappers(container);
       expect(wrapper('Local PostgreSQL').className).toBe('');
       expect(wrapper('Staging PostgreSQL')).toHaveClass(classes.cardOpen);
-      expect(wrapper('Node t1')).toHaveClass(classes.inGroup, classes.groupEnd);
+      expect(list[list.length - 1]).toHaveClass(classes.inGroup, classes.groupEnd);
+    });
+  });
+
+  describe('database nodes of a PostgreSQL tree', () => {
+    const PG = 'mock-pg-local';
+    const SEP = '\u001f';
+    const dbValue = (database: string) => `${PG}${SEP}${database}`;
+    const schemas = [{ name: 'public', tables: ['orders'], views: [], indexes: [], triggers: [] }];
+    const dirtyTabs: string[] = [];
+
+    const seedTree = (dbs: Record<string, 'loading' | 'ready'>) => {
+      const databases = ['app', 'hr', 'sales'];
+      const entries = Object.fromEntries(
+        Object.entries(dbs).map(([name, status]) => [
+          name,
+          { status, schemas: status === 'ready' ? schemas : [], tableNames: [] },
+        ])
+      );
+      useDbProfileStore.getState().setConnected(PG, true);
+      useDbTreeStore.setState({
+        opened: { [PG]: true },
+        trees: {
+          [PG]: {
+            status: 'ready',
+            nodes: buildDatabaseNodes(PG, databases, entries as never),
+            tableNames: [],
+            databases,
+            dbs: entries as never,
+          },
+        },
+        expanded: {},
+        selected: null,
+      });
+    };
+    const dbRow = (name: string) => screen.getByText(name).closest<HTMLElement>('[data-database]')!;
+    const openDbMenu = async (name: string) => {
+      fireEvent.contextMenu(dbRow(name));
+      return await screen.findAllByRole('menuitem');
+    };
+    const openTable = (database: string | null, dirty: boolean) => {
+      useSqlTabStore.getState().openTableTab(PG, database, 'public', `t${dirtyTabs.length}`);
+      const tab = useSqlTabStore.getState().activeTab as string;
+      if (dirty) setTableDirty(tab, true);
+      dirtyTabs.push(tab);
+      return tab;
+    };
+
+    beforeEach(() => {
+      useDbTreeStore.getState().reset();
+      callIPCMock.mockImplementation((async (binding: unknown) =>
+        binding === OpenDatabase || binding === CloseDatabase ? true : { schemas }) as never);
+    });
+
+    afterEach(() => {
+      for (const tab of dirtyTabs.splice(0)) setTableDirty(tab, false);
+    });
+
+    it('offers only Open database on a closed database, and opens it', async () => {
+      seedTree({});
+      renderWithProviders(<DbProfiles />);
+
+      const items = await openDbMenu('hr');
+      expect(items.map(i => i.textContent)).toEqual(['Open database']);
+      await userEvent.click(items[0]);
+
+      await waitFor(() => expect(useDbTreeStore.getState().trees[PG]?.dbs.hr?.status).toBe('ready'));
+      expect(callIPCMock).toHaveBeenCalledWith(OpenDatabase, [{ profileId: PG, database: 'hr' }], expect.anything());
+    });
+
+    it('shows Open database disabled while the database is opening', async () => {
+      seedTree({ hr: 'loading' });
+      renderWithProviders(<DbProfiles />);
+
+      const items = await openDbMenu('hr');
+
+      expect(items.map(i => i.textContent)).toEqual(['Open database']);
+      expect(items[0]).toBeDisabled();
+    });
+
+    it('offers only Close database on an open database', async () => {
+      seedTree({ sales: 'ready' });
+      renderWithProviders(<DbProfiles />);
+
+      const items = await openDbMenu('sales');
+
+      expect(items.map(i => i.textContent)).toEqual(['Close database']);
+    });
+
+    it('closes an open database and only the table tabs of that database, without asking when nothing is dirty', async () => {
+      seedTree({ sales: 'ready', app: 'ready' });
+      const sales = openTable('sales', false);
+      const app = openTable('app', false);
+      renderWithProviders(<DbProfiles />);
+
+      await userEvent.click((await openDbMenu('sales'))[0]);
+
+      await waitFor(() => expect(useDbTreeStore.getState().trees[PG]?.dbs.sales).toBeUndefined());
+      expect(confirmMock).not.toHaveBeenCalled();
+      expect(callIPCMock).toHaveBeenCalledWith(CloseDatabase, [{ profileId: PG, database: 'sales' }]);
+      expect(useSqlTabStore.getState().tabList[sales]).toBeUndefined();
+      expect(useSqlTabStore.getState().tabList[app]).toBeDefined();
+      expect(useDbTreeStore.getState().trees[PG]?.dbs.app?.status).toBe('ready');
+    });
+
+    it('asks C000015 with the database name when its tables have uncommitted changes, then closes when confirmed', async () => {
+      seedTree({ sales: 'ready' });
+      const tab = openTable('sales', true);
+      renderWithProviders(<DbProfiles />);
+
+      await userEvent.click((await openDbMenu('sales'))[0]);
+
+      await waitFor(() => expect(useSqlTabStore.getState().tabList[tab]).toBeUndefined());
+      expect(confirmMock).toHaveBeenCalledWith({
+        type: 'warning',
+        confirmCode: 'C000015',
+        params: { database: 'sales' },
+      });
+      expect(callIPCMock).toHaveBeenCalledWith(CloseDatabase, [{ profileId: PG, database: 'sales' }]);
+    });
+
+    it('keeps the database and the tables when the C000015 question is declined', async () => {
+      seedTree({ sales: 'ready' });
+      const tab = openTable('sales', true);
+      confirmMock.mockResolvedValue(false as never);
+      renderWithProviders(<DbProfiles />);
+
+      await userEvent.click((await openDbMenu('sales'))[0]);
+
+      await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+      await flush();
+      expect(callIPCMock).not.toHaveBeenCalledWith(CloseDatabase, expect.anything(), expect.anything());
+      expect(useDbTreeStore.getState().trees[PG]?.dbs.sales?.status).toBe('ready');
+      expect(useSqlTabStore.getState().tabList[tab]).toBeDefined();
+    });
+
+    it.each([
+      ['a dirty table of another database', () => openTable('app', true)],
+      [
+        'a dirty table of another profile',
+        () => {
+          useSqlTabStore.getState().openTableTab('other', 'sales', 'public', 'x');
+          const tab = useSqlTabStore.getState().activeTab as string;
+          setTableDirty(tab, true);
+          dirtyTabs.push(tab);
+        },
+      ],
+    ])('does not ask for %s', async (_n, setup) => {
+      seedTree({ sales: 'ready' });
+      setup();
+      renderWithProviders(<DbProfiles />);
+
+      await userEvent.click((await openDbMenu('sales'))[0]);
+
+      await waitFor(() => expect(useDbTreeStore.getState().trees[PG]?.dbs.sales).toBeUndefined());
+      expect(confirmMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps the table tabs when the backend refuses to close the database', async () => {
+      seedTree({ sales: 'ready' });
+      const tab = openTable('sales', false);
+      callIPCMock.mockImplementation((async () => null) as never);
+      renderWithProviders(<DbProfiles />);
+
+      await userEvent.click((await openDbMenu('sales'))[0]);
+
+      await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(CloseDatabase, expect.anything()));
+      await flush();
+      expect(useSqlTabStore.getState().tabList[tab]).toBeDefined();
+      expect(useDbTreeStore.getState().trees[PG]?.dbs.sales?.status).toBe('ready');
+    });
+
+    it('closes the database menu with Escape', async () => {
+      seedTree({ sales: 'ready' });
+      renderWithProviders(<DbProfiles />);
+
+      await openDbMenu('sales');
+      await userEvent.keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('menuitem')).not.toBeInTheDocument());
+    });
+
+    it('closes the database menu when the list scrolls', async () => {
+      seedTree({ sales: 'ready' });
+      renderWithProviders(<DbProfiles />);
+      await openDbMenu('sales');
+
+      fireEvent.scroll(dbRow('sales').parentElement!.parentElement!.parentElement!);
+
+      await waitFor(() => expect(screen.queryByRole('menuitem')).not.toBeInTheDocument());
+    });
+
+    it('double click on a closed database row opens it', async () => {
+      seedTree({});
+      renderWithProviders(<DbProfiles />);
+
+      fireEvent.doubleClick(dbRow('hr'));
+
+      await waitFor(() => expect(useDbTreeStore.getState().trees[PG]?.dbs.hr?.status).toBe('ready'));
+    });
+
+    it('opens a table tab with the database of the node on double click', async () => {
+      seedTree({ sales: 'ready' });
+      useDbTreeStore.setState({
+        expanded: {
+          [dbValue('sales')]: true,
+          [`${dbValue('sales')}${SEP}public`]: true,
+          [`${dbValue('sales')}${SEP}public${SEP}tables`]: true,
+        },
+      });
+      renderWithProviders(<DbProfiles />);
+
+      fireEvent.doubleClick(screen.getByText('orders'));
+
+      const tab = useSqlTabStore.getState().tabList[useSqlTabStore.getState().activeTab];
+      expect(tab).toEqual({ profileId: PG, database: 'sales', table: { schema: 'public', name: 'orders' } });
     });
   });
 });

@@ -5,7 +5,9 @@
     "refresh": "Refresh",
     "edit": "Edit",
     "export": "Export",
-    "delete": "Delete"
+    "delete": "Delete",
+    "openDatabase": "Open database",
+    "closeDatabase": "Close database"
   },
   "tooltip": {
     "connect": "Connect",

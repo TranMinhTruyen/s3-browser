@@ -12,6 +12,8 @@ type TabTable = { schema: string; name: string };
 /** Metadata của một tab SQL hoặc tab `TableStructure` khi có `table`. */
 type SqlTab = {
   profileId: string | null;
+  /** Database của tab (PostgreSQL); null là database đăng nhập, SQLite luôn null. */
+  database: string | null;
   table?: TabTable;
 };
 
@@ -30,10 +32,13 @@ interface SqlTabAction {
   // Di chuyển tab đến vị trí của `overId`. Không thay đổi tab đang hoạt động.
   moveTab: (activeId: string, overId: string) => void;
   /** Mở tab `TableStructure` của một bảng, hoặc chuyển sang tab đó nếu đã mở. */
-  openTableTab: (profileId: string, schema: string, name: string) => void;
-  /** Đóng các tab `TableStructure` của profile; thêm tab SQL nếu không còn tab nào. */
-  closeProfileTables: (profileId: string) => void;
-  setTabProfile: (tabId: string, profileId: string | null) => void;
+  openTableTab: (profileId: string, database: string | null, schema: string, name: string) => void;
+  /** Đóng các tab `TableStructure` của profile (hoặc chỉ của `database`); thêm tab SQL nếu không còn tab nào. */
+  closeProfileTables: (profileId: string, database?: string) => void;
+  /** Gán profile và database cho tab; backend đóng kết nối cũ của tab nếu profile hoặc database đổi. */
+  setTabProfile: (tabId: string, profileId: string | null, database?: string | null) => void;
+  /** Đổi database của tab SQL và đóng kết nối cũ của tab ở backend. */
+  setTabDatabase: (tabId: string, database: string | null) => void;
   // Profile đã bị xóa: mọi tab đang dùng profile đó trở về trạng thái "không có profile".
   clearProfile: (profileId: string) => void;
   serializeTabs: () => SaveSqlTabStateInput;
@@ -47,7 +52,7 @@ const SCOPE = 'sqlTab';
 const canClose = (tabList: Record<string, SqlTab>, tabId: string) =>
   Object.keys(tabList).length > 1 && Object.hasOwn(tabList, tabId);
 
-const newTab = (): SqlTab => ({ profileId: null });
+const newTab = (): SqlTab => ({ profileId: null, database: null });
 
 const initialState = (): SqlTabState => {
   const id = createUUID();
@@ -134,11 +139,16 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       set({ tabList: Object.fromEntries(keys.map(k => [k, tabList[k]])) }, undefined, `${SCOPE}/moveTab`);
     },
 
-    openTableTab: (profileId, schema, name) => {
+    openTableTab: (profileId, database, schema, name) => {
       const { tabList } = get();
       const existing = Object.keys(tabList).find(key => {
         const tab = tabList[key];
-        return tab.profileId === profileId && tab.table?.schema === schema && tab.table.name === name;
+        return (
+          tab.profileId === profileId &&
+          tab.database === database &&
+          tab.table?.schema === schema &&
+          tab.table.name === name
+        );
       });
       if (existing) {
         set({ activeTab: existing }, undefined, `${SCOPE}/openTableTab`);
@@ -147,7 +157,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       const tabId = createUUID();
       set(
         state => ({
-          tabList: { ...state.tabList, [tabId]: { profileId, table: { schema, name } } },
+          tabList: { ...state.tabList, [tabId]: { profileId, database, table: { schema, name } } },
           queryByTab: { ...state.queryByTab, [tabId]: '' },
           activeTab: tabId,
         }),
@@ -156,10 +166,17 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       );
     },
 
-    closeProfileTables: profileId => {
+    closeProfileTables: (profileId, database) => {
       const { tabList, activeTab } = get();
       const keys = Object.keys(tabList);
-      const closed = new Set(keys.filter(key => tabList[key].profileId === profileId && tabList[key].table));
+      const closed = new Set(
+        keys.filter(
+          key =>
+            tabList[key].profileId === profileId &&
+            tabList[key].table &&
+            (database === undefined || tabList[key].database === database)
+        )
+      );
       if (closed.size === 0) return;
 
       const kept = keys.filter(key => !closed.has(key));
@@ -189,25 +206,45 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       for (const tabId of closed) void callIPC(CloseDbTab, [{ tabId }]);
     },
 
-    setTabProfile: (tabId, profileId) => {
-      const previous = get().tabList[tabId]?.profileId;
+    setTabProfile: (tabId, profileId, database = null) => {
+      const previous = get().tabList[tabId];
       set(
         state => {
           const tab = state.tabList[tabId];
-          if (tab) tab.profileId = profileId;
+          if (!tab) return;
+          tab.profileId = profileId;
+          tab.database = database;
         },
         undefined,
         `${SCOPE}/setTabProfile`
       );
-      // Kết nối backend thuộc profile cũ; xóa nó để tab mở kết nối mới.
-      if (previous && previous !== profileId) void callIPC(CloseDbTab, [{ tabId }]);
+      // Kết nối backend thuộc profile hoặc database cũ; xóa nó để tab mở kết nối mới.
+      if (previous?.profileId && (previous.profileId !== profileId || previous.database !== database)) {
+        void callIPC(CloseDbTab, [{ tabId }]);
+      }
+    },
+
+    setTabDatabase: (tabId, database) => {
+      const previous = get().tabList[tabId];
+      if (!previous || previous.database === database) return;
+      set(
+        state => {
+          state.tabList[tabId].database = database;
+        },
+        undefined,
+        `${SCOPE}/setTabDatabase`
+      );
+      if (previous.profileId) void callIPC(CloseDbTab, [{ tabId }]);
     },
 
     clearProfile: profileId => {
       set(
         state => {
           for (const tab of Object.values(state.tabList)) {
-            if (tab.profileId === profileId) tab.profileId = null;
+            if (tab.profileId === profileId) {
+              tab.profileId = null;
+              tab.database = null;
+            }
           }
         },
         undefined,
@@ -223,6 +260,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
         tabs: sqlTabs.map(([id, tab]) => ({
           id,
           profileId: tab.profileId,
+          ...(tab.database ? { database: tab.database } : {}),
           query: queryByTab[id] ?? '',
         })),
         activeTab: activeSqlTab,
@@ -238,6 +276,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       tabs.forEach(tab => {
         tabList[tab.id] = {
           profileId: tab.profileId ?? null,
+          database: tab.database || null,
           ...(tab.table ? { table: { ...tab.table } } : {}),
         };
         queryByTab[tab.id] = tab.query ?? '';

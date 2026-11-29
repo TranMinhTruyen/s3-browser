@@ -197,6 +197,7 @@ fn missing_required_field_names_the_field_with_line_and_column() {
     for method in [
         "close",
         "schemaTree",
+        "listDatabases",
         "execute",
         "fetch",
         "tableInfo",
@@ -597,8 +598,9 @@ fn table_params(conn: u64) -> Value {
 }
 
 #[test]
-fn schema_methods_are_rejected_on_non_sqlite_drivers_without_reaching_the_actor() {
-    for driver in NETWORK_DRIVERS {
+fn schema_methods_are_rejected_on_unsupported_drivers_without_reaching_the_actor() {
+    // PostgreSQL nay hỗ trợ cây/thông tin/dòng table nên không nằm trong vòng lặp này.
+    for driver in NETWORK_DRIVERS.into_iter().filter(|d| *d != "postgres") {
         let stub = Stub::new(driver, Behavior::Reply);
         for (method, params) in [
             ("schemaTree", json!({"connId": stub.conn})),
@@ -607,6 +609,7 @@ fn schema_methods_are_rejected_on_non_sqlite_drivers_without_reaching_the_actor(
                 json!({"connId": stub.conn, "schema": "public", "table": "t"}),
             ),
             ("tableRows", table_params(stub.conn)),
+            ("listDatabases", json!({"connId": stub.conn})),
         ] {
             let r = call(method, params);
             assert_eq!(err_code(&r), "invalidRequest", "{driver} {method}");
@@ -618,6 +621,33 @@ fn schema_methods_are_rejected_on_non_sqlite_drivers_without_reaching_the_actor(
         }
         ok(&stub.close());
     }
+}
+
+#[test]
+fn list_databases_is_rejected_on_sqlite_without_reaching_the_actor() {
+    let stub = Stub::new("sqlite", Behavior::Reply);
+    let r = call("listDatabases", json!({"connId": stub.conn}));
+    assert_eq!(err_code(&r), "invalidRequest");
+    assert_eq!(message(&r), "method not supported by driver");
+    ok(&stub.close());
+}
+
+#[test]
+fn schema_methods_and_list_databases_reach_the_actor_for_the_postgres_driver() {
+    let stub = Stub::new("postgres", Behavior::Reply);
+    let r = call("schemaTree", json!({"connId": stub.conn}));
+    assert_eq!(ok(&r)["schemas"], json!([]));
+    // Stub từ chối các lệnh còn lại bằng `cancelled`: chứng tỏ lệnh đã tới actor.
+    let r = call(
+        "tableInfo",
+        json!({"connId": stub.conn, "schema": "public", "table": "t"}),
+    );
+    assert_eq!(err_code(&r), "cancelled");
+    let r = call("tableRows", table_params(stub.conn));
+    assert_eq!(err_code(&r), "cancelled");
+    let r = call("listDatabases", json!({"connId": stub.conn}));
+    assert_eq!(err_code(&r), "cancelled");
+    ok(&stub.close());
 }
 
 #[test]
@@ -652,6 +682,8 @@ fn execute_and_fetch_are_allowed_on_non_sqlite_drivers() {
 #[test]
 fn schema_methods_on_unknown_connection_are_conn_not_found() {
     let r = call("schemaTree", json!({"connId": u64::MAX}));
+    assert_eq!(err_code(&r), "connNotFound");
+    let r = call("listDatabases", json!({"connId": u64::MAX}));
     assert_eq!(err_code(&r), "connNotFound");
     let r = call(
         "tableInfo",

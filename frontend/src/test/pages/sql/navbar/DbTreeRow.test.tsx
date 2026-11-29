@@ -8,6 +8,7 @@ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 const onToggle = vi.fn();
 const onSelect = vi.fn();
 const onOpenTable = vi.fn();
+const onOpenDatabase = vi.fn();
 
 const flat = (meta: NodeMeta, extra: Partial<FlattenedTreeNodeData> = {}): FlattenedTreeNodeData =>
   ({
@@ -27,12 +28,13 @@ const renderRow = (data: FlattenedTreeNodeData, selected = false) =>
       onToggle={onToggle}
       onSelect={onSelect}
       onOpenTable={onOpenTable}
+      onOpenDatabase={onOpenDatabase}
     />
   );
 
 const rowOf = (name: string) => screen.getByText(name).closest<HTMLElement>('div')!;
 const table = (extra: Partial<FlattenedTreeNodeData> = {}) =>
-  flat({ kind: 'table', schema: 'main', name: 'users' }, extra);
+  flat({ kind: 'table', database: null, schema: 'main', name: 'users' }, extra);
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -52,14 +54,14 @@ describe('DbTreeRow', () => {
   ])('shows its own icon for a %s', (kind, icon) => {
     const name = kind === 'group' ? 'tables' : 'obj';
     const { container } = renderRow(
-      flat({ kind, schema: 'main', name, group: kind === 'group' ? 'tables' : undefined })
+      flat({ kind, database: null, schema: 'main', name, group: kind === 'group' ? 'tables' : undefined })
     );
     expect(container.querySelector(`svg.${icon}`)).toBeInTheDocument();
     expect(screen.getByText(kind === 'group' ? 'Tables' : 'obj')).toBeInTheDocument();
   });
 
   it('translates the name of a group', () => {
-    renderRow(flat({ kind: 'group', schema: 'main', name: 'tables', group: 'tables' }));
+    renderRow(flat({ kind: 'group', database: null, schema: 'main', name: 'tables', group: 'tables' }));
     expect(screen.getByText('Tables')).toBeInTheDocument();
     expect(screen.queryByText('tables')).not.toBeInTheDocument();
   });
@@ -76,6 +78,7 @@ describe('DbTreeRow', () => {
         onToggle={onToggle}
         onSelect={onSelect}
         onOpenTable={onOpenTable}
+        onOpenDatabase={onOpenDatabase}
       />
     );
     expect(rowOf('users').style.paddingLeft).toBe('2.5rem');
@@ -123,12 +126,12 @@ describe('DbTreeRow', () => {
   it('opens the table tab on double click of a table', () => {
     renderRow(table());
     fireEvent.doubleClick(rowOf('users'));
-    expect(onOpenTable).toHaveBeenCalledWith('p1', 'main', 'users');
+    expect(onOpenTable).toHaveBeenCalledWith('p1', null, 'main', 'users');
     expect(onToggle).not.toHaveBeenCalled();
   });
 
   it.each<NodeKind>(['view', 'index', 'trigger'])('does nothing on double click of a %s', kind => {
-    renderRow(flat({ kind, schema: 'main', name: 'obj' }));
+    renderRow(flat({ kind, database: null, schema: 'main', name: 'obj' }));
     fireEvent.doubleClick(rowOf('obj'));
     expect(onOpenTable).not.toHaveBeenCalled();
     expect(onToggle).not.toHaveBeenCalled();
@@ -136,16 +139,89 @@ describe('DbTreeRow', () => {
 
   it.each<[NodeKind]>([['database'], ['schema'], ['group']])('folds or unfolds a %s on double click', kind => {
     const name = kind === 'group' ? 'tables' : 'obj';
-    renderRow(flat({ kind, schema: 'main', name, group: 'tables' }, { hasChildren: true }));
+    renderRow(
+      flat({ kind, database: null, schema: 'main', name, group: 'tables', state: 'ready' }, { hasChildren: true })
+    );
     fireEvent.doubleClick(rowOf(kind === 'group' ? 'Tables' : 'obj'));
     expect(onToggle).toHaveBeenCalledWith(`p1:${name}`);
     expect(onOpenTable).not.toHaveBeenCalled();
   });
 
   it('does nothing on double click of an empty group', () => {
-    renderRow(flat({ kind: 'group', schema: 'main', name: 'views', group: 'views' }));
+    renderRow(flat({ kind: 'group', database: null, schema: 'main', name: 'views', group: 'views' }));
     fireEvent.doubleClick(rowOf('Views'));
     expect(onToggle).not.toHaveBeenCalled();
+  });
+});
+
+const dbNode = (state: NodeMeta['state'], extra: Partial<FlattenedTreeNodeData> = {}) =>
+  flat({ kind: 'database', database: 'sales', schema: '', name: 'sales', state }, extra);
+
+describe('DbTreeRow database node', () => {
+  it('shows a closed database with the dimmed icon, without a chevron', () => {
+    const { container } = renderRow(dbNode('closed'));
+    const icon = container.querySelector('svg.lucide-database') as SVGElement;
+    expect(icon).toHaveAttribute('stroke', 'var(--mantine-color-dimmed)');
+    expect(container.querySelector('.mantine-Loader-root')).not.toBeInTheDocument();
+    expect(container.querySelector('svg.lucide-chevron-down, svg.lucide-chevron-right')).not.toBeInTheDocument();
+  });
+
+  it('shows an open database with the violet icon', () => {
+    const { container } = renderRow(dbNode('ready', { hasChildren: true, expanded: true }));
+    expect(container.querySelector('svg.lucide-database')).toHaveAttribute('stroke', 'var(--mantine-color-violet-6)');
+    expect(container.querySelector('svg.lucide-chevron-down')).toBeInTheDocument();
+  });
+
+  it('shows a loader instead of the chevron, with the dimmed icon, while the database is opening', () => {
+    const { container } = renderRow(dbNode('loading'));
+    expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+    expect(container.querySelector('svg.lucide-database')).toHaveAttribute('stroke', 'var(--mantine-color-dimmed)');
+  });
+
+  it('marks the row with the profile key and the database for the context menu', () => {
+    renderRow(dbNode('closed'));
+    expect(rowOf('sales')).toHaveAttribute('data-profile-key', 'p1');
+    expect(rowOf('sales')).toHaveAttribute('data-database', 'sales');
+  });
+
+  it('does not mark other rows', () => {
+    renderRow(table());
+    expect(rowOf('users')).not.toHaveAttribute('data-profile-key');
+    expect(rowOf('users')).not.toHaveAttribute('data-database');
+  });
+
+  it('opens a closed database on double click, without toggling', () => {
+    renderRow(dbNode('closed'));
+    fireEvent.doubleClick(rowOf('sales'));
+    expect(onOpenDatabase).toHaveBeenCalledWith('p1', 'sales');
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('does nothing on double click while the database is opening', () => {
+    renderRow(dbNode('loading'));
+    fireEvent.doubleClick(rowOf('sales'));
+    expect(onOpenDatabase).not.toHaveBeenCalled();
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('toggles an open database on double click', () => {
+    renderRow(dbNode('ready', { hasChildren: true }));
+    fireEvent.doubleClick(rowOf('sales'));
+    expect(onToggle).toHaveBeenCalledWith('p1:sales');
+    expect(onOpenDatabase).not.toHaveBeenCalled();
+  });
+
+  it('does nothing on double click of an open database without schemas', () => {
+    renderRow(dbNode('ready'));
+    fireEvent.doubleClick(rowOf('sales'));
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(onOpenDatabase).not.toHaveBeenCalled();
+  });
+
+  it('selects the database on click', () => {
+    renderRow(dbNode('closed'));
+    fireEvent.click(rowOf('sales'));
+    expect(onSelect).toHaveBeenCalledWith('p1:sales');
   });
 });
 

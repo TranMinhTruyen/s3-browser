@@ -16,6 +16,7 @@
     "C000011": "Profile [{name}] has saved secrets that will NOT be exported. After importing you will need to enter them again. Export without secrets?",
     "C000012": "Table [{table}] has uncommitted changes. Discard them and close the tab?",
     "C000013": "Profile [{name}] has tables with uncommitted changes. Discard them and continue?",
-    "C000014": "Table [{table}] has uncommitted changes. Discard them and reload the data?"
+    "C000014": "Table [{table}] has uncommitted changes. Discard them and reload the data?",
+    "C000015": "Database [{database}] has tables with uncommitted changes. Discard them and continue?"
   }
 }

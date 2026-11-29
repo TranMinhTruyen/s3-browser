@@ -19,7 +19,7 @@ export const PROVIDER_LABEL_KEY: Record<Provider, 'sqlite' | 'postgresql'> = {
   postgres: 'postgresql',
 };
 
-/** Profile kết nối database theo dữ liệu backend lưu (không bao giờ chứa mật khẩu). Kết nối PostgreSQL hiện vẫn là giả lập. */
+/** Profile kết nối database theo dữ liệu backend lưu (không bao giờ chứa mật khẩu). */
 export type DbProfile = {
   id: string;
   name: string;
@@ -45,14 +45,17 @@ interface DbProfileAction {
   /** Xóa profile ở backend trước. Trả về false nếu profile không bị xóa. */
   removeDbProfile: (key: string) => Promise<boolean>;
   setConnected: (key: string, connected: boolean) => void;
-  /** Kết nối profile (PostgreSQL giả lập: chỉ cập nhật cờ). Trả về false nếu thất bại hoặc đang bận. */
+  /** Kết nối profile ở backend. Trả về false nếu thất bại hoặc đang bận. */
   connectDbProfile: (key: string) => Promise<boolean>;
-  /** Ngắt kết nối profile (PostgreSQL giả lập: chỉ cập nhật cờ). Trả về false nếu thất bại hoặc đang bận. */
+  /** Ngắt kết nối profile ở backend. Trả về false nếu thất bại hoặc đang bận. */
   disconnectDbProfile: (key: string) => Promise<boolean>;
   reset: () => void;
 }
 
 const SCOPE = 'dbProfile';
+
+/** Database đăng nhập của profile PostgreSQL: ô database để trống thì dùng `postgres`. */
+export const loginDatabase = (profile: DbProfile) => profile.config.database || 'postgres';
 
 /** Các profile đang kết nối/ngắt kết nối để click đúp không gửi yêu cầu hai lần. */
 const busy = new Set<string>();
@@ -157,7 +160,7 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
       runExclusive(key, async () => {
         const profile = get().dbProfiles[key];
         if (!profile || profile.isConnected) return false;
-        if (profile.provider === 'sqlite' && !(await callIPC(ConnectDb, [{ profileId: key }]))) return false;
+        if (!(await callIPC(ConnectDb, [{ profileId: key }]))) return false;
         get().setConnected(key, true);
         return true;
       }),
@@ -166,7 +169,7 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
       runExclusive(key, async () => {
         const profile = get().dbProfiles[key];
         if (!profile?.isConnected) return false;
-        if (profile.provider === 'sqlite' && !(await callIPC(DisconnectDb, [{ profileId: key }]))) return false;
+        if (!(await callIPC(DisconnectDb, [{ profileId: key }]))) return false;
         get().setConnected(key, false);
         return true;
       }),

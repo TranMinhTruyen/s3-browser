@@ -108,7 +108,9 @@
     "DBE012": "Cannot load database profiles.",
     "DBE013": "Cannot open the file dialog.",
     "DBE014": "Profile [{name}] is not connected.",
-    "DBE015": "The operation timed out after {timeout}."
+    "DBE015": "The operation timed out after {timeout}.",
+    "DBE016": "Cannot connect to database [{database}] on {host}:{port}.",
+    "DBE017": "Database [{database}] is not open."
   },
   "master": {
     "MTE001": "Error while loading master data."

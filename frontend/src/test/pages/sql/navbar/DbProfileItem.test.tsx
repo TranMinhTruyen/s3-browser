@@ -49,6 +49,14 @@ describe('DbProfileItem', () => {
     expect(screen.getByText('PostgreSQL')).toBeInTheDocument();
   });
 
+  it.each([
+    ['an empty', ''],
+    ['a missing', undefined],
+  ])('shows the postgres login database for %s database of a PostgreSQL profile', (_n, database) => {
+    renderItem({ config: { host: 'db.local', port: 5433, database, username: 'u', sslMode: 'prefer' } });
+    expect(screen.getByText('db.local:5433/postgres')).toBeInTheDocument();
+  });
+
   it('shows the file path and the SQLite badge for SQLite', () => {
     renderItem({ provider: 'sqlite', config: { filePath: 'C:/data/a.db', readOnly: false } });
     expect(screen.getByText('C:/data/a.db')).toBeInTheDocument();

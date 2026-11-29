@@ -11,8 +11,8 @@ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/pages/sql/utils/dbObjectSource', () => ({ loadTableInfo: vi.fn() }));
 vi.mock('@/pages/sql/components/tableStructure/TableDataView', () => ({
-  default: (props: { tabId: string; provider: string; profileId: string; schema: string; table: string }) => (
-    <div data-testid="data-view">{`${props.tabId}|${props.provider}|${props.profileId}|${props.schema}|${props.table}`}</div>
+  default: (props: { tabId: string; database: string | null; profileId: string; schema: string; table: string }) => (
+    <div data-testid="data-view">{`${props.tabId}|${props.profileId}|${props.database ?? ''}|${props.schema}|${props.table}`}</div>
   ),
 }));
 // jsdom không có layout nên thay grid ảo bằng stub hiển thị dữ liệu được truyền vào.
@@ -51,8 +51,8 @@ const info = {
 
 const tabId = () => useSqlTabStore.getState().activeTab;
 
-const openTable = (profileId = 's1') => {
-  useSqlTabStore.getState().openTableTab(profileId, 'main', 'users');
+const openTable = (profileId = 's1', database: string | null = null) => {
+  useSqlTabStore.getState().openTableTab(profileId, database, 'main', 'users');
   return tabId();
 };
 
@@ -89,25 +89,49 @@ describe('TableStructureDetail', () => {
     expect(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('gives the Data view the tab, provider, profile and table', async () => {
+  it('gives the Data view the tab, profile, database and table', async () => {
     const id = openTable();
     renderDetail(id);
-    expect(await screen.findByTestId('data-view')).toHaveTextContent(`${id}|sqlite|s1|main|users`);
+    expect(await screen.findByTestId('data-view')).toHaveTextContent(`${id}|s1||main|users`);
   });
 
-  it('loads the structure of the table once with the provider of its profile', async () => {
+  it('gives the Data view the database of the tab', async () => {
+    const id = openTable('pg1', 'sales');
+    renderDetail(id);
+    expect(await screen.findByTestId('data-view')).toHaveTextContent(`${id}|pg1|sales|main|users`);
+  });
+
+  it('loads the structure of the table once, without a database for SQLite', async () => {
     renderDetail();
     await waitFor(() => expect(loadMock).toHaveBeenCalledTimes(1));
     expect(loadMock).toHaveBeenCalledWith(
-      'sqlite',
-      { profileId: 's1', schema: 'main', table: 'users' },
+      { profileId: 's1', database: null, schema: 'main', table: 'users' },
       expect.any(AbortSignal)
     );
   });
 
-  it('uses the PostgreSQL provider for a PostgreSQL profile', async () => {
-    renderDetail(openTable('pg1'));
-    await waitFor(() => expect(loadMock).toHaveBeenCalledWith('postgres', expect.anything(), expect.any(AbortSignal)));
+  it('loads the structure from the database of the tab for a PostgreSQL profile', async () => {
+    renderDetail(openTable('pg1', 'sales'));
+    await waitFor(() =>
+      expect(loadMock).toHaveBeenCalledWith(
+        { profileId: 'pg1', database: 'sales', schema: 'main', table: 'users' },
+        expect.any(AbortSignal)
+      )
+    );
+  });
+
+  it('loads the structure again when the database of the tab changes', async () => {
+    const id = openTable('pg1', 'sales');
+    renderDetail(id);
+    await waitFor(() => expect(loadMock).toHaveBeenCalledTimes(1));
+
+    act(() => useSqlTabStore.getState().setTabDatabase(id, 'app'));
+
+    await waitFor(() => expect(loadMock).toHaveBeenCalledTimes(2));
+    expect(loadMock).toHaveBeenLastCalledWith(
+      { profileId: 'pg1', database: 'app', schema: 'main', table: 'users' },
+      expect.any(AbortSignal)
+    );
   });
 
   it('shows a spinner in the grid tabs and Source while the structure loads', async () => {
@@ -189,7 +213,7 @@ describe('TableStructureDetail', () => {
     let resolve!: (v: TableInfoOutput) => void;
     loadMock.mockReturnValue(new Promise(r => (resolve = r)));
     const { unmount } = renderDetail();
-    const signal = loadMock.mock.calls[0][2];
+    const signal = loadMock.mock.calls[0][1];
 
     unmount();
     expect(signal.aborted).toBe(true);
@@ -208,7 +232,7 @@ describe('TableStructureDetail', () => {
     expect(empty()).toHaveLength(0);
     second.unmount();
 
-    useSqlTabStore.getState().openTableTab('gone', 'main', 'users');
+    useSqlTabStore.getState().openTableTab('gone', null, 'main', 'users');
     renderDetail(tabId());
     expect(empty()).toHaveLength(0);
     expect(loadMock).not.toHaveBeenCalled();

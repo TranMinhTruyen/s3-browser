@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import {
+  CA_FILE_MODES,
   createDbProfileSchema,
   type DbProfileForm,
   getDefaultDbProfileForm,
@@ -37,6 +38,7 @@ describe('getDefaultDbProfileForm', () => {
       username: '',
       password: '',
       sslMode: 'prefer',
+      caFile: '',
       filePath: '',
       readOnly: false,
     });
@@ -46,6 +48,12 @@ describe('getDefaultDbProfileForm', () => {
 describe('SSL_MODES', () => {
   it('lists the six PostgreSQL modes', () => {
     expect(SSL_MODES).toEqual(['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full']);
+  });
+});
+
+describe('CA_FILE_MODES', () => {
+  it('lists the modes that verify the server certificate', () => {
+    expect(CA_FILE_MODES).toEqual(['verify-ca', 'verify-full']);
   });
 });
 
@@ -75,8 +83,13 @@ describe('createDbProfileSchema', () => {
     expect(seen).toEqual(['Main']);
   });
 
-  it.each(['host', 'database', 'username'] as const)('requires %s for PostgreSQL', field => {
+  it.each(['host', 'username'] as const)('requires %s for PostgreSQL', field => {
     expect(errors(pg({ [field]: ' ' }))).toEqual({ [field]: 'V000001' });
+  });
+
+  it('does not require the database for PostgreSQL', () => {
+    expect(errors(pg({ database: '' }))).toEqual({});
+    expect(errors(pg({ database: '   ' }))).toEqual({});
   });
 
   it('requires the file path for SQLite and ignores the PostgreSQL fields', () => {
@@ -125,9 +138,14 @@ describe('toFormValues', () => {
       username: 'u',
       password: '',
       sslMode: 'require',
+      caFile: '',
       filePath: '',
       readOnly: false,
     });
+  });
+
+  it('reads the CA file of the profile', () => {
+    expect(toFormValues({ ...saved, config: { ...saved.config, caFile: 'C:/ca.pem' } }).caFile).toBe('C:/ca.pem');
   });
 
   it('reads the SQLite file path and read-only flag, with the default port and SSL mode', () => {
@@ -174,10 +192,22 @@ describe('toDbProfileInput', () => {
       name: 'N',
       color: DEFAULT_PROFILE_COLOR,
       provider: 'postgres',
-      config: { host: 'h', port: 6543, database: 'd', username: 'u', sslMode: 'verify-full' },
+      config: { host: 'h', port: 6543, database: 'd', username: 'u', sslMode: 'verify-full', caFile: '' },
       secret: ' pw ',
     });
   });
+
+  it.each(['verify-ca', 'verify-full'] as const)('sends the trimmed CA file for %s', sslMode => {
+    const input = toDbProfileInput(pg({ sslMode, caFile: ' C:/ca.pem ' }));
+    expect(input.config.caFile).toBe('C:/ca.pem');
+  });
+
+  it.each(['disable', 'allow', 'prefer', 'require'] as const)(
+    'sends no CA file for %s even if one is typed',
+    sslMode => {
+      expect(toDbProfileInput(pg({ sslMode, caFile: 'C:/ca.pem' })).config.caFile).toBe('');
+    }
+  );
 
   it('sends only the file path (trimmed) and read-only flag for SQLite, without a secret', () => {
     const values = pg({ provider: 'sqlite', filePath: ' C:/a.db ', password: 'secret', sslMode: 'require' });

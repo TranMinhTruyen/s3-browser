@@ -59,6 +59,12 @@ var (
 
 	// DBE015 - Thao tác đã hết thời gian chờ sau {timeout}.
 	DBE015 = "DBE015"
+
+	// DBE016 - Không thể kết nối đến database [{database}] trên {host}:{port}.
+	DBE016 = "DBE016"
+
+	// DBE017 - Database [{database}] chưa được mở.
+	DBE017 = "DBE017"
 )
 
 const (
@@ -91,7 +97,7 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
 	log := logger.With("component", "db_module")
 	native := newSubmoduleNativeMng(logger, loadNative)
 	q := sqlc.New(db)
-	conns := newSubmoduleConnMng(app, logger, native, q)
+	conns := newSubmoduleConnMng(app, logger, native, q, km)
 
 	return &Module{
 		logger:     log,
@@ -133,23 +139,41 @@ func (m *Module) ChooseDbFile() models.Output[string] {
 	return m.profileMng.chooseFile()
 }
 
-// ConnectDb mở kết nối chính của hồ sơ đã lưu (dùng cho cây đối tượng và thông tin bảng).
-// Nếu hồ sơ đã kết nối thì hàm không làm gì.
+// ConnectDb mở kết nối chính của hồ sơ đã lưu (SQLite hoặc postgres; dùng cho cây đối tượng và thông tin bảng).
+// Postgres mở sẵn database đăng nhập. Nếu hồ sơ đã kết nối thì hàm không làm gì.
 func (m *Module) ConnectDb(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
 	return m.connMng.connect(ctx, input.ProfileId)
 }
 
-// DisconnectDb đóng kết nối chính và mọi kết nối tab của hồ sơ.
+// DisconnectDb đóng kết nối chính, các database đang mở và mọi kết nối tab của hồ sơ.
 func (m *Module) DisconnectDb(input models.DbProfileRefInput) models.Output[bool] {
 	return m.connMng.disconnect(input.ProfileId)
 }
 
-// GetSchemaTree đọc cây đối tượng của hồ sơ đã kết nối.
+// ListDatabases liệt kê database trên server của hồ sơ postgres đã kết nối (bỏ template và database không cho kết nối).
+func (m *Module) ListDatabases(
+	ctx context.Context,
+	input models.DbProfileRefInput,
+) models.Output[models.ListDatabasesOutput] {
+	return m.connMng.listDatabases(ctx, input.ProfileId)
+}
+
+// OpenDatabase mở kết nối riêng tới input.Database của hồ sơ postgres; database đã mở thì không làm gì.
+func (m *Module) OpenDatabase(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
+	return m.connMng.openDatabase(ctx, input.ProfileId, input.Database)
+}
+
+// CloseDatabase đóng kết nối của input.Database và các kết nối tab của database đó.
+func (m *Module) CloseDatabase(input models.DbProfileRefInput) models.Output[bool] {
+	return m.connMng.closeDatabase(input.ProfileId, input.Database)
+}
+
+// GetSchemaTree đọc cây đối tượng của database đã mở (input.Database rỗng = database đăng nhập).
 func (m *Module) GetSchemaTree(
 	ctx context.Context,
 	input models.DbProfileRefInput,
 ) models.Output[models.SchemaTreeOutput] {
-	return m.connMng.schemaTree(ctx, input.ProfileId)
+	return m.connMng.schemaTree(ctx, input.ProfileId, input.Database)
 }
 
 // GetTableInfo đọc cột, chỉ mục, ràng buộc, khóa ngoại và câu lệnh tạo bảng.

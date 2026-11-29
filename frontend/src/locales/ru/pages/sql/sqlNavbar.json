@@ -5,7 +5,9 @@
     "refresh": "Обновить",
     "edit": "Изменить",
     "export": "Экспорт",
-    "delete": "Удалить"
+    "delete": "Удалить",
+    "openDatabase": "Открыть базу данных",
+    "closeDatabase": "Закрыть базу данных"
   },
   "tooltip": {
     "connect": "Подключиться",

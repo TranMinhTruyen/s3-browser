@@ -5,6 +5,8 @@ type TableInfoInput struct {
 	ProfileId string `json:"profileId"`
 	Schema    string `json:"schema"`
 	Table     string `json:"table"`
+	// Database là database của postgres; rỗng = database đăng nhập. SQLite bỏ qua.
+	Database string `json:"database,omitempty"`
 }
 
 // ExecuteSqlInput chạy Sql (một hoặc nhiều câu lệnh) trên kết nối của tab TabId.
@@ -12,6 +14,8 @@ type ExecuteSqlInput struct {
 	ProfileId string `json:"profileId"`
 	TabId     string `json:"tabId"`
 	Sql       string `json:"sql"`
+	// Database là database của postgres; rỗng = database đăng nhập. SQLite bỏ qua.
+	Database string `json:"database,omitempty"`
 }
 
 // OpenTableRowsInput đọc các hàng trong bảng qua kết nối của tab TabId.
@@ -20,6 +24,8 @@ type OpenTableRowsInput struct {
 	TabId     string `json:"tabId"`
 	Schema    string `json:"schema"`
 	Table     string `json:"table"`
+	// Database là database của postgres; rỗng = database đăng nhập. SQLite bỏ qua.
+	Database string `json:"database,omitempty"`
 }
 
 // FetchRowsInput tải trang tiếp theo của cursor kết quả thuộc tab TabId.

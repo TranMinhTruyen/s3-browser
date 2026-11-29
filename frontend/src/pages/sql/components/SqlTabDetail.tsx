@@ -11,10 +11,10 @@ import classes from '@/pages/sql/components/SqlTabDetail.module.css';
 import SqlEditor, { type SqlDialect } from '@/pages/sql/components/sqlEditor/SqlEditor';
 import SqlResultPanel from '@/pages/sql/components/sqlResult/SqlResultPanel';
 import { useSqlRunner } from '@/pages/sql/hooks/useSqlRunner';
-import { getMockSchema } from '@/pages/sql/mock/dbSchemaMock';
-import { type Provider, selectProfileNames, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import { loginDatabase, type Provider, selectProfileNames, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
+import { databaseOfNode } from '@/pages/sql/utils/dbObjectSource';
 import { DEFAULT_FIND_OPTIONS, escapeRegExp, type FindOptions } from '@/pages/sql/utils/findReplace';
 import { formatEditorSql } from '@/pages/sql/utils/sqlFormat';
 
@@ -33,7 +33,9 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
   const { t } = useTranslation('sqlNavbar');
 
   const selectedProfileId = useSqlTabStore(s => s.tabList[tabId]?.profileId ?? null);
+  const tabDatabase = useSqlTabStore(s => s.tabList[tabId]?.database ?? null);
   const setTabProfile = useSqlTabStore(s => s.setTabProfile);
+  const setTabDatabase = useSqlTabStore(s => s.setTabDatabase);
   const setQuery = useSqlTabStore(s => s.setQuery);
   // Chỉ ánh xạ id -> tên để profile đổi nhưng tên không đổi sẽ không khiến mọi tab render lại.
   const profileNames = useDbProfileStore(useShallow(selectProfileNames));
@@ -43,11 +45,25 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
     s => (selectedProfileId ? s.dbProfiles[selectedProfileId]?.provider : null) ?? null
   );
   const dialect = provider ? PROVIDER_DIALECT[provider] : null;
-  // SQLite lấy bảng và view từ cây đối tượng; PostgreSQL hiện vẫn dùng schema mock.
-  const tableNames = useDbTreeStore(s => (selectedProfileId ? s.trees[selectedProfileId]?.tableNames : undefined));
-  const schema = useMemo(
-    () => (provider === 'sqlite' ? toNamespace(tableNames) : getMockSchema(provider)),
-    [provider, tableNames]
+  // PostgreSQL: database đăng nhập của profile; tab chưa chọn database thì dùng database này. SQLite không có database.
+  const loginDb = useDbProfileStore(s => {
+    const profile = selectedProfileId ? s.dbProfiles[selectedProfileId] : undefined;
+    return profile?.provider === 'postgres' ? loginDatabase(profile) : null;
+  });
+  const effectiveDb = loginDb === null ? null : (tabDatabase ?? loginDb);
+  const databases = useDbTreeStore(s => (selectedProfileId ? s.trees[selectedProfileId]?.databases : undefined));
+  // Gợi ý SQL lấy bảng và view từ cây đối tượng của database của tab; undefined cho đến khi tải xong.
+  const tableNames = useDbTreeStore(s => {
+    const tree = selectedProfileId ? s.trees[selectedProfileId] : undefined;
+    return effectiveDb === null ? tree?.tableNames : tree?.dbs[effectiveDb]?.tableNames;
+  });
+  const schema = useMemo(() => toNamespace(tableNames), [tableNames]);
+  const databaseOptions = useMemo(
+    () =>
+      effectiveDb === null
+        ? null
+        : (databases?.length ? databases : [effectiveDb]).map(name => ({ name, value: name })),
+    [effectiveDb, databases]
   );
   const editorRef = useRef<EditorView | null>(null);
   const [initialDoc] = useState(() => useSqlTabStore.getState().queryByTab[tabId] ?? '');
@@ -80,13 +96,26 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
 
   const onChangeSelectProfile = useCallback(
     (value: string | null) => {
-      if (value !== selectedProfileId) detach();
-      setTabProfile(tabId, value);
+      // Database mặc định của tab là database của node đang chọn trên cây, nếu node thuộc profile vừa chọn.
+      const selectedNode = useDbTreeStore.getState().selected;
+      const database = value && selectedNode ? databaseOfNode(value, selectedNode) : null;
+      if (value !== selectedProfileId || database !== tabDatabase) detach();
+      setTabProfile(tabId, value, database);
     },
-    [tabId, selectedProfileId, setTabProfile, detach]
+    [tabId, selectedProfileId, tabDatabase, setTabProfile, detach]
   );
 
-  // SQLite kết nối thật; PostgreSQL hiện chỉ cập nhật cờ trạng thái.
+  // Chọn database khác: tab chạy trên database đó và cây mở database đó (nếu profile đã kết nối).
+  const onChangeSelectDatabase = useCallback(
+    (value: string | null) => {
+      if (!value || value === effectiveDb) return;
+      detach();
+      setTabDatabase(tabId, value);
+      if (isConnected && selectedProfileId) void useDbTreeStore.getState().openDatabase(selectedProfileId, value);
+    },
+    [tabId, effectiveDb, isConnected, selectedProfileId, detach, setTabDatabase]
+  );
+
   const onClickConnect = useCallback(async () => {
     if (!selectedProfileId || isConnected) return;
     if (await connectDbProfile(selectedProfileId)) {
@@ -95,8 +124,8 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
   }, [selectedProfileId, isConnected, connectDbProfile, profileNames, t]);
 
   const onClickExecute = useCallback(
-    () => run(selectedProfileId, editorRef.current?.state.doc.toString() ?? ''),
-    [run, selectedProfileId]
+    () => run(selectedProfileId, effectiveDb, editorRef.current?.state.doc.toString() ?? ''),
+    [run, selectedProfileId, effectiveDb]
   );
 
   // Ctrl+E: chạy phần đang chọn, hoặc toàn bộ văn bản nếu không có vùng chọn.
@@ -104,8 +133,8 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
     const view = editorRef.current;
     if (!view) return;
     const { from, to } = view.state.selection.main;
-    void run(selectedProfileId, from === to ? view.state.doc.toString() : view.state.sliceDoc(from, to));
-  }, [run, selectedProfileId]);
+    void run(selectedProfileId, effectiveDb, from === to ? view.state.doc.toString() : view.state.sliceDoc(from, to));
+  }, [run, selectedProfileId, effectiveDb]);
 
   // Ctrl+Q: định dạng phần đang chọn hoặc toàn bộ văn bản. Không làm gì nếu văn bản rỗng.
   const onFormatShortcut = useCallback(async () => {
@@ -147,6 +176,9 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
         selectedProfileId={selectedProfileId}
         profileOptions={optionsData}
         onChangeSelectProfile={onChangeSelectProfile}
+        databaseOptions={databaseOptions}
+        selectedDatabase={effectiveDb}
+        onChangeSelectDatabase={onChangeSelectDatabase}
         onClickConnect={onClickConnect}
         onClickExecute={onClickExecute}
         running={running}

@@ -17,6 +17,7 @@ type SqlTabItem struct {
 	ID        string       `json:"id"`
 	ProfileID *string      `json:"profileId"`
 	Query     string       `json:"query"`
+	Database  string       `json:"database,omitempty"` // database đã chọn (postgres); rỗng = database đăng nhập
 	Table     *SqlTabTable `json:"table,omitempty"`
 }
 

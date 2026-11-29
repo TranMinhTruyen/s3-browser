@@ -1,30 +1,52 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
-import { fetchTableRows, openTableRows } from '@/pages/sql/utils/dbObjectSource';
+import { fetchTableRows, openTableRows, streamCursorRows } from '@/pages/sql/utils/dbObjectSource';
 
-vi.mock('@/pages/sql/utils/dbObjectSource', () => ({ openTableRows: vi.fn(), fetchTableRows: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('@/pages/sql/utils/dbObjectSource', () => ({
+  openTableRows: vi.fn(),
+  fetchTableRows: vi.fn(),
+  streamCursorRows: vi.fn(),
+}));
 
 const openMock = vi.mocked(openTableRows);
 const fetchMock = vi.mocked(fetchTableRows);
+const streamMock = vi.mocked(streamCursorRows);
 
 const firstPage = { columns: ['id'], rows: [['1'], ['2']], done: false, cursorId: 5 };
+const ref = { profileId: 'p1', database: null, schema: 'main', table: 'users' };
 
-const mount = (table = 'users') =>
-  renderHook(({ t }) => useTableRows('tab-1', 'sqlite', 'p1', 'main', t), { initialProps: { t: table } });
+const mount = (table = 'users', database: string | null = null) =>
+  renderHook(({ t, d }) => useTableRows('tab-1', 'p1', d, 'main', t), { initialProps: { t: table, d: database } });
 
 /** Lời gọi chỉ hoàn tất khi test yêu cầu. */
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>(r => {
-    resolve = r;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 };
 
+type Page = { rows: (string | null)[][]; done: boolean };
+type OnPage = (page: Page) => void;
+/** Gọi lại `onPage` của lượt stream đầu tiên (tạo bởi `streamMock`). */
+const streamOnPage = () => streamMock.mock.calls[0][3] as OnPage;
+const streamSignal = () => streamMock.mock.calls[0][2] as AbortSignal;
+
+let info: ReturnType<typeof vi.spyOn>;
+
 beforeEach(() => {
-  vi.clearAllMocks();
+  info = vi.spyOn(console, 'info').mockImplementation(() => {});
   openMock.mockResolvedValue(firstPage);
+});
+
+afterEach(() => {
+  info.mockRestore();
 });
 
 describe('useTableRows', () => {
@@ -35,10 +57,16 @@ describe('useTableRows', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     expect(result.current).toMatchObject({ columns: ['id'], rows: [['1'], ['2']], hasMore: true, loadingMore: false });
+    expect(openMock).toHaveBeenCalledWith('tab-1', ref, expect.any(AbortSignal));
+  });
+
+  it('opens the table of the database of the tab', async () => {
+    const { result } = mount('orders', 'sales');
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
     expect(openMock).toHaveBeenCalledWith(
-      'sqlite',
       'tab-1',
-      { profileId: 'p1', schema: 'main', table: 'users' },
+      { profileId: 'p1', database: 'sales', schema: 'main', table: 'orders' },
       expect.any(AbortSignal)
     );
   });
@@ -63,7 +91,7 @@ describe('useTableRows', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('loads the next pages with the cursor and the number of loaded rows until done', async () => {
+  it('loads the next pages with the tab and the cursor until done', async () => {
     fetchMock
       .mockResolvedValueOnce({ rows: [['3']], done: false })
       .mockResolvedValueOnce({ rows: [['4']], done: true });
@@ -73,31 +101,16 @@ describe('useTableRows', () => {
     await act(() => result.current.loadMore());
     expect(result.current.rows).toEqual([['1'], ['2'], ['3']]);
     expect(result.current.hasMore).toBe(true);
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      'sqlite',
-      'tab-1',
-      { profileId: 'p1', schema: 'main', table: 'users' },
-      5,
-      2,
-      expect.any(AbortSignal),
-      false
-    );
+    expect(fetchMock).toHaveBeenLastCalledWith('tab-1', 5, expect.any(AbortSignal));
 
     await act(() => result.current.loadMore());
     expect(result.current.rows).toEqual([['1'], ['2'], ['3'], ['4']]);
     expect(result.current.hasMore).toBe(false);
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      'sqlite',
-      'tab-1',
-      expect.anything(),
-      5,
-      3,
-      expect.any(AbortSignal),
-      false
-    );
+    expect(fetchMock).toHaveBeenLastCalledWith('tab-1', 5, expect.any(AbortSignal));
 
     await act(() => result.current.loadMore());
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(streamMock).not.toHaveBeenCalled();
   });
 
   it('keeps asking for the next page when a page is shorter than the page size but not done', async () => {
@@ -114,7 +127,7 @@ describe('useTableRows', () => {
   });
 
   it('ignores loadMore while a page is loading and reports loadingMore', async () => {
-    const page = deferred<{ rows: (string | null)[][]; done: boolean }>();
+    const page = deferred<Page>();
     fetchMock.mockReturnValueOnce(page.promise);
     const { result } = mount();
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -146,8 +159,23 @@ describe('useTableRows', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores a page that arrives after unmount and aborts the calls in flight', async () => {
-    const page = deferred<{ rows: (string | null)[][]; done: boolean }>();
+  it.each([
+    ['an Error', new Error('boom'), 'boom'],
+    ['a value that is not an Error', 'plain failure', 'plain failure'],
+  ])('toasts when reading a page throws %s, and lets the user try again', async (_n, thrown, description) => {
+    fetchMock.mockRejectedValueOnce(thrown);
+    const { result } = mount();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(() => result.current.loadMore());
+
+    expect(toast.error).toHaveBeenCalledWith(expect.any(String), { description });
+    expect(result.current).toMatchObject({ loadingMore: false, hasMore: true });
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('does not toast when the failing page was aborted by unmount', async () => {
+    const page = deferred<Page>();
     fetchMock.mockReturnValueOnce(page.promise);
     const { result, unmount } = mount();
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -155,7 +183,24 @@ describe('useTableRows', () => {
     act(() => {
       pending = result.current.loadMore();
     });
-    const signal = fetchMock.mock.calls[0][5];
+
+    unmount();
+    page.reject(new Error('late'));
+    await pending;
+
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('ignores a page that arrives after unmount and aborts the calls in flight', async () => {
+    const page = deferred<Page>();
+    fetchMock.mockReturnValueOnce(page.promise);
+    const { result, unmount } = mount();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.loadMore();
+    });
+    const signal = fetchMock.mock.calls[0][2];
 
     unmount();
     expect(signal.aborted).toBe(true);
@@ -167,7 +212,7 @@ describe('useTableRows', () => {
     const page = deferred<typeof firstPage>();
     openMock.mockReturnValueOnce(page.promise);
     const { result, unmount } = mount();
-    const signal = openMock.mock.calls[0][3];
+    const signal = openMock.mock.calls[0][2];
 
     unmount();
     expect(signal.aborted).toBe(true);
@@ -180,15 +225,13 @@ describe('useTableRows', () => {
   const otherPage = { columns: ['x'], rows: [['a']], done: false, cursorId: 9 };
 
   it.each([
-    ['table', { t: 'orders', p: 'p1' }],
-    ['profileId', { t: 'users', p: 'p2' }],
+    ['table', { t: 'orders', d: null, p: 'p1' }],
+    ['database', { t: 'users', d: 'sales', p: 'p1' }],
   ])('resets at once when the %s changes mid loadMore and drops the late page', async (_name, next) => {
-    const late = deferred<{ rows: (string | null)[][]; done: boolean }>();
+    const late = deferred<Page>();
     fetchMock.mockReturnValueOnce(late.promise);
     const second = deferred<typeof otherPage>();
-    const { result, rerender } = renderHook(({ t, p }) => useTableRows('tab-1', 'sqlite', p, 'main', t), {
-      initialProps: { t: 'users', p: 'p1' },
-    });
+    const { result, rerender } = mount();
     await waitFor(() => expect(result.current.loading).toBe(false));
     let pending!: Promise<void>;
     act(() => {
@@ -197,7 +240,7 @@ describe('useTableRows', () => {
     expect(result.current.loadingMore).toBe(true);
     openMock.mockReturnValueOnce(second.promise);
 
-    rerender(next);
+    rerender({ t: next.t, d: next.d });
     expect(result.current).toMatchObject({ rows: [], loading: true, loadingMore: false, hasMore: false });
     // Trang đầu của bảng mới chưa về nên loadMore không làm gì.
     await act(() => result.current.loadMore());
@@ -214,21 +257,13 @@ describe('useTableRows', () => {
 
     fetchMock.mockResolvedValueOnce({ rows: [['b']], done: true });
     await act(() => result.current.loadMore());
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      'sqlite',
-      'tab-1',
-      { profileId: next.p, schema: 'main', table: next.t },
-      9,
-      1,
-      expect.any(AbortSignal),
-      false
-    );
+    expect(fetchMock).toHaveBeenLastCalledWith('tab-1', 9, expect.any(AbortSignal));
     expect(result.current.rows).toEqual([['a'], ['b']]);
   });
 
   it('does not warn when unmounted while loadMore is running', async () => {
     const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const page = deferred<{ rows: (string | null)[][]; done: boolean }>();
+    const page = deferred<Page>();
     fetchMock.mockReturnValueOnce(page.promise);
     const { result, unmount } = mount();
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -249,32 +284,42 @@ describe('useTableRows', () => {
     const second = deferred<Awaited<ReturnType<typeof openTableRows>>>();
     openMock.mockReturnValueOnce(second.promise);
 
-    rerender({ t: 'orders' });
+    rerender({ t: 'orders', d: null });
     second.resolve({ columns: ['x'], rows: [['a']], done: true, cursorId: null });
 
     await waitFor(() => expect(result.current.columns).toEqual(['x']));
     expect(result.current.rows).toEqual([['a']]);
     expect(result.current.hasMore).toBe(false);
-    expect(openMock).toHaveBeenLastCalledWith(
-      'sqlite',
-      'tab-1',
-      { profileId: 'p1', schema: 'main', table: 'orders' },
-      expect.any(AbortSignal)
-    );
+    expect(openMock).toHaveBeenLastCalledWith('tab-1', { ...ref, table: 'orders' }, expect.any(AbortSignal));
   });
 
-  it('gives a resetKey made of the tab and table that changes with the table', async () => {
+  it('reloads the first page when only the database changes', async () => {
     const { result, rerender } = mount();
-    expect(result.current.resetKey).toBe('tab-1|sqlite|p1|main|users');
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.resetKey).toBe('tab-1|sqlite|p1|main|users');
 
-    rerender({ t: 'orders' });
-    expect(result.current.resetKey).toBe('tab-1|sqlite|p1|main|orders');
+    rerender({ t: 'users', d: 'sales' });
+
+    await waitFor(() => expect(openMock).toHaveBeenCalledTimes(2));
+    expect(openMock).toHaveBeenLastCalledWith('tab-1', { ...ref, database: 'sales' }, expect.any(AbortSignal));
     await waitFor(() => expect(result.current.loading).toBe(false));
   });
+
+  it('gives a resetKey made of the tab, profile, database and table that changes with them', async () => {
+    const { result, rerender } = mount();
+    expect(result.current.resetKey).toBe('tab-1|p1||main|users');
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.resetKey).toBe('tab-1|p1||main|users');
+
+    rerender({ t: 'orders', d: null });
+    expect(result.current.resetKey).toBe('tab-1|p1||main|orders');
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    rerender({ t: 'orders', d: 'sales' });
+    expect(result.current.resetKey).toBe('tab-1|p1|sales|main|orders');
+    await waitFor(() => expect(result.current.loading).toBe(false));
+  });
+
   describe('fetch all rows', () => {
-    type Page = { rows: (string | null)[][]; done: boolean };
     const ready = async () => {
       const hook = mount();
       await waitFor(() => expect(hook.result.current.loading).toBe(false));
@@ -286,55 +331,69 @@ describe('useTableRows', () => {
       expect(result.current.fetchAll).toBe(false);
     });
 
-    it('ticking reads every remaining row in one call, appends them and ends the cursor', async () => {
-      fetchMock.mockResolvedValueOnce({ rows: [['3'], ['4'], ['5']], done: true });
+    it('ticking streams the remaining rows of the cursor, appends every page and ends the cursor', async () => {
+      streamMock.mockImplementation(async (_tab, _cursor, _signal, onPage) => {
+        onPage({ rows: [['3'], ['4']], done: false });
+        onPage({ rows: [['5']], done: true });
+        return true;
+      });
       const { result } = await ready();
 
       await act(async () => result.current.setFetchAllRows(true));
 
-      expect(fetchMock).toHaveBeenCalledWith(
-        'sqlite',
-        'tab-1',
-        { profileId: 'p1', schema: 'main', table: 'users' },
-        5,
-        2,
-        expect.any(AbortSignal),
-        true
-      );
+      expect(streamMock).toHaveBeenCalledWith('tab-1', 5, expect.any(AbortSignal), expect.any(Function));
+      expect(fetchMock).not.toHaveBeenCalled();
       expect(result.current).toMatchObject({ fetchAll: true, hasMore: false, loadingMore: false });
       expect(result.current.rows).toEqual([['1'], ['2'], ['3'], ['4'], ['5']]);
+      expect(info).toHaveBeenCalledWith('fetch all stream completed', {
+        duration_ms: expect.any(Number),
+        rows: 3,
+        outcome: 'completed',
+      });
       await act(() => result.current.loadMore());
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(streamMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps hasMore while pages arrive and the stream is still running', async () => {
+      const stream = deferred<boolean>();
+      streamMock.mockReturnValueOnce(stream.promise);
+      const { result } = await ready();
+      act(() => result.current.setFetchAllRows(true));
+
+      act(() => streamOnPage()({ rows: [['3']], done: false }));
+      expect(result.current).toMatchObject({ hasMore: true, loadingMore: true });
+      expect(result.current.rows).toHaveLength(3);
+
+      await act(async () => stream.resolve(true));
     });
 
     it('reports loadingMore while it runs and ignores loadMore meanwhile', async () => {
-      const page = deferred<Page>();
-      fetchMock.mockReturnValueOnce(page.promise);
+      const stream = deferred<boolean>();
+      streamMock.mockReturnValueOnce(stream.promise);
       const { result } = await ready();
 
       act(() => result.current.setFetchAllRows(true));
       expect(result.current).toMatchObject({ fetchAll: true, loadingMore: true });
       await act(() => result.current.loadMore());
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
 
-      await act(async () => page.resolve({ rows: [['3']], done: true }));
+      await act(async () => stream.resolve(true));
       expect(result.current.loadingMore).toBe(false);
-      expect(result.current.rows).toHaveLength(3);
     });
 
-    it('ticking twice does not start a second fetch', async () => {
-      const page = deferred<Page>();
-      fetchMock.mockReturnValueOnce(page.promise);
+    it('ticking twice does not start a second stream', async () => {
+      const stream = deferred<boolean>();
+      streamMock.mockReturnValueOnce(stream.promise);
       const { result } = await ready();
 
       act(() => result.current.setFetchAllRows(true));
       act(() => result.current.setFetchAllRows(true));
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(streamMock).toHaveBeenCalledTimes(1);
 
-      await act(async () => page.resolve({ rows: [], done: true }));
+      await act(async () => stream.resolve(true));
     });
 
-    it('ticking while a normal page loads does not start a second fetch', async () => {
+    it('ticking while a normal page loads does not start a second read', async () => {
       const page = deferred<Page>();
       fetchMock.mockReturnValueOnce(page.promise);
       const { result } = await ready();
@@ -344,7 +403,7 @@ describe('useTableRows', () => {
       });
       act(() => result.current.setFetchAllRows(true));
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock.mock.calls[0][6]).toBe(false);
+      expect(streamMock).not.toHaveBeenCalled();
 
       await act(async () => page.resolve({ rows: [['3']], done: false }));
     });
@@ -355,81 +414,113 @@ describe('useTableRows', () => {
 
       await act(async () => result.current.setFetchAllRows(true));
 
-      expect(fetchMock).not.toHaveBeenCalled();
+      expect(streamMock).not.toHaveBeenCalled();
       expect(result.current.fetchAll).toBe(true);
     });
 
     it('unticking while it runs aborts it, keeps loaded rows and ends the cursor', async () => {
-      const page = deferred<Page>();
-      fetchMock.mockReturnValueOnce(page.promise);
+      const stream = deferred<boolean>();
+      streamMock.mockReturnValueOnce(stream.promise);
       const { result } = await ready();
       act(() => result.current.setFetchAllRows(true));
-      const signal = fetchMock.mock.calls[0][5];
+      const signal = streamSignal();
 
       act(() => result.current.setFetchAllRows(false));
       expect(signal.aborted).toBe(true);
       expect(result.current).toMatchObject({ fetchAll: false, loadingMore: false, hasMore: false });
       expect(result.current.rows).toEqual([['1'], ['2']]);
 
-      await act(async () => page.resolve({ rows: [['late']], done: true }));
+      // Trang về muộn sau khi huỷ bị bỏ qua.
+      act(() => streamOnPage()({ rows: [['late']], done: true }));
+      await act(async () => stream.resolve(false));
       expect(result.current.rows).toEqual([['1'], ['2']]);
       expect(result.current.hasMore).toBe(false);
+      expect(info).toHaveBeenCalledWith(
+        'fetch all stream completed',
+        expect.objectContaining({ outcome: 'cancelled' })
+      );
       await act(() => result.current.loadMore());
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('a new fetch can start after an aborted one and the old one does not clear its loading flag', async () => {
-      const first = deferred<Page>();
-      fetchMock.mockReturnValueOnce(first.promise);
+    it('a new read can start after an aborted one and the old one does not clear its loading flag', async () => {
+      const first = deferred<boolean>();
+      streamMock.mockReturnValueOnce(first.promise);
       const { result } = await ready();
       act(() => result.current.setFetchAllRows(true));
       act(() => result.current.setFetchAllRows(false));
       // Con trỏ đã bị xóa nên đánh dấu lại cũng không đọc được gì; kết quả cũ hoàn tất không được cập nhật state.
       act(() => result.current.setFetchAllRows(true));
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      await act(async () => first.resolve({ rows: [['x']], done: true }));
+      expect(streamMock).toHaveBeenCalledTimes(1);
+      await act(async () => first.resolve(true));
       expect(result.current.rows).toHaveLength(2);
     });
 
-    it('unticking when nothing runs only clears the checkbox', async () => {
-      const { result } = await ready();
-      act(() => result.current.setFetchAllRows(true));
-      await act(async () => result.current.setFetchAllRows(false));
-      expect(result.current).toMatchObject({ fetchAll: false });
-    });
-
-    it('unticking with nothing running keeps hasMore', async () => {
-      openMock.mockResolvedValue(firstPage);
+    it('unticking when nothing runs only clears the checkbox and keeps hasMore', async () => {
       const { result } = await ready();
       act(() => result.current.setFetchAllRows(false));
-      expect(result.current.hasMore).toBe(true);
-      await act(async () => {});
+      expect(result.current).toMatchObject({ fetchAll: false, hasMore: true });
     });
 
-    it('stops asking for more when the read fails, and keeps the rows', async () => {
-      fetchMock.mockResolvedValueOnce(null);
+    it('stops asking for more when the stream ends before the last page, and keeps the rows', async () => {
+      streamMock.mockResolvedValueOnce(false);
       const { result } = await ready();
 
       await act(async () => result.current.setFetchAllRows(true));
 
       expect(result.current.rows).toEqual([['1'], ['2']]);
       expect(result.current).toMatchObject({ hasMore: false, loadingMore: false });
+      expect(info).toHaveBeenCalledWith(
+        'fetch all stream completed',
+        expect.objectContaining({ outcome: 'incomplete' })
+      );
+    });
+
+    it.each([
+      ['an Error', new Error('stream failed'), 'stream failed'],
+      ['a value that is not an Error', 'plain failure', 'plain failure'],
+    ])('toasts and stops when the stream throws %s', async (_n, thrown, description) => {
+      streamMock.mockRejectedValueOnce(thrown);
+      const { result } = await ready();
+
+      await act(async () => result.current.setFetchAllRows(true));
+
+      expect(toast.error).toHaveBeenCalledWith(expect.any(String), { description });
+      expect(result.current).toMatchObject({ hasMore: false, loadingMore: false });
+      expect(result.current.rows).toEqual([['1'], ['2']]);
+      expect(info).toHaveBeenCalledWith('fetch all stream completed', expect.objectContaining({ outcome: 'failed' }));
+    });
+
+    it('does not toast when the stream throws after it was aborted', async () => {
+      const stream = deferred<boolean>();
+      streamMock.mockReturnValueOnce(stream.promise);
+      const { result } = await ready();
+      act(() => result.current.setFetchAllRows(true));
+      act(() => result.current.setFetchAllRows(false));
+
+      await act(async () => stream.reject(new Error('closed')));
+
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(info).toHaveBeenCalledWith(
+        'fetch all stream completed',
+        expect.objectContaining({ outcome: 'cancelled' })
+      );
     });
 
     it('unticks when the table changes', async () => {
-      fetchMock.mockResolvedValueOnce({ rows: [['3']], done: true });
+      streamMock.mockResolvedValueOnce(true);
       const { result, rerender } = await ready();
       await act(async () => result.current.setFetchAllRows(true));
       expect(result.current.fetchAll).toBe(true);
 
-      rerender({ t: 'orders' });
+      rerender({ t: 'orders', d: null });
       expect(result.current.fetchAll).toBe(false);
       await waitFor(() => expect(result.current.loading).toBe(false));
     });
 
     it('refresh reloads the first page, keeps resetKey and unticks fetch all', async () => {
       const { result } = await ready();
-      fetchMock.mockResolvedValueOnce({ rows: [['3']], done: true });
+      streamMock.mockResolvedValueOnce(true);
       await act(async () => result.current.setFetchAllRows(true));
       expect(result.current.fetchAll).toBe(true);
       const key = result.current.resetKey;
@@ -455,7 +546,7 @@ describe('useTableRows', () => {
       act(() => {
         pending = result.current.loadMore();
       });
-      const signal = fetchMock.mock.calls[0][5];
+      const signal = fetchMock.mock.calls[0][2];
       expect(result.current.loadingMore).toBe(true);
 
       act(() => result.current.refresh());
@@ -478,28 +569,20 @@ describe('useTableRows', () => {
 
       await act(() => result.current.loadMore());
 
-      expect(fetchMock).toHaveBeenLastCalledWith(
-        'sqlite',
-        'tab-1',
-        expect.anything(),
-        11,
-        1,
-        expect.any(AbortSignal),
-        false
-      );
+      expect(fetchMock).toHaveBeenLastCalledWith('tab-1', 11, expect.any(AbortSignal));
       expect(result.current.rows).toEqual([['7'], ['8']]);
     });
 
-    it('aborts the read on unmount and drops its rows', async () => {
-      const page = deferred<Page>();
-      fetchMock.mockReturnValueOnce(page.promise);
+    it('aborts the stream on unmount and drops its rows', async () => {
+      const stream = deferred<boolean>();
+      streamMock.mockReturnValueOnce(stream.promise);
       const { result, unmount } = await ready();
       act(() => result.current.setFetchAllRows(true));
-      const signal = fetchMock.mock.calls[0][5];
+      const signal = streamSignal();
 
       unmount();
       expect(signal.aborted).toBe(true);
-      page.resolve({ rows: [['9']], done: true });
+      stream.resolve(false);
       await act(async () => {});
     });
   });

@@ -9,7 +9,9 @@
   },
   "search": {
     "placeholderProfile": "プロファイルを検索",
-    "emptyProfile": "プロファイルが見つかりません"
+    "emptyProfile": "プロファイルが見つかりません",
+    "placeholderDatabase": "データベースを検索",
+    "emptyDatabase": "データベースが見つかりません"
   },
   "result": {
     "title": "結果 {{n}}",

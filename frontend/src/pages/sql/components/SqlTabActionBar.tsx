@@ -10,6 +10,10 @@ type SqlTabActionBarProps = {
   selectedProfileId: string | null;
   profileOptions: { name: string; value: string }[];
   onChangeSelectProfile: (value: string | null) => void;
+  /** Database của profile PostgreSQL; null thì không hiện ô chọn database (SQLite hoặc chưa chọn profile). */
+  databaseOptions: { name: string; value: string }[] | null;
+  selectedDatabase: string | null;
+  onChangeSelectDatabase: (value: string | null) => void;
   onClickConnect: () => void;
   onClickExecute: () => void;
   /** Đang thực thi truy vấn: Execute bị tắt và nút Cancel được hiển thị. */
@@ -17,13 +21,16 @@ type SqlTabActionBarProps = {
   onClickCancel: () => void;
 };
 
-/** Thanh công cụ của tab SQL: chọn hồ sơ, kết nối, thực thi và hủy. */
+/** Thanh công cụ của tab SQL: chọn hồ sơ và database, kết nối, thực thi và hủy. */
 function SqlTabActionBar(props: SqlTabActionBarProps) {
   const {
     isConnected,
     selectedProfileId,
     profileOptions,
     onChangeSelectProfile,
+    databaseOptions,
+    selectedDatabase,
+    onChangeSelectDatabase,
     onClickConnect,
     onClickExecute,
     running,
@@ -41,6 +48,17 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         emptyText={t('search.emptyProfile')}
         style={{ width: '12.5rem' }}
       />
+
+      {databaseOptions && (
+        <Combobox
+          value={selectedDatabase}
+          onChange={onChangeSelectDatabase}
+          data={databaseOptions}
+          searchPlaceholder={t('search.placeholderDatabase')}
+          emptyText={t('search.emptyDatabase')}
+          style={{ width: '10rem' }}
+        />
+      )}
 
       <ActionIcon onClick={onClickConnect} tooltip={t('tooltip.connect')} disabled={isConnected || !selectedProfileId}>
         <PlugZap />

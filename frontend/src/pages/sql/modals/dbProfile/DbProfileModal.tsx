@@ -1,5 +1,6 @@
 import { Divider, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
 import { schemaResolver, useForm } from '@mantine/form';
+import { ChooseAuthFile } from '@wails/S3Browser/internal/handlers/buckethandler';
 import { ChooseDbFile } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { FolderOpen } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
@@ -18,6 +19,7 @@ import SwitchInput from '@/components/inputs/SwitchInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import { INFO_BG_COLOR } from '@/components/modals/modalColors';
 import {
+  CA_FILE_MODES,
   createDbProfileSchema,
   type DbProfileForm,
   getDefaultDbProfileForm,
@@ -63,6 +65,7 @@ export default createMantineModal<DbProfileModalProps, false>(
     });
 
     const provider = form.useWatchValue('provider');
+    const sslMode = form.useWatchValue('sslMode');
 
     form.watch('provider', () => form.clearErrors()); // errors of the other DB type no longer apply
 
@@ -93,6 +96,11 @@ export default createMantineModal<DbProfileModalProps, false>(
     const onClickChooseFile = useCallback(async () => {
       const path = await callIPC(ChooseDbFile, []);
       if (path) form.setFieldValue('filePath', path); // empty = dialog canceled
+    }, [form]);
+
+    const onClickChooseCaFile = useCallback(async () => {
+      const path = await callIPC(ChooseAuthFile, ['ca']);
+      if (path) form.setFieldValue('caFile', path); // empty = dialog canceled
     }, [form]);
 
     return (
@@ -178,7 +186,7 @@ export default createMantineModal<DbProfileModalProps, false>(
                         type="text"
                         label={t('form.label.database')}
                         placeholder={t('form.label.database')}
-                        withAsterisk
+                        description={t('form.description.database')}
                         key={form.key('database')}
                         {...form.getInputProps('database')}
                       />
@@ -208,6 +216,26 @@ export default createMantineModal<DbProfileModalProps, false>(
                         key={form.key('sslMode')}
                         {...form.getInputProps('sslMode')}
                       />
+
+                      {CA_FILE_MODES.includes(sslMode) && (
+                        <FieldInput
+                          type="text"
+                          label={t('form.label.caFile')}
+                          placeholder={t('form.label.caFile')}
+                          description={t('form.description.caFile')}
+                          rightSection={
+                            <ActionIcon
+                              variant="subtle"
+                              onClick={onClickChooseCaFile}
+                              tooltip={t('form.tooltip.chooseFile')}
+                            >
+                              <FolderOpen size="1rem" />
+                            </ActionIcon>
+                          }
+                          key={form.key('caFile')}
+                          {...form.getInputProps('caFile')}
+                        />
+                      )}
                     </>
                   ) : (
                     <>

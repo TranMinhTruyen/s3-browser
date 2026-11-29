@@ -22,6 +22,14 @@ const (
 
 const maxPort = 65535
 
+// defaultSslMode là chế độ TLS khi hồ sơ postgres để trống (mặc định của libpq).
+const defaultSslMode = "prefer"
+
+// sslModes là các chế độ TLS của postgres được chấp nhận.
+var sslModes = map[string]struct{}{
+	"disable": {}, "allow": {}, "prefer": {}, "require": {}, "verify-ca": {}, "verify-full": {},
+}
+
 // errInvalidConfig là nội dung chi tiết của DBE010 khi thiếu trường cấu hình hoặc trường không hợp lệ.
 var errInvalidConfig = errors.New("invalid profile config")
 
@@ -79,14 +87,21 @@ func validateConfig(provider string, cfg models.DbProfileConfig) (models.DbProfi
 		}
 		return models.DbProfileConfig{FilePath: cfg.FilePath, ReadOnly: cfg.ReadOnly}, nil
 	case providerPostgres:
-		if cfg.Host == "" || cfg.Database == "" || cfg.Username == "" {
-			return cfg, fmt.Errorf("%w: host, database and username are required", errInvalidConfig)
+		if cfg.Host == "" || cfg.Username == "" {
+			return cfg, fmt.Errorf("%w: host and username are required", errInvalidConfig)
 		}
 		if cfg.Port < 1 || cfg.Port > maxPort {
 			return cfg, fmt.Errorf("%w: port must be between 1 and %d", errInvalidConfig, maxPort)
 		}
+		if cfg.SslMode == "" {
+			cfg.SslMode = defaultSslMode
+		}
+		if _, ok := sslModes[cfg.SslMode]; !ok {
+			return cfg, fmt.Errorf("%w: unsupported ssl mode %q", errInvalidConfig, cfg.SslMode)
+		}
 		return models.DbProfileConfig{
-			Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username, SslMode: cfg.SslMode,
+			Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
+			SslMode: cfg.SslMode, CaFile: cfg.CaFile,
 		}, nil
 	}
 	return cfg, fmt.Errorf("%w: unsupported provider %q", errInvalidConfig, provider)

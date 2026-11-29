@@ -9,7 +9,9 @@
   },
   "search": {
     "placeholderProfile": "搜索配置文件",
-    "emptyProfile": "未找到配置文件"
+    "emptyProfile": "未找到配置文件",
+    "placeholderDatabase": "搜索数据库",
+    "emptyDatabase": "未找到数据库"
   },
   "result": {
     "title": "结果 {{n}}",

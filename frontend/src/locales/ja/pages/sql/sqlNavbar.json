@@ -5,7 +5,9 @@
     "refresh": "再読み込み",
     "edit": "編集",
     "export": "エクスポート",
-    "delete": "削除"
+    "delete": "削除",
+    "openDatabase": "データベースを開く",
+    "closeDatabase": "データベースを閉じる"
   },
   "tooltip": {
     "connect": "接続",

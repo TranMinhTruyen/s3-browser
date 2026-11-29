@@ -7,7 +7,6 @@ import { callIPC } from '@/common/utils/ipcUtils';
 import i18n from '@/locales/i18n';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { streamCursorRows } from '@/pages/sql/utils/dbObjectSource';
-import { runSql } from '@/pages/sql/utils/sqlToast';
 
 /** Các câu lệnh của lần chạy gần nhất. `runId` thay đổi sau mỗi lần chạy để panel có thể reset state riêng. */
 type RunState = { runId: number; statements: StatementResult[]; cancelled: boolean };
@@ -19,7 +18,7 @@ export const canLoadMore = (statement: StatementResult): boolean =>
   statement.kind === 'rows' && !statement.error && statement.cursorId !== null && !statement.done;
 
 /**
- * Chạy SQL của một tab. SQLite gọi backend (kết nối trước nếu cần); PostgreSQL hiện vẫn dùng dữ liệu giả.
+ * Chạy SQL của một tab trên backend (kết nối profile trước nếu cần), trong `database` của tab (PostgreSQL).
  * Các hàng được lưu ở đây thay vì zustand store: kết quả có thể chứa hơn 100.000 hàng và immer sẽ sao chép, đóng băng
  * chúng sau mỗi trang. Chỉ câu lệnh cuối cùng giữ con trỏ nên `loadMore` luôn tải thêm dữ liệu cho câu đó.
  */
@@ -54,11 +53,11 @@ export function useSqlRunner(tabId: string) {
   );
 
   const run = useCallback(
-    async (profileId: string | null, sql: string) => {
+    async (profileId: string | null, database: string | null, sql: string) => {
       const { getDbProfileById, connectDbProfile } = useDbProfileStore.getState();
       const profile = getDbProfileById(profileId);
-      if (profile?.provider !== 'sqlite') {
-        runSql(profileId, sql);
+      if (!profile) {
+        toast.warning(t('toast.noProfile'));
         return;
       }
       if (!sql.trim()) {
@@ -83,9 +82,13 @@ export function useSqlRunner(tabId: string) {
           // Đã hủy (hoặc đã rời tab) trong lúc kết nối: không chạy câu SQL.
           if (!connected || controller.signal.aborted) return;
         }
-        const output = await callIPC(ExecuteSql, [{ profileId: profile.id, tabId, sql }], {
-          signal: controller.signal,
-        });
+        const output = await callIPC(
+          ExecuteSql,
+          [{ profileId: profile.id, tabId, sql, ...(database === null ? {} : { database }) }],
+          {
+            signal: controller.signal,
+          }
+        );
         if (runRef.current !== controller) return; // a newer run (or leaving the tab) owns the state now
 
         const statements = output?.statements ?? [];

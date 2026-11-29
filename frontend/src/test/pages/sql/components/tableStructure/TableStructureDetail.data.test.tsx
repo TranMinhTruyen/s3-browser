@@ -45,7 +45,7 @@ beforeEach(() => {
 
 describe('TableStructureDetail with the real Data view', () => {
   it('keeps the loaded rows and does not reopen the table when switching Data -> Column -> Data', async () => {
-    useSqlTabStore.getState().openTableTab('s1', 'main', 'users');
+    useSqlTabStore.getState().openTableTab('s1', null, 'main', 'users');
     const { container } = renderWithProviders(<TableStructureDetail tabId={useSqlTabStore.getState().activeTab} />);
 
     await screen.findByText('1');

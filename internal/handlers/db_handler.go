@@ -53,6 +53,24 @@ func (h *DbHandler) DisconnectDb(input models.DbProfileRefInput) models.Output[b
 	return h.db.DisconnectDb(input)
 }
 
+// ListDatabases liệt kê database trên server của hồ sơ postgres đã kết nối.
+func (h *DbHandler) ListDatabases(
+	ctx context.Context,
+	input models.DbProfileRefInput,
+) models.Output[models.ListDatabasesOutput] {
+	return h.db.ListDatabases(ctx, input)
+}
+
+// OpenDatabase mở kết nối riêng tới một database của hồ sơ postgres.
+func (h *DbHandler) OpenDatabase(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
+	return h.db.OpenDatabase(ctx, input)
+}
+
+// CloseDatabase đóng kết nối của một database và các kết nối tab của nó.
+func (h *DbHandler) CloseDatabase(input models.DbProfileRefInput) models.Output[bool] {
+	return h.db.CloseDatabase(input)
+}
+
 // GetSchemaTree đọc cây đối tượng của hồ sơ đã kết nối.
 func (h *DbHandler) GetSchemaTree(
 	ctx context.Context,

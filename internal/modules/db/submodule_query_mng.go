@@ -172,7 +172,7 @@ func (m *submoduleQueryMng) execute(
 	ctx, cancel := withCallContext(ctx, m.app.Context(), queryTimeout)
 	defer cancel()
 
-	connId, err := m.conns.tabConnOf(ctx, input.ProfileId, input.TabId)
+	connId, err := m.conns.tabConnOf(ctx, input.ProfileId, input.Database, input.TabId)
 	if err != nil {
 		if !errors.Is(err, errTabClosed) { // expected when the tab closes while opening
 			logCallFailure(ctx, m.logger, "open tab connection failed", err, "tabId", input.TabId)
@@ -217,7 +217,7 @@ func (m *submoduleQueryMng) openTableRows(
 	ctx, cancel := withCallContext(ctx, m.app.Context(), queryTimeout)
 	defer cancel()
 
-	connId, err := m.conns.tabConnOf(ctx, input.ProfileId, input.TabId)
+	connId, err := m.conns.tabConnOf(ctx, input.ProfileId, input.Database, input.TabId)
 	if err != nil {
 		if !errors.Is(err, errTabClosed) { // expected when the tab closes while opening
 			logCallFailure(ctx, m.logger, "open tab connection failed", err, "tabId", input.TabId)

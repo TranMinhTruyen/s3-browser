@@ -310,6 +310,12 @@ pub struct SchemaNode {
     pub triggers: Vec<NamedOn>,
 }
 
+/// Kết quả `listDatabases`: tên các database của server (đã sắp theo tên).
+#[derive(Serialize)]
+pub struct ListDatabasesResult {
+    pub databases: Vec<String>,
+}
+
 /// Kết quả `schemaTree`.
 #[derive(Serialize)]
 pub struct SchemaTreeResult {

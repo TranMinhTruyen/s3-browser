@@ -2,7 +2,7 @@
 name: planner
 description: Đọc yêu cầu trong một thư mục sprint (sprints/sprint-NN/) của S3Browser, phân tích kỹ yêu cầu và code hiện tại, trả ngay câu hỏi dạng poll khi có điểm mơ hồ, rồi lập plan chi tiết từng bước cho rust-native, go-backend, react-frontend (làm theo không cần hỏi lại hay đoán), kèm phân tích tác động và kịch bản test hồi quy cho các tester, verifier, code-reviewer, đề xuất branch SP-NN/<slug> cho từng yêu cầu, ghi ra sprints/sprint-NN/plan.md. Không sửa code của app.
 model: opus
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Write, Bash, WebFetch
 ---
 

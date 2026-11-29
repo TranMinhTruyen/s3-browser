@@ -9,7 +9,9 @@
   },
   "search": {
     "placeholderProfile": "Profil suchen",
-    "emptyProfile": "Keine Profile gefunden"
+    "emptyProfile": "Keine Profile gefunden",
+    "placeholderDatabase": "Datenbank suchen",
+    "emptyDatabase": "Keine Datenbanken gefunden"
   },
   "result": {
     "title": "Ergebnis {{n}}",

@@ -12,6 +12,7 @@
 - R2: Tối ưu những chỗ tốn RAM nhất theo số đo. Mỗi thay đổi có số đo trước/sau, không làm chậm (`elapsedMs` trang 10.000 dòng vẫn đạt mục 8 của `CLAUDE.md`, list 10.000 object không chậm hơn số đo nền) và không đổi hành vi.
 - R3 (ưu tiên): Giảm RAM ở 4 trạng thái idle: i1 vừa mở, i2 đã xem dữ liệu rồi để yên, i3 sau khi đóng hết tab hoặc ngắt kết nối (≤ i1 + 10%, không tính DLL + tokio, Q9=A), i4 cửa sổ thu nhỏ hoặc chạy nền. Quay lại từ idle hoặc thu nhỏ: restore ≤ 300 ms, thao tác đầu sau idle chậm hơn nền ≤ 100 ms (Q10=A; "nền" là số R1 đo theo Q21=B).
 - R4 (thêm 2026-11-24, người dùng duyệt, sửa lỗi có sẵn): Không để secret và dữ liệu người dùng lọt vào log. Hiện logger của app ở mức DEBUG trong mọi bản build, ghi ra stdout và `app.log`; Wails ghi dòng "Binding call complete" kèm `args` (và `result`) của mọi binding, nên secret key MinIO, mật khẩu DB profile, token, mật khẩu export... nằm trong console và `app.log` của bản production. Cách sửa chờ Q24–Q26. Branch riêng `SP-20/log_no_secret`, làm sau khi `SP-20/mem_bench_fixes` đã có PR. **Cập nhật 2026-11-24: đã làm theo Q24=C, Q26=A (PR #55, chờ merge).**
+- R5 (thêm 2026-11-29, = R4 của `requirement.md`): PostgreSQL thật và cây hiện mọi database kiểu Navicat. Chi tiết ở **mục 9**, branch `SP-20/postgres_navicat_tree`.
 
 ### Hiện trạng đã kiểm trong code
 - **DLL Rust đã được nạp lười.** `internal/modules/db/module.go:88-91` (`NewModule`) chỉ tạo `newSubmoduleNativeMng(logger, loadNative)`. `submodule_native_mng.go:73-86` (`get`) chỉ gọi `loadNative` ở lần gọi native đầu tiên. Lần gọi đó là `open`, khi Connect profile SQLite (`submodule_conn_mng.go:98`). `s3b_init` tạo runtime tokio ở `rust/src/runtime.rs:16-28`, được gọi trong `loadNative` (`native_windows.go:47`). Như vậy ở i1, và kể cả khi đã sang chế độ SQL mà chưa Connect, DLL và tokio chưa được nạp. R1 xác nhận bằng số đo (cờ `dllLoaded` của probe B2). Khi đã nạp thì DLL và runtime ở lại tới lúc thoát app: không có `FreeLibrary` và không có shutdown runtime. Giữ nguyên cách nạp này (Q6=A); R1 đo thời gian Connect đầu.
@@ -401,6 +402,7 @@ Tên branch chưa kiểm với remote (planner không có Bash). `git-flow` ph�
 | SP-20/mem_bench_diag | R1 (theo dõi) | T1, T2 | Giai đoạn 3, branch đầu tiên (Q13=A). Tách từ `origin/SP-20/release` **sau khi PR #54 và #55 đã merge và lượt M1 đã xong** (T1, T2 sửa file do #54 tạo/sửa; tách sớm sẽ thiếu file; không build trên máy đang đo). Không sinh lại bindings. Sau PR này chạy lượt đo M1b |
 | SP-20/idle_memory_trim | R3 | B3, B4, F1 | Giai đoạn 3, sau M1b, làm trước R2 (Q13=A). **Chỉ tạo khi có task qua cổng**: B3 (G-flag hoặc G-gc), F1 (G-gc), B4 (G-gc và G-vis). Sinh lại bindings chỉ khi có B4. Không task nào thì không tạo branch |
 | SP-20/memory_tuning | R2 | F2, B6 | Giai đoạn 3, sau R3. **Chỉ tạo khi có task qua cổng**: F2 (G-dom), B6 (chỉ khi người dùng duyệt sau G-fetchall). F2 và F1 cùng sửa `MainLayout.tsx` ở đoạn khác nhau (F1 thêm một dòng gọi hook, F2 sửa logic `visited`): branch tách từ release không chờ merge nên có thể conflict nhỏ. Không task nào thì không tạo branch |
+| SP-20/postgres_navicat_tree | R5 (= R4 `requirement.md`) | N3, N4, B8, B9, B10, F4–F9 | RG-N3-*, RG-N4-01, RG-B8-01, RG-B9-*, RG-B10-01, RG-F4..F9-* | Thêm 2026-11-29, chi tiết ở mục 9.9. Làm trước và độc lập với giai đoạn 3 của R1–R3 |
 
 ## 6. Thứ tự thực hiện (luôn tuần tự, xong branch này mới sang branch sau)
 **Giai đoạn 1: đo nền** (Q20 đã đổi 2026-11-23, Q23 không còn cần bù; không còn câu hỏi chờ; B2, B1d, B1b, B1a, B1c làm được ngay)
@@ -492,3 +494,986 @@ Tên branch chưa kiểm với remote (planner không có Bash). `git-flow` ph�
 - [ ] R4: Bản production (`go tool wails3 task windows:build`, chạy với `APPDATA` tạm): tạo profile MinIO có secret key, tạo DB profile có mật khẩu, export profile có mật khẩu, chạy `SELECT` trên SQLite → `app.log` và stdout không chứa secret key, mật khẩu, câu SQL hay giá trị ô dữ liệu đã dùng; không có dòng "Binding call complete" (Q24 = A/C/D) hoặc có nhưng `args`/`result` là `"[redacted]"` (Q24 = B).
 - [ ] R4: Bản dev (`go tool wails3 task dev`) vẫn có log Debug của app (Q24 = A/C/D) và mọi dòng "Binding call complete"/"Runtime call" có `args`/`result` là `"[redacted]"` (Q24 = B/C); log Info/Warn/Error của app và lỗi của Wails ở production vẫn được ghi như cũ (trừ Q24 = D: lỗi Wails không còn).
 - [ ] R4 (Q26 = A): Lần đầu chạy bản mới trên máy có `app.log` và backup cũ → các file đó bị xoá và có file đánh dấu; lần chạy sau không xoá log mới.
+
+## 9. R5: PostgreSQL thật và cây mọi database kiểu Navicat (= R4 trong `requirement.md`)
+
+> Thêm ngày 2026-11-29. Trong plan này mã **R4** đã dùng cho việc sửa log (B7, PR #55), nên yêu cầu R4 của `requirement.md` được ghi là **R5**. Mục này làm trước và độc lập với giai đoạn 3 của R1–R3. Trạng thái: **SẴN SÀNG** (không còn câu hỏi mở). Mã mới: câu hỏi Q34+ (chưa dùng), task N3, N4, B8–B10, F4–F9, rủi ro 39+.
+
+### 9.0 Tóm tắt yêu cầu
+- R5: Profile PostgreSQL chạy thật: lưu `config` gồm host, port, database, user, TLS 6 chế độ và `caFile`; secret mã hoá như hiện nay. `ConnectDb`, cây object, cấu trúc bảng và dữ liệu đều thật, bỏ hết mock PostgreSQL.
+- Ô database của profile **không bắt buộc**. Đây là DB dùng để đăng nhập, để trống thì dùng `postgres`, và được mở sẵn khi Connect.
+- Connect xong, cây liệt kê mọi database trên server. Danh sách do Rust đọc qua method mới `listDatabases`, Go chỉ chuyển nguyên kết quả. Database template và database có `datallowconn = false` bị ẩn.
+- Database chưa mở có icon xám và không tải schema. Double click hoặc menu chuột phải **Mở database** sẽ mở một connection riêng tới DB đó, icon chuyển màu và cây tải schema/nhóm như hiện nay. Database đang mở có menu **Đóng database**: đóng connection và cursor của DB đó, thu cây lại, icon về xám.
+- Mỗi database đang mở dùng connection riêng. Không giới hạn số database mở cùng lúc.
+- Toolbar tab SQL có ô chọn database như Navicat. Mặc định là database của node đang chọn, và workspace lưu database của từng tab. Tab SQL và tab TableStructure chạy trên đúng database của tab.
+- Lỗi mở một database chỉ báo lỗi cho DB đó, không ngắt cả profile.
+- Chuỗi mới có đủ 7 ngôn ngữ, UI đúng ở cả 3 cỡ giao diện. Đo `elapsedMs` trang 10.000 dòng PostgreSQL.
+
+### 9.1 Hiện trạng và phân tích tác động
+#### 9.1.1 Hiện trạng đã kiểm trong code (2026-11-29)
+**Rust**
+- `rust/src/drivers/mod.rs:59-67`: `enum Cmd` gồm `Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `Close`.
+  - `needs_schema()` (`:83-88`) và chặn ở `request()` (`:157-163`): mọi lệnh schema trên driver khác `sqlite` trả `invalidRequest` "method not supported by driver" ngay, không gửi tới actor.
+  - `reject_cancelled` (`:91-102`) match đủ mọi biến thể.
+- `rust/src/dispatch.rs:57-102` (`route`): có các method `open`, `close`, `execute`, `fetch`, `schemaTree`, `tableInfo`, `tableRows`; tên lạ trả `invalidRequest` "unknown method".
+- `rust/src/drivers/postgres/actor.rs`:
+  - `:369-380`: `TableRows`/`SchemaTree`/`TableInfo` trả `unsupported()` (`:294-296`).
+  - `execute(session, sql, limits, cancel, cursor_id)` (`:428`) trả `(DbResult<Vec<StatementResult>>, Option<Held>)`; nhánh `Execute` (`:342-363`) gỡ `running` trước khi trả lời rồi `hold`.
+  - `or_cancel` (`:123-133`) đang private.
+  - `Session.client` là private (`:57-65`).
+- `rust/src/drivers/postgres/mod.rs:52-93` (`open`): bắt buộc `host` và `username`. Khi `database` vắng hoặc rỗng thì PostgreSQL dùng tên đăng nhập làm tên DB (`:71-74`), nên Go phải gửi `"postgres"` khi ô database trống.
+- `rust/src/drivers/sqlite/actor.rs:375-410` (`table_rows`): kiểm table tồn tại, chạy `SELECT * FROM "s"."t"` qua `execute`, lấy câu đầu. Đây là mẫu cho PG. `sqlite/schema.rs:45` `quote_ident` nằm trong module private (`sqlite/mod.rs:16` `mod schema;`).
+- `rust/src/protocol/mod.rs`:
+  - `OpenParams` (`:136-163`) đã có `host`, `port: Option<u16>`, `database`, `username`, `password`, `tls: TlsParams{mode, caFile}` (`:119-129`).
+  - Kiểu cây/bảng ở `:296-373`: `SchemaNode`, `ColumnInfo{cid,name,type,notNull,defaultValue,pk}`, `IndexInfo{name,unique,origin,partial,columns}`, `ConstraintInfo{kind:&'static str,name,columns,expression}`, `ForeignKeyInfo{id,columns,refTable,refColumns,onUpdate,onDelete}`, `TableInfoResult{…, ddl}`.
+- `rust/src/drivers/tls.rs:80-91`: `caFile` chỉ dùng ở `verify-ca`/`verify-full`, các mode khác bỏ qua.
+- 4 actor khác (`mysql/actor.rs:305-316`, `sqlserver/actor.rs:427-438`, `mongodb/actor.rs:275-286`, `redis/actor.rs:237-248`) có nhánh `unsupported()` riêng cho từng lệnh schema. Thêm biến thể `Cmd` thì phải thêm nhánh ở cả 6 actor.
+- `rust/tests/dispatch_open.rs`:
+  - `NETWORK_DRIVERS` (`:20-27`) có `postgres`.
+  - Test `schema_methods_are_rejected_on_non_sqlite_drivers_without_reaching_the_actor` (`:600-620`) assert PG bị từ chối.
+  - Danh sách method thiếu `connId` (`:197-204`).
+  - Actor giả `Stub` (`:514-566`) có nhánh `other => other.reject_cancelled()` (`:565`), nên biến thể mới không làm hỏng biên dịch test.
+- Test DB thật `tests/mongo.rs:868`, `mssql.rs:1012`, `mysql.rs:1087`, `redis.rs:714` assert "method not supported by driver" cho lệnh schema; các test này phải giữ nguyên.
+- PG trong test-env là `postgres:17.12` (`test-env/docker-compose.yml:237-238`). `test-env/db-bench.ps1` đo được `-Dbs postgres` (dòng 13, 29).
+
+**Go**
+- `internal/modules/db/submodule_conn_mng.go`:
+  - `mainConn{connId, path, readOnly}` (`:23-27`), `tabConn{profileId, connId}` (`:30-33`).
+  - `openParams{Driver, Path, ReadOnly}` (`:73-77`); `open(ctx, path, readOnly)` gửi `{"driver":"sqlite","path":…,"readOnly":…}` (`:97-100`).
+  - `connect` trả `DBE001` "unsupported provider" khi provider khác sqlite (`:134-137`).
+  - `removeProfile` (`:173-189`), `closeAll` (`:211-225`).
+  - `tabConnOf(ctx, profileId, tabId)` (`:260-308`) mở connection tab bằng `main.path`/`main.readOnly`.
+  - `schemaTree` (`:311-329`) và `tableInfo` (`:332-354`) dùng connection chính.
+  - Submodule không có `KeyManager` (constructor `:54-70`, `module.go:94`).
+- `submodule_profile_mng.go:81-90` (`validateConfig`): postgres bắt buộc host, **database**, username và port 1–65535, giữ `SslMode` nguyên văn. `prepare` (`:111-129`) giữ secret cũ khi ô mật khẩu trống và provider không đổi.
+- `submodule_native_mng.go`: `errorCodeMessage` (`:224-242`) map `openFailed` → `DBE002` "Cannot open database file {path}." `failCall` (`:246-270`) xét theo thứ tự load → huỷ → hết giờ → native → `DBE008`.
+- `submodule_query_mng.go:175`, `:220`: `execute` và `openTableRows` gọi `tabConnOf(ctx, ProfileId, TabId)`. `tabFail` (`:148-163`) trả `DBE014` khi profile chưa kết nối.
+- `module.go:17-62`: mã message tới `DBE015`. Mã mới bắt đầu từ `DBE016`.
+- Model:
+  - `models/db/db_profile_input.go:6-14` `DbProfileConfig` (không có `CaFile`); `:28-30` `DbProfileRefInput{ProfileId}`.
+  - `models/db/query_input.go`: `TableInfoInput`, `ExecuteSqlInput`, `OpenTableRowsInput` (không có database).
+  - `models/setting/tab_output.go:16-21` `SqlTabItem{ID, ProfileID, Query, Table}`.
+  - Alias ở `models/alias.go:161-207`.
+- Chọn file CA: `bucket_handler.go:61-63` `ChooseAuthFile(kind)` với `kind = "ca"` (`modules/bucket/submodule_auth_files.go:32`).
+
+**Frontend**
+- `pages/sql/stores/dbProfileStore.ts:160`, `:169`: `ConnectDb`/`DisconnectDb` chỉ gọi khi `provider === 'sqlite'`. PG chỉ đổi cờ.
+- `stores/dbTreeStore.ts`: `loadTree` (`:46-69`), `database = provider==='sqlite' ? null : config.database` (`:54`).
+- `utils/dbObjectSource.ts`:
+  - `NodeMeta{kind, schema, name, group?}` (`:21`).
+  - `buildTreeNodes(profileId, database|null, schemas)` (`:68-79`): PG có đúng một node database.
+  - Nhánh mock PG ở `:93`, `:106`, `:199-202`, `:222`.
+  - `fetchTableRows` nhận `provider`, `ref`, `loaded` chỉ để dùng mock.
+- Mock PG: `mock/dbObjectMock.ts` và `mock/dbSchemaMock.ts` (chỉ `dbObjectSource.ts` và `SqlTabDetail.tsx:14` import). `utils/sqlToast.ts:22-49` `runSql` là lượt chạy giả của PG. `notifyNoBackend`/`truncateSql` vẫn được `DbProfiles.tsx:306`, `SqlHeaderButtonGroup.tsx` và `SqlMessageList.tsx` dùng.
+- `hooks/useSqlRunner.ts:60-63`: PG đi `runSql`; profile không có cũng đi `runSql` để hiện cảnh báo `toast.noProfile`.
+- `components/SqlTabDetail.tsx:46-51`: PG lấy schema gợi ý từ `getMockSchema`.
+- `components/SqlTabActionBar.tsx:36-43`: Combobox profile rộng `12.5rem`.
+- `stores/sqlTabStore.ts`:
+  - `SqlTab{profileId, table?}` (`:13-16`).
+  - `openTableTab(profileId, schema, name)` dedupe theo profile+schema+name (`:137-157`).
+  - `closeProfileTables` (`:159-190`); `setTabProfile` gọi `CloseDbTab` khi đổi profile (`:192-204`).
+  - `serializeTabs` ghi `{id, profileId, query}` (`:218-230`); `restoreTabs` (`:232-248`).
+  - `useSqlTabPersistence.ts:33-36` lưu lại khi `tabList` đổi.
+- `navbar/DbTreeRow.tsx`:
+  - `KIND_ICON.database` màu violet (`:28-36`).
+  - Double click mở bảng hoặc đóng/mở node (`:66-69`).
+  - `onOpenTable(profileKey, schema, name)` (`:45`).
+- `navbar/DbProfiles.tsx`:
+  - Một menu chuột phải dùng chung, xác định hàng qua `closest('[data-profile-key]')` (`:139-143`). Node cây không có `data-profile-key` nên không có menu (`:246`).
+  - Các mục menu ở `:281-313`. Xác nhận `C000013` khi còn thay đổi chưa commit (`:87-91`).
+- `navbar/DbProfileItem.tsx:32-33`: vị trí PG là `${host}:${port}/${database}`, database trống thì hiện chữ `undefined`.
+- `modals/dbProfile/dbProfileSchema.ts`: database bắt buộc với PG (`:59`); `toDbProfileInput` (`:103-118`) gửi `sslMode` và `secret`.
+- `modals/dbProfile/DbProfileModal.tsx`: ô database `withAsterisk` (`:177-184`); `sslMode` (`:204-210`); gợi ý "disconnectToEdit" chỉ hiện với SQLite (`:123`); nút chọn file dùng `ActionIcon` trong `rightSection` (`:220-229`).
+- `components/tableStructure/TableStructureDetail.tsx`: `ddl` null thì hiện `t('noSource')` (`:131`); gọi `loadTableInfo(provider, …)` ở `:60`.
+- `hooks/useTableRows.ts`: chữ ký `(tabId, provider, profileId, schema, table)` (`:16`); stream Fetch all chỉ khi `sqlite` (`:71`); `loadedRef` (`:32`) chỉ phục vụ mock.
+- Ghi chú: `useSqlRunner.ts:167`, `:178` và `useTableRows.ts:87`, `:122` có `console.info` trong code production, lệch `CLAUDE.md` mục 9 "Console sạch". Lỗi này có sẵn, không thuộc R5 (xem Rủi ro 49).
+- Locale `en`:
+  - `messages/ipcMessage.json:96-111` (nhóm `db`, tới `DBE015`).
+  - `components/modals/confirmModal.json:18-19` (tới `C000014`).
+  - `pages/sql/sqlNavbar.json` (`contextMenu.*`), `pages/sql/sqlTab.json` (`search.*`), `pages/sql/modals/dbProfileModal.json` (`form.*`).
+
+#### 9.1.2 Bảng tác động (symbol đang có bị sửa)
+| Symbol | Vị trí | Loại thay đổi | Nơi gọi (trực tiếp → gián tiếp) | Test sẵn có | Rủi ro |
+|---|---|---|---|---|---|
+| `Cmd`, `Cmd::request`, `Cmd::reject_cancelled`, `needs_schema` → `supported_by` | rust/src/drivers/mod.rs:59-102 | thêm biến thể; chặn theo driver | `drivers::request` ← `dispatch::route` ← `ffi::s3b_call` | tests/dispatch_open.rs, tests/unit/dispatch.rs | medium |
+| `drivers::request` (chặn driver) | rust/src/drivers/mod.rs:157-163 | hành vi: PG nhận lệnh schema, chỉ PG nhận `listDatabases` | `dispatch::route` | tests/dispatch_open.rs:600-640, mongo.rs:868, mssql.rs:1012, mysql.rs:1087, redis.rs:714 | medium |
+| `dispatch::route` | rust/src/dispatch.rs:57-102 | thêm nhánh `listDatabases` | `dispatch` ← `call` ← `s3b_call` | tests/dispatch_open.rs, tests/ffi_protocol.rs | low |
+| `postgres::actor::run` | rust/src/drivers/postgres/actor.rs:300-385 | hành vi: 3 nhánh schema chạy thật, thêm nhánh `ListDatabases` | actor do `postgres::open` spawn | tests/postgres.rs, postgres_binary_vs_text.rs, postgres_tls.rs | high (đường execute/fetch/cancel phải giữ) |
+| `or_cancel` | postgres/actor.rs:123 | chỉ nội bộ: thành `pub(super)` | `execute`, schema mới | như trên | low |
+| actor `sqlite`, `mysql`, `sqlserver`, `mongodb`, `redis` | `*/actor.rs` (nhánh match) | chỉ nội bộ: thêm nhánh `ListDatabases` | — | sqlite_*.rs, mysql.rs, mssql.rs, mongo.rs, redis.rs | low |
+| `openParams`, `submoduleConnMng.open` | submodule_conn_mng.go:73-100 | chữ ký: `open(ctx, p openParams)`; thêm field | `connect`, `tabConnOf` ← `Module.ConnectDb`/`ExecuteSql`/`OpenTableRows` ← handler | (Go không có test commit) | high (JSON SQLite phải giữ nguyên) |
+| `mainConn`, `tabConn` | :23-33 | thêm field | mọi hàm của conn_mng | — | medium |
+| `connect` | :115-162 | hành vi: hỗ trợ postgres, lỗi mở PG ra `DBE016` | `Module.ConnectDb` ← `DbHandler.ConnectDb` | — | high |
+| `removeProfile`, `disconnect`, `closeAll` | :165-225 | hành vi: đóng thêm connection của các DB đang mở | `Module.DisconnectDb`, `profileMng.delete`, `Module.Close` | — | medium |
+| `tabConnOf` | :260-308 | chữ ký: thêm `database` | `queryMng.execute`, `queryMng.openTableRows` ← handler | — | high |
+| `schemaTree`, `tableInfo` | :311-354 | chữ ký/hành vi: theo database | `Module.GetSchemaTree`, `Module.GetTableInfo` ← handler | — | medium |
+| `newSubmoduleConnMng` | :54-70 | chữ ký: thêm `km` | `NewModule` (module.go:94) | — | low |
+| `failCall` | submodule_native_mng.go:246-270 | hành vi: thêm nhánh `openError` → `DBE016` | mọi submodule của `db` | — | medium |
+| `validateConfig` | submodule_profile_mng.go:74-93 | hành vi: database PG không bắt buộc, kiểm `sslMode`, giữ `CaFile` | `prepare` ← `create`/`update` ← handler | — | medium |
+| `DbProfileConfig`, `DbProfileRefInput`, `TableInfoInput`, `ExecuteSqlInput`, `OpenTableRowsInput`, `SqlTabItem` | models/db/*.go, models/setting/tab_output.go | thêm field `omitempty` | bindings → FE | tsc | low |
+| `connectDbProfile`, `disconnectDbProfile` | dbProfileStore.ts:156-172 | hành vi: PG gọi IPC thật | `DbProfiles`, `SqlTabDetail`, `useSqlRunner` | test/pages/sql/stores/dbProfileStore.test.ts | medium |
+| `loadSchemas`, `loadTableInfo`, `openTableRows`, `fetchTableRows`, `TableRef`, `NodeMeta`, `buildTreeNodes` | utils/dbObjectSource.ts | chữ ký: bỏ `provider`, thêm `database` | `dbTreeStore`, `TableStructureDetail`, `useTableRows` ← `DbProfiles`, `TableDataView` | test/pages/sql/utils/dbObjectSource.test.ts | high (args IPC của SQLite phải giữ nguyên) |
+| `useDbTreeStore` (`openProfile`, `refreshProfile`, `dropProfile`, `reset`, kiểu `DbTree`) | stores/dbTreeStore.ts | hành vi: nhánh PG mới, thêm `openDatabase`/`closeDatabase` | `DbProfiles`, `SqlTabDetail` | test/pages/sql/stores/dbTreeStore.test.ts, navbar/DbProfilesTree.test.tsx | high |
+| `useSqlTabStore` (`SqlTab`, `openTableTab`, `closeProfileTables`, `setTabProfile`, `clearProfile`, `serializeTabs`, `restoreTabs`) | stores/sqlTabStore.ts | chữ ký/hành vi: thêm `database` | `DbProfiles`, `SqlTabDetail`, `TableStructureDetail`, `sqlTabPersistence` | stores/sqlTabStore*.test.ts | high |
+| `DbTreeRow` | navbar/DbTreeRow.tsx | props: `onOpenTable` thêm `database`, thêm `onOpenDatabase`; icon theo trạng thái | `DbProfiles` | navbar/DbTreeRow.test.tsx | medium |
+| `DbProfiles` | navbar/DbProfiles.tsx | menu theo node database | `SqlNavbar` | navbar/DbProfiles.test.tsx, DbProfilesTree.test.tsx | medium |
+| `SqlTabDetail`, `SqlTabActionBar` | components/*.tsx | thêm ô database, bỏ mock schema | `SqlTabPage` | components/SqlTabDetail*.test.tsx, SqlTabActionBar.test.tsx | medium |
+| `useSqlRunner.run` | hooks/useSqlRunner.ts:56-103 | chữ ký: `run(profileId, database, sql)`; bỏ `runSql` | `SqlTabDetail` | hooks/useSqlRunner.test.tsx | high |
+| `useTableRows`, `TableDataView`, `TableStructureDetail` | hooks/useTableRows.ts, components/tableStructure/*.tsx | chữ ký: `provider` → `database` | `TableStructureDetail` ← `SqlTabPage` | hooks/useTableRows.test.tsx, tableStructure/*.test.tsx | medium |
+| `createDbProfileSchema`, `toDbProfileInput`, `toFormValues`, `getDefaultDbProfileForm`, `DbProfileForm`, `DbProfileModal` | modals/dbProfile/* | hành vi: database không bắt buộc, thêm `caFile` | `DbProfiles`, `SqlHeaderButtonGroup` | modals/dbProfile/*.test.ts(x) | medium |
+| `getLocation` | navbar/DbProfileItem.tsx:32-33 | hành vi: database trống hiện `postgres` | `DbProfileItem` | navbar/DbProfileItem.test.tsx | low |
+| `runSql` (xoá), `mock/dbObjectMock.ts`, `mock/dbSchemaMock.ts` (xoá) | utils/sqlToast.ts, mock/* | xoá | `useSqlRunner`, `dbObjectSource`, `SqlTabDetail` | sqlToast.test.tsx, mock/*.test.ts | low |
+
+#### 9.1.3 Chọn Go/Rust
+| Chức năng | Lớp | Lý do |
+|---|---|---|
+| Liệt kê database (`listDatabases`), cây object, cấu trúc bảng, DDL, dữ liệu bảng PG | Rust | Mọi việc với DB người dùng do Rust làm (`CLAUDE.md` mục 8); dữ liệu bảng có thể rất lớn (trang 10.000 dòng) |
+| Quản lý connection theo database (map, mở/đóng, chọn connection cho tab), kiểm input, map lỗi sang `DBE<NNN>` | Go | Nhẹ: chỉ giữ vài id connection, không chạm dữ liệu (mục 7: Go là cầu nối) |
+| Lưu `caFile`, cho `database` trống, database của tab SQL trong `tabs.json` | Go | CRUD cấu hình nhẹ |
+
+### 9.2 Câu hỏi
+Không có câu hỏi mở. Các quyết định người dùng đã chốt ngày 2026-11-29 (do orchestrator chuyển lại, không hỏi lại):
+- Sprint-20 chỉ làm PostgreSQL; 5 DB còn lại làm ở sprint-21 R1.
+- DB chưa mở có icon xám và không tải schema. Double click hoặc menu "Mở database" mở connection riêng. "Đóng database" giải phóng connection và cursor.
+- Ô database không bắt buộc (trống thì dùng `postgres`) và được mở sẵn khi Connect.
+- Ẩn DB template: chỉ hiện DB có `datallowconn` và không phải template.
+- Ô chọn database trên toolbar tab SQL, mặc định là node đang chọn; workspace lưu database của tab.
+- Không giới hạn số DB mở cùng lúc.
+- Danh sách DB do Rust đọc (method mới), Go chỉ chuyển kết quả.
+- `git-flow` mang 4 file dependency chưa commit (`frontend/package.json`, `go.mod`, `go.sum`, `rust/Cargo.lock`) sang branch feature R5; `requirement.md` của sprint-20/21 không vào branch feature.
+
+### 9.3 Quyết định kỹ thuật
+- **Ẩn schema hệ thống PG**: bỏ `pg_catalog`, `information_schema`, `pg_toast*`, `pg_temp_*`. Căn cứ: yêu cầu "kiểu Navicat", mà Navicat mặc định không hiện đối tượng hệ thống. Tương tự cây SQLite đang bỏ `sqlite_%` (`sqlite/schema.rs:49`).
+- **Không lọc DB theo quyền CONNECT**: liệt kê mọi DB `datallowconn AND NOT datistemplate`. Căn cứ: tiêu chí "lỗi mở một database (không có quyền…) chỉ báo lỗi cho DB đó", nghĩa là DB không có quyền vẫn hiện trên cây.
+- **DDL của PG do Rust dựng** từ catalog:
+  - Table: `CREATE TABLE` gồm cột và `CONSTRAINT … pg_get_constraintdef`, thêm `PARTITION BY` cho bảng phân vùng, kèm `pg_get_indexdef` của index không thuộc constraint và `pg_get_triggerdef`.
+  - View và materialized view: `pg_get_viewdef`.
+  - Foreign table (`relkind f`): `ddl = null`, tab Source hiện chữ `noSource` có sẵn.
+  - Căn cứ: mock PG hiện có DDL (`dbObjectMock.ts:162`), bỏ mock thì tab Source vẫn phải có nội dung như cũ.
+- **Nhóm cây giữ 4 nhóm** tables/views/indexes/triggers như hiện nay. `relkind r, p, f` vào tables, `v, m` vào views. Căn cứ: "tải schema/nhóm như cây hiện tại".
+- **Database đăng nhập dùng chung connection chính của profile.** Connect mở đúng một connection tới DB đăng nhập. Connection này dùng cho `listDatabases` (Refresh) và cho cây/metadata của DB đăng nhập. "Đóng database" trên DB đăng nhập chỉ đóng các connection tab của DB đó và thu cây lại; connection chính vẫn giữ tới Disconnect vì Refresh còn cần nó. Căn cứ: tránh mở thêm một connection chỉ để liệt kê DB, đúng mục tiêu RAM của R3.
+- **Connection tab không cần DB đang mở trên cây.** `tabConnOf` chỉ cần profile đã Connect rồi mở connection tới database của tab, giống SQLite hiện nay chỉ cần profile Connect (`submodule_conn_mng.go:260-264`). Execute trên DB đã đóng thì mở lại connection tab, cây không tự mở DB đó.
+- **Chọn database trên toolbar làm DB đó mở trên cây** (icon chuyển màu, tải schema), như Navicat. Chỉ làm khi profile đã Connect.
+- **Mặc định database của tab**: khi chọn profile cho tab SQL, database lấy theo node đang chọn trên cây nếu node đó thuộc profile vừa chọn; ngược lại là `null` (DB đăng nhập). Tab mới (`addTab`) vẫn chưa có profile như hiện nay. Căn cứ: quyết định "mặc định là node đang chọn"; không đổi hành vi `addTab` của SQLite.
+- **Đóng database** đóng các tab TableStructure của DB đó, hỏi xác nhận nếu còn thay đổi chưa commit (mã mới `C000015`). Tab SQL giữ nội dung và database đã chọn. Căn cứ: giống Disconnect hiện nay (`DbProfiles.tsx:93-104`: `closeProfileTables`, `C000013`).
+- **Mở/đóng database không có toast thành công**; lỗi do backend báo (`DBE016`, `DBE017`). Căn cứ: Navicat không báo; tránh toast dày khi mở nhiều DB.
+- **Mở DB lỗi ở bước đọc schema** (sau khi `OpenDatabase` thành công): FE gọi `CloseDatabase` rồi đưa node về xám. Bất biến: node "đã mở" trên FE ⇔ backend có connection cho DB đó.
+- **Refresh** (menu profile) liệt kê lại DB rồi tải lại schema của mọi DB đang mở. DB đang mở mà không còn trong danh sách mới vẫn hiện (danh sách là hợp của DB trên server, DB đang mở và DB đăng nhập).
+- **Mật khẩu PG** được giải mã một lần khi Connect, giữ trong `mainConn.params` (chỉ trong RAM) để mở connection tab hoặc DB khác. Không ghi log, không đưa vào message. Căn cứ: memory 2026-11-02 (STS/LDAP giữ secret trong RAM); SQLite đang giữ `path`/`readOnly` của lúc Connect theo cùng cách.
+- **`caFile` chỉ hiện ở `verify-ca`/`verify-full`** và chỉ được gửi ở 2 mode đó. Căn cứ: `tls.rs:87-91` bỏ qua `caFile` ở các mode khác. Chọn file dùng lại binding `ChooseAuthFile("ca")` của `BucketHandler` (`bucket_handler.go:61-63`; hộp thoại không cần kết nối S3).
+- **`sslMode` trống thì là `prefer`** (mặc định của libpq và của FE `dbProfileSchema.ts:79`); giá trị ngoài 6 mode thì `DBE010`.
+- **Không khoá ô PG khi đang kết nối**: menu Edit đã ẩn khi profile đang kết nối (`DbProfiles.tsx:301-305`). Connection đang chạy dùng tham số lúc Connect, sửa profile chỉ có hiệu lực từ lần Connect sau.
+- **Gọi IPC của SQLite giữ nguyên hình dạng args**: key `database` chỉ thêm khi khác `null` (PG). Căn cứ: test cũ của SQLite assert args chính xác.
+- **Lỗi mở connection PG** ra `DBE016` qua kiểu lỗi `openError` bọc `nativeError` (chỉ khi driver không phải sqlite và mã `openFailed`). `failCall` có thêm nhánh này trước nhánh native. SQLite vẫn ra `DBE002 {path}`.
+- **Một branch cho R5**: Rust → Go → FE phụ thuộc nhau theo lớp (hợp đồng mới), không tách branch độc lập được.
+
+### 9.4 Hợp đồng giữa các lớp
+#### 9.4.1 Rust ↔ Go
+- `open` PG (Go gửi), field camelCase:
+  `{"driver":"postgres","path":"","readOnly":false,"host":"db.local","port":5432,"database":"postgres","username":"app","password":"<chỉ trong RAM>","tls":{"mode":"verify-full","caFile":"C:\\ca.pem"}}`
+  - Không có mật khẩu thì bỏ key `password`. Không có `caFile` thì bỏ key `caFile`.
+  - SQLite giữ đúng như cũ: `{"driver":"sqlite","path":"<file>","readOnly":false}` (không có key nào khác).
+- `listDatabases` (mới): params `{"connId":1}` → result `{"databases":["app","postgres","sales"]}` (sắp theo tên).
+  - Chỉ driver `postgres`. Driver khác trả `invalidRequest` "method not supported by driver" (chặn ở `drivers::request`, không tới actor).
+- `schemaTree` PG: params `{"connId":1}` → `{"schemas":[{"name":"public","tables":["orders"],"views":["v_orders"],"indexes":[{"name":"orders_pkey","table":"orders"}],"triggers":[{"name":"trg_audit","table":"orders"}]}]}`.
+  - Schema sắp theo tên; trong mỗi nhóm sắp theo tên; bỏ schema hệ thống (9.3).
+- `tableInfo` PG: params `{"connId":1,"schema":"public","table":"orders"}` → `TableInfoResult` cùng kiểu SQLite:
+  - `cid = attnum - 1`; `type = format_type(atttypid, atttypmod)`; `defaultValue = pg_get_expr(adbin, adrelid)` hoặc `null`; `pk` = vị trí 1-based trong khoá chính, 0 nếu không thuộc khoá chính.
+  - `indexes[].origin`: `"pk"` (index của khoá chính), `"u"` (index của ràng buộc UNIQUE), `"c"` (còn lại). `partial = indpred IS NOT NULL`. `columns` = `pg_get_indexdef(indexrelid, k, true)` với k = 1..`indnkeyatts`.
+  - `constraints[].kind`: `"PRIMARY KEY"` | `"UNIQUE"` | `"CHECK"`. `expression` = `pg_get_expr(conbin, conrelid, true)` chỉ với CHECK, còn lại `null`. Bỏ `contype` khác `p`, `u`, `c` (EXCLUDE, NOT NULL của PG 18).
+  - `foreignKeys[].id` = thứ tự 0..n theo `conname`. `refTable` = `relname` nếu cùng schema, ngược lại `schema.relname`. `onUpdate`/`onDelete` map `a`→`NO ACTION`, `r`→`RESTRICT`, `c`→`CASCADE`, `n`→`SET NULL`, `d`→`SET DEFAULT`.
+  - `ddl` theo 9.3.
+  - Không thấy relation (`relkind` thuộc `r, p, f, v, m`) thì trả `tableNotFound` "table does not exist".
+- `tableRows` PG: params `{"connId":2,"schema":"public","table":"orders","pageSize":10000,"maxPageBytes":16777216}` → một `StatementResult`, cursor giống `execute` (`fetch` lấy tiếp).
+  - Không có table thì trả `tableNotFound`.
+  - SQL chạy: `SELECT * FROM "<schema>"."<table>"` (tên escape bằng cách nhân đôi `"`).
+- Lỗi catalog trả `sqlError` kèm câu báo của server; bị huỷ trả `cancelled` (Go im lặng). Không có mã lỗi Rust mới.
+
+#### 9.4.2 Go ↔ Frontend (binding, model)
+- Model (json camelCase, re-export trong `models/alias.go`):
+  - `DbProfileConfig` thêm `CaFile string \`json:"caFile,omitempty"\`` (postgres).
+  - `DbProfileRefInput`, `TableInfoInput`, `ExecuteSqlInput`, `OpenTableRowsInput` thêm `Database string \`json:"database,omitempty"\``. Rỗng nghĩa là DB đăng nhập (postgres); SQLite bỏ qua field này.
+  - Mới `ListDatabasesOutput{ Databases []string \`json:"databases"\` }` ở `models/db/schema_output.go` → TS class `ListDatabasesOutput` trong `@wails/S3Browser/models`.
+  - `setting.SqlTabItem` thêm `Database string \`json:"database,omitempty"\``.
+- Handler mới (`internal/handlers/db_handler.go`) → TS `@wails/S3Browser/internal/handlers/dbhandler`:
+  - `ListDatabases(ctx context.Context, input models.DbProfileRefInput) models.Output[models.ListDatabasesOutput]`
+  - `OpenDatabase(ctx context.Context, input models.DbProfileRefInput) models.Output[bool]`
+  - `CloseDatabase(input models.DbProfileRefInput) models.Output[bool]`
+- Handler cũ đổi hành vi (chữ ký không đổi):
+  - `ConnectDb` chạy với postgres.
+  - `GetSchemaTree` và `GetTableInfo` theo `database`.
+  - `ExecuteSql` và `OpenTableRows` mở connection tab tới `database`.
+- Event mới: không.
+
+#### 9.4.3 Message code mới
+| Mã | Loại | Nội dung en | Params |
+|---|---|---|---|
+| DBE016 | Error | Cannot connect to database [{database}] on {host}:{port}. | `database`, `host`, `port` (errorDetail = câu báo của Rust, không có mật khẩu) |
+| DBE017 | Error | Database [{database}] is not open. | `database` |
+
+Mã confirm mới (FE, `components/modals/confirmModal.json` → `confirmCode`):
+
+| Mã | Nội dung en | Params |
+|---|---|---|
+| C000015 | Database [{database}] has tables with uncommitted changes. Discard them and continue? | `database` |
+
+#### 9.4.4 Key i18n mới (agent code dịch 6 ngôn ngữ còn lại theo mục i18n của `CLAUDE.md`)
+| Namespace (file) | Key | en | Placeholder |
+|---|---|---|---|
+| ipcMessage (`messages/ipcMessage.json`) | `db.DBE016` | Cannot connect to database [{database}] on {host}:{port}. | `{database}` `{host}` `{port}` |
+| ipcMessage | `db.DBE017` | Database [{database}] is not open. | `{database}` |
+| confirmModal (`components/modals/confirmModal.json`) | `confirmCode.C000015` | Database [{database}] has tables with uncommitted changes. Discard them and continue? | `{database}` |
+| sqlNavbar (`pages/sql/sqlNavbar.json`) | `contextMenu.openDatabase` | Open database | — |
+| sqlNavbar | `contextMenu.closeDatabase` | Close database | — |
+| sqlTab (`pages/sql/sqlTab.json`) | `search.placeholderDatabase` | Search database | — |
+| sqlTab | `search.emptyDatabase` | No databases found | — |
+| dbProfileModal (`pages/sql/modals/dbProfileModal.json`) | `form.label.caFile` | CA certificate file | — |
+| dbProfileModal | `form.description.database` | Database used to sign in; it opens on Connect. Leave empty to use postgres. | — |
+| dbProfileModal | `form.description.caFile` | Leave empty to use the Windows certificate store. | — |
+
+#### 9.4.5 Migration / query
+- Không có migration, không có query sqlc. Cột `config` JSON của `db_profiles` nhận thêm `caFile` và cho phép `database` trống. Hàng cũ vẫn đọc được vì field mới là `omitempty`.
+
+### 9.5 Task native (rust-native)
+#### N3: Method `listDatabases` và cho PG nhận lệnh schema (R5)
+- **Mục tiêu**: Thêm method `listDatabases` cho PG và đổi bộ chặn driver để PG nhận `schemaTree`/`tableInfo`/`tableRows` (phần "danh sách DB do Rust đọc" của R5).
+- **File**:
+  - (sửa) rust/src/protocol/mod.rs
+  - (sửa) rust/src/drivers/mod.rs
+  - (sửa) rust/src/dispatch.rs
+  - (sửa) rust/src/drivers/postgres/actor.rs
+  - (tạo) rust/src/drivers/postgres/schema.rs
+  - (sửa) rust/src/drivers/postgres/mod.rs
+  - (sửa) rust/src/drivers/sqlite/actor.rs
+  - (sửa) rust/src/drivers/mysql/actor.rs
+  - (sửa) rust/src/drivers/sqlserver/actor.rs
+  - (sửa) rust/src/drivers/mongodb/actor.rs
+  - (sửa) rust/src/drivers/redis/actor.rs
+- **Bước thực hiện**:
+  1. `protocol/mod.rs`: thêm `#[derive(Serialize)] pub struct ListDatabasesResult { pub databases: Vec<String> }`, đặt cạnh `SchemaTreeResult`, kèm `///`.
+  2. `drivers/mod.rs`:
+     - Thêm biến thể `ListDatabases(Job<(), ListDatabasesResult>)` vào `Cmd`.
+     - Thêm nhánh tương ứng ở `request()` và `reject_cancelled()`.
+     - Thay `needs_schema(&self) -> bool` bằng `fn supported_by(&self, driver: Option<&str>) -> bool`:
+       - `TableRows | SchemaTree | TableInfo` → `matches!(driver, Some(sqlite::DRIVER | postgres::DRIVER))`.
+       - `ListDatabases` → `driver == Some(postgres::DRIVER)`.
+       - Còn lại → `true`.
+     - Ở `request()` đổi điều kiện `:158` thành `if !cmd.supported_by(reg.conn_driver(conn_id))`, giữ nguyên lỗi `INVALID_REQUEST` "method not supported by driver". Cách này giữ đúng hành vi cũ khi `conn_driver` là `None`.
+     - Sửa `///` của hàm.
+  3. `dispatch.rs` `route`: thêm nhánh `"listDatabases"`. Parse `ConnParams`, gọi `drivers::request(id, p.conn_id, (), Cmd::ListDatabases)`, rồi `ok_response`.
+  4. `postgres/actor.rs`:
+     - Đổi `or_cancel` thành `pub(super)`.
+     - Thêm nhánh `Cmd::ListDatabases(job)` theo thứ tự: chạy `schema::list_databases(&session.client, &job.cancel).await`, rồi `reg.set_running(id, 0)`, rồi `job.reply.send(res)`.
+  5. Tạo `postgres/schema.rs`, có `//!` mô tả vị trí file trong luồng actor → catalog.
+     - Định nghĩa `pub async fn list_databases(client: &Client, cancel: &CancelSignal) -> DbResult<ListDatabasesResult>`.
+     - SQL: `SELECT datname::text FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY datname`, chạy qua `or_cancel(cancel, client.query(sql, &[]))`.
+     - Lỗi server thành `sqlError` (đã có trong `db_error` của `or_cancel`).
+     - Khai báo `mod schema;` ở `postgres/mod.rs`.
+  6. Thêm nhánh `Cmd::ListDatabases(job)` ở 5 actor còn lại:
+     - `mysql`, `sqlserver`, `mongodb`, `redis`: theo đúng mẫu nhánh `SchemaTree` của chính actor đó (trả `unsupported()`, rồi `set_running(id, 0)`).
+     - `sqlite/actor.rs` (không có hàm `unsupported`): trả `DbError::new(INVALID_REQUEST, "method not supported by driver")`. Nhánh này không bao giờ chạy vì đã bị chặn ở `request()`, nhưng cần để `match` đủ biến thể.
+  7. Comment tiếng Việt theo `CLAUDE.md` mục 8, không dùng `unwrap`/`expect`.
+- **Dùng lại**:
+  - `ConnParams`, `drivers::request`, `ok_response`, `or_cancel`, `db_error` (`postgres/actor.rs:114-133`).
+  - Mẫu nhánh `SchemaTree` của từng actor.
+- **Hiệu năng**: không chạm đường nóng. Một query catalog nhỏ (vài trăm dòng tên DB là tối đa).
+- **Hành vi cũ phải giữ**: lệnh schema trên mysql/mariadb/sqlserver/mongodb/redis vẫn bị từ chối "method not supported by driver" mà không tới actor; SQLite vẫn tới actor; execute/fetch trên mọi driver không đổi (RG-N3-01, RG-N3-02).
+- **Không được làm**: không đổi `execute`/`fetch`/`hold`/huỷ của PG; không đổi các driver khác ngoài một nhánh `match`; không thêm crate.
+- **Phụ thuộc**: không.
+- **Tiêu chí xong**:
+  - Gọi `listDatabases` trên connection PG thật trả danh sách không có `template0`/`template1`, sắp theo tên.
+  - Gọi `listDatabases` trên connection SQLite hoặc MySQL trả `invalidRequest` "method not supported by driver".
+  - `cargo clippy --all-targets -D warnings` sạch.
+
+#### N4: Cây object, cấu trúc bảng, DDL và dữ liệu bảng PG (R5)
+- **Mục tiêu**: `schemaTree`, `tableInfo`, `tableRows` chạy thật cho PG (phần "cây, cấu trúc bảng và dữ liệu là thật" của R5).
+- **File**:
+  - (sửa) rust/src/drivers/postgres/schema.rs
+  - (sửa) rust/src/drivers/postgres/actor.rs
+- **Bước thực hiện**:
+  1. `schema.rs` — `fn quote_ident(name: &str) -> String`: bọc tên trong `"` và nhân đôi `"` bên trong. Viết riêng vì module của SQLite là private; chỉ 1 dòng.
+  2. `schema.rs` — `const SYSTEM_FILTER: &str`: điều kiện `n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp\_%'`. Dùng chung cho mọi query cây.
+  3. `schema.rs` — `pub async fn schema_tree(client: &Client, cancel: &CancelSignal) -> DbResult<SchemaTreeResult>`. Chạy 4 query qua `or_cancel`, mọi cột ép kiểu `::text`:
+     - (a) Schema: `SELECT n.nspname::text FROM pg_namespace n WHERE <filter> ORDER BY 1`.
+     - (b) Relation: `SELECT n.nspname::text, c.relname::text, c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p','f','v','m') AND <filter> ORDER BY 1, 2`. `r`/`p`/`f` vào `tables`, `v`/`m` vào `views`.
+     - (c) Index: `SELECT n.nspname::text, i.relname::text, t.relname::text FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid JOIN pg_class t ON t.oid = x.indrelid JOIN pg_namespace n ON n.oid = i.relnamespace WHERE <filter> ORDER BY 1, 2`.
+     - (d) Trigger: `SELECT n.nspname::text, tg.tgname::text, c.relname::text FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT tg.tgisinternal AND <filter> ORDER BY 1, 2`.
+     - Gom (b), (c), (d) vào `SchemaNode` theo tên schema của (a). Schema rỗng vẫn có 4 nhóm rỗng.
+  4. `schema.rs` — `async fn find_relation(client, cancel, schema, table) -> DbResult<Option<Relation>>` với `struct Relation { oid: u32, kind: String, part_key: Option<String>, view_def: Option<String> }`.
+     - SQL có tham số `$1`, `$2` (không ghép chuỗi): `SELECT c.oid, c.relkind::text, CASE WHEN c.relkind = 'p' THEN pg_get_partkeydef(c.oid) END, CASE WHEN c.relkind IN ('v','m') THEN pg_get_viewdef(c.oid, true) END FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r','p','f','v','m')`.
+  5. `schema.rs` — `pub async fn table_info(client, cancel, schema: &str, table: &str) -> DbResult<TableInfoResult>`:
+     - `find_relation` trả `None` → `DbError::new(TABLE_NOT_FOUND, "table does not exist")`.
+     - Các query sau đều theo `oid` (`$1`):
+       - Cột: `pg_attribute a LEFT JOIN pg_attrdef d … LEFT JOIN pg_constraint pk ON pk.conrelid = a.attrelid AND pk.contype = 'p'`, điều kiện `attnum > 0 AND NOT attisdropped`, sắp theo `attnum`. Trả `(attnum - 1)::int8`, `attname::text`, `format_type(...)`, `attnotnull`, `pg_get_expr(d.adbin, d.adrelid)`, `COALESCE(array_position(pk.conkey, a.attnum), 0)::int8`.
+       - Index: như hợp đồng 9.4.1. `columns` lấy bằng `ARRAY(SELECT pg_get_indexdef(x.indexrelid, k, true) FROM generate_series(1, x.indnkeyatts) k)`, sắp theo `relname`.
+       - Constraint: `contype::text`, `conname::text`, mảng tên cột theo `unnest(conkey) WITH ORDINALITY`, `pg_get_expr(conbin, conrelid, true)` với `contype IN ('p','u','c')`, sắp theo `conname`. Map `contype` sang `&'static str` bằng `match`.
+       - FK: `contype = 'f'`, sắp theo `conname`; cột, bảng tham chiếu, cột tham chiếu và action như hợp đồng.
+     - DDL dựng bằng `String::with_capacity`, tên qua `quote_ident`:
+       - `r`/`p`: `CREATE TABLE "s"."t" (\n  "col" type[ NOT NULL][ DEFAULT expr],\n  …,\n  CONSTRAINT "name" <pg_get_constraintdef(oid, true)>\n)`. Constraint lấy từ query `contype IN ('p','u','c','f','x')`, khoá chính đứng trước rồi sắp theo `conname`. Với `p` thêm ` PARTITION BY <part_key>`. Kết thúc bằng `;`.
+       - Sau đó, mỗi dòng một câu kết thúc bằng `;`: các `pg_get_indexdef(indexrelid)` của index không có trong `pg_constraint.conindid` (contype `p`, `u`, `x`), rồi các `pg_get_triggerdef(oid, true)` của trigger `NOT tgisinternal`.
+       - `v`: `CREATE VIEW "s"."v" AS\n<view_def bỏ khoảng trắng và ; ở cuối>;`.
+       - `m`: `CREATE MATERIALIZED VIEW …` theo cùng cách.
+       - `f`: `None`.
+  6. `actor.rs`:
+     - Thay 3 nhánh `unsupported()` (`:369-380`):
+       - `SchemaTree`: `schema::schema_tree(&session.client, &job.cancel)`.
+       - `TableInfo`: `schema::table_info(&session.client, &job.cancel, &job.params.schema, &job.params.table)`.
+       - Hai nhánh này làm theo thứ tự: chạy, rồi `reg.set_running(id, 0)`, rồi `reply.send`.
+     - `TableRows`: thêm `async fn table_rows(session: &mut Session, job: &Job<TableRowsParams, StatementResult>, cursor_id: u64) -> (DbResult<StatementResult>, Option<Held>)` theo mẫu `sqlite/actor.rs:375-410`:
+       - Kiểm `find_relation` (không có thì `tableNotFound`).
+       - Chạy `execute(session, &format!("SELECT * FROM {}.{}", quote_ident(schema), quote_ident(table)), Limits::new(page_size, max_page_bytes), &job.cancel, cursor_id)`.
+       - Lấy câu đầu tiên; câu đó có `error` thì trả `Err`.
+     - Nhánh `TableRows` làm giống hệt nhánh `Execute`: `next_cursor += 1`, `table_rows`, `set_running(id, 0)`, `drop_if_cancelled`, `reply.send`, rồi `hold` nếu còn cursor.
+     - Nếu không còn chỗ dùng thì xoá `unsupported()` của PG (sau bước này không còn chỗ nào gọi).
+  7. Sửa `//!` của `postgres/actor.rs` (bỏ ý "chỉ SQLite có cây"). Comment tiếng Việt theo mục 8.
+- **Dùng lại**:
+  - `execute`, `drop_if_cancelled`, `hold`, `Limits`, `or_cancel` của PG.
+  - Mẫu `sqlite/actor.rs` `table_rows`.
+  - Kiểu `SchemaNode`, `NamedOn`, `ColumnInfo`, `IndexInfo`, `ConstraintInfo`, `ForeignKeyInfo`, `TableInfoResult`.
+- **Hiệu năng**:
+  - `tableRows` đi đúng đường đọc dòng của `execute` (binary protocol, trang 10.000 dòng / 16 MiB), không thêm bản sao.
+  - Cây đọc 4 query gom theo schema, không query theo từng bảng. DB có 10.000 bảng vẫn chỉ 4 round trip trong `metaTimeout` 30 giây của Go.
+- **Hành vi cũ phải giữ**: `execute`/`fetch`/cancel/cursor của PG không đổi (RG-N4-01).
+- **Không được làm**:
+  - Không ghép tên schema/table vào SQL catalog (dùng `$1`, `$2`); chỉ `tableRows` ghép tên đã `quote_ident`.
+  - Không đổi `value.rs`/`array.rs`.
+  - Không log SQL hay dữ liệu.
+- **Phụ thuộc**: N3.
+- **Tiêu chí xong**:
+  - Với DB fixture có bảng có khoá chính nhiều cột, UNIQUE, CHECK, FK sang schema khác, index thường, index partial, trigger, view, materialized view, bảng phân vùng:
+    - `schemaTree` ra đúng nhóm.
+    - `tableInfo` ra đúng các field theo hợp đồng, `ddl` có `CREATE TABLE` (bảng phân vùng có `PARTITION BY`).
+    - `tableRows` trả trang đầu và `fetch` tiếp đủ số dòng.
+  - Bảng không tồn tại trả `tableNotFound`.
+  - Cây không có `pg_catalog`, `information_schema`.
+
+**Test Rust (rust-tester, commit)**: xem 8.1 R5 và RG ở 9.8.
+
+### 9.6 Task backend (go-backend)
+#### B8: Model và cấu hình profile PG (R5)
+- **Mục tiêu**: Profile PG lưu được `caFile`, cho `database` trống, kiểm `sslMode`; thêm field `database` vào các input (phần "lưu config" và "database không bắt buộc" của R5).
+- **File**:
+  - (sửa) models/db/db_profile_input.go
+  - (sửa) models/db/query_input.go
+  - (sửa) models/db/schema_output.go
+  - (sửa) models/alias.go
+  - (sửa) internal/modules/db/submodule_profile_mng.go
+- **Bước thực hiện**:
+  1. `DbProfileConfig`: thêm `CaFile string \`json:"caFile,omitempty"\` // postgres`.
+  2. `DbProfileRefInput`, `TableInfoInput`, `ExecuteSqlInput`, `OpenTableRowsInput`: thêm `Database string \`json:"database,omitempty"\``, kèm doc comment "rỗng = database đăng nhập (postgres); SQLite bỏ qua".
+  3. `schema_output.go`: thêm `ListDatabasesOutput{ Databases []string \`json:"databases"\` }`, kèm doc comment.
+  4. `alias.go`: thêm `ListDatabasesOutput = db.ListDatabasesOutput` vào khối `type (...)` của db.
+  5. `submodule_profile_mng.go`:
+     - Thêm `var sslModes = map[string]struct{}{"disable":{}, "allow":{}, "prefer":{}, "require":{}, "verify-ca":{}, "verify-full":{}}` và hằng `defaultSslMode = "prefer"`.
+     - `validateConfig` nhánh `providerPostgres`:
+       - Chỉ bắt buộc `Host` và `Username`; lỗi ghi `"%w: host and username are required"`.
+       - Port giữ như cũ.
+       - `SslMode` rỗng thì gán `defaultSslMode`. Không thuộc `sslModes` thì trả `fmt.Errorf("%w: unsupported ssl mode %q", errInvalidConfig, cfg.SslMode)`.
+       - Trả `DbProfileConfig{Host, Port, Database, Username, SslMode, CaFile}`.
+     - Nhánh SQLite không đổi.
+- **Dùng lại**: `errInvalidConfig`, `maxPort`, `nameMessage` (DBE010).
+- **Hiệu năng**: không chạm đường nóng.
+- **Hành vi cũ phải giữ**: SQLite thiếu `filePath` thì `DBE010`; PG thiếu host/username hoặc port sai thì `DBE010`; logic giữ secret của `prepare` không đổi (RG-B8-01).
+- **Không được làm**: không đổi `prepare`, `seal`, `chooseFile`, migration hay query sqlc.
+- **Phụ thuộc**: không.
+- **Tiêu chí xong**:
+  - `CreateDbProfile` PG không có database lưu được, `config` không có key `database`.
+  - `sslMode` rỗng lưu thành `prefer`; `sslMode` là `"tls"` trả `DBE010`.
+  - Có `caFile` thì `GetAllDbProfile` trả lại `caFile`.
+
+#### B9: Connection theo database, ListDatabases/OpenDatabase/CloseDatabase (R5)
+- **Mục tiêu**: `ConnectDb` chạy thật cho PG và mỗi database đang mở có connection riêng; cây, metadata và tab chạy theo database (phần chính của R5 ở Go).
+- **File**:
+  - (sửa) internal/modules/db/submodule_conn_mng.go
+  - (sửa) internal/modules/db/submodule_native_mng.go
+  - (sửa) internal/modules/db/submodule_query_mng.go
+  - (sửa) internal/modules/db/module.go
+  - (sửa) internal/handlers/db_handler.go
+  - (sửa) frontend/src/locales/{en,vi,ja,zh-CN,zh-TW,ru,de}/messages/ipcMessage.json
+- **Bước thực hiện**:
+  1. `module.go`:
+     - Thêm `DBE016`, `DBE017` vào khối `var` (comment là nội dung tiếng Việt).
+     - `NewModule` gọi `newSubmoduleConnMng(app, logger, native, q, km)`.
+     - Thêm method public kèm doc comment, mỗi method gọi thẳng xuống conn_mng:
+       - `ListDatabases(ctx, input DbProfileRefInput) Output[ListDatabasesOutput]`
+       - `OpenDatabase(ctx, input DbProfileRefInput) Output[bool]`
+       - `CloseDatabase(input DbProfileRefInput) Output[bool]`
+     - `GetSchemaTree` truyền `input.Database`. Sửa doc của `ConnectDb`/`DisconnectDb`.
+  2. `db_handler.go`: thêm 3 handler mỏng cùng tên và chữ ký ở 9.4.2.
+  3. `submodule_conn_mng.go` — kiểu dữ liệu:
+     - `openParams` = `{Driver \`json:"driver"\`; Path \`json:"path"\`; ReadOnly \`json:"readOnly"\`; Host \`json:"host,omitempty"\`; Port int \`json:"port,omitempty"\`; Database \`json:"database,omitempty"\`; Username \`json:"username,omitempty"\`; Password \`json:"password,omitempty"\`; Tls *tlsParams \`json:"tls,omitempty"\`}`.
+     - `tlsParams` = `{Mode \`json:"mode"\`; CaFile \`json:"caFile,omitempty"\`}`.
+     - Doc comment ghi "chứa mật khẩu: không bao giờ log hay đưa vào message".
+     - `mainConn` = `{connId uint64; params openParams; dbs map[string]uint64}`. `dbs`: PG database đang mở → connId (DB đăng nhập trỏ `connId` chính); SQLite là `nil`.
+     - `tabConn` thêm `database string` (SQLite luôn `""`).
+     - Struct thêm `km *utils.KeyManager`; constructor nhận thêm `km`.
+     - Thêm `const defaultPgDatabase = "postgres"`.
+  4. `profileParams(profile sqlc.DbProfile) (openParams, error)` (mới), dùng `parseConfig`:
+     - sqlite → `{Driver:"sqlite", Path, ReadOnly}`.
+     - postgres → `{Driver:"postgres", Host, Port, Database: cfg.Database hoặc defaultPgDatabase, Username, Password: km.Decrypt(profile.Secret.String) khi Secret.Valid và khác rỗng, Tls: &tlsParams{Mode: cfg.SslMode hoặc "prefer", CaFile: cfg.CaFile}}`.
+     - Provider khác → `errUnsupported` (sentinel mới `errors.New("unsupported provider")`).
+  5. `open(ctx, path, readOnly)` → `open(ctx context.Context, p openParams) (uint64, error)`.
+     - Gọi `callNative[connIdResult](ctx, m.native, "open", p)`.
+     - Nếu `p.Driver != providerSqlite` và lỗi là `*nativeError` có `Code == codeOpenFailed` thì bọc thành `&openError{err, map[string]any{"database": p.Database, "host": p.Host, "port": p.Port}}`.
+     - `openError` là kiểu mới có `Error()` và `Unwrap()`.
+  6. `connect`:
+     - Bỏ chặn provider ở `:134-137`.
+     - Gọi `profileParams`: `errUnsupported` → `DBE001` "unsupported provider" (như cũ); lỗi khác (parse/giải mã) → `DBE012`.
+     - `m.open(ctx, p)`; lỗi → `failCall(ctx, output, err, metaTimeout, map[string]any{"path": p.Path})`. SQLite vẫn ra `DBE002 {path}`, PG ra `DBE016`.
+     - Thành công: `mainConn{connId, params: p, dbs: <PG: map{p.Database: connId}, SQLite: nil>}`.
+     - Xử lý race như cũ.
+  7. Helper mới `dbName(main mainConn, database string) string`: SQLite → `""`; PG → `database` hoặc `main.params.Database` khi rỗng.
+  8. `listDatabases(ctx, profileId)`:
+     - Chưa Connect → `DBE014` (`notConnectedMessage`).
+     - `main.params.Driver != providerPostgres` → `DBE001` "unsupported provider".
+     - Gọi `callNative[models.ListDatabasesOutput](ctx, "listDatabases", connParams{main.connId})` với `withCallContext(…, metaTimeout)`.
+     - Lỗi → `logCallFailure` + `failCall(…, metaTimeout, nil)`.
+  9. `openDatabase(ctx, profileId, database)`:
+     - Chưa Connect → `DBE014`. SQLite → `DBE001`.
+     - `db := dbName(main, database)`; đã có trong `main.dbs` (đọc dưới `RLock`) → `true`.
+     - Ngược lại: `p := main.params; p.Database = db`, gọi `m.open(ctx, p)` (`metaTimeout`); lỗi → `failCall(…, metaTimeout, nil)` (ra `DBE016` với `{database: db}`).
+     - Thành công thì lấy `Lock`:
+       - profile còn và `mains[profileId].connId == main.connId` và `db` chưa có → `dbs[db] = connId`.
+       - Ngược lại nhả lock, rồi đóng connection vừa mở (`closeConns`). Profile đã ngắt thì trả `DBE014`, DB đã có thì trả `true`.
+  10. `closeDatabase(profileId, database)`:
+      - Dưới `Lock`: gỡ `dbs[db]`; nếu khác `main.connId` thì đưa vào danh sách đóng. Gỡ mọi `tabs` có `profileId` và `database == db`, đưa connId vào danh sách. Đánh dấu `closed = true` cho các `pendingOpen` của những tab đó (như `closeTab`).
+      - Nhả lock rồi `closeConns`. Trả `true`; profile chưa Connect cũng trả `true` (không có gì để đóng).
+  11. `removeProfile`: thêm connId của `main.dbs` khác `main.connId`. `closeAll`: thêm connId của mọi `dbs` khác `connId` chính. Đóng ngoài lock như cũ.
+  12. `tabConnOf(ctx, profileId, tabId)` → `tabConnOf(ctx, profileId, database, tabId)`:
+      - `db := dbName(main, database)`; dùng lại khi `tab.profileId == profileId && tab.database == db`.
+      - Mở bằng `p := main.params` (PG: `p.Database = db`).
+      - Đăng ký `tabConn{profileId, database: db, connId}`.
+      - Phần `pendingOpen`/`closed`/`stillConnected`/đóng connection cũ giữ nguyên trình tự `:269-307`.
+  13. `schemaTree(ctx, profileId, database)` và `tableInfo(ctx, input)`:
+      - Lấy connId qua helper mới `dbConnOf(profileId, database) (uint64, error)` dưới `RLock`: SQLite → `main.connId`; PG → `main.dbs[db]`; không có → `errDbNotOpen` (sentinel mới).
+      - `errDbNotOpen` → `ThrowError(NewParamsMessage(Error, Db, DBE017, "", {"database": db}))`. Chưa Connect → `DBE014`. Phần còn lại như cũ.
+  14. `submodule_native_mng.go` `failCall`: thêm `var opened *openError` và nhánh `case errors.As(err, &opened):` đặt sau nhánh `DeadlineExceeded`, trước nhánh native. Trả `ThrowError(NewParamsMessage(Error, Db, DBE016, opened.err.Error(), opened.params))`. Các nhánh khác giữ nguyên thứ tự.
+  15. `submodule_query_mng.go`: `execute` và `openTableRows` gọi `m.conns.tabConnOf(ctx, input.ProfileId, input.Database, input.TabId)`. Phần còn lại không đổi.
+  16. `ipcMessage.json` 7 ngôn ngữ: thêm `db.DBE016`, `db.DBE017` (chữ `en` ở 9.4.3). Bản dịch theo mục i18n của `CLAUDE.md`, giữ placeholder `{database}`, `{host}`, `{port}`.
+- **Dùng lại**:
+  - `withCallContext`, `logCallFailure`, `failCall`, `callNative`, `closeConns`, `notConnectedMessage`, `pendingOpen`, `parseConfig`.
+  - `utils.KeyManager.Decrypt` (`internal/pkg/utils/crypto.go:120`).
+- **Hiệu năng**: không chạm đường đọc dòng (JSON kết quả vẫn đi nguyên `callNativeRaw`). Map và lock chỉ giữ id; đóng connection luôn ngoài lock.
+- **Hành vi cũ phải giữ**:
+  - JSON `open` SQLite đúng như cũ; lỗi SQLite ra `DBE002`/`DBE003` như cũ (RG-B9-01).
+  - Connect lặp lại, race, huỷ im lặng (RG-B9-02).
+  - Disconnect, xoá profile và tắt app đóng đủ connection (RG-B9-03).
+  - Connection tab: dùng lại, đổi profile, `errTabClosed`, `DBE014` (RG-B9-04).
+  - `schemaTree`/`tableInfo` SQLite như cũ (RG-B9-05).
+  - Các nhánh cũ của `failCall` (RG-B9-06).
+- **Không được làm**:
+  - Không log `openParams` hoặc mật khẩu (kể cả ở Debug).
+  - Không đổi `closeTab`, `fetchRows`, `streamFetchAll`, timeout, `pageSize`.
+  - Không decode kết quả `execute`/`tableRows` ngoài cách hiện có.
+  - Không giữ lock khi gọi native.
+- **Phụ thuộc**: B8.
+- **Cần sinh lại bindings**: có. **sqlc**: không.
+- **Tiêu chí xong**:
+  - Profile PG đúng mật khẩu: `ConnectDb` trả `true`. `ListDatabases` trả danh sách. `OpenDatabase{database:"sales"}` mở connection thứ hai; gọi lại lần nữa thì không mở thêm.
+  - `GetSchemaTree{database:"sales"}` trả cây của `sales`. `CloseDatabase{database:"sales"}` đóng connection đó và connection tab của nó; sau đó `GetSchemaTree{database:"sales"}` trả `DBE017`.
+  - Sai mật khẩu → `DBE016` kèm host/port/database, message không chứa mật khẩu.
+  - SQLite Connect/Execute/cây như cũ.
+
+#### B10: Lưu database của tab SQL trong workspace (R5)
+- **Mục tiêu**: `tabs.json` giữ database của tab SQL (phần "workspace lưu database của tab").
+- **File**: (sửa) models/setting/tab_output.go
+- **Bước thực hiện**:
+  1. `SqlTabItem`: thêm `Database string \`json:"database,omitempty"\``, đặt sau `Query`, kèm comment "database đã chọn (postgres); rỗng = database đăng nhập".
+  2. Không đổi `validateTabState` (database tuỳ ý, rỗng hợp lệ).
+- **Dùng lại**: không có code mới.
+- **Hiệu năng**: không chạm đường nóng.
+- **Hành vi cũ phải giữ**: `tabs.json` cũ không có `database` vẫn đọc được; lưu tab không có database thì không ghi key `database` (RG-B10-01).
+- **Không được làm**: không đổi `submodule_tab_mng.go`.
+- **Phụ thuộc**: không.
+- **Cần sinh lại bindings**: có (cùng lượt với B9).
+- **Tiêu chí xong**: `SaveSqlTabState` với tab có `database:"sales"` → `GetTabState` trả lại `"sales"`; file cũ không có key `database` vẫn đọc ra `""`.
+
+### 9.7 Task frontend (react-frontend)
+`react-frontend` làm F4 → F9 liền một lượt. Chữ ký đổi ở F4 làm `tsc` lỗi tạm cho tới F8, nên **`tsc --noEmit` chỉ bắt buộc sạch sau F9**.
+
+#### F4: Nguồn dữ liệu thật, bỏ mock PG (R5)
+- **Mục tiêu**: Mọi lời gọi cây, bảng, dữ liệu và kết nối của PG đi qua backend thật; bỏ mock (phần "bỏ mock của PostgreSQL").
+- **File**:
+  - (sửa) frontend/src/pages/sql/utils/dbObjectSource.ts
+  - (sửa) frontend/src/pages/sql/stores/dbProfileStore.ts
+  - (sửa) frontend/src/pages/sql/utils/sqlToast.ts
+  - (xoá) frontend/src/pages/sql/mock/dbObjectMock.ts
+  - (xoá) frontend/src/pages/sql/mock/dbSchemaMock.ts
+- **Bước thực hiện**:
+  1. `dbObjectSource.ts`:
+     - Bỏ import mock và `Provider`. Sửa comment đầu file (bỏ "PostgreSQL hiện vẫn dùng dữ liệu mock").
+     - `NodeMeta` → `{ kind: NodeKind; database: string | null; schema: string; name: string; group?: GroupKind; state?: DbNodeState }` với `export type DbNodeState = 'closed' | 'loading' | 'ready'` (chỉ dùng cho `kind === 'database'`).
+     - `leaf`, `schemaNode` và node database trong `buildTreeNodes` đều ghi `database` (SQLite `null`). Node database của `buildTreeNodes` có `state: 'ready'`.
+     - Thêm `export const buildDatabaseNodes = (profileId: string, databases: string[], dbs: Partial<Record<string, { status: 'loading' | 'ready'; schemas: DbSchema[] }>>): TreeNodeData[]`:
+       - DB `ready` → `buildTreeNodes(profileId, db, schemas)[0]`.
+       - DB `loading` hoặc chưa có → `{ value: nodeValue(profileId, db), label: db, nodeProps: { kind: 'database', database: db, schema: '', name: db, state: 'loading' | 'closed' } }` (không có `children`).
+     - Thêm `export const databaseOfNode = (profileId: string, value: string): string | null`: trả phần thứ hai của `value.split(SEP)` nếu `isNodeOf(profileId, value)` và phần đó khác rỗng; ngược lại `null`.
+     - `export type DbSchema` (đổi từ `type` nội bộ thành export).
+     - Thêm `export const databaseNodeValue = (profileId: string, database: string): string` trả `profileId + SEP + database` và dùng nó cho `value` của node database trong `buildTreeNodes`/`buildDatabaseNodes` (giá trị giống `nodeValue(profileId, database)` hiện nay).
+     - `TableRef = { profileId: string; database: string | null; schema: string; table: string }` và hàm nội bộ `toInput(ref)` trả `{ profileId, schema, table, ...(ref.database === null ? {} : { database: ref.database }) }`.
+     - Chữ ký mới:
+       - `loadSchemas(profileId, database: string | null, signal, scope)`: gọi `GetSchemaTree` với `[{ profileId, ...(database === null ? {} : { database }) }]`.
+       - `listDatabases(profileId, signal, scope): Promise<string[] | null>` (mới): `callIPC(ListDatabases, [{ profileId }], { signal, scope })` → `output ? (output.databases ?? []) : null`.
+       - `loadTableInfo(ref, signal)`: `GetTableInfo` với `[toInput(ref)]`.
+       - `openTableRows(tabId, ref, signal)`: `OpenTableRows` với `[{ ...toInput(ref), tabId }]`.
+       - `fetchTableRows(tabId, cursorId, signal, all = false)`: `FetchRows` với `[{ tabId, cursorId, all }]`.
+     - `streamCursorRows` không đổi.
+  2. `dbProfileStore.ts`:
+     - `connectDbProfile`/`disconnectDbProfile` gọi `ConnectDb`/`DisconnectDb` với mọi provider (bỏ điều kiện `profile.provider === 'sqlite'`).
+     - Thêm `export const loginDatabase = (profile: DbProfile) => profile.config.database || 'postgres'`.
+     - Sửa comment "giả lập".
+  3. `sqlToast.ts`: xoá `runSql` cùng import `createElement`, `useDbProfileStore`. Giữ `notifyNoBackend`, `truncateSql`.
+  4. Xoá 2 file mock. Kiểm bằng knip rằng không còn import tới chúng.
+- **Dùng lại**: `callIPC`, `streamCursorRows`, `nodeValue`, `isNodeOf`, `buildTreeNodes` sẵn có.
+- **Hiệu năng**: không thêm IPC so với SQLite hiện tại; `buildDatabaseNodes` O(số object) mỗi lần đổi trạng thái DB.
+- **Hành vi cũ phải giữ**: args IPC của SQLite giống hệt cũ (không có key `database`); cây SQLite giữ cấu trúc (RG-F4-01, RG-F4-02); connect/disconnect SQLite và chống bấm đôi `busy` (RG-F4-03).
+- **Không được làm**: không đổi `streamCursorRows`, `listTableNames`, `isNodeOf`; không xoá `notifyNoBackend`/`truncateSql`.
+- **Phụ thuộc**: B9 (bindings).
+- **Tiêu chí xong**:
+  - Grep `dbObjectMock|dbSchemaMock|runSql|getMock` trong `frontend/src` (không tính test) không còn kết quả.
+  - Profile PG khi Connect gọi `ConnectDb`.
+
+#### F5: Store cây cho PG: liệt kê, mở, đóng database (R5)
+- **Mục tiêu**: Cây PG liệt kê mọi database, mở/đóng từng database và tải schema theo DB (phần cây kiểu Navicat).
+- **File**: (sửa) frontend/src/pages/sql/stores/dbTreeStore.ts
+- **Bước thực hiện**:
+  1. Kiểu:
+     - `type DbDatabase = { status: 'loading' | 'ready'; schemas: DbSchema[]; tableNames: string[] }`.
+     - `DbTree` thêm `databases: string[]` (PG; SQLite `[]`) và `dbs: Partial<Record<string, DbDatabase>>` (PG; SQLite `{}`).
+     - Mọi chỗ tạo `DbTree` đặt đủ 2 field (giá trị đầu `[]` và `{}`).
+  2. Thêm action:
+     - `openDatabase: (profileId: string, database: string) => Promise<boolean>`.
+     - `closeDatabase: (profileId: string, database: string) => Promise<boolean>`.
+     - Mỗi action có `///`-style JSDoc.
+  3. `loads` giữ key là `profileId` cho lượt liệt kê và `nodeValue` của DB (`${profileId}\u001f${database}`, ghép bằng hằng SEP qua helper mới export `databaseNodeValue(profileId, database)` ở `dbObjectSource.ts`) cho lượt tải schema của DB.
+  4. Hàm nội bộ `rebuild(state, profileId)`: `tree.nodes = buildDatabaseNodes(profileId, tree.databases, tree.dbs)`.
+  5. `loadTree(profile)`:
+     - Nhánh `sqlite` giữ nguyên như hiện nay (`loadSchemas(profileId, null, …)`).
+     - Nhánh `postgres` (theo trình tự):
+       - (a) `listDatabases(profileId, controller.signal, \`${SCOPE}/load/${profileId}\`)`, rồi `if (controller.signal.aborted) return`.
+       - (b) `null` → `status: 'error'` như SQLite.
+       - (c) Ngược lại `databases` = mảng đã sắp của hợp (danh sách, `Object.keys(tree.dbs)` hiện có, `loginDatabase(profile)`). Đặt `status: 'ready'`, giữ `dbs` hiện có, `rebuild`.
+       - (d) Gọi `void get().openDatabase(profileId, loginDatabase(profile))` khi DB đăng nhập chưa có trong `dbs`.
+       - (e) Với `refreshProfile`: mọi DB đang `ready` được tải lại schema bằng `loadDbSchemas` (bước 6), không gọi `OpenDatabase` lại.
+  6. Hàm nội bộ `loadDbSchemas(profileId, database)`:
+     - `loadSchemas(profileId, database, signal, \`${SCOPE}/load/${key}\`)`, rồi kiểm `aborted`.
+     - `null` → gọi `callIPC(CloseDatabase, [{ profileId, database }], { showMessage: false })`, xoá `dbs[database]`, `rebuild`, trả `false`.
+     - Có → `dbs[database] = { status: 'ready', schemas, tableNames: listTableNames(schemas) }`, `expanded[databaseNodeValue] = true`, `rebuild`, trả `true`.
+  7. `openDatabase(profileId, database)`:
+     - Profile không `isConnected`, không có tree, hoặc `dbs[database]` đang có → trả `dbs[database]?.status === 'ready'`.
+     - Đặt `dbs[database] = { status: 'loading', schemas: [], tableNames: [] }` và `rebuild`.
+     - `callIPC(OpenDatabase, [{ profileId, database }], { signal, scope })`, rồi kiểm `aborted`. `null` → xoá `dbs[database]`, `rebuild`, trả `false` (backend đã hiện toast `DBE016`).
+     - Gọi `loadDbSchemas`.
+  8. `closeDatabase(profileId, database)`:
+     - Huỷ lượt tải của DB.
+     - `callIPC(CloseDatabase, [{ profileId, database }])`; `null` → trả `false`.
+     - Xoá `dbs[database]`, các `expanded` có tiền tố `databaseNodeValue + SEP` và chính node DB. `selected` thuộc DB đó thì về `null`. `rebuild`, trả `true`.
+  9. `refreshProfile`: nhánh PG đặt `status: 'loading'` nhưng **giữ** `databases` và `dbs`, rồi `loadTree`. Nhánh SQLite như cũ.
+  10. `dropProfile`/`reset`: huỷ thêm mọi lượt tải có key thuộc profile (`isNodeOf(profileId, key)`).
+  11. Mỗi `set` dùng tên action dạng `${SCOPE}/openDatabase`, `${SCOPE}/closeDatabase`, `${SCOPE}/databaseLoaded`.
+- **Dùng lại**:
+  - `listTableNames`, `isNodeOf`, `buildTreeNodes`/`buildDatabaseNodes`, `loginDatabase` (F4).
+  - Mẫu `loads` + `AbortController` hiện có.
+- **Hiệu năng**:
+  - Chỉ DB được mở mới tải schema.
+  - `rebuild` chỉ chạy cho đúng profile.
+  - Selector ở component phải hẹp (F7, F8).
+- **Hành vi cũ phải giữ**: SQLite `openProfile`/`refreshProfile`/`closeProfile`/`toggleProfile`/`toggleNode`/`selectNode`/`dropProfile`/`reset` như cũ (RG-F5-01).
+- **Không được làm**: không đổi nhánh SQLite của `loadTree`; không gọi IPC trong `toggleNode`/`selectNode`.
+- **Phụ thuộc**: F4.
+- **Tiêu chí xong**:
+  - `openProfile` của PG gọi `ListDatabases` rồi `OpenDatabase` + `GetSchemaTree` cho DB đăng nhập. `nodes` có mọi DB; DB đăng nhập `state: 'ready'` có con, DB khác `state: 'closed'`.
+  - `openDatabase` lỗi → DB về `closed`.
+  - `closeDatabase` → DB về `closed`, không còn con.
+
+#### F6: Store tab SQL có database (R5)
+- **Mục tiêu**: Mỗi tab SQL/TableStructure biết database của nó, lưu vào workspace (phần "chạy đúng database" và "workspace lưu database").
+- **File**: (sửa) frontend/src/pages/sql/stores/sqlTabStore.ts
+- **Bước thực hiện**:
+  1. `SqlTab` thêm `database: string | null` (SQLite luôn `null`; PG `null` = DB đăng nhập). `newTab()` trả `{ profileId: null, database: null }`.
+  2. `openTableTab(profileId, schema, name)` → `openTableTab(profileId: string, database: string | null, schema: string, name: string)`. Dedupe thêm điều kiện `tab.database === database`; tab mới có `database`.
+  3. `closeProfileTables(profileId)` → `closeProfileTables(profileId: string, database?: string)`. Khi có `database` thì chỉ đóng tab TableStructure có `tab.database === database`; còn lại (kể cả tạo tab SQL mới khi hết tab, chọn tab kế bên, `CloseDbTab`) giữ nguyên.
+  4. `setTabProfile(tabId, profileId)` → `setTabProfile(tabId: string, profileId: string | null, database: string | null = null)`: gán cả `profileId` và `database`. Gọi `CloseDbTab` khi profile **hoặc** database khác trước.
+  5. Action mới `setTabDatabase: (tabId: string, database: string | null) => void`: không đổi thì return; gán `database` (action `${SCOPE}/setTabDatabase`); có `previous` profile thì gọi `CloseDbTab` để giải phóng connection cũ ngay.
+  6. `clearProfile`: đặt thêm `tab.database = null`.
+  7. `serializeTabs`: mỗi tab thêm `...(tab.database ? { database: tab.database } : {})`, để tab không có database cho ra JSON như cũ.
+  8. `restoreTabs`: `database: tab.database || null`.
+- **Dùng lại**: `removeTab`, `canClose`, mẫu `CloseDbTab` sẵn có.
+- **Hiệu năng**: không chạm đường nóng.
+- **Hành vi cũ phải giữ**: dedupe và đóng tab bảng, chọn tab kế bên, tạo tab SQL khi hết tab, `serializeTabs`/`restoreTabs` của tab không có database, `CloseDbTab` khi đổi profile (RG-F6-01, RG-F6-02).
+- **Không được làm**: không đổi `closeTab`, `moveTab`, `addTab`, `setQuery`.
+- **Phụ thuộc**: không (cùng branch, sau F4 theo thứ tự làm).
+- **Tiêu chí xong**:
+  - `openTableTab('p', 'sales', 'public', 'orders')` rồi `openTableTab('p', 'app', 'public', 'orders')` tạo 2 tab.
+  - `closeProfileTables('p', 'sales')` chỉ đóng tab của `sales`.
+  - `serializeTabs` của tab `database: 'sales'` có `database: 'sales'`.
+
+#### F7: Cây: icon xám/màu, double click mở DB, menu Mở/Đóng database (R5)
+- **Mục tiêu**: Người dùng thấy và thao tác database trên cây như Navicat.
+- **File**:
+  - (sửa) frontend/src/pages/sql/navbar/DbTreeRow.tsx
+  - (sửa) frontend/src/pages/sql/navbar/DbProfiles.tsx
+  - (sửa) frontend/src/locales/{en,vi,ja,zh-CN,zh-TW,ru,de}/pages/sql/sqlNavbar.json
+  - (sửa) frontend/src/locales/{7 ngôn ngữ}/components/modals/confirmModal.json
+- **Bước thực hiện**:
+  1. `DbTreeRow.tsx`:
+     - Props:
+       - `onOpenTable: (profileKey: string, database: string | null, schema: string, name: string) => void`.
+       - Thêm `onOpenDatabase: (profileKey: string, database: string) => void` (phải ổn định, do cha quản lý).
+     - Màu icon: node `database` có `meta.state !== 'ready'` dùng `var(--mantine-color-dimmed)`; `ready` giữ `KIND_ICON.database.color` (violet).
+     - `meta.state === 'loading'`: trong span `classes.chevron` hiện `<Loader size="0.75rem" />` thay cho chevron.
+     - Node `database` thêm thuộc tính `data-profile-key={profileKey}` và `data-database={meta.name}` trên div gốc của hàng.
+     - `onDoubleClickRow`:
+       - `table` → `onOpenTable(profileKey, meta.database, meta.schema, meta.name)`.
+       - `database` với `state === 'closed'` → `onOpenDatabase(profileKey, meta.name)`.
+       - `database` với `state === 'loading'` → không làm gì.
+       - Còn lại: có con thì toggle như cũ.
+  2. `DbProfiles.tsx`:
+     - State `const [menuDb, setMenuDb] = useState<string | null>(null)`.
+     - Action của store (selector hẹp, tham chiếu ổn định): `const openTreeDatabase = useDbTreeStore(s => s.openDatabase)`, `const closeTreeDatabase = useDbTreeStore(s => s.closeDatabase)`.
+     - `onContextMenuRows`: lấy phần tử `closest('[data-profile-key]')`, `setMenuKey(key)` và `setMenuDb(row.dataset.database ?? null)`.
+     - `onChangeMenu(false)` đặt cả hai về `null`.
+     - Selector hẹp `menuDbStatus = useDbTreeStore(s => menuKey && menuDb !== null ? (s.trees[menuKey]?.dbs[menuDb]?.status ?? 'closed') : null)`.
+     - Dropdown: `menuDb !== null` thì chỉ hiện mục database:
+       - `closed`: `Menu.Item` `leftSection={<PlugZap size="1rem" />}` "contextMenu.openDatabase".
+       - `loading`: cùng mục nhưng `disabled`.
+       - `ready`: `Menu.Item` `leftSection={<Unplug size="1rem" />}` `color="var(--mantine-color-red-6)"` "contextMenu.closeDatabase".
+       - `menuDb === null` thì giữ nguyên mọi mục cũ.
+     - Handler:
+       - `onClickMenuOpenDatabase`: gọi `openTreeDatabase(menuKey, menuDb)`.
+       - `onClickCloseDatabase(key, database)` (bọc `useCallback`), theo trình tự: (a) có tab TableStructure với `profileId === key && database === database && table && isTableDirty(id)` thì `ConfirmModal.show({ type: 'warning', confirmCode: 'C000015', params: { database } })`, không đồng ý thì return; (b) `await closeTreeDatabase(key, database)`, `false` thì return; (c) `closeProfileTables(key, database)`.
+       - `onClickMenuCloseDatabase` gọi handler trên.
+     - Truyền `onOpenDatabase={openTreeDatabase}` (action của store, ổn định) cho `DbTreeRow`.
+     - `onOpenTable={openTableTab}` giữ nguyên (chữ ký mới).
+  3. Locale: thêm `contextMenu.openDatabase`, `contextMenu.closeDatabase` vào `sqlNavbar.json` và `confirmCode.C000015` vào `confirmModal.json`, đủ 7 ngôn ngữ.
+- **Dùng lại**:
+  - Menu dùng chung và `ConfirmModal`, `isTableDirty`, `Loader` của Mantine.
+  - Icon `PlugZap`/`Unplug` đang dùng cho Connect/Disconnect.
+- **Hiệu năng**:
+  - `DbTreeRow` vẫn `memo`; handler mới ổn định.
+  - `menuDbStatus` là selector giá trị nguyên thuỷ, không select nguyên object.
+  - Danh sách vẫn virtualize, `estimateSize` không đổi.
+- **3 cỡ giao diện**:
+  - Hàng giữ `NODE_HEIGHT` × scale làm tròn.
+  - Loader `0.75rem` nằm gọn trong span chevron (rộng theo icon `1rem`), không đẩy chữ.
+  - Màu xám dùng biến theme (light/dark).
+  - Menu rộng `12.5rem` như cũ; chữ menu dài (de/ru) xuống dòng theo `Menu.Item` mặc định.
+  - Kiểm bằng Playwright ở root 14/16/18px (cây có DB xám, DB đang mở và DB đang tải).
+- **Hành vi cũ phải giữ**:
+  - Menu profile (Connect/Disconnect/Refresh/Edit/Export/Delete) và xác nhận `C000013`/`C000003`/`C000002`.
+  - Double click bảng mở tab; double click node có con thì toggle.
+  - Click chọn node; chevron toggle (RG-F7-01, RG-F7-02).
+- **Không được làm**: không đổi `DbProfileItem` (trừ F9), `DbTreeStatusRow`, `getRowHeight`, `CARD_GAP`, `TREE_PADDING`.
+- **Phụ thuộc**: F5, F6.
+- **Tiêu chí xong**:
+  - Double click DB xám → node hiện loader rồi icon violet và có con.
+  - Chuột phải DB đang mở → "Close database" → node xám, tab TableStructure của DB đó đóng (có xác nhận khi còn thay đổi chưa commit).
+  - Chuột phải card profile vẫn ra menu cũ.
+
+#### F8: Toolbar chọn database, chạy SQL/TableStructure theo database (R5)
+- **Mục tiêu**: Tab SQL có ô chọn database và chạy đúng DB; tab TableStructure đọc cấu trúc và dữ liệu đúng DB.
+- **File**:
+  - (sửa) frontend/src/pages/sql/components/SqlTabActionBar.tsx
+  - (sửa) frontend/src/pages/sql/components/SqlTabDetail.tsx
+  - (sửa) frontend/src/pages/sql/hooks/useSqlRunner.ts
+  - (sửa) frontend/src/pages/sql/hooks/useTableRows.ts
+  - (sửa) frontend/src/pages/sql/components/tableStructure/TableDataView.tsx
+  - (sửa) frontend/src/pages/sql/components/tableStructure/TableStructureDetail.tsx
+  - (sửa) frontend/src/locales/{7 ngôn ngữ}/pages/sql/sqlTab.json
+- **Bước thực hiện**:
+  1. `SqlTabActionBar.tsx`:
+     - Thêm props `databaseOptions: { name: string; value: string }[] | null`, `selectedDatabase: string | null`, `onChangeSelectDatabase: (value: string | null) => void`.
+     - `databaseOptions !== null` thì render `Combobox` thứ hai ngay sau Combobox profile, trước nút Connect: `value={selectedDatabase}`, `data={databaseOptions}`, `searchPlaceholder={t('search.placeholderDatabase')}`, `emptyText={t('search.emptyDatabase')}`, `style={{ width: '10rem' }}`.
+     - `null` thì không render (SQLite hoặc chưa chọn profile).
+  2. `SqlTabDetail.tsx`:
+     - Bỏ import `getMockSchema`.
+     - Selector hẹp:
+       - `tabDatabase = useSqlTabStore(s => s.tabList[tabId]?.database ?? null)`.
+       - `loginDb = useDbProfileStore(s => { const p = selectedProfileId ? s.dbProfiles[selectedProfileId] : undefined; return p?.provider === 'postgres' ? loginDatabase(p) : null; })`.
+       - `databases = useDbTreeStore(s => selectedProfileId ? s.trees[selectedProfileId]?.databases : undefined)`.
+     - `effectiveDb = loginDb === null ? null : (tabDatabase ?? loginDb)`.
+     - `tableNames = useDbTreeStore(s => !selectedProfileId ? undefined : effectiveDb === null ? s.trees[selectedProfileId]?.tableNames : s.trees[selectedProfileId]?.dbs[effectiveDb]?.tableNames)`.
+     - `schema = useMemo(() => toNamespace(tableNames), [tableNames])`.
+     - `databaseOptions = useMemo`: `effectiveDb === null` → `null`; ngược lại lấy `(databases?.length ? databases : [effectiveDb])` rồi map `{ name, value }`.
+     - `onChangeSelectProfile(value)`:
+       - Khác profile cũ thì `detach()`.
+       - `const selected = useDbTreeStore.getState().selected`.
+       - `db = value && selected ? databaseOfNode(value, selected) : null`.
+       - `setTabProfile(tabId, value, db)`.
+     - `onChangeSelectDatabase(value)` (mới, `useCallback`):
+       - `!value || value === effectiveDb` → return.
+       - `detach()`, rồi `setTabDatabase(tabId, value)`.
+       - Profile đang `isConnected` thì `void useDbTreeStore.getState().openDatabase(selectedProfileId, value)`.
+     - `onClickExecute`/`onExecuteShortcut` gọi `run(selectedProfileId, effectiveDb, sql)`.
+  3. `useSqlRunner.ts` `run(profileId, sql)` → `run(profileId: string | null, database: string | null, sql: string)`:
+     - Bỏ import `runSql`.
+     - Profile không tồn tại → `toast.warning(t('toast.noProfile'))`, return.
+     - SQL rỗng → cảnh báo `toast.emptySql` như cũ.
+     - Bỏ nhánh provider.
+     - Args `ExecuteSql`: `[{ profileId: profile.id, tabId, sql, ...(database === null ? {} : { database }) }]`.
+     - Phần auto-connect, abort và `runRef` giữ nguyên trình tự.
+     - Sửa JSDoc đầu hook.
+  4. `useTableRows.ts` `useTableRows(tabId, provider, profileId, schema, table)` → `useTableRows(tabId: string, profileId: string, database: string | null, schema: string, table: string)`:
+     - `key = \`${tabId}|${profileId}|${database ?? ''}|${schema}|${table}\``.
+     - Gọi `openTableRows(tabId, { profileId, database, schema, table }, signal)` và `fetchTableRows(tabId, cursorId, signal, all)`.
+     - Bỏ `loadedRef`. `measureStream` → `all` (stream cho mọi provider).
+     - Deps của effect và `useCallback` thay `provider` bằng `database`.
+     - Không đổi phần `console.info` có sẵn.
+  5. `TableDataView.tsx`: prop `provider: Provider` → `database: string | null`, truyền vào `useTableRows`.
+  6. `TableStructureDetail.tsx`:
+     - Thêm selector `database = useSqlTabStore(s => s.tabList[tabId]?.database ?? null)`.
+     - `loadTableInfo({ profileId, database, schema, table }, signal)`; deps thêm `database`.
+     - Truyền `database` cho `TableDataView`. Giữ `provider` chỉ cho điều kiện render.
+  7. Locale: thêm `search.placeholderDatabase`, `search.emptyDatabase` vào `sqlTab.json`, đủ 7 ngôn ngữ.
+- **Dùng lại**:
+  - `Combobox` (`components/inputs/combobox/Combobox`), `toNamespace`.
+  - `databaseOfNode`, `loginDatabase` (F4); `setTabDatabase`, `setTabProfile` (F6); `openDatabase` (F5).
+- **Hiệu năng**:
+  - Selector trả giá trị nguyên thuỷ hoặc mảng tham chiếu ổn định từ store.
+  - Gợi ý SQL chỉ tính lại khi `tableNames` của DB đó đổi.
+  - Fetch all của PG đi stream `db-fetch-rows` như SQLite.
+- **3 cỡ giao diện**:
+  - Combobox database rộng `10rem` (rem) cạnh Combobox `12.5rem`; `Group` mặc định `wrap` nên toolbar hẹp ở large thì xuống dòng, không tràn.
+  - Tên DB dài được Combobox cắt như ô profile.
+  - Kiểm bằng Playwright ở root 14/16/18px với tên DB 40 ký tự.
+- **Hành vi cũ phải giữ**:
+  - SQLite không có ô database; chạy SQL, auto-connect, huỷ, load more, Fetch all, `detach` khi đổi profile; Ctrl+E không profile → `toast.noProfile` (RG-F8-01, RG-F8-02).
+  - TableStructure SQLite: trang đầu, cuộn tải thêm, Fetch all, Refresh, các tab Column/Index/Constraint/FK/Source (RG-F8-03).
+- **Không được làm**:
+  - Không đổi `SqlResultPanel`, `SqlEditor`, `FindReplacePanel`, `useTableEdits`.
+  - Không gỡ hay thêm `console.info` (ngoài phạm vi, Rủi ro 49).
+- **Phụ thuộc**: F4, F5, F6.
+- **Tiêu chí xong**:
+  - Tab SQL profile PG hiện ô database mặc định theo node đang chọn. Chọn `sales` → cây mở `sales`.
+  - Execute `SELECT current_database()` trả `sales`.
+  - Mở bảng `sales.public.orders` → tab Data/Column/Source đọc từ `sales`.
+  - Tab SQLite không có ô database.
+
+#### F9: Modal profile PG: database tuỳ chọn, `caFile`, vị trí trên thẻ (R5)
+- **Mục tiêu**: Người dùng tạo/sửa profile PG với database tuỳ chọn và file CA (phần "lưu config ... TLS 6 chế độ, caFile").
+- **File**:
+  - (sửa) frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts
+  - (sửa) frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
+  - (sửa) frontend/src/pages/sql/navbar/DbProfileItem.tsx
+  - (sửa) frontend/src/locales/{7 ngôn ngữ}/pages/sql/modals/dbProfileModal.json
+- **Bước thực hiện**:
+  1. `dbProfileSchema.ts`:
+     - `DbProfileForm` thêm `caFile: string`; schema zod thêm `caFile: text`.
+     - Bỏ `if (!value.database) fail('database', 'V000001')`.
+     - `getDefaultDbProfileForm` có `caFile: ''`; `toFormValues` có `caFile: config.caFile ?? ''`.
+     - `toDbProfileInput` nhánh PG thêm `caFile: values.sslMode === 'verify-ca' || values.sslMode === 'verify-full' ? values.caFile.trim() : ''`.
+     - Export `const CA_FILE_MODES: SslMode[] = ['verify-ca', 'verify-full']` và dùng hằng này ở cả hai chỗ.
+  2. `DbProfileModal.tsx`:
+     - Ô database: bỏ `withAsterisk`, thêm `description={t('form.description.database')}`.
+     - Thêm `const sslMode = form.useWatchValue('sslMode')`.
+     - Ngay sau `SelectInput` sslMode, khi `CA_FILE_MODES.includes(sslMode)`, render `FieldInput type="text"` với:
+       - `label={t('form.label.caFile')}`, `placeholder={t('form.label.caFile')}`, `description={t('form.description.caFile')}`.
+       - `rightSection` là `ActionIcon variant="subtle"` `tooltip={t('form.tooltip.chooseFile')}` `onClick={onClickChooseCaFile}` chứa `<FolderOpen size="1rem" />` (cùng mẫu ô `filePath` `:214-232`).
+       - `key={form.key('caFile')}` và `{...form.getInputProps('caFile')}`.
+     - `onClickChooseCaFile` (`useCallback`): `const path = await callIPC(ChooseAuthFile, ['ca'])`; có giá trị thì `form.setFieldValue('caFile', path)`. Import `ChooseAuthFile` từ `@wails/S3Browser/internal/handlers/buckethandler`.
+  3. `DbProfileItem.tsx` `getLocation`: PG → `${config.host}:${config.port}/${loginDatabase(profile)}`.
+  4. Locale: thêm `form.label.caFile`, `form.description.database`, `form.description.caFile` vào `dbProfileModal.json`, đủ 7 ngôn ngữ.
+- **Dùng lại**: `FieldInput`, `ActionIcon`, binding `ChooseAuthFile` (`FilePathField.tsx:40-44`), `loginDatabase` (F4), key `form.tooltip.chooseFile` sẵn có.
+- **Hiệu năng**: không chạm đường nóng.
+- **3 cỡ giao diện**:
+  - Ô `caFile` dùng `FieldInput` + `rightSection` như ô `filePath` đã đúng 3 cỡ.
+  - Description dài xuống dòng.
+  - Modal `size="lg"` không cuộn ngang ở large.
+  - Kiểm bằng Playwright ở root 14/16/18px.
+- **Hành vi cũ phải giữ**:
+  - Form SQLite, khoá ô khi đang kết nối, gợi ý `disconnectToEdit` chỉ với SQLite.
+  - `keepPassword`, xác nhận `C000001` khi sửa, lưu lỗi thì giữ modal mở (RG-F9-01).
+  - Vị trí SQLite và PG có database trên thẻ không đổi (RG-F9-02).
+- **Không được làm**: không đổi `SSL_MODES`, cổng mặc định, mã validate `V000001`/`V000003`/`V000013`; không dùng `FilePathField` của S3 (kiểu form khác).
+- **Phụ thuộc**: F4.
+- **Tiêu chí xong**:
+  - Tạo profile PG bỏ trống database → lưu được, thẻ hiện `host:5432/postgres`.
+  - Chọn `verify-full` → hiện ô CA, bấm thư mục mở hộp thoại; chọn `require` → ô CA ẩn và không gửi `caFile`.
+
+### 9.8 Test
+#### 9.8.1 Case mới
+| Task | Tester | File / hàm cần test | Case cần phủ (input → mong đợi) |
+|---|---|---|---|
+| N3 | rust-tester | rust/tests/dispatch_open.rs (Stub, không cần Docker) | `listDatabases` trên Stub `postgres` → tới actor (Stub trả `cancelled` qua `reject_cancelled`); trên Stub `sqlite`/`mysql`/`mariadb`/`sqlserver`/`mongodb`/`redis` → `invalidRequest` "method not supported by driver"; `schemaTree`/`tableInfo`/`tableRows` trên Stub `postgres` → tới actor (`schemaTree` trả `{"schemas":[]}`, 2 lệnh kia `cancelled`); `listDatabases` thiếu `connId` → `invalidRequest` "invalid params (Data: …" |
+| N3 | rust-tester | rust/tests/postgres_schema.rs (tạo, Docker PG, `pg_common::server`, `skip_or_fail`) | `listDatabases` có `postgres` và DB test vừa tạo, không có `template0`/`template1`, sắp theo tên; huỷ trong lúc chạy → `cancelled` |
+| N4 | rust-tester | rust/tests/postgres_schema.rs | fixture tạo schema `s3b_a`, `s3b_b`: bảng PK 2 cột, UNIQUE, CHECK, DEFAULT, NOT NULL, FK sang `s3b_b` có `ON DELETE CASCADE`, index thường, index partial, trigger, view, materialized view, bảng phân vùng, tên có `"` và Unicode → `schemaTree` đúng nhóm và thứ tự, không có `pg_catalog`/`information_schema`; `tableInfo` đúng `cid`, `type` (`integer`, `character varying(20)`), `pk`, `defaultValue`, `origin` (`pk`/`u`/`c`), `partial`, `kind`, `expression`, `refTable` = `s3b_b.ref`, `onDelete` = `CASCADE`; `ddl` chứa `CREATE TABLE "s3b_a"."orders"`, `CONSTRAINT`, `CREATE INDEX`, `CREATE TRIGGER`, bảng phân vùng có `PARTITION BY`, view bắt đầu `CREATE VIEW`; bảng không tồn tại → `tableNotFound`; `tableRows` bảng 25.000 dòng `pageSize` 10.000 → trang đầu 10.000 + `cursorId`, `fetch` tới `done` đủ 25.000; `tableRows` view chạy được; huỷ `schemaTree` → `cancelled` và connection còn dùng được |
+| B8 | go-tester (tạm) | internal/modules/db/submodule_profile_mng.go `validateConfig`, `prepare` | PG không database → OK, `Database` rỗng; `sslMode` rỗng → `prefer`; `sslMode` `"tls"` → lỗi `errInvalidConfig`; `caFile` giữ nguyên; thiếu host/username → lỗi; port 0/65536 → lỗi |
+| B9 | go-tester (tạm) | submodule_conn_mng.go qua `Module` (native giả `nativeCaller` ghi lại JSON request) | PG `ConnectDb`: JSON `open` có `driver:"postgres"`, `database:"postgres"` khi config trống, `password` là secret đã giải mã, `tls.mode`, `tls.caFile`; không có secret thì không có key `password`; `openFailed` → `DBE016` với params `{database, host, port}`, detail không chứa mật khẩu; `ListDatabases` → body từ native; SQLite `ListDatabases`/`OpenDatabase` → `DBE001`; `OpenDatabase` 2 lần → 1 lần `open`; `OpenDatabase` khi chưa Connect → `DBE014`; `CloseDatabase` → `close` cho connection DB và connection tab của DB đó, không đóng connection chính khi là DB đăng nhập; `GetSchemaTree{database}` chưa mở → `DBE017`; `ExecuteSql{database:"sales"}` mở connection tab với `database:"sales"`, đổi sang `"app"` → đóng connection cũ; `DisconnectDb` đóng connection chính + DB + tab; `Close()` đóng hết; ctx huỷ trong `OpenDatabase` → `Result=false` không message; race `OpenDatabase` với `DisconnectDb` → connection mới bị đóng; chạy `-race` nếu có cgo |
+| B10 | go-tester (tạm) | internal/modules/setting/submodule_tab_mng.go | lưu rồi đọc tab có `database` → giữ; JSON tab không `database` → không có key |
+| F4 | react-tester | utils/dbObjectSource.ts, stores/dbProfileStore.ts, utils/sqlToast.ts | `listDatabases` trả mảng/`null`/`[]` khi body thiếu; `loadSchemas` PG gửi `{profileId, database}`, SQLite gửi `{profileId}`; `loadTableInfo`/`openTableRows` có/không `database`; `fetchTableRows` args `{tabId, cursorId, all}`; `buildDatabaseNodes` 3 trạng thái; `databaseOfNode` node SQLite → `null`, node PG → tên DB, node profile khác → `null`; `loginDatabase` trống → `postgres`; connect/disconnect PG gọi IPC, lỗi → `false` và giữ cờ |
+| F5 | react-tester | stores/dbTreeStore.ts | PG `openProfile`: `ListDatabases` → `OpenDatabase` + `GetSchemaTree` DB đăng nhập; DB đăng nhập không có trong danh sách vẫn hiện; `ListDatabases` lỗi → `error`; `openDatabase` thành công/lỗi mở/lỗi schema (gọi `CloseDatabase`, `showMessage: false`); gọi khi đang `loading` không gọi IPC lần hai; `closeDatabase` xoá con, `expanded`, `selected`; `CloseDatabase` lỗi → giữ nguyên; `refreshProfile` giữ DB đang mở và tải lại schema; `dropProfile`/`reset` huỷ lượt tải DB (kết quả về muộn không ghi state) |
+| F6 | react-tester | stores/sqlTabStore.ts | `openTableTab` dedupe theo database; `closeProfileTables(p, db)` chỉ đóng tab DB đó, có/không tab SQL còn lại; `setTabProfile` với database và `CloseDbTab` khi chỉ database đổi; `setTabDatabase` không đổi → không `set`, đổi → `CloseDbTab`; `clearProfile` xoá database; `serializeTabs`/`restoreTabs` có/không database |
+| F7 | react-tester | navbar/DbTreeRow.tsx, navbar/DbProfiles.tsx | DB `closed` icon xám, double click → `onOpenDatabase`; `loading` có loader, double click không gọi gì; `ready` violet, double click toggle; bảng → `onOpenTable` có database; chuột phải DB `closed`/`loading`/`ready` → đúng mục (disabled khi loading); Close database có/không thay đổi chưa commit (`C000015` đồng ý/không), store trả `false` thì không đóng tab; chuột phải card vẫn ra menu cũ; tooltip/aria |
+| F8 | react-tester | components/SqlTabActionBar.tsx, SqlTabDetail.tsx, hooks/useSqlRunner.ts, hooks/useTableRows.ts, tableStructure/TableDataView.tsx, TableStructureDetail.tsx | ô database chỉ hiện với PG; chưa có danh sách → một mục là DB đăng nhập; chọn DB → `detach`, `setTabDatabase`, `openDatabase` khi đã Connect, không gọi khi chưa Connect; chọn cùng DB → không làm gì; chọn profile khi node đang chọn thuộc profile đó → database theo node; gợi ý SQL lấy `tableNames` của DB; `run` PG gửi `database`, SQLite không có key; không profile → `toast.noProfile`; `useTableRows` PG stream Fetch all, key đổi theo database; `TableStructureDetail` gửi database |
+| F9 | react-tester | modals/dbProfile/dbProfileSchema.ts, DbProfileModal.tsx, navbar/DbProfileItem.tsx | PG không database hợp lệ; `caFile` chỉ gửi ở `verify-*`; ô CA hiện/ẩn theo sslMode; chọn file (`ChooseAuthFile` trả path / rỗng do huỷ); description database hiện; thẻ PG database trống → `/postgres` |
+
+#### 9.8.2 Test hồi quy
+| Mã | Tester | Đối tượng (qua nơi gọi) | Chuẩn bị | Thao tác (hành vi cũ) | Mong đợi cũ |
+|---|---|---|---|---|---|
+| RG-N3-01 | rust-tester | `dispatch::route` → `drivers::request` (qua `call`) | Stub mỗi driver trong `NETWORK_DRIVERS` trừ `postgres`; Stub `sqlite` | gọi `schemaTree`, `tableInfo`, `tableRows` | driver mạng ≠ postgres: `invalidRequest` "method not supported by driver" và actor không nhận lệnh; sqlite: `schemaTree` trả `{"schemas":[]}`, 2 lệnh kia `cancelled` (đã tới actor); `schemaTree` với `connId` không tồn tại vẫn trả mã như test `:654` |
+| RG-N3-02 | rust-tester | `execute`/`fetch` qua `call` | Stub mọi driver (test `execute_and_fetch_are_allowed_on_non_sqlite_drivers` sẵn có) | gọi `execute`, `fetch` | như test cũ, không đổi |
+| RG-N3-03 | rust-tester | test DB thật mysql/mariadb/mssql/mongo/redis | Docker test-env, `S3B_REQUIRE_DB=1` | `mongo.rs:868`, `mssql.rs:1012`, `mysql.rs:1087`, `redis.rs:714` | vẫn "method not supported by driver" |
+| RG-N4-01 | rust-tester | PG `execute`/`fetch`/cancel/close (qua `call`) | Docker PG, `S3B_REQUIRE_DB=1` | toàn bộ `tests/postgres.rs`, `postgres_binary_vs_text.rs`, `postgres_tls.rs` | pass nguyên trạng (cursor, trang, `firstRowMs`, huỷ, COPY bị chặn, TLS 6 mode, không lộ mật khẩu) |
+| RG-B8-01 | go-tester | `profileMng.create`/`update` → `prepare` → `validateConfig` | SQLite file DB app tạm (migration goose) + `KeyManager` portable (`-tags portable`, memory mục 3) | tạo SQLite thiếu `filePath`; PG thiếu host; port 70000; sửa PG để trống mật khẩu cùng provider; đổi provider | `DBE010`; `DBE010`; `DBE010`; giữ secret cũ; bỏ secret |
+| RG-B9-01 | go-tester | `Module.ConnectDb` → `connect` → `open` | native giả ghi JSON; profile SQLite | Connect SQLite; native trả `openFailed`; native trả `notADatabase` | JSON đúng `{"driver":"sqlite","path":"<file>","readOnly":false}` (so chuỗi, không có key khác); `Result=false` + `DBE002 {path}`; `DBE003` |
+| RG-B9-02 | go-tester | `Module.ConnectDb` | native giả | Connect 2 lần; ctx huỷ trong `open`; 2 Connect song song | lần 2 không gọi native, `true`; `Result=false` không message; chỉ giữ một connection, connection thừa bị `close` |
+| RG-B9-03 | go-tester | `DisconnectDb`, `DeleteDbProfileById`, `Close` | SQLite đã Connect + 2 tab có connection | gọi từng hàm | đóng connection chính + mọi connection tab của profile; `Close` đóng mọi connection; đóng ngoài lock (không deadlock với `-race`) |
+| RG-B9-04 | go-tester | `ExecuteSql` → `tabConnOf` | SQLite đã Connect | Execute 2 lần cùng tab; đổi `profileId` của tab; `CloseDbTab` trong lúc `open` đang chạy; profile chưa Connect | lần 2 dùng lại connection; connection cũ bị đóng; `Result=false` không message (`errTabClosed`); `DBE014 {name}` |
+| RG-B9-05 | go-tester | `GetSchemaTree`, `GetTableInfo` | SQLite đã Connect; native trả `tableNotFound`; ctx hết giờ | gọi | dùng connection chính; `DBE007 {name}`; `DBE015 {timeout: 30s}`; chưa Connect → `DBE014` |
+| RG-B9-06 | go-tester | `failCall` qua `ExecuteSql`, `FetchRows` | native giả trả lỗi load, `cancelled`, `sqlError`, `cursorNotFound`, lỗi không phải native | gọi | `DBE009`; im lặng; `DBE006`; `DBE005`; `DBE008` |
+| RG-B10-01 | go-tester | `SaveSqlTabState`/`GetTabState` | thư mục `tabs.json` tạm | lưu tab không database; đọc file cũ không key `database` | JSON không có `database`; đọc ra `""`, các field khác như cũ |
+| RG-F4-01 | react-tester | `loadSchemas`/`loadTableInfo`/`openTableRows`/`fetchTableRows` qua `dbTreeStore`, `TableStructureDetail`, `useTableRows` | mock `callIPC` trả body SQLite | SQLite mở cây, mở bảng, cuộn tải thêm | args đúng như cũ: `GetSchemaTree [{profileId}]`, `GetTableInfo [{profileId, schema, table}]`, `OpenTableRows [{profileId, schema, table, tabId}]`, `FetchRows [{tabId, cursorId, all}]` |
+| RG-F4-02 | react-tester | `buildTreeNodes` qua `dbTreeStore.openProfile` | SQLite schema `main` có bảng/view/index/trigger | mở profile | node cấp đầu là schema `main`, 4 nhóm đúng thứ tự và nhãn, `expanded` mặc định như cũ |
+| RG-F4-03 | react-tester | `connectDbProfile`/`disconnectDbProfile` qua `DbProfiles` | profile SQLite; `callIPC` trả `true`/`null` | Connect, Disconnect, double click Connect 2 lần nhanh | IPC đúng; cờ đổi; `null` giữ cờ; lần bấm thứ hai bị `busy` bỏ qua |
+| RG-F5-01 | react-tester | `useDbTreeStore` (SQLite) qua `DbProfiles` | profile SQLite đã Connect | open/toggle/refresh/close/drop/reset; lượt tải bị huỷ về muộn | như test `dbTreeStore.test.ts` cũ (các case SQLite) |
+| RG-F6-01 | react-tester | `openTableTab`, `closeProfileTables` qua `DbProfiles` | tab SQLite (`database: null`) | mở bảng đã có tab; Disconnect khi tab bảng đang active; đóng hết tab | chuyển sang tab cũ; chọn tab kế bên; tạo tab SQL mới |
+| RG-F6-02 | react-tester | `serializeTabs`/`restoreTabs`/`setTabProfile` qua `useSqlTabPersistence` | tab không database | lưu, khôi phục, đổi profile | JSON `{id, profileId, query}` như cũ; khôi phục như cũ; `CloseDbTab` khi đổi profile |
+| RG-F7-01 | react-tester | `DbTreeRow` | node bảng/nhóm/schema SQLite | click, double click, click chevron | `onSelect`; bảng → `onOpenTable` (thêm đối số database `null`); node có con → `onToggle`; nhãn nhóm dịch `tree.*` |
+| RG-F7-02 | react-tester | `DbProfiles` menu profile | profile SQLite đã/chưa Connect; tab bảng có thay đổi chưa commit | chuột phải card → từng mục | đúng tập mục cũ theo trạng thái; Disconnect/Delete hỏi `C000013`/`C000003`/`C000002` như cũ; Export → toast `noBackend` |
+| RG-F8-01 | react-tester | `SqlTabDetail` + `SqlTabActionBar` | profile SQLite | chọn profile, Connect, Execute, Cancel, Ctrl+E/Q/F | không có ô database; luồng như test cũ; gợi ý SQL từ `trees[p].tableNames` |
+| RG-F8-02 | react-tester | `useSqlRunner` | profile SQLite chưa Connect; SQL rỗng; không profile | `run` | auto-connect rồi `ExecuteSql [{profileId, tabId, sql}]`; `toast.emptySql`; `toast.noProfile`; load more, Fetch all, `detach` như cũ |
+| RG-F8-03 | react-tester | `TableStructureDetail` → `TableDataView` → `useTableRows` | SQLite | mở bảng, cuộn, Fetch all, Refresh, đổi tab Column/Index/Constraint/FK/Source | như test cũ; Source `ddl` null → `noSource` |
+| RG-F9-01 | react-tester | `DbProfileModal` | profile SQLite đang kết nối; PG có `hasSecret` | mở sửa; submit | ô SQLite bị khoá + gợi ý; `keepPassword`; `C000001`; backend từ chối → giữ modal |
+| RG-F9-02 | react-tester | `DbProfileItem` | SQLite; PG có database `app` | render | `filePath`; `host:5432/app` |
+
+- **Test cũ phải pass nguyên trạng**:
+  - Rust: mọi file `rust/tests/**` và `rust/tests/unit/**`, trừ 2 chỗ được phép sửa bên dưới.
+  - FE: mọi file `frontend/src/test/**` trừ danh sách bên dưới, trong đó có `test/pages/sql/navbar/SqlHeaderButtonGroup.test.tsx`, `SqlNavbar.test.tsx`, `components/sqlResult/*`, `components/sqlEditor/*`, `hooks/useTableEdits.test.ts`, `utils/findReplace.test.ts`, `utils/sqlFormat.test.ts`, `utils/tableInfoRows.test.ts`, `utils/dirtyTables.test.ts`, toàn bộ test S3.
+- **Test cũ được phép sửa theo plan** (R5):
+  - `rust/tests/dispatch_open.rs`:
+    - `schema_methods_are_rejected_on_non_sqlite_drivers_without_reaching_the_actor`: bỏ `postgres` khỏi vòng lặp (PG nay hỗ trợ). Cũ: 6 driver bị từ chối. Mới: 5.
+    - Danh sách method thiếu `connId` (`:197-204`): thêm `listDatabases`.
+  - FE, xoá: `test/pages/sql/mock/dbObjectMock.test.ts`, `dbSchemaMock.test.ts` (file nguồn bị xoá).
+  - `utils/sqlToast.test.tsx`: bỏ các case `runSql`.
+  - `hooks/useSqlRunner.test.tsx`:
+    - "hands a PostgreSQL profile to the fake runSql" → PG gọi `ExecuteSql` có `database`.
+    - "hands an unknown profile to runSql so it can warn" → `toast.noProfile` trực tiếp.
+    - Mọi lời gọi `run` thêm đối số `database`.
+  - `components/SqlTabDetail.test.tsx`:
+    - "keeps the mock schema for PostgreSQL…" → gợi ý SQL lấy `tableNames` của database.
+    - Các case dựa `runSql` mock đổi theo `run` mới.
+  - `stores/dbTreeStore.test.ts`: "puts a database node on top for PostgreSQL (mock data…)" và "uses an empty database name…" → luồng `ListDatabases` mới.
+  - `stores/dbProfileStore.test.ts`: case PG connect/disconnect chỉ đổi cờ → gọi `ConnectDb`/`DisconnectDb`.
+  - `utils/dbObjectSource.test.ts`: case nhánh mock PG và chữ ký có `provider` → chữ ký mới; `NodeMeta` có `database`/`state`.
+  - `modals/dbProfile/dbProfileSchema.test.ts` và `DbProfileModal.test.tsx`: case database PG bắt buộc → không bắt buộc; payload PG có `caFile`; asterisk của ô database.
+  - `components/tableStructure/TableStructureDetail.test.tsx` ("uses the PostgreSQL provider…"), `TableStructureDetail.data.test.tsx`, `TableDataView.test.tsx`, `hooks/useTableRows.test.tsx`: prop/đối số `provider` → `database`; case mock PG → IPC thật có `database`; giá trị `resetKey` nếu có assert chuỗi.
+  - `navbar/DbTreeRow.test.tsx`, `DbProfiles.test.tsx`, `DbProfilesTree.test.tsx`: `onOpenTable` có thêm đối số database; prop `onOpenDatabase` trong helper render; cây PG mock → luồng `ListDatabases`.
+  - `stores/sqlTabStore*.test.ts`: `openTableTab` thêm đối số database; state tab có `database: null`.
+  - `components/SqlTabActionBar.test.tsx`: chỉ thêm 3 prop mới vào helper render, **không** đổi assert cũ.
+  - `navbar/DbProfileItem.test.tsx`: thêm case database trống, không đổi assert cũ.
+- **Test DB mạng**: `rust/tests/postgres_schema.rs` và RG-N3-03, RG-N4-01 cần Docker (`sh test-env/scripts/test-env.sh up`), chạy với `S3B_REQUIRE_DB=1`. Số test bị skip không tính là PASS.
+- **Đo hiệu năng**: N4 không đổi đường đọc dòng của `execute` (`tableRows` dùng lại). Vẫn đo `elapsedMs` trang 10.000 dòng PG bằng `test-env/db-bench.ps1 -Dbs postgres -Rows 10000 -Runs 5` (bản release), trước và sau N4, trên PG cài local nếu máy có; Docker chỉ để so sánh (`CLAUDE.md` mục 8).
+
+### 9.9 Branch
+| Branch | Yêu cầu | Task | RG | Ghi chú |
+|---|---|---|---|---|
+| SP-20/postgres_navicat_tree | R5 (= R4 `requirement.md`) | N3, N4, B8, B9, B10, F4, F5, F6, F7, F8, F9 | RG-N3-01..03, RG-N4-01, RG-B8-01, RG-B9-01..06, RG-B10-01, RG-F4-01..03, RG-F5-01, RG-F6-01..02, RG-F7-01..02, RG-F8-01..03, RG-F9-01..02 | Đã kiểm `git ls-remote` 2026-11-29: chưa có (remote chỉ có `log_no_secret`, `mem_bench_diag`, `mem_bench_fixes`, `release`). Tách từ `origin/SP-20/release`. `git-flow` mang theo 4 file dependency chưa commit (`frontend/package.json`, `go.mod`, `go.sum`, `rust/Cargo.lock`, người dùng đã đồng ý); không mang `sprints/sprint-20/requirement.md`, `sprints/sprint-21/requirement.md`, `plan.md`. Không phụ thuộc branch R1–R3 (không chung file) |
+
+#### 9.9.1 Checklist verifier — SP-20/postgres_navicat_tree
+- [ ] coverage include (C1 ≥ 95%, Lines ≥ 95%, từng file):
+  - `frontend/src/pages/sql/utils/dbObjectSource.ts`, `stores/dbProfileStore.ts`, `utils/sqlToast.ts`, `stores/dbTreeStore.ts`, `stores/sqlTabStore.ts`
+  - `navbar/DbTreeRow.tsx`, `navbar/DbProfiles.tsx`, `navbar/DbProfileItem.tsx`
+  - `components/SqlTabActionBar.tsx`, `components/SqlTabDetail.tsx`
+  - `hooks/useSqlRunner.ts`, `hooks/useTableRows.ts`
+  - `components/tableStructure/TableDataView.tsx`, `components/tableStructure/TableStructureDetail.tsx`
+  - `modals/dbProfile/dbProfileSchema.ts`, `modals/dbProfile/DbProfileModal.tsx`
+- [ ] Toàn bộ `vitest run` qua, chạy tuần tự; console sạch (không `act(...)`, không thiếu key i18n).
+- [ ] `tsc --noEmit`, `biome check`, `oxlint` sạch trên các file đã đổi. `knip --production` không báo export mới thừa; 2 file mock và `runSql` không còn.
+- [ ] Go:
+  - `go build ./...`, `go vet ./...`, `go tool golangci-lint run ./...` sạch.
+  - go-tester đã chạy `./internal/modules/db/...` và `./internal/modules/setting/...` (ghi % coverage) rồi xoá hết `*_regression_test.go`.
+  - `git status` không còn `*_test.go`.
+- [ ] Rust:
+  - `cargo fmt --check` và `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` sạch.
+  - `S3B_REQUIRE_DB=1 cargo test` chạy với Docker bật (PG, MySQL, MariaDB, SQL Server, Mongo, Redis), 0 fail, ghi số skip (phải là 0).
+- [ ] Bindings sau `go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts` (skill `wails3-bindings`):
+  - `dbhandler` có thêm `ListDatabases`, `OpenDatabase`, `CloseDatabase`.
+  - Class `ListDatabasesOutput` có trong models.
+  - `DbProfileRefInput`, `TableInfoInput`, `ExecuteSqlInput`, `OpenTableRowsInput` có `database?`; `DbProfileConfig` có `caFile?`; `setting.SqlTabItem` có `database?`.
+  - `StatementResult`/`ExecuteSqlOutput`/`FetchRowsOutput` vẫn là class (tag `wailsgen`).
+- [ ] Key mới có đủ 7 ngôn ngữ, cùng placeholder như `en`:
+  - `ipcMessage.json` `db.DBE016`, `db.DBE017`
+  - `confirmModal.json` `confirmCode.C000015`
+  - `sqlNavbar.json` `contextMenu.openDatabase`, `contextMenu.closeDatabase`
+  - `sqlTab.json` `search.placeholderDatabase`, `search.emptyDatabase`
+  - `dbProfileModal.json` `form.label.caFile`, `form.description.database`, `form.description.caFile`
+- [ ] Đo `test-env/db-bench.ps1 -Dbs postgres -Rows 10000 -Runs 5` (bản release): ghi `elapsedMs` trước và sau, ghi rõ PG local hay Docker; mục tiêu < 40 ms trên PG local (Rủi ro 44).
+- [ ] Chạy app dev với PG test-env, theo 3 cỡ giao diện (Playwright root 14/16/18px hoặc xem tay):
+  - (a) Tạo profile để trống database → Connect → cây có mọi DB, DB `postgres` có màu và mở sẵn, DB khác màu xám.
+  - (b) Double click DB khác → loader → có màu, có schema.
+  - (c) Tab SQL chọn DB → `SELECT current_database()` đúng.
+  - (d) Mở bảng → Data/Column/Index/Constraint/FK/Source có dữ liệu thật.
+  - (e) Close database → xám, tab bảng của DB đó đóng.
+  - (f) DB không có quyền CONNECT → toast `DBE016`, profile vẫn kết nối.
+  - (g) Khởi động lại app → tab SQL giữ database.
+  - (h) Sai mật khẩu → `DBE016`, `app.log` không có mật khẩu.
+- [ ] Hồi quy SQLite trên app: Connect, cây, Execute, tab bảng, Fetch all, Disconnect như trước.
+
+#### 9.9.2 Checklist review — SP-20/postgres_navicat_tree
+- [ ] Bất biến về lộ secret:
+  - `openParams`/mật khẩu không xuất hiện trong bất kỳ lời gọi `slog`/message nào.
+  - `DBE016` detail là câu báo của Rust (test PG `wrong_password_is_open_failed_and_never_leaks_any_password` đã chặn lộ).
+  - Rust không log SQL hay dữ liệu.
+- [ ] Bất biến: mọi `closeConns` chạy ngoài `m.mu`; không gọi native khi giữ lock; `mainConn.dbs` chỉ đọc/ghi dưới lock (không đọc map từ bản copy `mainOf` ngoài lock).
+- [ ] Bất biến: mọi `await callIPC` mới trong store/component kiểm `signal.aborted` trước `set`; mọi hàm trong component bọc `useCallback`; selector zustand hẹp, không select nguyên `trees`/`dbs` ở component mới.
+- [ ] Bất biến: SQL catalog dùng tham số `$1`, `$2`; `tableRows` chỉ ghép tên đã `quote_ident`; Rust không `unwrap`/`expect`; comment tiếng Việt và `//!` cho `postgres/schema.rs`.
+- [ ] Hành vi cũ phải đọc lại:
+  - RG-B9-01 (JSON `open` SQLite giữ nguyên), RG-B9-04 (trình tự `pendingOpen` không đổi), RG-F4-01 (args IPC SQLite).
+  - RG-F6-02 (JSON `tabs.json`), RG-F7-02 (menu profile).
+  - RG-N3-01 (chặn driver).
+- [ ] Điểm rủi ro:
+  - Race `OpenDatabase` ↔ `DisconnectDb`/`CloseDatabase` (connection mở muộn phải bị đóng).
+  - `closeDatabase` đánh dấu `pendingOpen` của tab thuộc DB.
+  - Huỷ trong lúc đọc catalog.
+  - `rebuild` cây khi profile có rất nhiều DB.
+  - `CloseDatabase` trên DB đăng nhập không đóng connection chính.
+- [ ] Không được đổi trong branch:
+  - Code R1–R3: `test-env/mem-bench*.ps1`, `docs/scripts/mem-ui.mjs`, `main*.go`, `internal/pkg/logger/**`, `internal/pkg/memprobe/**`.
+  - Driver Rust khác ngoài một nhánh `match`; `postgres/value.rs`, `array.rs`, `tls.rs`.
+  - Migration, `internal/pkg/db/**`, code S3 (trừ import binding `ChooseAuthFile` ở FE).
+  - `frontend/bindings/**` (chỉ sinh lại).
+  - `CLAUDE.md`, `.claude/**`.
+
+### 9.10 Thứ tự thực hiện
+1. `git-flow`: kiểm `git ls-remote --heads origin 'SP-20/*'`, tách `SP-20/postgres_navicat_tree` từ `origin/SP-20/release` (mang theo 4 file dependency theo 9.9).
+2. rust-native: N3 → N4 → rust-tester (Docker bật, `S3B_REQUIRE_DB=1`) → đo `db-bench.ps1 -Dbs postgres` bản release.
+3. go-backend: B8 → B9 → B10 → `go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts` (skill `wails3-bindings`) → go-tester (test tạm, xoá sau khi chạy).
+4. react-frontend: F4 → F5 → F6 → F7 → F8 → F9 (tsc sạch sau F9) → react-tester.
+5. verifier → code-reviewer (tối đa 3 vòng) → `git-flow` commit, push, PR vào `SP-20/release`.
+6. Không chạy build/test/verify của R5 khi máy đang đo `mem-bench` (giống bước 14 mục 6).
+
+### 9.11 Rủi ro
+| # | Rủi ro | Mức độ | Cách giảm thiểu |
+|---|---|---|---|
+| 39 | Đổi cấu trúc `submoduleConnMng` (map DB, `tabConnOf` thêm database) làm hỏng luồng SQLite đang chạy tốt (race `CloseDbTab` của #46, connection rò) | high | RG-B9-01..06 với native giả; giữ nguyên trình tự `pendingOpen`; review đọc lại `tabConnOf`; test tay SQLite trên app |
+| 40 | Query catalog PG khác nhau theo phiên bản (`indnkeyatts` cần PG ≥ 11; PG 18 thêm `contype 'n'`); test-env chỉ có PG 17 | medium | Chỉ lấy `contype` `p,u,c,f,x`; ghi bản tối thiểu PG 11 trong comment `schema.rs`; test với PG 17; PG cũ hơn báo `sqlError` thay vì crash |
+| 41 | Không giới hạn DB mở × mỗi tab một connection → có thể chạm `max_connections` của server | medium | Người dùng đã chốt không giới hạn; "Đóng database"/đóng tab giải phóng ngay; lỗi server ra `DBE016`, chỉ DB đó lỗi |
+| 42 | Mật khẩu PG giữ trong RAM (`mainConn.params`) suốt phiên Connect | low | Chỉ trong RAM như STS/LDAP (memory 2026-11-02); xoá khi Disconnect; review kiểm không log |
+| 43 | **Sprint có hơn 10 task** (R5 có 11 task, cộng phần còn lại của giai đoạn 3) | medium | Đề xuất giữ R5 một branch vì 3 lớp phụ thuộc hợp đồng mới, không tách độc lập được; nếu muốn giảm tải review có thể dời F9 (modal `caFile`) sang sprint-21, nhưng khi đó không đạt tiêu chí "TLS 6 chế độ, `caFile`" |
+| 44 | Mục tiêu `elapsedMs` < 40 ms cần PG cài trên máy; Docker có sàn mạng ~24 ms | medium | Đo Docker để so trước/sau; nếu máy không có PG local thì ghi "chưa xác minh trên PG local" và nhờ người dùng đo |
+| 45 | "Đóng database" trên DB đăng nhập không đóng connection chính (cần cho Refresh), lệch nhẹ với câu chữ "đóng connection" | low | Ghi ở 9.3; connection tab/cursor của DB đó vẫn được giải phóng; Disconnect đóng hết |
+| 46 | `tsc` lỗi giữa F4 và F8 do chữ ký đổi theo lớp | low | `react-frontend` làm F4–F9 liền; verifier chỉ chạy sau F9 |
+| 47 | Generator Wails có thể không sinh `database?` (optional) cho field `omitempty` như đã thấy ở `DbProfileConfig` | low | Verifier kiểm binding; nếu field thành bắt buộc thì FE truyền `database` theo cách 9.3 vẫn biên dịch nhờ spread có điều kiện (báo planner nếu `tsc` lỗi) |
+| 48 | Server có hàng chục nghìn bảng: cây lớn, `rebuild` và JSON lớn | medium | 4 query gom, `metaTimeout` 30 giây, danh sách đã virtualize; chỉ DB được mở mới tải |
+| 49 | Có sẵn: `console.info` trong `useSqlRunner.ts` và `useTableRows.ts` lệch quy tắc "Console sạch" | low | Không sửa trong R5 (ngoài phạm vi); đề xuất đưa vào sprint-21 R3 |
+
+### 9.12 Tiêu chí hoàn thành (R5)
+- [ ] Unit test FE đạt Branches (C1) và Lines ≥ 95% cho từng file đã đổi; mọi `RG` pass; test hồi quy Go (tạm) và `S3B_REQUIRE_DB=1 cargo test` (Docker) qua, 0 skip.
+- [ ] Tạo profile PG gồm host, port, user, mật khẩu, `sslMode` `verify-full`, `caFile` → lưu được; mở lại form thấy đúng giá trị, mật khẩu trống kèm gợi ý giữ mật khẩu; `db_profiles.secret` là bản mã hoá.
+- [ ] Để trống database → Connect thành công, DB `postgres` mở sẵn (màu violet, có schema); thẻ hiện `host:port/postgres`.
+- [ ] Connect xong cây liệt kê mọi DB trên server trừ template và `datallowconn = false`; danh sách đến từ `ListDatabases` (Rust `listDatabases`).
+- [ ] DB chưa mở màu xám, không có con; double click hoặc menu "Open database" → loader → màu violet và có các nhóm Tables/Views/Indexes/Triggers; DB đang mở có "Close database" → xám, thu cây, connection và cursor của DB đó được đóng (kiểm bằng `pg_stat_activity` hoặc log `close` của Rust).
+- [ ] Mỗi DB đang mở có connection riêng; Disconnect đóng mọi connection của profile.
+- [ ] Tab SQL PG có ô database mặc định theo node đang chọn; `SELECT current_database()` trả đúng DB đã chọn; khởi động lại app → tab giữ DB.
+- [ ] Tab TableStructure của bảng ở DB `sales` hiện cột, index, constraint, FK, DDL và dữ liệu của `sales`; Fetch all, Refresh, Loaded rows chạy với PG.
+- [ ] Mở DB không có quyền CONNECT → toast `DBE016` của DB đó, các DB khác và profile vẫn dùng được.
+- [ ] Không còn mock PG (`dbObjectMock`, `dbSchemaMock`, `runSql`).
+- [ ] Chuỗi mới đủ 7 ngôn ngữ; ô database, ô CA, node xám/đang tải và menu đúng ở cỡ small/medium/large.
+- [ ] `elapsedMs` trang 10.000 dòng PG có số đo (release) ghi vào báo cáo; < 40 ms trên PG local hoặc ghi "chưa xác minh" theo Rủi ro 44.
+
+### 9.13 Lệch `CLAUDE.md` cần người dùng cập nhật
+- Mục 8 "Hợp đồng FFI"/"Phân lớp Rust": thêm method `listDatabases` (chỉ PG) và ghi rằng `schemaTree`/`tableInfo`/`tableRows` nay chạy cho SQLite và PostgreSQL. Agent không tự sửa `CLAUDE.md`.
+- Mục 9 (Frontend): đề xuất ghi quy tắc "args IPC của SQLite không có key `database`; PG thêm `database` khi khác DB đăng nhập" nếu người dùng muốn giữ cho sprint-21 R1.
+
+## 10. Lịch sử thay đổi
+- 2026-11-29: thêm R5 (= R4 của `requirement.md`, PostgreSQL thật + cây mọi database kiểu Navicat) theo yêu cầu orchestrator, áp các quyết định người dùng đã chốt cùng ngày. Mã mới: N3, N4, B8, B9, B10, F4–F9, RG-N3-01..03, RG-N4-01, RG-B8-01, RG-B9-01..06, RG-B10-01, RG-F4-01..03, RG-F5-01, RG-F6-01..02, RG-F7-01..02, RG-F8-01..03, RG-F9-01..02, Rủi ro 39–49, message `DBE016`, `DBE017`, confirm `C000015`, branch `SP-20/postgres_navicat_tree`. Không đổi nội dung R1–R4 cũ; mục 1 và mục 5 chỉ thêm một dòng trỏ tới mục 9.

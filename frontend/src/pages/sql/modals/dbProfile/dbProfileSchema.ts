@@ -4,6 +4,8 @@ import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import type { DbProfile, Provider, SslMode } from '@/pages/sql/stores/dbProfileStore';
 
 export const SSL_MODES: SslMode[] = ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'];
+/** Chế độ TLS cần file CA: chỉ ở các chế độ này backend dùng `caFile`. */
+export const CA_FILE_MODES: SslMode[] = ['verify-ca', 'verify-full'];
 const DEFAULT_PG_PORT = 5432;
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
@@ -19,6 +21,7 @@ export type DbProfileForm = {
   username: string;
   password: string;
   sslMode: SslMode;
+  caFile: string;
   filePath: string;
   readOnly: boolean;
 };
@@ -42,6 +45,7 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
       username: text,
       password: z.string(),
       sslMode: z.enum(SSL_MODES),
+      caFile: text,
       filePath: text,
       readOnly: z.boolean(),
     })
@@ -56,7 +60,6 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
         return;
       }
       if (!value.host) fail('host', 'V000001');
-      if (!value.database) fail('database', 'V000001');
       if (!value.username) fail('username', 'V000001');
 
       const port = value.port === '' ? Number.NaN : Number(value.port);
@@ -77,6 +80,7 @@ export const getDefaultDbProfileForm = (name: string): DbProfileForm => ({
   username: '',
   password: '',
   sslMode: 'prefer',
+  caFile: '',
   filePath: '',
   readOnly: false,
 });
@@ -94,6 +98,7 @@ export const toFormValues = (profile: DbProfile): DbProfileForm => {
     username: config.username ?? '',
     password: '',
     sslMode: (config.sslMode as SslMode | undefined) ?? 'prefer',
+    caFile: config.caFile ?? '',
     filePath: config.filePath ?? '',
     readOnly: config.readOnly ?? false,
   };
@@ -112,6 +117,7 @@ export const toDbProfileInput = (values: DbProfileForm, id?: string): DbProfileI
           database: values.database.trim(),
           username: values.username.trim(),
           sslMode: values.sslMode,
+          caFile: CA_FILE_MODES.includes(values.sslMode) ? values.caFile.trim() : '',
         },
         secret: values.password,
       };

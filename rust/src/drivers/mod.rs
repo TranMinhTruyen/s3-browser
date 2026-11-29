@@ -33,8 +33,8 @@ pub mod tls;
 
 use crate::protocol::{
     CONN_NOT_FOUND, DbError, DbResult, Empty, ExecuteParams, ExecuteResult, FetchParams,
-    FetchResult, INVALID_REQUEST, OpenParams, OpenResult, SchemaTreeResult, StatementResult,
-    TableInfoResult, TableParams, TableRowsParams,
+    FetchResult, INVALID_REQUEST, ListDatabasesResult, OpenParams, OpenResult, SchemaTreeResult,
+    StatementResult, TableInfoResult, TableParams, TableRowsParams,
 };
 use crate::registry::{self, CancelSignal};
 use std::sync::Arc;
@@ -62,6 +62,8 @@ pub enum Cmd {
     TableRows(Job<TableRowsParams, StatementResult>),
     SchemaTree(Job<(), SchemaTreeResult>),
     TableInfo(Job<TableParams, TableInfoResult>),
+    /// Liệt kê database của server (chỉ PostgreSQL).
+    ListDatabases(Job<(), ListDatabasesResult>),
     /// Đóng connection; actor báo xong qua kênh này.
     Close(oneshot::Sender<()>),
 }
@@ -75,16 +77,22 @@ impl Cmd {
             Cmd::TableRows(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::SchemaTree(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::TableInfo(j) => Some((j.id, j.cancel.as_ref())),
+            Cmd::ListDatabases(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::Close(_) => None,
         }
     }
 
-    /// Lệnh đọc cấu trúc/table theo tên; chỉ driver SQLite hỗ trợ.
-    fn needs_schema(&self) -> bool {
-        matches!(
-            self,
-            Cmd::TableRows(_) | Cmd::SchemaTree(_) | Cmd::TableInfo(_)
-        )
+    /// Driver có hỗ trợ lệnh này không (`None` = không rõ driver, coi là hỗ trợ như trước đây).
+    /// Cây đối tượng, thông tin và dòng của table theo tên: SQLite và PostgreSQL;
+    /// `listDatabases`: chỉ PostgreSQL; các lệnh còn lại: mọi driver.
+    fn supported_by(&self, driver: Option<&str>) -> bool {
+        match self {
+            Cmd::TableRows(_) | Cmd::SchemaTree(_) | Cmd::TableInfo(_) => {
+                matches!(driver, Some(sqlite::DRIVER | postgres::DRIVER))
+            }
+            Cmd::ListDatabases(_) => driver == Some(postgres::DRIVER),
+            _ => true,
+        }
     }
 
     /// Trả `cancelled` cho request chưa kịp chạy.
@@ -97,6 +105,7 @@ impl Cmd {
             Cmd::TableRows(j) => drop(j.reply.send(Err(err()))),
             Cmd::SchemaTree(j) => drop(j.reply.send(Err(err()))),
             Cmd::TableInfo(j) => drop(j.reply.send(Err(err()))),
+            Cmd::ListDatabases(j) => drop(j.reply.send(Err(err()))),
             Cmd::Close(done) => drop(done.send(())),
         }
     }
@@ -154,8 +163,8 @@ pub async fn request<P, R>(
         cancel: guard.flag.clone(),
         reply,
     });
-    // Chỉ SQLite có cây đối tượng/thông tin table; driver khác từ chối ngay, không gửi tới actor.
-    if cmd.needs_schema() && reg.conn_driver(conn_id) != Some(sqlite::DRIVER) {
+    // Driver không hỗ trợ lệnh thì từ chối ngay, không gửi tới actor.
+    if !cmd.supported_by(reg.conn_driver(conn_id)) {
         return Err(DbError::new(
             INVALID_REQUEST,
             "method not supported by driver",

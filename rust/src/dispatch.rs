@@ -82,6 +82,11 @@ async fn route(req: &Request<'_>) -> DbResult<Vec<u8>> {
             let r = drivers::request(id, p.conn_id, (), Cmd::SchemaTree).await?;
             Ok(ok_response(&r))
         }
+        "listDatabases" => {
+            let p: ConnParams = parse_params(raw)?;
+            let r = drivers::request(id, p.conn_id, (), Cmd::ListDatabases).await?;
+            Ok(ok_response(&r))
+        }
         "tableInfo" => {
             let p: TableParams = parse_params(raw)?;
             let conn_id = p.conn_id;

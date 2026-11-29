@@ -68,8 +68,8 @@ const state = (extra: Partial<ReturnType<typeof useTableRows>> = {}) =>
     ...extra,
   });
 
-const renderView = () =>
-  renderWithProviders(<TableDataView tabId="t1" provider="sqlite" profileId="p1" schema="main" table="users" />);
+const renderView = (database: string | null = null) =>
+  renderWithProviders(<TableDataView tabId="t1" profileId="p1" database={database} schema="main" table="users" />);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -79,7 +79,12 @@ beforeEach(() => {
 describe('TableDataView', () => {
   it('loads the rows of the table of its tab', () => {
     renderView();
-    expect(useRowsMock).toHaveBeenCalledWith('t1', 'sqlite', 'p1', 'main', 'users');
+    expect(useRowsMock).toHaveBeenCalledWith('t1', 'p1', null, 'main', 'users');
+  });
+
+  it('passes the database of the tab to the rows hook', () => {
+    renderView('sales');
+    expect(useRowsMock).toHaveBeenCalledWith('t1', 'p1', 'sales', 'main', 'users');
   });
 
   it('shows a spinner and no grid while the first page loads', () => {
@@ -251,7 +256,7 @@ describe('TableDataView', () => {
       const { rerender } = renderView();
       fireEvent.click(button('Add row'));
       state({ resetKey: 'k2' });
-      rerender(<TableDataView tabId="t1" provider="sqlite" profileId="p1" schema="main" table="orders" />);
+      rerender(<TableDataView tabId="t1" profileId="p1" database={null} schema="main" table="orders" />);
       expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
       expect(isTableDirty('t1')).toBe(false);
     });

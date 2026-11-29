@@ -9,7 +9,9 @@
   },
   "search": {
     "placeholderProfile": "搜尋設定檔",
-    "emptyProfile": "找不到設定檔"
+    "emptyProfile": "找不到設定檔",
+    "placeholderDatabase": "搜尋資料庫",
+    "emptyDatabase": "找不到資料庫"
   },
   "result": {
     "title": "結果 {{n}}",

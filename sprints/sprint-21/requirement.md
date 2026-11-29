@@ -11,8 +11,8 @@ Hoàn tất các việc còn lại của sprint-19: chế độ SQL dùng đư�
 - **Màn hình liên quan:** modal profile DB, navbar SQL (cây object), tab SQL, tab TableStructure
 - **Tiêu chí chấp nhận:**
   - [ ] Lưu `config` theo provider (host, port, database, user, TLS 6 chế độ, `caFile`...), secret mã hoá như hiện nay.
-  - [ ] `ConnectDb` chạy với mọi provider; PostgreSQL bỏ dữ liệu mock (Connect, cây, dữ liệu là thật).
-  - [ ] Cây object cho DB mạng (database/schema/nhóm như PostgreSQL mock hiện tại).
+  - [ ] `ConnectDb` chạy với mọi provider. PostgreSQL đã nối thật ở sprint-20 R4, sprint này làm 5 DB còn lại theo cùng cách.
+  - [ ] Cây object cho DB mạng hiện mọi database kiểu Navicat như PostgreSQL ở sprint-20 R4 (DB chưa mở icon xám, double click để mở, menu Đóng database): MySQL, MariaDB, SQL Server, MongoDB; Redis hiện các db số (db0–db15 hoặc theo `databases` của server); SQLite giữ nguyên.
   - [ ] Hiển thị kết quả MongoDB (một cột JSON, `FieldInput` type `json`, Q25/Q33) và Redis (RESP3 quy đổi cột, Q26).
   - [ ] Fetch all data, Refresh, Loaded rows hoạt động với DB mạng.
   - [ ] Đo `elapsedMs` trang 10.000 dòng với DB cài trên máy (không qua Docker) theo mục tiêu ở `CLAUDE.md` mục 8.

@@ -1,6 +1,9 @@
 //! Actor của một connection PostgreSQL: nhận lệnh tuần tự, chạy từng câu SQL, giữ cursor (stream
 //! dòng của câu cuối còn dữ liệu) giữa các lệnh `fetch`.
 //!
+//! Ngoài chạy SQL, actor còn đọc catalog (`schema`): danh sách database, cây đối tượng, cấu trúc
+//! và dòng của table theo tên.
+//!
 //! Vị trí trong luồng: `postgres::open` spawn `run` cho mỗi connection; `drivers::request` gửi
 //! `Cmd` qua kênh `mpsc`; `run` chạy lệnh rồi trả kết quả qua kênh `oneshot` trong `Job`. Chỉ
 //! actor này chạm vào `Client` nên không cần khoá (giống `sqlite::actor`).
@@ -20,18 +23,19 @@
 //! - `now_or_never`: poll một future đúng một lần; có kết quả sẵn thì lấy, chưa thì bỏ (đường
 //!   nhanh khi dòng đã nằm sẵn trong buffer, tránh tốn công đăng ký chờ).
 
+use super::schema;
 use super::value::{Decoder, cell, decoder_for};
 use super::{error_text, send_cancel};
-use crate::drivers::Cmd;
 use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, RegistryGuard, affected_statement, cancelled,
     cursor_not_found, first_words, hold, is_cancel_safe, millis_between, rows_statement,
     statement_error, track_tx,
 };
 use crate::drivers::split_sql::{Dialect, split};
+use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CANCELLED, Column, DbError, DbResult, ExecuteResult, INTERNAL, INVALID_REQUEST, SQL_ERROR,
-    StatementResult,
+    CANCELLED, Column, DbError, DbResult, ExecuteResult, INTERNAL, SQL_ERROR, StatementResult,
+    TABLE_NOT_FOUND, TableRowsParams,
 };
 use crate::registry::{self, CancelSignal};
 use futures_util::{FutureExt, Stream, StreamExt};
@@ -120,7 +124,7 @@ fn db_error(e: &tokio_postgres::Error, cancel: &CancelSignal) -> DbError {
 }
 
 /// Chờ `fut` nhưng thôi ngay khi request bị huỷ (trả `cancelled`).
-async fn or_cancel<T>(
+pub(super) async fn or_cancel<T>(
     cancel: &CancelSignal,
     fut: impl Future<Output = Result<T, tokio_postgres::Error>>,
 ) -> DbResult<T> {
@@ -290,11 +294,6 @@ impl Cursor for Held {
     }
 }
 
-/// Lỗi cho `method` chỉ SQLite hỗ trợ (cây đối tượng, thông tin table).
-fn unsupported() -> DbError {
-    DbError::new(INVALID_REQUEST, "method not supported by driver")
-}
-
 /// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
 /// Nhận `session`, `conn_task` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
 pub async fn run(
@@ -367,16 +366,31 @@ pub async fn run(
                 reg.set_running(id, 0);
             }
             Cmd::TableRows(job) => {
-                let _ = job.reply.send(Err(unsupported()));
+                next_cursor += 1;
+                let (res, held) = table_rows(&mut session, &job, next_cursor).await;
                 reg.set_running(id, 0);
+                let (res, held) = drop_if_cancelled(res, held, &job.cancel).await;
+                let _ = job.reply.send(res);
+                if let Some(held) = held {
+                    pending = hold(id, held, &mut rx).await;
+                }
             }
             Cmd::SchemaTree(job) => {
-                let _ = job.reply.send(Err(unsupported()));
+                let res = schema::schema_tree(&session.client, &job.cancel).await;
                 reg.set_running(id, 0);
+                let _ = job.reply.send(res);
             }
             Cmd::TableInfo(job) => {
-                let _ = job.reply.send(Err(unsupported()));
+                let p = &job.params;
+                let res =
+                    schema::table_info(&session.client, &job.cancel, &p.schema, &p.table).await;
                 reg.set_running(id, 0);
+                let _ = job.reply.send(res);
+            }
+            Cmd::ListDatabases(job) => {
+                let res = schema::list_databases(&session.client, &job.cancel).await;
+                reg.set_running(id, 0);
+                let _ = job.reply.send(res);
             }
         }
     }
@@ -394,6 +408,42 @@ async fn shutdown(session: Session, mut conn_task: JoinHandle<()>) {
     {
         conn_task.abort();
     }
+}
+
+/// `SELECT * FROM <schema>.<table>` dùng chung đường đọc dòng và cursor với `execute`.
+/// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không chèn được SQL.
+async fn table_rows(
+    session: &mut Session,
+    job: &Job<TableRowsParams, StatementResult>,
+    cursor_id: u64,
+) -> (DbResult<StatementResult>, Option<Held>) {
+    let p = &job.params;
+    match schema::find_relation(&session.client, &job.cancel, &p.schema, &p.table).await {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            return (
+                Err(DbError::new(TABLE_NOT_FOUND, "table does not exist")),
+                None,
+            );
+        }
+        Err(e) => return (Err(e), None),
+    }
+    let sql = format!(
+        "SELECT * FROM {}.{}",
+        schema::quote_ident(&p.schema),
+        schema::quote_ident(&p.table)
+    );
+    let limits = Limits::new(p.page_size, p.max_page_bytes);
+    let (res, held) = execute(session, &sql, limits, &job.cancel, cursor_id).await;
+    // Lấy câu đầu tiên; lỗi của câu đó thành lỗi cả request.
+    let first = res.and_then(|statements| match statements.into_iter().next() {
+        Some(s) => match s.error {
+            Some(err) => Err(err),
+            None => Ok(s),
+        },
+        None => Err(DbError::internal("no statement result")),
+    });
+    (first, held)
 }
 
 /// Xử lý race giữa `s3b_cancel` và lúc request vừa đọc xong trang: yêu cầu huỷ đã gửi đi sẽ

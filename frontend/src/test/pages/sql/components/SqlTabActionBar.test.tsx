@@ -24,6 +24,7 @@ const options = [
 function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}) {
   const handlers = {
     onChangeSelectProfile: vi.fn(),
+    onChangeSelectDatabase: vi.fn(),
     onClickConnect: vi.fn(),
     onClickExecute: vi.fn(),
     onClickCancel: vi.fn(),
@@ -33,6 +34,8 @@ function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}
       isConnected={false}
       selectedProfileId="p1"
       profileOptions={options}
+      databaseOptions={null}
+      selectedDatabase={null}
       running={false}
       {...handlers}
       {...props}
@@ -54,6 +57,23 @@ describe('SqlTabActionBar', () => {
     const { onChangeSelectProfile } = setup();
     await userEvent.click(screen.getByText('picker:p1'));
     expect(onChangeSelectProfile).toHaveBeenCalledWith('p2');
+  });
+
+  it('shows no database picker without database options', () => {
+    setup();
+    expect(screen.getAllByRole('button', { name: /^picker:/ })).toHaveLength(1);
+  });
+
+  it('shows a database picker with its options, texts and change handler when database options are given', async () => {
+    const databaseOptions = [{ name: 'app', value: 'app' }];
+    const { onChangeSelectDatabase } = setup({ databaseOptions, selectedDatabase: 'app' });
+
+    expect(combo.props.data).toBe(databaseOptions);
+    expect(combo.props.value).toBe('app');
+    expect(combo.props.searchPlaceholder).toBe('Search database');
+    expect(combo.props.emptyText).toBe('No databases found');
+    await userEvent.click(screen.getByText('picker:app'));
+    expect(onChangeSelectDatabase).toHaveBeenCalledWith('p2');
   });
 
   it('connects and executes from the buttons when a profile is chosen and not connected', async () => {

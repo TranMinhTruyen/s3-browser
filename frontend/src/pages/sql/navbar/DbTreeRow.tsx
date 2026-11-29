@@ -42,15 +42,21 @@ type DbTreeRowProps = {
   // Ba handler phải ổn định (do component cha quản lý) để memo bỏ qua các hàng không đổi.
   onToggle: (value: string) => void;
   onSelect: (value: string) => void;
-  onOpenTable: (profileKey: string, schema: string, name: string) => void;
+  onOpenTable: (profileKey: string, database: string | null, schema: string, name: string) => void;
+  onOpenDatabase: (profileKey: string, database: string) => void;
 };
 
-/** Một node của cây đối tượng: độ thụt lề, chevron, biểu tượng và tên. Click chọn; click đúp mở bảng. */
-function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable }: DbTreeRowProps) {
+/**
+ * Một node của cây đối tượng: độ thụt lề, chevron, biểu tượng và tên. Click chọn; click đúp mở bảng hoặc mở database.
+ * Database chưa mở có biểu tượng xám, đang mở có vòng tải thay chevron.
+ */
+function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable, onOpenDatabase }: DbTreeRowProps) {
   const { t } = useTranslation('sqlNavbar');
   const { node, level, hasChildren, expanded } = flat;
   const meta = node.nodeProps as NodeMeta;
-  const { Icon, color } = KIND_ICON[meta.kind];
+  const isDatabase = meta.kind === 'database';
+  const { Icon, color: kindColor } = KIND_ICON[meta.kind];
+  const color = isDatabase && meta.state !== 'ready' ? 'var(--mantine-color-dimmed)' : kindColor;
 
   const onClickRow = useCallback(() => onSelect(node.value), [onSelect, node.value]);
 
@@ -62,22 +68,34 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
     [onToggle, node.value]
   );
 
-  // Bảng sẽ mở tab; node có node con sẽ đóng/mở; view, index hoặc trigger không làm gì.
+  // Bảng mở tab; database chưa mở thì mở (đang mở thì bỏ qua); node có node con đóng/mở; view, index, trigger không làm gì.
   const onDoubleClickRow = useCallback(() => {
-    if (meta.kind === 'table') onOpenTable(profileKey, meta.schema, meta.name);
-    else if (hasChildren) onToggle(node.value);
-  }, [meta, profileKey, hasChildren, onOpenTable, onToggle, node.value]);
+    if (meta.kind === 'table') onOpenTable(profileKey, meta.database, meta.schema, meta.name);
+    else if (isDatabase && meta.state !== 'ready') {
+      if (meta.state === 'closed') onOpenDatabase(profileKey, meta.name);
+    } else if (hasChildren) onToggle(node.value);
+  }, [meta, isDatabase, profileKey, hasChildren, onOpenTable, onOpenDatabase, onToggle, node.value]);
 
   return (
     <div
       className={classes.row}
       data-selected={selected || undefined}
+      data-profile-key={isDatabase ? profileKey : undefined}
+      data-database={isDatabase ? meta.name : undefined}
       style={{ paddingLeft: `${BASE_INDENT + (level - 1) * INDENT}rem` }}
       onClick={onClickRow}
       onDoubleClick={onDoubleClickRow}
     >
       <span className={classes.chevron} onClick={hasChildren ? onClickChevron : undefined}>
-        {hasChildren ? expanded ? <ChevronDown size="1rem" /> : <ChevronRight size="1rem" /> : null}
+        {meta.state === 'loading' ? (
+          <Loader size="0.75rem" />
+        ) : hasChildren ? (
+          expanded ? (
+            <ChevronDown size="1rem" />
+          ) : (
+            <ChevronRight size="1rem" />
+          )
+        ) : null}
       </span>
       <Icon size="1rem" color={color} className={classes.icon} />
       <TruncatedText size="sm">{meta.kind === 'group' ? t(`tree.${meta.name}`) : meta.name}</TruncatedText>

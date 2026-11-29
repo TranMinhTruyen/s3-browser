@@ -1,4 +1,5 @@
 use super::*;
+use crate::protocol::INVALID_REQUEST;
 use futures_util::stream;
 use std::net::TcpListener;
 
@@ -49,13 +50,6 @@ fn copy_is_detected_even_after_comments_and_in_scripts() {
 }
 
 // ---- hàm nhỏ ----
-
-#[test]
-fn unsupported_is_an_invalid_request() {
-    let e = unsupported();
-    assert_eq!(e.code, INVALID_REQUEST);
-    assert_eq!(e.message, "method not supported by driver");
-}
 
 #[test]
 fn no_params_is_an_empty_exact_size_iterator() {
@@ -222,6 +216,14 @@ async fn drop_if_cancelled_without_a_cursor_keeps_the_result() {
     let (res, held) = drop_if_cancelled(Ok(4), None, &cancel).await;
     assert_eq!(res.ok(), Some(4));
     assert!(held.is_none());
-    let (res, _) = drop_if_cancelled::<i32>(Err(unsupported()), None, &cancel).await;
+    let (res, _) = drop_if_cancelled::<i32>(
+        Err(DbError::new(
+            INVALID_REQUEST,
+            "method not supported by driver",
+        )),
+        None,
+        &cancel,
+    )
+    .await;
     assert_eq!(res.err().unwrap().code, INVALID_REQUEST);
 }

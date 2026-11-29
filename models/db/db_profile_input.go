@@ -11,6 +11,7 @@ type DbProfileConfig struct {
 	Database string `json:"database,omitempty"` // postgres
 	Username string `json:"username,omitempty"` // postgres
 	SslMode  string `json:"sslMode,omitempty"`  // postgres
+	CaFile   string `json:"caFile,omitempty"`   // postgres
 }
 
 // DbProfileInput là dữ liệu biểu mẫu để tạo hoặc cập nhật hồ sơ cơ sở dữ liệu. Id rỗng khi tạo mới. Secret là mật khẩu
@@ -27,4 +28,6 @@ type DbProfileInput struct {
 // DbProfileRefInput chỉ định một hồ sơ cơ sở dữ liệu đã lưu.
 type DbProfileRefInput struct {
 	ProfileId string `json:"profileId"`
+	// Database là database của postgres; rỗng = database đăng nhập. SQLite bỏ qua.
+	Database string `json:"database,omitempty"`
 }

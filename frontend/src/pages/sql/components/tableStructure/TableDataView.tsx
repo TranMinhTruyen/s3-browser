@@ -9,13 +9,12 @@ import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import { useTableEdits } from '@/pages/sql/hooks/useTableEdits';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
-import type { Provider } from '@/pages/sql/stores/dbProfileStore';
 import { setTableDirty } from '@/pages/sql/utils/dirtyTables';
 
 type TableDataViewProps = {
   tabId: string;
-  provider: Provider;
   profileId: string;
+  database: string | null;
   schema: string;
   table: string;
 };
@@ -24,10 +23,10 @@ type TableDataViewProps = {
  * Các hàng của bảng trong grid có thể chỉnh sửa; tải trang tiếp theo khi cuộn gần cuối. Thay đổi, hàng mới
  * và hàng bị xóa vẫn ở trạng thái chờ (Rollback loại bỏ chúng); Commit bị tắt cho đến khi backend hỗ trợ ghi dữ liệu.
  */
-function TableDataView({ tabId, provider, profileId, schema, table }: TableDataViewProps) {
+function TableDataView({ tabId, profileId, database, schema, table }: TableDataViewProps) {
   const { t, i18n } = useTranslation('tableStructure');
   const { columns, rows, hasMore, loading, loadingMore, fetchAll, loadMore, setFetchAllRows, refresh, resetKey } =
-    useTableRows(tabId, provider, profileId, schema, table);
+    useTableRows(tabId, profileId, database, schema, table);
   const { edits, changedCount, addRow, setCell, setCells, toggleDeleteRows, rollback } = useTableEdits(
     rows,
     columns,

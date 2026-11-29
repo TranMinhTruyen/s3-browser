@@ -1,7 +1,7 @@
 import type { EditorView } from '@codemirror/view';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ConnectDb, ExecuteSql, FetchRows } from '@wails/S3Browser/internal/handlers/dbhandler';
+import { ConnectDb, ExecuteSql, FetchRows, OpenDatabase } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,6 @@ import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { formatEditorSql } from '@/pages/sql/utils/sqlFormat';
-import { runSql } from '@/pages/sql/utils/sqlToast';
 import { createView } from '@/test/_helpers/codemirror';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
@@ -38,7 +37,6 @@ vi.mock('@/pages/sql/components/sqlEditor/SqlEditor', () => ({
   },
 }));
 vi.mock('@/pages/sql/utils/sqlFormat', () => ({ formatEditorSql: vi.fn() }));
-vi.mock('@/pages/sql/utils/sqlToast', () => ({ runSql: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
@@ -47,6 +45,10 @@ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   ExecuteSql: vi.fn(),
   FetchRows: vi.fn(),
   GetAllDbProfile: vi.fn(),
+  OpenDatabase: vi.fn(),
+  GetSchemaTree: vi.fn(),
+  ListDatabases: vi.fn(),
+  CloseDatabase: vi.fn(),
 }));
 const result = vi.hoisted(() => ({ props: null as unknown }));
 vi.mock('@/pages/sql/components/sqlResult/SqlResultPanel', () => ({
@@ -124,7 +126,11 @@ describe('SqlTabDetail', () => {
   describe('autocomplete schema', () => {
     const schemaOf = () => (editor.props as { schema: unknown }).schema;
     const setTree = (tableNames: string[]) =>
-      act(() => useDbTreeStore.setState({ trees: { 'sqlite-1': { status: 'ready', nodes: [], tableNames } } }));
+      act(() =>
+        useDbTreeStore.setState({
+          trees: { 'sqlite-1': { status: 'ready', nodes: [], tableNames, databases: [], dbs: {} } },
+        })
+      );
 
     it('is empty for SQLite until its tree is loaded', () => {
       addSqlite();
@@ -153,10 +159,44 @@ describe('SqlTabDetail', () => {
       expect(schemaOf()).toBeUndefined();
     });
 
-    it('keeps the mock schema for PostgreSQL, whatever the tree holds', () => {
-      useDbTreeStore.setState({ trees: { 'mock-pg-local': { status: 'ready', nodes: [], tableNames: ['x'] } } });
+    const pgTree = (dbs: Record<string, string[]>, databases = Object.keys(dbs)) =>
+      act(() =>
+        useDbTreeStore.setState({
+          trees: {
+            'mock-pg-local': {
+              status: 'ready',
+              nodes: [],
+              tableNames: ['not-for-pg'],
+              databases,
+              dbs: Object.fromEntries(
+                Object.entries(dbs).map(([name, tableNames]) => [name, { status: 'ready', schemas: [], tableNames }])
+              ),
+            },
+          },
+        })
+      );
+
+    it('lists the tables of the login database of the PostgreSQL tree, not the SQLite list', () => {
       renderDetail('mock-pg-local');
-      expect(Object.keys(schemaOf() as object)).toEqual(['users', 'orders', 'products']);
+      expect(schemaOf()).toBeUndefined();
+
+      pgTree({ postgres: ['users', 'orders'], sales: ['invoices'] });
+
+      expect(schemaOf()).toEqual({ users: [], orders: [] });
+    });
+
+    it('lists the tables of the database of the tab for PostgreSQL', () => {
+      useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+      renderDetail();
+      pgTree({ postgres: ['users'], sales: ['invoices'] });
+      expect(schemaOf()).toEqual({ invoices: [] });
+    });
+
+    it('is empty for a PostgreSQL database that is not open yet', () => {
+      useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'hr');
+      renderDetail();
+      pgTree({ postgres: ['users'] }, ['hr', 'postgres']);
+      expect(schemaOf()).toBeUndefined();
     });
 
     it('has no schema without a profile', () => {
@@ -201,10 +241,12 @@ describe('SqlTabDetail', () => {
   });
 
   describe('connect', () => {
-    it('connects the chosen profile and toasts its name', async () => {
+    it('connects a PostgreSQL profile through ConnectDb and toasts its name', async () => {
+      callIPCMock.mockResolvedValue(true as never);
       renderDetail('mock-pg-local');
       await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
-      expect(useDbProfileStore.getState().dbProfiles['mock-pg-local']?.isConnected).toBe(true);
+      expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'mock-pg-local' }]);
+      await waitFor(() => expect(useDbProfileStore.getState().dbProfiles['mock-pg-local']?.isConnected).toBe(true));
       expect(toast.success).toHaveBeenCalledWith('Connected to Local PostgreSQL');
     });
 
@@ -240,37 +282,227 @@ describe('SqlTabDetail', () => {
   });
 
   describe('execute', () => {
-    it('Run SQL runs the whole editor text with the chosen profile', async () => {
-      renderDetail('mock-pg-local');
-      await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
-      expect(runSql).toHaveBeenCalledWith('mock-pg-local', 'select 1');
+    const executed = (sql: string, database = 'postgres') => [
+      ExecuteSql,
+      [{ profileId: 'mock-pg-local', tabId: tabId(), sql, database }],
+      expect.anything(),
+    ];
+
+    beforeEach(() => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      callIPCMock.mockResolvedValue({ statements: [] } as never);
     });
 
-    it('Run SQL passes an empty text when there is no editor view', async () => {
+    it('Run SQL runs the whole editor text with the chosen profile and its login database', async () => {
+      renderDetail('mock-pg-local');
+      await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+      await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('select 1')));
+    });
+
+    it('Run SQL runs on the database of the tab', async () => {
+      useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+      renderDetail();
+      await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+      await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('select 1', 'sales')));
+    });
+
+    it('Run SQL passes an empty text when there is no editor view, so it warns instead of running', async () => {
       editor.mount = false;
       renderDetail('mock-pg-local');
       await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
-      expect(runSql).toHaveBeenCalledWith('mock-pg-local', '');
+      await waitFor(() => expect(toast.warning).toHaveBeenCalledWith('There is no SQL to run.'));
+      expect(callIPCMock).not.toHaveBeenCalled();
     });
 
-    it('Ctrl+E runs the whole text when nothing is selected', () => {
+    it('Ctrl+E runs the whole text when nothing is selected', async () => {
       renderDetail('mock-pg-local');
       props().onExecute();
-      expect(runSql).toHaveBeenCalledWith('mock-pg-local', 'select 1');
+      await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('select 1')));
     });
 
-    it('Ctrl+E runs only the selection', () => {
+    it('Ctrl+E runs only the selection', async () => {
       renderDetail('mock-pg-local');
       view().dispatch({ selection: { anchor: 7, head: 8 } });
       props().onExecute();
-      expect(runSql).toHaveBeenCalledWith('mock-pg-local', '1');
+      await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('1')));
     });
 
     it('Ctrl+E does nothing without a view', () => {
       editor.mount = false;
       renderDetail('mock-pg-local');
       props().onExecute();
-      expect(runSql).not.toHaveBeenCalled();
+      expect(callIPCMock).not.toHaveBeenCalled();
+    });
+
+    it('Ctrl+E without a profile warns to select one', async () => {
+      renderDetail();
+      props().onExecute();
+      await waitFor(() => expect(toast.warning).toHaveBeenCalledWith('Select a database profile first.'));
+      expect(callIPCMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('database selector', () => {
+    const SEP = '\u001f';
+    const pickers = () => screen.getAllByRole('button').filter(b => b.getAttribute('aria-haspopup') === 'listbox');
+    const seedPgTree = (databases: string[], dbs: string[] = ['postgres']) =>
+      useDbTreeStore.setState({
+        trees: {
+          'mock-pg-local': {
+            status: 'ready',
+            nodes: [],
+            tableNames: [],
+            databases,
+            dbs: Object.fromEntries(dbs.map(name => [name, { status: 'ready', schemas: [], tableNames: [] }])),
+          },
+        },
+      });
+    const optionNames = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(pickers()[1]);
+      const names = (await screen.findAllByRole('option', { hidden: true })).map(o => o.textContent);
+      return names.filter(name => !name?.endsWith('PostgreSQL')); // the profile list stays in the DOM, hidden
+    };
+    const tabDatabase = () => useSqlTabStore.getState().tabList[tabId()].database;
+
+    it('is not shown without a profile or for a SQLite profile', () => {
+      addSqlite();
+      const { unmount } = renderDetail();
+      expect(pickers()).toHaveLength(1);
+      unmount();
+
+      renderDetail('sqlite-1');
+      expect(pickers()).toHaveLength(1);
+    });
+
+    it('is shown for a PostgreSQL profile with the login database selected and as the only option before the list loads', async () => {
+      renderDetail('mock-pg-local');
+
+      expect(pickers()).toHaveLength(2);
+      expect(pickers()[1]).toHaveTextContent('postgres');
+      expect(await optionNames(userEvent.setup())).toEqual(['postgres']);
+    });
+
+    it('lists every database of the tree and shows the database of the tab', async () => {
+      useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+      seedPgTree(['app', 'postgres', 'sales'], ['postgres', 'sales']);
+      renderDetail();
+
+      expect(pickers()[1]).toHaveTextContent('sales');
+      expect(await optionNames(userEvent.setup())).toEqual(['app', 'postgres', 'sales']);
+    });
+
+    it('picking a database stores it on the tab, drops the old backend connection and opens it on a connected profile', async () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      seedPgTree(['app', 'postgres', 'sales']);
+      callIPCMock.mockResolvedValue(true as never);
+      const user = userEvent.setup();
+      renderDetail('mock-pg-local');
+
+      await user.click(pickers()[1]);
+      await user.click(await screen.findByRole('option', { name: 'sales', hidden: true }));
+
+      expect(tabDatabase()).toBe('sales');
+      expect(pickers()[1]).toHaveTextContent('sales');
+      await waitFor(() =>
+        expect(callIPCMock).toHaveBeenCalledWith(OpenDatabase, [{ profileId: 'mock-pg-local', database: 'sales' }], {
+          signal: expect.any(AbortSignal),
+          scope: `dbTree/load/mock-pg-local${SEP}sales`,
+        })
+      );
+    });
+
+    it('picking a database does not open it when the profile is not connected', async () => {
+      seedPgTree(['app', 'postgres', 'sales']);
+      const user = userEvent.setup();
+      renderDetail('mock-pg-local');
+
+      await user.click(pickers()[1]);
+      await user.click(await screen.findByRole('option', { name: 'sales', hidden: true }));
+
+      expect(tabDatabase()).toBe('sales');
+      expect(callIPCMock).not.toHaveBeenCalledWith(OpenDatabase, expect.anything(), expect.anything());
+    });
+
+    it('picking the database already in use changes nothing', async () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      seedPgTree(['app', 'postgres']);
+      const user = userEvent.setup();
+      renderDetail('mock-pg-local');
+
+      await user.click(pickers()[1]);
+      await user.click(await screen.findByRole('option', { name: 'postgres', hidden: true }));
+
+      expect(tabDatabase()).toBeNull();
+      expect(callIPCMock).not.toHaveBeenCalled();
+    });
+
+    it('detaches the running result when the database changes: no more rows are fetched', async () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      seedPgTree(['postgres', 'sales']);
+      const open = { index: 0, sql: 'select 1', kind: 'rows', columns: ['a'], rows: [['1']], cursorId: 7, done: false };
+      callIPCMock.mockResolvedValue({ statements: [open] } as never);
+      const user = userEvent.setup();
+      renderDetail('mock-pg-local');
+      await user.click(screen.getByRole('button', { name: 'Run SQL' }));
+      await waitFor(() => expect((result.props as { statements: unknown[] }).statements).toHaveLength(1));
+      callIPCMock.mockClear();
+      callIPCMock.mockResolvedValue(true as never);
+
+      await user.click(pickers()[1]);
+      await user.click(await screen.findByRole('option', { name: 'sales', hidden: true }));
+      await act(async () => (result.props as { onLoadMore: () => void }).onLoadMore());
+
+      expect(callIPCMock.mock.calls.filter(c => c[0] === FetchRows)).toHaveLength(0);
+    });
+
+    describe('picking a profile', () => {
+      const node = (profileId: string, database: string) => `${profileId}${SEP}${database}${SEP}public`;
+
+      it('takes the database of the node selected in the tree when it belongs to the profile', async () => {
+        useDbTreeStore.setState({ selected: node('mock-pg-staging', 'sales') });
+        const user = userEvent.setup();
+        renderDetail();
+
+        await pickProfile(user, 'Staging PostgreSQL');
+
+        expect(profileIdOfTab()).toBe('mock-pg-staging');
+        expect(tabDatabase()).toBe('sales');
+        expect(pickers()[1]).toHaveTextContent('sales');
+      });
+
+      it.each([
+        ['belongs to another profile', node('mock-pg-local', 'sales')],
+        ['is not a database node (SQLite)', `mock-pg-staging${SEP}${SEP}main`],
+        ['does not exist', null],
+      ])('uses the login database when the selected node %s', async (_n, selected) => {
+        useDbTreeStore.setState({ selected });
+        const user = userEvent.setup();
+        renderDetail();
+
+        await pickProfile(user, 'Staging PostgreSQL');
+
+        expect(tabDatabase()).toBeNull();
+        expect(pickers()[1]).toHaveTextContent('postgres');
+      });
+
+      it('clears the database when the profile is cleared', () => {
+        useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+        renderDetail();
+        act(() => useSqlTabStore.getState().clearProfile('mock-pg-local'));
+        expect(tabDatabase()).toBeNull();
+        expect(pickers()).toHaveLength(1);
+      });
+
+      it('picking the same profile with another selected database switches the database of the tab', async () => {
+        useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+        useDbTreeStore.setState({ selected: node('mock-pg-local', 'app') });
+        const user = userEvent.setup();
+        renderDetail();
+
+        await pickProfile(user, 'Local PostgreSQL');
+
+        expect(tabDatabase()).toBe('app');
+      });
     });
   });
 
@@ -281,7 +513,7 @@ describe('SqlTabDetail', () => {
       addSqlite(true);
     });
 
-    it('Run SQL sends the editor text to ExecuteSql with this tab, not to the fake runSql', async () => {
+    it('Run SQL sends the editor text to ExecuteSql with this tab, without a database', async () => {
       callIPCMock.mockResolvedValue({ statements: [statement] } as never);
       renderDetail('sqlite-1');
 
@@ -294,7 +526,6 @@ describe('SqlTabDetail', () => {
           expect.anything()
         )
       );
-      expect(runSql).not.toHaveBeenCalled();
       await waitFor(() => expect((result.props as { statements: unknown[] }).statements).toHaveLength(1));
     });
 

@@ -314,6 +314,10 @@ pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
                 let _ = job.reply.send(Err(unsupported()));
                 reg.set_running(id, 0);
             }
+            Cmd::ListDatabases(job) => {
+                let _ = job.reply.send(Err(unsupported()));
+                reg.set_running(id, 0);
+            }
         }
     }
     // Kênh đóng mà không có lệnh Close (registry bị gỡ): vẫn đóng connection cho sạch.

@@ -255,6 +255,7 @@ func failCall[T any](
 
 	var native *nativeError
 	var load *loadError
+	var opened *openError
 	switch {
 	case errors.As(err, &load):
 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE009, err.Error()))
@@ -262,6 +263,9 @@ func failCall[T any](
 		return output.ThrowError()
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return output.ThrowError(timedOut)
+	case errors.As(err, &opened):
+		return output.ThrowError(models.NewParamsMessage(cnst.MessageTypeError, cnst.Db, DBE016,
+			opened.err.Error(), opened.params))
 	case errors.As(err, &native) && native.Code != codeCancelled:
 		return output.ThrowError(models.NewParamsMessage(cnst.MessageTypeError, cnst.Db,
 			errorCodeMessage(native.Code), native.Message, params))

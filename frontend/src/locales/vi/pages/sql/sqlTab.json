@@ -9,7 +9,9 @@
   },
   "search": {
     "placeholderProfile": "Tìm profile",
-    "emptyProfile": "Không tìm thấy profile"
+    "emptyProfile": "Không tìm thấy profile",
+    "placeholderDatabase": "Tìm cơ sở dữ liệu",
+    "emptyDatabase": "Không tìm thấy cơ sở dữ liệu"
   },
   "result": {
     "title": "Kết quả {{n}}",
