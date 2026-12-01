@@ -41,6 +41,25 @@ describe('SqlTabDetail guards that the disabled buttons normally hide', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['is busy', { 'mock-pg-local': true as const }, true],
+    ['is not busy', {}, false],
+    ['another profile is busy', { other: true as const }, false],
+  ])('passes busy to the action bar when the selected profile %s', async (_n, busy, expected) => {
+    useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local');
+    useDbProfileStore.setState({ busy });
+    renderWithProviders(<SqlTabDetail tabId={tabId()} />);
+    await screen.findByTestId('bar');
+    expect(bar.props.busy).toBe(expected);
+  });
+
+  it('passes busy=false without a selected profile', async () => {
+    useDbProfileStore.setState({ busy: { 'mock-pg-local': true } });
+    renderWithProviders(<SqlTabDetail tabId={tabId()} />);
+    await screen.findByTestId('bar');
+    expect(bar.props.busy).toBe(false);
+  });
+
   it('lists a missing profile entry with an empty name', async () => {
     useDbProfileStore.setState(state => ({ dbProfiles: { ...state.dbProfiles, broken: undefined } }));
     renderWithProviders(<SqlTabDetail tabId={tabId()} />);

@@ -59,6 +59,15 @@ fn tls_for(mode: TlsMode) -> Option<Arc<ClientConfig>> {
     .flatten()
 }
 
+/// Chỉ cho test: như `try_connect` nhưng bỏ cờ xác thực.
+async fn connect(
+    config: &Config,
+    mode: TlsMode,
+    tls: Option<&Arc<ClientConfig>>,
+) -> DbResult<(Client, JoinHandle<()>, Option<Arc<ClientConfig>>)> {
+    try_connect(config, mode, tls).await.map_err(|(e, _)| e)
+}
+
 /// Thứ tự các lần nối server giả thấy khi `connect` ở `mode`, kèm lỗi cuối.
 async fn attempts(mode: TlsMode) -> (Vec<&'static str>, DbError) {
     let (port, log) = fake_server();
@@ -229,4 +238,666 @@ async fn error_text_chains_the_causes_of_a_connection_error() {
 fn default_port_is_the_postgres_port() {
     assert_eq!(DEFAULT_PORT, 5432);
     assert_eq!(DRIVER, "postgres");
+}
+
+// ---- CancelGate ----
+
+/// Task chờ tới khi `rx` nhận (hoặc bên gửi bị drop), mô phỏng một `send_cancel` chưa xong.
+fn waiting_task() -> (tokio::sync::oneshot::Sender<()>, JoinHandle<()>) {
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    (
+        tx,
+        tokio::spawn(async move {
+            let _ = rx.await;
+        }),
+    )
+}
+
+/// `settle` chưa xong sau 1 giờ giả (giờ tạm dừng nên không ngủ thật).
+async fn is_pending(gate: &Arc<CancelGate>) -> bool {
+    tokio::time::timeout(Duration::from_secs(3600), gate.settle())
+        .await
+        .is_err()
+}
+
+fn tracked(gate: &CancelGate) -> usize {
+    gate.sent.lock().unwrap().len()
+}
+
+#[tokio::test(start_paused = true)]
+async fn settle_on_an_empty_gate_returns_immediately() {
+    let gate = Arc::new(CancelGate::default());
+    assert!(!is_pending(&gate).await);
+    // Gọi lại vẫn trả ngay.
+    gate.settle().await;
+    assert_eq!(tracked(&gate), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn settle_returns_when_the_tracked_task_is_already_finished() {
+    let gate = Arc::new(CancelGate::default());
+    let done = tokio::spawn(async {});
+    while !done.is_finished() {
+        tokio::task::yield_now().await;
+    }
+    gate.track(done);
+    assert!(!is_pending(&gate).await);
+    assert_eq!(tracked(&gate), 0, "settle phải lấy hết danh sách");
+}
+
+#[tokio::test(start_paused = true)]
+async fn track_drops_finished_tasks_and_keeps_running_ones() {
+    let gate = Arc::new(CancelGate::default());
+    let done = tokio::spawn(async {});
+    while !done.is_finished() {
+        tokio::task::yield_now().await;
+    }
+    gate.track(done);
+    // `Shared` chỉ ghi nhận kết quả khi có ai poll nó: task đã xong mà chưa ai poll thì `peek()`
+    // vẫn là `None` và `track` chưa dọn được. Poll nó tới xong (như `settle` làm) rồi mới kiểm.
+    let first = gate.sent.lock().unwrap()[0].clone();
+    first.await;
+    let (tx_a, running) = waiting_task();
+    gate.track(running);
+    // Mục đã xong (đã được poll) bị bỏ khi thêm task mới; chỉ còn task đang chạy.
+    assert_eq!(tracked(&gate), 1);
+    let (tx_b, other) = waiting_task();
+    gate.track(other);
+    assert_eq!(tracked(&gate), 2);
+    tx_a.send(()).unwrap();
+    tx_b.send(()).unwrap();
+    assert!(!is_pending(&gate).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn settle_waits_for_a_running_task() {
+    let gate = Arc::new(CancelGate::default());
+    let (tx2, task2) = waiting_task();
+    gate.track(task2);
+    let waiter = tokio::spawn({
+        let gate = gate.clone();
+        async move { gate.settle().await }
+    });
+    tokio::task::yield_now().await;
+    assert!(!waiter.is_finished());
+    tx2.send(()).unwrap();
+    waiter.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn settle_also_waits_for_a_task_registered_while_waiting() {
+    let gate = Arc::new(CancelGate::default());
+    let (tx_a, a) = waiting_task();
+    gate.track(a);
+    let waiter = tokio::spawn({
+        let gate = gate.clone();
+        async move { gate.settle().await }
+    });
+    // Cho waiter chạy tới chỗ chờ `a`.
+    for _ in 0..3 {
+        tokio::task::yield_now().await;
+    }
+    // `settle` chỉ clone (không lấy ra) nên `a` còn trong danh sách tới khi xong.
+    assert_eq!(tracked(&gate), 1, "a vẫn đang được chờ");
+    let (tx_b, b) = waiting_task();
+    gate.track(b);
+    tx_a.send(()).unwrap();
+    for _ in 0..5 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        !waiter.is_finished(),
+        "b đăng ký trong lúc chờ nên phải được chờ nốt"
+    );
+    tx_b.send(()).unwrap();
+    waiter.await.unwrap();
+    assert_eq!(tracked(&gate), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn settle_survives_a_panicked_task_and_a_poisoned_lock() {
+    let gate = Arc::new(CancelGate::default());
+    gate.track(tokio::spawn(async { panic!("task gửi huỷ panic") }));
+    gate.settle().await;
+    // Poison khoá bằng một thread panic khi đang giữ nó: track/settle vẫn chạy.
+    let g = gate.clone();
+    let _ = std::thread::spawn(move || {
+        let _held = g.sent.lock().unwrap();
+        panic!("poison");
+    })
+    .join();
+    let (tx, t) = waiting_task();
+    gate.track(t);
+    tx.send(()).unwrap();
+    gate.settle().await;
+}
+
+// ---- resolve / race (Happy Eyeballs) ----
+
+/// Cổng đóng ở một địa chỉ loopback IPv4.
+fn closed_addr() -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], closed_port()))
+}
+
+/// Listener còn sống (kernel vẫn nhận kết nối vào backlog dù không `accept`).
+fn open_addr() -> (TcpListener, SocketAddr) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let a = l.local_addr().unwrap();
+    (l, a)
+}
+
+#[tokio::test]
+async fn resolve_uses_ip_literals_without_lookup() {
+    assert_eq!(
+        resolve("127.0.0.1", 5433).await.unwrap(),
+        vec![SocketAddr::from(([127, 0, 0, 1], 5433))]
+    );
+    let v6 = resolve("::1", 7).await.unwrap();
+    assert_eq!(
+        v6,
+        vec![SocketAddr::new(
+            IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+            7
+        )]
+    );
+}
+
+#[tokio::test]
+async fn resolve_name_returns_an_address_with_the_port() {
+    // Cổng phải có người nghe: tên ra nhiều địa chỉ thì `resolve` nối thử thật.
+    let (_l, open) = open_addr();
+    let a = resolve("localhost", open.port()).await.unwrap();
+    assert!(!a.is_empty());
+    assert!(
+        a.iter()
+            .all(|x| x.port() == open.port() && x.ip().is_loopback())
+    );
+}
+
+#[tokio::test]
+async fn resolve_name_puts_the_winner_first_and_keeps_the_original_order_of_the_rest() {
+    // Chỉ 127.0.0.1 có người nghe nên nó là winner dù `localhost` ra `::1` trước.
+    let (_l, open) = open_addr();
+    let original: Vec<SocketAddr> = tokio::net::lookup_host(("localhost", open.port()))
+        .await
+        .unwrap()
+        .collect();
+    assert!(original.contains(&open), "localhost không ra 127.0.0.1");
+    let got = resolve("localhost", open.port()).await.unwrap();
+    assert_eq!(got[0], open);
+    let mut expected = vec![open];
+    expected.extend(original.iter().copied().filter(|a| *a != open));
+    assert_eq!(got, expected);
+    let unique: std::collections::HashSet<_> = got.iter().collect();
+    assert_eq!(unique.len(), got.len(), "không được trùng: {got:?}");
+}
+
+#[tokio::test]
+async fn resolve_unknown_name_is_open_failed() {
+    let e = resolve("khong-ton-tai.invalid", 5432).await.unwrap_err();
+    assert_eq!(e.code, OPEN_FAILED);
+}
+
+#[tokio::test]
+async fn race_skips_a_closed_address_and_returns_the_open_one() {
+    let (_l, open) = open_addr();
+    let got = race(vec![closed_addr(), open]).await.unwrap();
+    assert_eq!(got, open);
+}
+
+#[tokio::test]
+async fn race_with_a_single_open_address_returns_it() {
+    let (_l, open) = open_addr();
+    assert_eq!(race(vec![open]).await.unwrap(), open);
+}
+
+#[tokio::test]
+async fn race_fails_when_every_address_is_closed() {
+    let r = race(vec![closed_addr(), closed_addr()]).await;
+    assert!(r.is_err());
+}
+
+#[tokio::test]
+async fn race_with_no_address_is_an_error() {
+    assert!(race(Vec::new()).await.is_err());
+}
+
+#[tokio::test]
+async fn race_does_not_wait_for_a_slow_first_address() {
+    // 192.0.2.1 (TEST-NET-1) thường bị bỏ gói nên lần nối treo; địa chỉ sau phải thắng sau ~delay.
+    // Mạng trả lỗi ngay (unreachable) thì địa chỉ sau thắng còn sớm hơn: ngưỡng trên vẫn đúng.
+    let slow = SocketAddr::from(([192, 0, 2, 1], 5432));
+    let (_l, open) = open_addr();
+    let t0 = std::time::Instant::now();
+    let got = race(vec![slow, open]).await.unwrap();
+    let took = t0.elapsed();
+    assert_eq!(got, open);
+    assert!(took < Duration::from_secs(2), "{took:?}");
+}
+
+// ---- CancelGate: settle bị bỏ giữa chừng (B2) ----
+
+/// Task ngủ `secs` giây (giờ tạm dừng nên không ngủ thật).
+fn sleeping_task(secs: u64) -> JoinHandle<()> {
+    tokio::spawn(tokio::time::sleep(Duration::from_secs(secs)))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dropped_settle_does_not_lose_the_tracked_task() {
+    let gate = Arc::new(CancelGate::default());
+    gate.track(sleeping_task(10));
+    // Lần 1: bị drop sau 1 giây vì `timeout` hết hạn.
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), gate.settle())
+            .await
+            .is_err()
+    );
+    assert_eq!(tracked(&gate), 1, "task vẫn phải còn trong gate");
+    // Lần 2: vẫn phải chờ task đó (tới giây 6 chưa xong) ...
+    assert!(
+        tokio::time::timeout(Duration::from_secs(5), gate.settle())
+            .await
+            .is_err()
+    );
+    assert_eq!(tracked(&gate), 1);
+    // ... và xong khi task xong (giây 10 < 6 + 5).
+    assert!(
+        tokio::time::timeout(Duration::from_secs(5), gate.settle())
+            .await
+            .is_ok()
+    );
+    assert_eq!(tracked(&gate), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn settle_waits_for_a_task_that_a_dropped_settle_was_polling() {
+    let gate = Arc::new(CancelGate::default());
+    let (tx, t) = waiting_task();
+    gate.track(t);
+    // Poll `settle` vài lần rồi huỷ nó.
+    let first = tokio::spawn({
+        let gate = gate.clone();
+        async move { gate.settle().await }
+    });
+    for _ in 0..3 {
+        tokio::task::yield_now().await;
+    }
+    first.abort();
+    let _ = first.await;
+    let second = tokio::spawn({
+        let gate = gate.clone();
+        async move { gate.settle().await }
+    });
+    for _ in 0..3 {
+        tokio::task::yield_now().await;
+    }
+    assert!(!second.is_finished(), "task chưa xong nên settle phải chờ");
+    tx.send(()).unwrap();
+    second.await.unwrap();
+}
+
+/// Mô phỏng đoạn `select!` của actor: gate đang chờ mà request bị huỷ thì thôi chờ ngay.
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_request_stops_waiting_for_the_gate() {
+    let gate = Arc::new(CancelGate::default());
+    let (_tx, t) = waiting_task();
+    gate.track(t);
+    let cancel = crate::registry::CancelSignal::new();
+    cancel.cancel();
+    let t0 = tokio::time::Instant::now();
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => {}
+        () = gate.settle() => panic!("settle không được xong khi task còn chạy"),
+    }
+    assert_eq!(t0.elapsed(), Duration::ZERO);
+    assert_eq!(tracked(&gate), 1, "huỷ không làm mất task đang theo dõi");
+}
+
+/// Request chưa bị huỷ thì vẫn chờ gate (nhánh `settle` thắng khi task xong).
+#[tokio::test(start_paused = true)]
+async fn an_uncancelled_request_waits_for_the_gate() {
+    let gate = Arc::new(CancelGate::default());
+    gate.track(sleeping_task(3));
+    let cancel = crate::registry::CancelSignal::new();
+    let t0 = tokio::time::Instant::now();
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => panic!("chưa huỷ"),
+        () = gate.settle() => {}
+    }
+    assert!(t0.elapsed() >= Duration::from_secs(3));
+}
+
+// ---- connect_any (B1) ----
+
+/// Giá trị `KEY=value` trong `test-env/db/db.env`.
+fn env_value(key: &str) -> Option<String> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-env/db/db.env");
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines()
+        .find_map(|l| l.strip_prefix(&format!("{key}=")))
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+/// `S3B_REQUIRE_DB=1` biến skip thành fail, ngược lại in `SKIP`.
+fn skip(msg: &str) {
+    assert!(
+        !std::env::var("S3B_REQUIRE_DB").is_ok_and(|v| v == "1"),
+        "{msg}"
+    );
+    eprintln!("{msg}");
+}
+
+/// Config tới PG test-env (host/port/mật khẩu thật); thiếu server thì `skip` và trả `None`.
+fn real_config(test: &str) -> Option<Config> {
+    let port = std::env::var("S3B_PG_PORT")
+        .ok()
+        .or_else(|| env_value("POSTGRES_PORT"))
+        .and_then(|p| p.parse::<u16>().ok())
+        .unwrap_or(10032);
+    let password = std::env::var("S3B_PG_PASSWORD")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| env_value("DB_PASSWORD"));
+    let reachable = std::net::TcpStream::connect_timeout(
+        &SocketAddr::from(([127, 0, 0, 1], port)),
+        Duration::from_millis(800),
+    )
+    .is_ok();
+    let (Some(password), true) = (password, reachable) else {
+        skip(&format!("SKIP {test}: chưa có server/mật khẩu PG test-env"));
+        return None;
+    };
+    let mut c = Config::new();
+    c.host("127.0.0.1")
+        .port(port)
+        .user("postgres")
+        .password(password)
+        .dbname("s3b")
+        .connect_timeout(Duration::from_secs(5));
+    Some(c)
+}
+
+/// Cổng của config.
+fn port_of(c: &Config) -> u16 {
+    c.get_ports()[0]
+}
+
+// Phân công địa chỉ loopback cho các test `connect_any` (chạy song song cùng tiến trình):
+// - 127.0.0.1: server PG thật.
+// - 127.0.0.2:<cổng PG>: `rogue_server` của test pg-layer-failure, bind tới hết tiến trình.
+// - 127.0.0.4:<cổng PG>: luôn "chết" (không ai bind), cho test dead-first / first-ok.
+// - 127.0.0.2:<cổng tạm> và 127.0.0.3:<cổng tạm>: test all-fail (cổng tạm khác cổng PG).
+// - 127.0.0.3:<cổng PG>: listener của test auth-stop (phải không nhận kết nối nào).
+// - 127.0.0.5:<cổng PG>: `rogue_server` của test auth-wins-over-earlier-failure.
+// - 127.0.0.6:<cổng tạm>: server giả của test `try_connect` allow giữ lỗi xác thực.
+
+/// Server giả trên listener đã bind: nhận TCP rồi gửi `reply` (nếu có) và đóng ngay.
+/// `hostaddr` chỉ đổi IP, cổng vẫn là cổng của `Config`, nên server giả phải trùng cổng đó.
+fn rogue_server(l: TcpListener, replies: &'static [Option<&'static [u8]>]) -> TcpListener {
+    let l2 = l.try_clone().unwrap();
+    std::thread::spawn(move || {
+        // Mỗi kết nối nhận phản hồi kế tiếp trong `replies` (quay vòng).
+        for (stream, reply) in l2.incoming().zip(replies.iter().cycle()) {
+            let Ok(mut stream) = stream else { return };
+            if let Some(r) = reply {
+                let _ = std::io::Write::write_all(&mut stream, r);
+            }
+        }
+    });
+    l
+}
+
+#[tokio::test]
+async fn connect_any_with_no_address_is_open_failed() {
+    let e = connect_any(&config(1), &[], TlsMode::Disable, None)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(e.code, OPEN_FAILED);
+    assert_eq!(e.message, "cannot resolve host");
+}
+
+#[tokio::test]
+async fn connect_any_skips_a_dead_address_and_uses_the_real_server() {
+    let Some(cfg) = real_config("connect_any_dead_first") else {
+        return;
+    };
+    // 127.0.0.4 không có ai nghe ở cổng PG (Docker chỉ bind 127.0.0.1) nên bị từ chối ngay.
+    let dead = SocketAddr::from(([127, 0, 0, 4], port_of(&cfg)));
+    let real = SocketAddr::from(([127, 0, 0, 1], port_of(&cfg)));
+    let (client, task, used_tls, addr) = connect_any(&cfg, &[dead, real], TlsMode::Disable, None)
+        .await
+        .unwrap();
+    assert_eq!(addr, real);
+    assert!(used_tls.is_none());
+    assert!(!client.simple_query("select 1").await.unwrap().is_empty());
+    drop(client);
+    let _ = task.await;
+}
+
+#[tokio::test]
+async fn connect_any_stops_at_the_first_address_that_works() {
+    let Some(cfg) = real_config("connect_any_first_ok") else {
+        return;
+    };
+    let real = SocketAddr::from(([127, 0, 0, 1], port_of(&cfg)));
+    let dead = SocketAddr::from(([127, 0, 0, 4], port_of(&cfg)));
+    let (_c, _t, _, addr) = connect_any(&cfg, &[real, dead], TlsMode::Disable, None)
+        .await
+        .unwrap();
+    assert_eq!(addr, real);
+}
+
+#[tokio::test]
+async fn connect_any_moves_on_after_a_pg_layer_failure() {
+    let Some(cfg) = real_config("connect_any_pg_layer_failure") else {
+        return;
+    };
+    let port = port_of(&cfg);
+    let rogue = SocketAddr::from(([127, 0, 0, 2], port));
+    let real = SocketAddr::from(([127, 0, 0, 1], port));
+    // Một server giả: kết nối đầu đóng ngay, kết nối sau gửi rác thay vì phản hồi PG.
+    let Ok(l) = TcpListener::bind(rogue) else {
+        skip(&format!("SKIP connect_any: không bind được {rogue}"));
+        return;
+    };
+    let _l = rogue_server(l, &[None, Some(b"garbage!")]);
+    for what in ["đóng ngay", "gửi rác"] {
+        let (client, task, _, addr) = connect_any(&cfg, &[rogue, real], TlsMode::Disable, None)
+            .await
+            .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        assert_eq!(addr, real, "{what}");
+        assert!(!client.simple_query("select 1").await.unwrap().is_empty());
+        drop(client);
+        let _ = task.await;
+    }
+}
+
+#[tokio::test]
+async fn connect_any_returns_the_first_address_error_when_every_address_fails() {
+    // Địa chỉ đầu nhận TCP rồi đóng (lỗi tầng PG), địa chỉ cuối bị từ chối (lỗi TCP).
+    let Ok(l) = TcpListener::bind("127.0.0.2:0") else {
+        skip("SKIP connect_any_all_fail: không bind được 127.0.0.2");
+        return;
+    };
+    let port = l.local_addr().unwrap().port();
+    let _l = rogue_server(l, &[None]);
+    let first = SocketAddr::from(([127, 0, 0, 2], port));
+    let last = SocketAddr::from(([127, 0, 0, 3], port));
+    let cfg = config(port);
+    let both = connect_any(&cfg, &[first, last], TlsMode::Disable, None)
+        .await
+        .err()
+        .unwrap();
+    let only_last = connect_any(&cfg, &[last], TlsMode::Disable, None)
+        .await
+        .err()
+        .unwrap();
+    let only_first = connect_any(&cfg, &[first], TlsMode::Disable, None)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(both.code, OPEN_FAILED);
+    // Server giả đóng kết nối ngay sau khi nhận TCP: tuỳ thời điểm client đã ghi startup packet
+    // hay chưa mà lỗi là EOF sạch ("connection closed") hoặc reset/aborted ("error communicating
+    // with the server: ... 10054/10053"). Hai lần nối riêng có thể rơi vào hai nhánh khác nhau
+    // (đã gặp ~1/40 lần), nên chỉ yêu cầu cả hai thuộc nhóm lỗi tầng PG của server giả.
+    let kind = |m: &str| m.split(':').next().unwrap_or_default().to_owned();
+    let pg_layer = ["connection closed", "error communicating with the server"];
+    assert!(
+        pg_layer.contains(&kind(&both.message).as_str()),
+        "phải là lỗi của địa chỉ đầu: {}",
+        both.message
+    );
+    assert!(pg_layer.contains(&kind(&only_first.message).as_str()));
+    assert_ne!(kind(&both.message), kind(&only_last.message));
+    assert_ne!(both.message, only_last.message);
+    assert!(!both.message.contains("super-secret-pw"));
+}
+
+// ---- connect_any dừng ở lỗi xác thực (P1) ----
+// Dùng thêm 127.0.0.3:<cổng PG> (hostaddr chỉ đổi IP, cổng lấy từ Config nên phải trùng cổng PG);
+// các test khác chỉ dùng 127.0.0.3 ở cổng tạm nên không đụng nhau.
+
+#[tokio::test]
+async fn connect_any_stops_at_an_authentication_error_and_skips_later_addresses() {
+    let Some(mut cfg) = real_config("connect_any_auth_stop") else {
+        return;
+    };
+    cfg.password("wrong-password-for-test");
+    let port = port_of(&cfg);
+    let real = SocketAddr::from(([127, 0, 0, 1], port));
+    let later = SocketAddr::from(([127, 0, 0, 3], port));
+    let Ok(l) = TcpListener::bind(later) else {
+        skip(&format!(
+            "SKIP connect_any_auth_stop: không bind được {later}"
+        ));
+        return;
+    };
+    // Kết nối tới listener đang nghe vẫn hoàn tất handshake TCP dù chưa `accept`, nên nếu
+    // `connect_any` có thử `later` thì `accept` không chặn sẽ thấy nó (không phụ thuộc thời gian).
+    l.set_nonblocking(true).unwrap();
+    let e = connect_any(&cfg, &[real, later], TlsMode::Disable, None)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(e.code, OPEN_FAILED);
+    assert!(
+        e.message.contains("28P01") || e.message.to_lowercase().contains("password"),
+        "phải là lỗi xác thực: {}",
+        e.message
+    );
+    assert!(
+        matches!(l.accept(), Err(ref x) if x.kind() == std::io::ErrorKind::WouldBlock),
+        "địa chỉ sau không được thử"
+    );
+}
+
+#[tokio::test]
+async fn connect_any_auth_error_message_matches_a_single_address_attempt() {
+    let Some(mut cfg) = real_config("connect_any_auth_same_message") else {
+        return;
+    };
+    cfg.password("wrong-password-for-test");
+    let port = port_of(&cfg);
+    let real = SocketAddr::from(([127, 0, 0, 1], port));
+    let dead = SocketAddr::from(([127, 0, 0, 4], port));
+    let alone = connect_any(&cfg, &[real], TlsMode::Disable, None)
+        .await
+        .err()
+        .unwrap();
+    let with_more = connect_any(&cfg, &[real, dead], TlsMode::Disable, None)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(alone.message, with_more.message);
+}
+
+#[tokio::test]
+async fn connect_any_auth_error_wins_over_an_earlier_pg_layer_failure() {
+    let Some(mut cfg) = real_config("connect_any_auth_wins") else {
+        return;
+    };
+    cfg.password("wrong-password-for-test");
+    let port = port_of(&cfg);
+    let rogue = SocketAddr::from(([127, 0, 0, 5], port));
+    let real = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(l) = TcpListener::bind(rogue) else {
+        skip(&format!(
+            "SKIP connect_any_auth_wins: không bind được {rogue}"
+        ));
+        return;
+    };
+    let _l = rogue_server(l, &[None]);
+    let e = connect_any(&cfg, &[rogue, real], TlsMode::Disable, None)
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        e.message.contains("28P01") || e.message.to_lowercase().contains("password"),
+        "phải là lỗi xác thực của địa chỉ sau: {}",
+        e.message
+    );
+    assert!(!e.message.contains("wrong-password-for-test"));
+}
+
+/// ErrorResponse `FATAL 28P01`: `E` + độ dài (gồm 4 byte độ dài) + các field + ` ` kết thúc.
+fn error_28p01() -> Vec<u8> {
+    let mut body = Vec::new();
+    for f in ["SFATAL", "C28P01", "Mpassword authentication failed"] {
+        body.extend_from_slice(f.as_bytes());
+        body.push(0);
+    }
+    body.push(0);
+    let mut out = vec![b'E'];
+    out.extend_from_slice(&((body.len() + 4) as i32).to_be_bytes());
+    out.extend(body);
+    out
+}
+
+#[tokio::test]
+async fn try_connect_allow_keeps_the_auth_error_when_the_tls_retry_is_refused() {
+    let Ok(l) = TcpListener::bind("127.0.0.6:0") else {
+        skip("SKIP try_connect_allow_auth: không bind được 127.0.0.6");
+        return;
+    };
+    let port = l.local_addr().unwrap().port();
+    // Đọc trọn gói đầu của client rồi mới trả lời, để đóng socket không gây RST làm mất phản hồi.
+    // Gói SSLRequest (8 byte) -> `N`; gói StartupMessage -> ErrorResponse 28P01.
+    std::thread::spawn(move || {
+        for stream in l.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut len = [0u8; 4];
+            if stream.read_exact(&mut len).is_err() {
+                continue;
+            }
+            let mut rest = vec![0u8; (i32::from_be_bytes(len) as usize).saturating_sub(4)];
+            if stream.read_exact(&mut rest).is_err() {
+                continue;
+            }
+            let reply = if rest == [0x04, 0xd2, 0x16, 0x2f] {
+                b"N".to_vec()
+            } else {
+                error_28p01()
+            };
+            let _ = std::io::Write::write_all(&mut stream, &reply);
+        }
+    });
+    let mut cfg = config(port);
+    cfg.hostaddr("127.0.0.6".parse().unwrap());
+    let tls = tls_for(TlsMode::Allow);
+    assert!(tls.is_some());
+    let Err((e, auth)) = try_connect(&cfg, TlsMode::Allow, tls.as_ref()).await else {
+        panic!("server giả không bao giờ nối được");
+    };
+    assert!(auth, "lỗi trả về phải mang cờ xác thực: {}", e.message);
+    // `error_text` in message của server, không in mã SQLSTATE.
+    assert!(
+        e.message.contains("password authentication failed"),
+        "{}",
+        e.message
+    );
 }

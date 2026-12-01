@@ -308,7 +308,20 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
       const key = databaseNodeValue(profileId, database);
       loads.get(key)?.abort();
       loads.delete(key);
-      if (!(await callIPC(CloseDatabase, [{ profileId, database }]))) return false;
+      if (!(await callIPC(CloseDatabase, [{ profileId, database }]))) {
+        // Lượt mở vừa bị abort nên DB còn `loading` sẽ kẹt mãi: bỏ entry để DB về trạng thái chưa mở.
+        set(
+          state => {
+            const tree = state.trees[profileId];
+            if (tree?.dbs[database]?.status !== 'loading') return;
+            delete tree.dbs[database];
+            rebuild(state, profileId);
+          },
+          undefined,
+          `${SCOPE}/closeDatabase`
+        );
+        return false;
+      }
 
       set(
         state => {

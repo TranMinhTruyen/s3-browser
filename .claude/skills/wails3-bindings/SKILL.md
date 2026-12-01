@@ -30,7 +30,7 @@ Mọi lệnh chạy ở gốc repo (trừ `tsc` chạy trong `frontend/`). Khôn
    ```
    - `-ts`: sinh file `.ts`. `-clean=true`: xoá bindings cũ trước khi sinh, để binding của service/method đã xoá không còn sót lại.
    - Output: `frontend/bindings/S3Browser/<go package path>/<file>.ts`, frontend import qua alias `@wails/...` (ví dụ `@wails/S3Browser/internal/handlers/buckethandler`, `@wails/S3Browser/models/bucket`).
-4. Nếu lệnh lỗi vì flag không còn hợp lệ (Wails v3 còn thay đổi), chạy `go tool wails3 generate bindings -help`, đối chiếu với https://v3.wails.io/reference/cli/ và báo lại cho người dùng flag đã đổi. **Không tự đổi sang flag khác** mà chưa báo, vì lệnh này được ghi trong `CLAUDE.md`.
+4. Nếu lệnh lỗi vì flag không còn hợp lệ (Wails v3 còn thay đổi), chạy `go tool wails3 generate bindings -help`, đối chiếu với https://v3.wails.io/reference/cli/ và báo lại cho người dùng flag đã đổi. **Không tự đổi sang flag khác** mà chưa báo, vì lệnh này được ghi trong `docs/conventions/go.md` (mục Lệnh) và `docs/conventions/process.md` (B4).
 
 ## Phần B: Kiểm tra frontend còn khớp
 

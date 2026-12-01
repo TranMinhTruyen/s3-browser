@@ -98,6 +98,9 @@ describe('DbProfiles', () => {
   beforeEach(() => {
     useDbProfileStore.getState().reset();
     useDbProfileStore.setState({ dbProfiles: toProfileMap(...PG_PROFILES) });
+    callIPCMock.mockReset();
+    modalMock.mockClear();
+    confirmMock.mockClear();
     useSqlTabStore.getState().reset();
     useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS } });
     confirmMock.mockResolvedValue(true as never);
@@ -167,6 +170,97 @@ describe('DbProfiles', () => {
       await flush();
       expect(toast.success).not.toHaveBeenCalled();
     });
+  });
+
+  describe('busy profile', () => {
+    const setBusy = (key: string) => useDbProfileStore.setState({ busy: { [key]: true } });
+
+    it('disables Connect, Edit and Delete in the menu while connecting, and Export stays enabled', async () => {
+      setBusy('mock-pg-local');
+      renderWithProviders(<DbProfiles />);
+      const items = await openMenu('Local PostgreSQL');
+      const byName = (n: string) => items.find(i => i.textContent === n)!;
+      expect(byName('Connect')).toBeDisabled();
+      expect(byName('Edit')).toBeDisabled();
+      expect(byName('Delete')).toBeDisabled();
+      expect(byName('Export')).toBeEnabled();
+    });
+
+    it('disables Disconnect, Refresh and Delete in the menu of a connected profile while busy', async () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      setBusy('mock-pg-local');
+      renderWithProviders(<DbProfiles />);
+      const items = await openMenu('Local PostgreSQL');
+      for (const n of ['Disconnect', 'Refresh', 'Delete']) {
+        expect(items.find(i => i.textContent === n)).toBeDisabled();
+      }
+    });
+
+    it('keeps the menu items enabled when the profile is not busy', async () => {
+      renderWithProviders(<DbProfiles />);
+      const items = await openMenu('Local PostgreSQL');
+      for (const i of items) expect(i).toBeEnabled();
+    });
+
+    it('does not disable the menu of a profile that is not the busy one', async () => {
+      setBusy('mock-pg-local');
+      renderWithProviders(<DbProfiles />);
+      const items = await openMenu('Staging PostgreSQL');
+      for (const i of items) expect(i).toBeEnabled();
+    });
+
+    it('double click on a busy profile does not connect', async () => {
+      setBusy('mock-pg-local');
+      renderWithProviders(<DbProfiles />);
+      fireEvent.doubleClick(card('Local PostgreSQL'));
+      await flush();
+      expect(callIPCMock).not.toHaveBeenCalled();
+    });
+
+    it('shows a loader on the card while connecting and removes it afterwards', async () => {
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+      renderWithProviders(<DbProfiles />);
+      expect(card('Local PostgreSQL').querySelector('.mantine-Loader-root')).toBeNull();
+
+      fireEvent.doubleClick(card('Local PostgreSQL'));
+      await flush();
+      expect(card('Local PostgreSQL').querySelector('.mantine-Loader-root')).not.toBeNull();
+
+      fireEvent.doubleClick(card('Local PostgreSQL'));
+      await act(async () => release(true));
+      expect(callIPCMock).toHaveBeenCalledTimes(1);
+      expect(card('Local PostgreSQL').querySelector('.mantine-Loader-root')).toBeNull();
+    });
+
+    // Trong cùng một act, handler còn giữ props cũ (chưa bận) nên chỉ guard đọc từ store mới chặn được.
+    it('the double click handler returns early when the profile became busy before the re-render', async () => {
+      renderWithProviders(<DbProfiles />);
+      act(() => {
+        setBusy('mock-pg-local');
+        fireEvent.doubleClick(card('Local PostgreSQL'));
+      });
+      await flush();
+      expect(callIPCMock).not.toHaveBeenCalled();
+    });
+
+    it.each(['Connect', 'Disconnect', 'Edit', 'Delete'])(
+      'menu %s returns early when the profile became busy before the re-render',
+      async name => {
+        useDbProfileStore.getState().setConnected('mock-pg-local', name === 'Disconnect' || name === 'Delete');
+        renderWithProviders(<DbProfiles />);
+        const item = (await openMenu('Local PostgreSQL')).find(i => i.textContent === name)!;
+        act(() => {
+          setBusy('mock-pg-local');
+          fireEvent.click(item);
+        });
+        await flush();
+        expect(callIPCMock).not.toHaveBeenCalled();
+        expect(modalMock).not.toHaveBeenCalled();
+        expect(confirmMock).not.toHaveBeenCalled();
+        expect(profile('mock-pg-local')).toBeDefined();
+      }
+    );
   });
 
   describe('SQLite profile (real backend)', () => {
@@ -589,7 +683,7 @@ describe('DbProfiles', () => {
       renderWithProviders(<DbProfiles />);
       for (const name of ['Local PostgreSQL', 'Staging PostgreSQL']) {
         expect(wrapper(name)).not.toHaveClass(classes.cardOpen, classes.inGroup, classes.groupEnd);
-        expect(wrapper(name).className).toBe('');
+        expect(wrapper(name).className).toBe(classes.item);
       }
     });
 
@@ -605,7 +699,7 @@ describe('DbProfiles', () => {
       expect(t1).toHaveClass(classes.inGroup);
       expect(t1).not.toHaveClass(classes.groupEnd);
       expect(end).toHaveClass(classes.inGroup, classes.groupEnd);
-      expect(card2.className).toBe('');
+      expect(card2.className).toBe(classes.item);
       expect(wrapper('Staging PostgreSQL')).toBe(card2);
     });
 
@@ -639,9 +733,260 @@ describe('DbProfiles', () => {
       const { container } = renderWithProviders(<DbProfiles />);
 
       const list = wrappers(container);
-      expect(wrapper('Local PostgreSQL').className).toBe('');
+      expect(wrapper('Local PostgreSQL').className).toBe(classes.item);
       expect(wrapper('Staging PostgreSQL')).toHaveClass(classes.cardOpen);
       expect(list[list.length - 1]).toHaveClass(classes.inGroup, classes.groupEnd);
+    });
+  });
+
+  describe('open/close animation', () => {
+    const NODES = Array.from({ length: 9 }, (_, i) => ({
+      value: `n${i}`,
+      label: `Node ${i}`,
+      nodeProps: { kind: 'table', database: null, schema: 'db', name: `Node ${i}` },
+    }));
+    const openTree = (nodes = NODES, profileId = 'mock-pg-local') =>
+      useDbTreeStore.setState(state => ({
+        opened: { ...state.opened, [profileId]: true },
+        trees: {
+          ...state.trees,
+          [profileId]: { status: 'ready' as const, nodes, tableNames: [], databases: [], dbs: {} },
+        },
+      }));
+    const closeTree = () => useDbTreeStore.setState({ opened: {} });
+    const wrappers = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll<HTMLElement>('[style*="translateY"]'));
+    const entering = (container: HTMLElement) => wrappers(container).filter(w => w.classList.contains(classes.rowIn));
+    const listOf = (container: HTMLElement) => container.querySelector<HTMLElement>(`.${classes.list}`)!;
+
+    beforeEach(() => useDbTreeStore.getState().reset());
+    afterEach(() => vi.useRealTimers());
+
+    it('gives no row the enter class on the first render, even with an open tree', () => {
+      openTree();
+      const { container } = renderWithProviders(<DbProfiles />);
+      expect(wrappers(container).length).toBeGreaterThan(2);
+      expect(entering(container)).toHaveLength(0);
+      expect(listOf(container)).not.toHaveAttribute('data-slide');
+    });
+
+    it('gives only the new rows the enter class, with delays 0, 25, ... capped at 150ms, when a tree opens', () => {
+      const { container } = renderWithProviders(<DbProfiles />);
+      const before = wrappers(container);
+      expect(entering(container)).toHaveLength(0);
+
+      act(() => openTree());
+
+      const fresh = entering(container);
+      // Khoảng đệm đầu + 9 node + khoảng đệm cuối = 11 hàng mới; 2 thẻ đã có từ trước.
+      expect(fresh).toHaveLength(11);
+      expect(fresh.map(w => w.style.animationDelay)).toEqual([
+        '',
+        '25ms',
+        '50ms',
+        '75ms',
+        '100ms',
+        '125ms',
+        '150ms',
+        '150ms',
+        '150ms',
+        '150ms',
+        '150ms',
+      ]);
+      for (const old of before) expect(old).not.toHaveClass(classes.rowIn);
+    });
+
+    it('keeps rows that already existed free of the enter class when more rows are added', () => {
+      openTree(NODES.slice(0, 2));
+      const { container } = renderWithProviders(<DbProfiles />);
+
+      act(() => openTree(NODES.slice(0, 4)));
+
+      const names = entering(container).map(w => w.textContent);
+      expect(names).toEqual(['Node 2', 'Node 3']);
+    });
+
+    it('does not mark any row as entering when a tree closes', () => {
+      openTree();
+      const { container } = renderWithProviders(<DbProfiles />);
+
+      act(() => closeTree());
+
+      expect(wrappers(container)).toHaveLength(2);
+      expect(entering(container)).toHaveLength(0);
+    });
+
+    it('treats the list as new (no enter class, no slide) when the previous list was empty', () => {
+      useDbProfileStore.setState({ dbProfiles: {} });
+      const { container } = renderWithProviders(<DbProfiles />);
+      expect(wrappers(container)).toHaveLength(0);
+
+      act(() => useDbProfileStore.setState({ dbProfiles: toProfileMap(...PG_PROFILES) }));
+
+      expect(wrappers(container)).toHaveLength(2);
+      expect(entering(container)).toHaveLength(0);
+      expect(listOf(container)).not.toHaveAttribute('data-slide');
+    });
+
+    const loadingTree = () =>
+      useDbTreeStore.setState(state => ({
+        opened: { ...state.opened, 'mock-pg-local': true },
+        trees: {
+          ...state.trees,
+          'mock-pg-local': { status: 'loading' as const, nodes: [], tableNames: [], databases: [], dbs: {} },
+        },
+      }));
+
+    it('turns data-slide on when a tree opens and removes it after 300ms', () => {
+      vi.useFakeTimers();
+      const { container } = renderWithProviders(<DbProfiles />);
+      const list = listOf(container);
+      expect(list).not.toHaveAttribute('data-slide');
+
+      act(() => openTree());
+      expect(list).toHaveAttribute('data-slide');
+
+      act(() => vi.advanceTimersByTime(299));
+      expect(list).toHaveAttribute('data-slide');
+      act(() => vi.advanceTimersByTime(1));
+      expect(list).not.toHaveAttribute('data-slide');
+    });
+
+    it('drops the enter class of every row once the animation has settled, and keeps it off on later renders', () => {
+      vi.useFakeTimers();
+      const { container } = renderWithProviders(<DbProfiles />);
+
+      act(() => openTree());
+      expect(entering(container)).toHaveLength(11);
+      act(() => vi.advanceTimersByTime(300));
+      expect(entering(container)).toHaveLength(0);
+
+      // Render lại mà không đổi rows (đổi node được chọn): hàng không animate lại.
+      act(() => useDbTreeStore.getState().selectNode('n0'));
+      expect(entering(container)).toHaveLength(0);
+      expect(wrappers(container)).toHaveLength(13);
+    });
+
+    it('cancels the previous settle timer and restarts it when the rows change before 300ms', () => {
+      vi.useFakeTimers();
+      const { container } = renderWithProviders(<DbProfiles />);
+      const list = listOf(container);
+
+      act(() => openTree(NODES.slice(0, 2)));
+      act(() => vi.advanceTimersByTime(200));
+      act(() => openTree(NODES.slice(0, 4)));
+      // Timer cũ (còn 100ms) đã bị huỷ: mốc 300ms tính từ lần đổi mới, nên 2 hàng mới vẫn còn lớp vào.
+      act(() => vi.advanceTimersByTime(200));
+      expect(list).toHaveAttribute('data-slide');
+      expect(entering(container).map(w => w.textContent)).toEqual(['Node 2', 'Node 3']);
+
+      act(() => vi.advanceTimersByTime(100));
+      expect(list).not.toHaveAttribute('data-slide');
+      expect(entering(container)).toHaveLength(0);
+    });
+
+    it('unmounting before the 300ms end cancels the timer without error', () => {
+      vi.useFakeTimers();
+      const { container, unmount } = renderWithProviders(<DbProfiles />);
+      const base = vi.getTimerCount();
+      act(() => openTree());
+      expect(listOf(container)).toHaveAttribute('data-slide');
+      expect(vi.getTimerCount()).toBeGreaterThan(base);
+
+      unmount();
+
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(base);
+      expect(() => vi.advanceTimersByTime(500)).not.toThrow();
+    });
+
+    it('does not turn data-slide on nor start a timer when a tree closes after settling', () => {
+      vi.useFakeTimers();
+      const { container } = renderWithProviders(<DbProfiles />);
+      act(() => openTree());
+      act(() => vi.advanceTimersByTime(300));
+      const base = vi.getTimerCount();
+
+      act(() => closeTree());
+
+      expect(listOf(container)).not.toHaveAttribute('data-slide');
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(base);
+      expect(wrappers(container)).toHaveLength(2);
+    });
+
+    it('skips data-slide but still animates the new rows and settles after 300ms when rows are added and removed together', () => {
+      vi.useFakeTimers();
+      loadingTree();
+      const { container } = renderWithProviders(<DbProfiles />);
+      const list = listOf(container);
+      expect(screen.getByText('Loading objects…')).toBeInTheDocument();
+
+      act(() => openTree(NODES.slice(0, 2)));
+
+      expect(screen.queryByText('Loading objects…')).not.toBeInTheDocument();
+      expect(list).not.toHaveAttribute('data-slide');
+      expect(entering(container).map(w => w.textContent)).toEqual(['Node 0', 'Node 1']);
+
+      act(() => vi.advanceTimersByTime(300));
+      expect(entering(container)).toHaveLength(0);
+    });
+
+    it('removes data-slide and the settle timer at once when a tree closes during the slide', () => {
+      vi.useFakeTimers();
+      const { container } = renderWithProviders(<DbProfiles />);
+      act(() => vi.advanceTimersByTime(100)); // để các timer lúc mount (Mantine) chạy hết
+      const base = vi.getTimerCount();
+
+      act(() => openTree());
+      act(() => vi.advanceTimersByTime(100));
+      expect(listOf(container)).toHaveAttribute('data-slide');
+      act(() => closeTree());
+
+      expect(listOf(container)).not.toHaveAttribute('data-slide');
+      expect(vi.getTimerCount()).toBe(base);
+    });
+
+    it('removes data-slide when the rows change during the slide without any new key', () => {
+      vi.useFakeTimers();
+      const { container } = renderWithProviders(<DbProfiles />);
+      act(() => openTree(NODES.slice(0, 2)));
+      act(() => vi.advanceTimersByTime(100));
+      expect(listOf(container)).toHaveAttribute('data-slide');
+
+      // Object `trees` mới với cùng node: rows đổi tham chiếu nhưng không có key mới.
+      act(() => openTree(NODES.slice(0, 2)));
+
+      expect(listOf(container)).not.toHaveAttribute('data-slide');
+      expect(entering(container)).toHaveLength(0);
+    });
+
+    it('replacing all nodes during the slide skips data-slide but the new rows still enter', () => {
+      vi.useFakeTimers();
+      const { container } = renderWithProviders(<DbProfiles />);
+      act(() => openTree(NODES.slice(0, 2)));
+      act(() => vi.advanceTimersByTime(100));
+
+      act(() => openTree(NODES.slice(2, 4)));
+
+      expect(listOf(container)).not.toHaveAttribute('data-slide');
+      expect(entering(container).map(w => w.textContent)).toEqual(['Node 2', 'Node 3']);
+      expect(screen.queryByText('Node 0')).not.toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(300));
+      expect(entering(container)).toHaveLength(0);
+    });
+
+    it('starts no timer on the first render nor when the previous list was empty', () => {
+      vi.useFakeTimers();
+      useDbProfileStore.setState({ dbProfiles: {} });
+      const base = vi.getTimerCount();
+      const { container } = renderWithProviders(<DbProfiles />);
+      const afterMount = vi.getTimerCount();
+
+      act(() => useDbProfileStore.setState({ dbProfiles: toProfileMap(...PG_PROFILES) }));
+
+      expect(vi.getTimerCount()).toBe(afterMount);
+      expect(afterMount).toBeLessThanOrEqual(base + 2);
+      expect(listOf(container)).not.toHaveAttribute('data-slide');
     });
   });
 

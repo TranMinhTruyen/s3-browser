@@ -6,6 +6,7 @@ import {
   OpenTableRows,
 } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { JSONStream } from '@wailsio/runtime';
+import { produce } from 'immer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 import {
@@ -95,6 +96,49 @@ describe('buildDatabaseNodes', () => {
 
   it('returns no node for no database', () => {
     expect(buildDatabaseNodes('p1', [], {})).toEqual([]);
+  });
+
+  it('reuses the node of the same ready entry across calls', () => {
+    const entry = { status: 'ready' as const, schemas: [schema as never] };
+
+    const first = buildDatabaseNodes('p1', ['app'], { app: entry });
+    const second = buildDatabaseNodes('p1', ['app', 'hr'], { app: entry });
+
+    expect(second[0]).toBe(first[0]);
+  });
+
+  it('rebuilds the node when the entry is replaced, even with equal schemas', () => {
+    const first = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
+    const second = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
+
+    expect(second[0]).not.toBe(first[0]);
+    expect(second[0]).toEqual(first[0]);
+  });
+
+  it('builds loading and closed databases fresh each time', () => {
+    const dbs = { sales: { status: 'loading' as const, schemas: [] } };
+
+    const first = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
+    const second = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
+
+    expect(second).toEqual(first);
+    expect(second[0]).not.toBe(first[0]);
+  });
+
+  it('keys the cache by the original of an immer draft', () => {
+    const entry = { status: 'ready' as const, schemas: [schema as never] };
+    const state = { dbs: { app: entry } };
+    const built: ReturnType<typeof buildDatabaseNodes>[] = [];
+
+    produce(state, draft => {
+      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
+    });
+    produce(state, draft => {
+      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
+    });
+
+    expect(built[1][0]).toBe(built[0][0]);
+    expect(buildDatabaseNodes('p1', ['app'], { app: entry })[0]).toBe(built[0][0]);
   });
 });
 

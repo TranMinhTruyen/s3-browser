@@ -54,12 +54,14 @@ export function useSqlRunner(tabId: string) {
 
   const run = useCallback(
     async (profileId: string | null, database: string | null, sql: string) => {
-      const { getDbProfileById, connectDbProfile } = useDbProfileStore.getState();
+      const { getDbProfileById, connectDbProfile, busy } = useDbProfileStore.getState();
       const profile = getDbProfileById(profileId);
       if (!profile) {
         toast.warning(t('toast.noProfile'));
         return;
       }
+      // Profile đang kết nối/ngắt kết nối: nút Run đã bị khóa, chặn luôn cả phím tắt.
+      if (busy[profile.id]) return;
       if (!sql.trim()) {
         toast.warning(t('toast.emptySql'));
         return;

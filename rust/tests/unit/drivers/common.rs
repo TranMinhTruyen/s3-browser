@@ -1199,3 +1199,49 @@ fn mysql_read_statements_cancel_safety() {
         assert!(!is_cancel_safe(sql), "{sql}");
     }
 }
+
+// ---- PageBuilder::resume (dòng đọc trước) ----
+
+#[test]
+fn resume_without_peeked_is_an_empty_page() {
+    let b = PageBuilder::resume(Limits::new(3, 100), None).unwrap();
+    assert!(b.is_empty());
+    assert!(!b.is_full());
+}
+
+#[test]
+fn resume_puts_the_peeked_row_first_and_counts_it() {
+    let mut b = PageBuilder::resume(Limits::new(2, 100), Some(Ok(row(&[Some("a")])))).unwrap();
+    assert!(!b.is_empty());
+    assert!(!b.is_full());
+    b.push(row(&[Some("b")]));
+    assert!(b.is_full(), "dòng đọc trước tính vào giới hạn số dòng");
+    let page = b.finish(false);
+    assert_eq!(page.rows, vec![row(&[Some("a")]), row(&[Some("b")])]);
+}
+
+#[test]
+fn resume_counts_the_peeked_row_bytes() {
+    let b = PageBuilder::resume(Limits::new(100, 5), Some(Ok(row(&[Some("abcde")])))).unwrap();
+    assert!(b.is_full(), "dòng đọc trước tính vào giới hạn byte");
+}
+
+#[test]
+fn resume_with_a_deferred_error_returns_it() {
+    let e = PageBuilder::resume(
+        Limits::new(3, 100),
+        Some(Err(DbError::new("sqlError", "boom"))),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(e.code, "sqlError");
+    assert_eq!(e.message, "boom");
+}
+
+#[test]
+fn is_empty_flips_after_the_first_push() {
+    let mut b = PageBuilder::new(Limits::new(3, 100));
+    assert!(b.is_empty());
+    b.push(row(&[None]));
+    assert!(!b.is_empty());
+}

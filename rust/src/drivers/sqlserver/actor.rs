@@ -215,6 +215,8 @@ struct Held<'s> {
     /// Lỗi của server nằm ở cuối stream (xem đầu file). Nếu trang đang đọc đã có dòng thì giao
     /// trang trước, giữ lỗi ở đây để lần đọc sau (hoặc `statement`) báo, khỏi mất dòng.
     pending_error: Option<DbError>,
+    /// Dòng đã đọc trước khi trang đầy, dùng làm đầu trang sau.
+    peeked: Option<Vec<Option<String>>>,
     /// Lúc nhận được phản hồi đầu tiên (dòng đầu hoặc kết thúc), cho `firstRowMs`.
     first_row_at: Option<Instant>,
     stale: StaleFlag,
@@ -229,10 +231,10 @@ impl Held<'_> {
         if let Some(e) = self.pending_error.take() {
             return Err(e);
         }
-        let mut page = PageBuilder::new(limits);
+        let mut page = PageBuilder::resume(limits, self.peeked.take().map(Ok))?;
         let mut done = self.finished;
-        let mut rows = 0usize;
-        while !done && !page.is_full() {
+        // Đọc cả khi trang đã đầy: dòng thừa đó là dòng đọc trước, cho biết set đã hết chưa.
+        while !done {
             if cancel.is_cancelled() {
                 // Stream đang dở giữa set: bỏ connection để server dừng câu.
                 self.stale.store(true, Ordering::Release);
@@ -254,8 +256,11 @@ impl Held<'_> {
                     let cells = convert_row(row, &self.kinds);
                     #[cfg(feature = "bench-timing")]
                     page.add_convert(converting.elapsed());
+                    if page.is_full() {
+                        self.peeked = Some(cells);
+                        break;
+                    }
                     page.push(cells);
-                    rows += 1;
                 }
                 // `Metadata` giữa stream = set này hết, set mới bắt đầu.
                 Ok(Some(QueryItem::Metadata(meta))) => {
@@ -272,7 +277,7 @@ impl Held<'_> {
                     // Lỗi của server hoặc mạng: stream đã hết (hoặc connection đã `stale`).
                     self.finished = true;
                     self.eof = true;
-                    if rows == 0 || e.code == CANCELLED {
+                    if page.is_empty() || e.code == CANCELLED {
                         return Err(e);
                     }
                     self.pending_error = Some(e);
@@ -705,6 +710,7 @@ async fn statement<'s>(
             eof: false,
             next_meta: None,
             pending_error: None,
+            peeked: None,
             first_row_at: None,
             stale: stale.clone(),
             lost: session.lost.clone(),

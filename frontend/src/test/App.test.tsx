@@ -64,7 +64,7 @@ describe('App', () => {
         position: 'top-center',
         richColors: true,
         closeButton: true,
-        duration: 10000,
+        duration: 5000,
       });
     });
 

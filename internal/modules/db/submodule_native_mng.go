@@ -241,7 +241,8 @@ func errorCodeMessage(code string) string {
 	return DBE008
 }
 
-// failCall kết thúc lời gọi native thất bại. Nếu frontend đã hủy thì dừng im lặng; timeout dùng DBE015;
+// failCall kết thúc lời gọi native thất bại. Nếu frontend đã hủy thì dừng im lặng; timeout dùng DBE015; native trả
+// "cancelled" khi ctx còn sống nghĩa là app đã đóng kết nối (đóng tab/database, ngắt hồ sơ) nên dùng DBE004;
 // params điền thông tin vào thông báo ({path}, {name}), timeout là giới hạn thời gian của lời gọi.
 func failCall[T any](
 	ctx context.Context,
@@ -266,7 +267,9 @@ func failCall[T any](
 	case errors.As(err, &opened):
 		return output.ThrowError(models.NewParamsMessage(cnst.MessageTypeError, cnst.Db, DBE016,
 			opened.err.Error(), opened.params))
-	case errors.As(err, &native) && native.Code != codeCancelled:
+	case errors.As(err, &native) && native.Code == codeCancelled:
+		return output.ThrowError(closedMessage())
+	case errors.As(err, &native):
 		return output.ThrowError(models.NewParamsMessage(cnst.MessageTypeError, cnst.Db,
 			errorCodeMessage(native.Code), native.Message, params))
 	}

@@ -402,6 +402,25 @@ fn table_rows_pages_through_a_large_table_with_a_cursor() {
     assert_eq!(total, 25_000);
 }
 
+/// Hồi quy lỗi người dùng báo: bảng đúng `pageSize` dòng phải `done` ngay, không giữ cursor.
+#[test]
+fn table_rows_of_exactly_page_size_rows_is_done_without_a_cursor() {
+    let _g = serial();
+    let Some(pg) = server("table_rows_exact") else {
+        return;
+    };
+    setup(&pg);
+    let c = pg.conn();
+    ok(&c.exec("drop table if exists s3b_a.ten_rows"));
+    ok(&c.exec("create table s3b_a.ten_rows as select x as id from generate_series(1,10) x"));
+    let r = rows(&c, "s3b_a", "ten_rows", 10);
+    ok(&c.exec("drop table s3b_a.ten_rows"));
+    let st = ok(&r);
+    assert_eq!(st["rows"].as_array().unwrap().len(), 10, "{st}");
+    assert_eq!(st["done"], true, "{st}");
+    assert!(st["cursorId"].is_null(), "{st}");
+}
+
 #[test]
 fn table_rows_works_on_views_small_tables_and_quoted_names() {
     let _g = serial();

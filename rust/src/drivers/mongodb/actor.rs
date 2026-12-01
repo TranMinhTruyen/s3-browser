@@ -97,6 +97,8 @@ struct Held {
     pos: usize,
     /// Server đã hết batch (`cursor.id = 0` ở batch cuối hoặc stream kết thúc).
     finished: bool,
+    /// Lỗi gặp khi đọc trước batch kế (trang đã đầy): hoãn tới lần đọc trang sau.
+    deferred: Option<DbError>,
 }
 
 impl Held {
@@ -107,14 +109,20 @@ impl Held {
             batch: None,
             pos: 0,
             finished: false,
+            deferred: None,
         }
     }
 
     /// Đọc một trang: lấy document từ batch hiện tại, hết batch thì xin batch kế (`getMore`), dừng
     /// khi đủ `pageSize` dòng hoặc đủ `maxPageBytes` (luôn ≥ 1 dòng nếu còn).
     async fn read_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
+        if let Some(e) = self.deferred.take() {
+            return Err(e);
+        }
         let mut builder = PageBuilder::new(limits);
-        while !builder.is_full() {
+        // Trang đã đầy mà chưa có batch dở thì vẫn xin batch kế (đọc trước) để biết còn document
+        // hay không; batch đó được giữ lại cho trang sau.
+        while !builder.is_full() || (self.batch.is_none() && !self.finished) {
             let batch = match self.batch.take() {
                 Some(batch) => batch,
                 None => {
@@ -135,7 +143,15 @@ impl Held {
                             self.finished = true;
                             break;
                         }
-                        Some(Err(e)) => return Err(DbError::new(SQL_ERROR, error_text(&e))),
+                        Some(Err(e)) => {
+                            let e = DbError::new(SQL_ERROR, error_text(&e));
+                            // Trang đã đầy thì trả trang trước, lỗi báo ở lần đọc sau.
+                            if builder.is_full() {
+                                self.deferred = Some(e);
+                                break;
+                            }
+                            return Err(e);
+                        }
                         Some(Ok(batch)) => {
                             self.pos = 0;
                             batch
@@ -143,12 +159,18 @@ impl Held {
                     }
                 }
             };
-            if !self.fill(&mut builder, &batch)? {
+            match self.fill(&mut builder, &batch) {
                 // Còn document trong batch nhưng trang đã đầy: giữ lại cho lần sau.
-                self.batch = Some(batch);
-            } else if batch_cursor_id(&batch) == 0 {
+                Ok(false) => self.batch = Some(batch),
                 // Batch cuối của cursor và đã lấy hết.
-                self.finished = true;
+                Ok(true) if batch_cursor_id(&batch) == 0 => self.finished = true,
+                Ok(true) => {}
+                // Batch đọc trước hỏng khi trang đã đầy: trả trang trước, báo lỗi ở lần đọc sau.
+                Err(e) if builder.is_full() => {
+                    self.deferred = Some(e);
+                    break;
+                }
+                Err(e) => return Err(e),
             }
         }
         // Hết khi server hết batch và không còn batch dở.
@@ -399,7 +421,10 @@ async fn statement(
     } = *run;
     let start = Instant::now();
     let text = std::mem::take(&mut cmd.text);
-    let raw = match cmd.to_raw(limits.page_size) {
+    // Xin batch dư 1 document so với trang: document dư là dòng đọc trước, nhờ đó biết hết dữ
+    // liệu hay chưa mà không tốn thêm một vòng `getMore`.
+    let batch_len = limits.page_size.saturating_add(1);
+    let raw = match cmd.to_raw(batch_len) {
         Ok(raw) => raw,
         Err(message) => {
             out.push(statement_error(index, &text, start, message));
@@ -414,7 +439,7 @@ async fn statement(
         Kind::Find | Kind::Cursor => {
             // `batch_size` là kích thước batch của các `getMore` sau (lệnh đầu đã được gắn
             // `batchSize` trong `to_raw`).
-            let batch_size = u32::try_from(limits.page_size).unwrap_or(u32::MAX);
+            let batch_size = u32::try_from(batch_len).unwrap_or(u32::MAX);
             let opened = drive(
                 db.run_raw_cursor_command(raw)
                     .batch_size(batch_size)

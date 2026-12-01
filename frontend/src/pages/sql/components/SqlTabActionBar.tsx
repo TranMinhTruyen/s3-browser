@@ -7,6 +7,8 @@ import Combobox from '@/components/inputs/combobox/Combobox';
 
 type SqlTabActionBarProps = {
   isConnected: boolean;
+  /** Profile đang kết nối/ngắt kết nối. */
+  busy: boolean;
   selectedProfileId: string | null;
   profileOptions: { name: string; value: string }[];
   onChangeSelectProfile: (value: string | null) => void;
@@ -25,6 +27,7 @@ type SqlTabActionBarProps = {
 function SqlTabActionBar(props: SqlTabActionBarProps) {
   const {
     isConnected,
+    busy,
     selectedProfileId,
     profileOptions,
     onChangeSelectProfile,
@@ -60,12 +63,21 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         />
       )}
 
-      <ActionIcon onClick={onClickConnect} tooltip={t('tooltip.connect')} disabled={isConnected || !selectedProfileId}>
+      <ActionIcon
+        onClick={onClickConnect}
+        tooltip={t('tooltip.connect')}
+        loading={busy && !isConnected}
+        disabled={isConnected || !selectedProfileId || busy}
+      >
         <PlugZap />
       </ActionIcon>
 
       {/* Running only needs a chosen profile, not a connection. */}
-      <ActionIcon onClick={onClickExecute} tooltip={t('tooltip.execute')} disabled={!selectedProfileId || running}>
+      <ActionIcon
+        onClick={onClickExecute}
+        tooltip={t('tooltip.execute')}
+        disabled={!selectedProfileId || running || busy}
+      >
         <Play />
       </ActionIcon>
 

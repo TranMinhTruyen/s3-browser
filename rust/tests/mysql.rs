@@ -445,17 +445,128 @@ both! {
         assert_eq!(c.first("select 1"), "1");
     }
 
-    fn exact_page_size_result_gives_a_cursor_then_an_empty_done_page(s: &Server) {
+    fn exact_page_size_result_is_done_in_the_first_page(s: &Server) {
         let c = s.conn();
-        // Trang vừa đầy thì chưa biết hết dòng, trang kế rỗng và `done`.
+        // Trang vừa đầy: cursor đọc trước 1 dòng, thấy hết nên báo `done` ngay, không giữ cursor.
         let r = c.exec_page(&series_my(10), 10, MAX_BYTES);
         let x = st(&r, 0);
         assert_eq!(x["rows"].as_array().unwrap().len(), 10);
+        assert_eq!(x["done"], true, "{x}");
+        assert!(x["cursorId"].is_null(), "{x}");
+        assert_eq!(c.first("select 1"), "1");
+    }
+
+    fn page_size_plus_one_row_puts_the_peeked_row_first_on_page_two(s: &Server) {
+        let c = s.conn();
+        let r = c.exec_page(&series_my(11), 10, MAX_BYTES);
+        let x = st(&r, 0);
+        assert_eq!(x["rows"].as_array().unwrap().len(), 10);
+        assert_eq!(x["rows"][9], json!(["10", "row 10"]));
         assert_eq!(x["done"], false, "{x}");
         let cursor = x["cursorId"].as_u64().unwrap();
         let f = c.fetch_page(cursor, 10, MAX_BYTES);
-        assert_eq!(ok(&f)["rows"], json!([]));
+        assert_eq!(ok(&f)["rows"], json!([["11", "row 11"]]));
         assert_eq!(ok(&f)["done"], true);
+        assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
+        assert_eq!(c.first("select 1"), "1");
+    }
+
+    fn fetching_a_multiple_of_page_size_has_no_empty_trailing_page(s: &Server) {
+        let c = s.conn();
+        let r = c.exec_page(&series_my(1000), 100, MAX_BYTES);
+        let x = st(&r, 0);
+        let cursor = x["cursorId"].as_u64().unwrap();
+        let mut pages = vec![x["rows"].as_array().unwrap().clone()];
+        let mut done = x["done"] == true;
+        while !done {
+            let f = c.fetch_page(cursor, 100, MAX_BYTES);
+            pages.push(ok(&f)["rows"].as_array().unwrap().clone());
+            done = ok(&f)["done"] == true;
+        }
+        assert_eq!(pages.len(), 10);
+        assert!(pages.iter().all(|p| p.len() == 100), "không có trang rỗng thừa");
+        let ids: Vec<String> = pages.iter().flatten().map(|r| r[0].as_str().unwrap().to_owned()).collect();
+        assert_eq!(ids, (1..=1000).map(|n| n.to_string()).collect::<Vec<_>>());
+    }
+
+    fn peeked_row_counts_its_bytes_on_the_next_page(s: &Server) {
+        let c = s.conn();
+        // Mỗi dòng đúng 10 byte, ngưỡng 20: 2 dòng/trang; dòng đọc trước phải được tính ở trang sau.
+        let sql = format!("select lpad(x, 10, '0') from ({}) q", series_my(5));
+        let r = c.exec_page(&sql, 100, 20);
+        let x = st(&r, 0);
+        let mut sizes = vec![x["rows"].as_array().unwrap().len()];
+        let mut all: Vec<String> = x["rows"].as_array().unwrap().iter().map(|r| r[0].as_str().unwrap().to_owned()).collect();
+        let cursor = x["cursorId"].as_u64().unwrap();
+        loop {
+            let f = c.fetch_page(cursor, 100, 20);
+            let p = ok(&f);
+            sizes.push(p["rows"].as_array().unwrap().len());
+            all.extend(p["rows"].as_array().unwrap().iter().map(|r| r[0].as_str().unwrap().to_owned()));
+            if p["done"] == true {
+                break;
+            }
+        }
+        assert_eq!(sizes, [2, 2, 1]);
+        assert_eq!(all, ["0000000001", "0000000002", "0000000003", "0000000004", "0000000005"]);
+    }
+
+    fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred(s: &Server) {
+        let c = s.conn();
+        let m = marker("peek");
+        // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 3 s ở server. Huỷ lúc đó phải ra
+        // `cancelled` ngay, không được hoãn lỗi huỷ để trả trang 1.
+        // Lưu ý (T3): test chỉ kiểm hồi quy kết quả cuối (`cancelled`, nhanh, connection còn dùng
+        // được), KHÔNG khoá nhánh `e.code != CANCELLED` của B1 (race khó dựng tất định). Ở MySQL
+        // `KILL QUERY` làm `SLEEP` trả 1 chứ không báo lỗi, nên `cancelled` đến từ
+        // `drop_if_cancelled`/`shared.begin`, không phải từ lỗi server bị phân loại.
+        let sql = format!(
+            "select x, if(x = 2, sleep(3), 0), '{m}' from ({}) q; select 1",
+            series_my(2)
+        );
+        let monitor = s.conn();
+        let id = next_id();
+        let t = std::thread::spawn({
+            let conn = c.id;
+            move || {
+                call_with_id(
+                    id,
+                    "execute",
+                    json!({"connId": conn, "sql": sql, "pageSize": 1, "maxPageBytes": MAX_BYTES}),
+                )
+            }
+        });
+        wait_until_active(&monitor, &m);
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        assert_eq!(c.first("select 1"), "1", "connection phải dùng được sau khi huỷ");
+    }
+
+    fn error_on_a_later_page_is_reported_by_the_fetch_that_hits_it(s: &Server) {
+        let c = s.conn();
+        // Subquery trả 2 dòng ở dòng 701 (ERROR 1242): dòng 1..700 (7 trang x 100) bình thường,
+        // trang 7 đầy nên dòng 701 là dòng đọc trước, lỗi bị hoãn tới lần fetch kế tiếp.
+        let sql = format!(
+            "select if(x = 701, (select 1 union all select 2), x) from ({}) q",
+            series_my(1000)
+        );
+        let r = c.exec_page(&sql, 100, MAX_BYTES);
+        let x = st(&r, 0);
+        assert_eq!(x["rows"].as_array().unwrap().len(), 100, "{x}");
+        assert_eq!(x["done"], false, "{x}");
+        let cursor = x["cursorId"].as_u64().unwrap();
+        for n in 2..=7 {
+            let f = c.fetch_page(cursor, 100, MAX_BYTES);
+            assert_eq!(ok(&f)["rows"].as_array().unwrap().len(), 100, "trang {n}");
+            assert_eq!(ok(&f)["done"], false, "trang {n}");
+        }
+        let f = c.fetch_page(cursor, 100, MAX_BYTES);
+        assert_eq!(err_code(&f), "sqlError", "{f}");
+        let msg = f["error"]["message"].as_str().unwrap();
+        assert!(msg.contains("1242") || msg.contains("more than 1 row"), "{f}");
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
         assert_eq!(c.first("select 1"), "1");
     }

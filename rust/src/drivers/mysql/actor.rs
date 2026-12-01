@@ -28,7 +28,7 @@ use super::value::{Kind, column_kind, convert_row, type_name};
 use super::{Shared, error_text, kill_query};
 use crate::drivers::Cmd;
 use crate::drivers::common::{
-    Cursor, Limits, Page, PageBuilder, RegistryGuard, affected_statement, cancelled,
+    Cursor, Limits, Page, PageBuilder, Peeked, RegistryGuard, affected_statement, cancelled,
     cursor_not_found, hold, is_cancel_safe, millis_between, rows_statement, statement_error,
     track_tx,
 };
@@ -140,6 +140,8 @@ struct Held<'c> {
     cancel_safe: bool,
     /// Đã đọc hết dòng của set này (hoặc set lỗi): không còn gì để đọc bỏ ngoài các set sau.
     finished: bool,
+    /// Dòng (hoặc lỗi) đã đọc trước khi trang đầy, dùng làm đầu trang sau.
+    peeked: Option<Peeked>,
     /// Lúc nhận được phản hồi đầu tiên (dòng đầu hoặc kết thúc), cho `firstRowMs`.
     first_row_at: Option<Instant>,
     shared: Arc<Shared>,
@@ -149,9 +151,10 @@ impl Held<'_> {
     /// Đọc một trang, KHÔNG đánh dấu `busy` (người gọi lo: `statement` hoặc `next_page`).
     /// Khi bật `bench-timing`, thời gian chờ dòng và thời gian đổi ô được cộng vào `page`.
     async fn read_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
-        let mut page = PageBuilder::new(limits);
+        let mut page = PageBuilder::resume(limits, self.peeked.take())?;
         let mut done = self.finished;
-        while !done && !page.is_full() {
+        // Đọc cả khi trang đã đầy: dòng thừa đó là dòng đọc trước, cho biết set đã hết chưa.
+        while !done {
             if cancel.is_cancelled() {
                 return Err(cancelled());
             }
@@ -169,6 +172,10 @@ impl Held<'_> {
                     let cells = convert_row(row, &self.kinds);
                     #[cfg(feature = "bench-timing")]
                     page.add_convert(converting.elapsed());
+                    if page.is_full() {
+                        self.peeked = Some(Ok(cells));
+                        break;
+                    }
                     page.push(cells);
                 }
                 Ok(None) => {
@@ -178,6 +185,11 @@ impl Held<'_> {
                 Err(e) => {
                     // Lỗi của server hoặc mạng: set đã kết thúc, không còn gì để đọc bỏ.
                     self.finished = true;
+                    // Trang đã đầy thì trả trang trước, lỗi báo ở lần fetch sau.
+                    if page.is_full() && e.code != CANCELLED {
+                        self.peeked = Some(Err(e));
+                        break;
+                    }
                     return Err(e);
                 }
             }
@@ -484,6 +496,7 @@ async fn statement<'s>(
             kinds,
             cancel_safe,
             finished: false,
+            peeked: None,
             first_row_at: None,
             shared: shared.clone(),
         };

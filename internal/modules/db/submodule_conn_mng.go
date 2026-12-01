@@ -58,6 +58,8 @@ type submoduleConnMng struct {
 	tabs  map[string]tabConn
 	// opening lưu các kết nối tab đang được mở, theo từng tab; chỉ lưu thao tác đang chạy nên danh sách luôn nhỏ.
 	opening map[string]map[*pendingOpen]struct{}
+	// dbOpening lưu các lần openDatabase đang mở kết nối; closeDatabase đánh dấu closed. Chỉ dùng khi giữ mu.
+	dbOpening map[*pendingOpen]struct{}
 }
 
 // pendingOpen là một kết nối tab đang được mở; closeTab và closeDatabase đánh dấu để thao tác mở tự đóng kết nối
@@ -85,7 +87,8 @@ func newSubmoduleConnMng(
 		mains:  make(map[string]mainConn),
 		tabs:   make(map[string]tabConn),
 
-		opening: make(map[string]map[*pendingOpen]struct{}),
+		opening:   make(map[string]map[*pendingOpen]struct{}),
+		dbOpening: make(map[*pendingOpen]struct{}),
 	}
 }
 
@@ -356,7 +359,9 @@ func dbName(main mainConn, database string) string {
 }
 
 // tabConnOf trả id kết nối của tab và mở kết nối ở lần dùng đầu tiên. Nếu tab chuyển sang hồ sơ hoặc database khác,
-// kết nối cũ bị đóng. errNotConnected nghĩa là hồ sơ chưa có kết nối chính; errTabClosed nghĩa là tab đã đóng trong
+// kết nối cũ bị đóng. Hai lời gọi song song cùng tab/hồ sơ/database dùng chung kết nối đăng ký trước, kết nối thừa
+// bị đóng (không đóng kết nối đang chạy request của lời gọi kia). Lời gọi đã bị hủy thì không đăng ký kết nối mới và
+// trả lỗi của ctx. errNotConnected nghĩa là hồ sơ chưa có kết nối chính; errTabClosed nghĩa là tab đã đóng trong
 // lúc chờ (bên gọi trả Result=false mà không gửi thông báo).
 func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, tabId string) (uint64, error) {
 	main, connected := m.mainOf(profileId)
@@ -383,7 +388,7 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
 	connId, err := m.open(ctx, params)
 
 	m.mu.Lock()
-	closed := p.closed // set by closeTab while this open was running
+	closed := p.closed // đặt bởi closeTab hoặc closeDatabase trong lúc lần mở này đang chạy
 	delete(m.opening[tabId], p)
 	if len(m.opening[tabId]) == 0 {
 		delete(m.opening, tabId)
@@ -392,9 +397,15 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
 		m.mu.Unlock()
 		return 0, err
 	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		m.mu.Unlock()
+		m.closeConns(connId)
+		return 0, ctxErr
+	}
 	_, stillConnected := m.mains[profileId]
 	old, hadOld := m.tabs[tabId]
-	if stillConnected && !closed {
+	raced := hadOld && old.profileId == profileId && old.database == db
+	if stillConnected && !closed && !raced {
 		m.tabs[tabId] = tabConn{profileId: profileId, database: db, connId: connId}
 	}
 	m.mu.Unlock()
@@ -407,28 +418,35 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
 		m.closeConns(connId)
 		return 0, errNotConnected
 	}
+	if raced {
+		// Lời gọi song song đã đăng ký kết nối cùng hồ sơ/database: dùng chung nó, đóng kết nối vừa mở.
+		m.closeConns(connId)
+		return old.connId, nil
+	}
 	if hadOld {
 		m.closeConns(old.connId)
 	}
 	return connId, nil
 }
 
-// dbConnOf trả id kết nối của database đã mở trên cây: SQLite là kết nối chính, postgres tra theo tên database.
-func (m *submoduleConnMng) dbConnOf(profileId, database string) (uint64, error) {
+// dbConnOf trả id kết nối và tên database đã chuẩn hoá (dùng cho thông báo lỗi) của database đã mở trên cây:
+// SQLite là kết nối chính, postgres tra theo tên database.
+func (m *submoduleConnMng) dbConnOf(profileId, database string) (uint64, string, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	main, ok := m.mains[profileId]
 	if !ok {
-		return 0, errNotConnected
+		return 0, "", errNotConnected
 	}
 	if main.params.Driver != providerPostgres {
-		return main.connId, nil
+		return main.connId, database, nil
 	}
-	connId, ok := main.dbs[dbName(main, database)]
+	db := dbName(main, database)
+	connId, ok := main.dbs[db]
 	if !ok {
-		return 0, errDbNotOpen
+		return 0, db, errDbNotOpen
 	}
-	return connId, nil
+	return connId, db, nil
 }
 
 // dbConnFail trả thông báo cho lỗi của dbConnOf: chưa kết nối là DBE014, database chưa mở là DBE017.
@@ -452,9 +470,9 @@ func (m *submoduleConnMng) schemaTree(
 ) models.Output[models.SchemaTreeOutput] {
 	output := models.NewOutput[models.SchemaTreeOutput]()
 
-	connId, err := m.dbConnOf(profileId, database)
+	connId, db, err := m.dbConnOf(profileId, database)
 	if err != nil {
-		return dbConnFail(m, output, profileId, database, err)
+		return dbConnFail(m, output, profileId, db, err)
 	}
 
 	ctx, cancel := withCallContext(ctx, m.app.Context(), metaTimeout)
@@ -476,9 +494,9 @@ func (m *submoduleConnMng) tableInfo(
 ) models.Output[models.TableInfoOutput] {
 	output := models.NewOutput[models.TableInfoOutput]()
 
-	connId, err := m.dbConnOf(input.ProfileId, input.Database)
+	connId, db, err := m.dbConnOf(input.ProfileId, input.Database)
 	if err != nil {
-		return dbConnFail(m, output, input.ProfileId, input.Database, err)
+		return dbConnFail(m, output, input.ProfileId, db, err)
 	}
 
 	ctx, cancel := withCallContext(ctx, m.app.Context(), metaTimeout)
@@ -544,23 +562,35 @@ func (m *submoduleConnMng) openDatabase(ctx context.Context, profileId, database
 	}
 
 	connId := main.connId
+	// pending theo dõi lần mở kết nối riêng để closeDatabase chạy lúc đang mở có thể đánh dấu closed.
+	pending := &pendingOpen{profileId: profileId, database: db}
 	if db != main.params.Database {
 		ctx, cancel := withCallContext(ctx, m.app.Context(), metaTimeout)
 		defer cancel()
 
+		m.mu.Lock()
+		m.dbOpening[pending] = struct{}{}
+		m.mu.Unlock()
+
 		p := main.params
 		p.Database = db
 		var err error
-		if connId, err = m.open(ctx, p); err != nil {
+		connId, err = m.open(ctx, p)
+		if err != nil {
+			m.mu.Lock()
+			delete(m.dbOpening, pending)
+			m.mu.Unlock()
 			logCallFailure(ctx, m.logger, "open database failed", err, "profileId", profileId, "database", db)
 			return failCall(ctx, output, err, metaTimeout, nil)
 		}
 	}
 
 	m.mu.Lock()
+	closed := pending.closed // đặt bởi closeDatabase trong lúc lần mở này đang chạy
+	delete(m.dbOpening, pending)
 	cur, stillConnected := m.mains[profileId]
 	_, raced := cur.dbs[db]
-	keep := stillConnected && cur.connId == main.connId && !raced
+	keep := stillConnected && cur.connId == main.connId && !raced && !closed
 	if keep {
 		cur.dbs[db] = connId
 	}
@@ -569,6 +599,9 @@ func (m *submoduleConnMng) openDatabase(ctx context.Context, profileId, database
 	if !keep {
 		if connId != main.connId {
 			m.closeConns(connId)
+		}
+		if closed {
+			return output.ThrowError() // đã đóng database trong lúc mở, không ai chờ kết quả
 		}
 		if !stillConnected || cur.connId != main.connId {
 			return output.ThrowError(m.notConnectedMessage(profileId))
@@ -602,17 +635,21 @@ func (m *submoduleConnMng) closeDatabase(profileId, database string) models.Outp
 		if tab.profileId == profileId && tab.database == db {
 			ids = append(ids, tab.connId)
 			delete(m.tabs, tabId)
-			for p := range m.opening[tabId] {
-				p.closed = true
-			}
 		}
 	}
-	// Tab đang mở lần đầu cho database này chưa nằm trong m.tabs.
+	// Lần mở tab đang chạy cho database này (kể cả tab đã có kết nối); chỉ đánh dấu đúng database vì cùng tab
+	// có thể đang mở database khác.
 	for _, pending := range m.opening {
 		for p := range pending {
 			if p.profileId == profileId && p.database == db {
 				p.closed = true
 			}
+		}
+	}
+	// Lần openDatabase đang mở kết nối cho database này: mở xong sẽ tự đóng, không ghi vào main.dbs.
+	for p := range m.dbOpening {
+		if p.profileId == profileId && p.database == db {
+			p.closed = true
 		}
 	}
 	m.mu.Unlock()

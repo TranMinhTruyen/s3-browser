@@ -9,6 +9,7 @@ import {
 import type { FetchRowsOutput, SchemaTreeOutput, TableInfoOutput } from '@wails/S3Browser/models';
 import type { Output } from '@wails/S3Browser/models/common';
 import { JSONStream } from '@wailsio/runtime';
+import { isDraft, original } from 'immer';
 import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 
 /*
@@ -105,11 +106,26 @@ export const buildTreeNodes = (profileId: string, database: string | null, schem
 /** Các database đã mở trên cây, theo tên: đang tải hoặc đã có schema. */
 type OpenDatabases = Partial<Record<string, { status: 'loading' | 'ready'; schemas: DbSchema[] }>>;
 
+/**
+ * Node đã dựng của database `ready`, theo entry trong store. Node chỉ phụ thuộc profile, tên database và schemas của
+ * entry (cố định theo entry), nên entry không đổi thì dùng lại node, không dựng lại theo tổng số object.
+ */
+const readyNodes = new WeakMap<object, TreeNodeData>();
+
 /** Cây PostgreSQL: mọi database trên server; database đã mở có schema, database chưa mở hoặc đang mở không có con. */
 export const buildDatabaseNodes = (profileId: string, databases: string[], dbs: OpenDatabases): TreeNodeData[] =>
   databases.map(database => {
     const entry = dbs[database];
-    if (entry?.status === 'ready') return buildTreeNodes(profileId, database, entry.schemas)[0];
+    if (entry?.status === 'ready') {
+      // Trong `set` của immer entry là draft (proxy mới mỗi lần): khoá cache theo bản gốc; entry mới gán là object thường.
+      const key = isDraft(entry) ? original(entry) : entry;
+      let node = key && readyNodes.get(key);
+      if (!node) {
+        node = buildTreeNodes(profileId, database, entry.schemas)[0];
+        if (key) readyNodes.set(key, node);
+      }
+      return node;
+    }
     return {
       value: databaseNodeValue(profileId, database),
       label: database,

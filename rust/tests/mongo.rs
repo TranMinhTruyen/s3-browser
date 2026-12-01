@@ -435,13 +435,88 @@ mongo! {
         let cursor = x["cursorId"].as_u64().expect("còn dòng nên giữ cursor");
         let f = c.fetch_page(cursor, 7, MAX_BYTES);
         assert_eq!(ids(&ok(&f)["rows"]), (7..14).collect::<Vec<i64>>());
-        // Trang vừa đầy thì chưa biết hết dòng chưa (như SQLite/SQL Server): trang kế rỗng và `done`.
-        let last = if ok(&f)["done"] == true { f } else { c.fetch_page(cursor, 7, MAX_BYTES) };
-        assert_eq!(ok(&last)["rows"].as_array().unwrap().len(), 0, "{last}");
-        assert_eq!(ok(&last)["done"], true);
+        // Trang vừa đầy vẫn `done` ngay (đọc trước thấy hết), không có trang rỗng thừa.
+        assert_eq!(ok(&f)["done"], true, "{f}");
         // Cursor đã hết thì `fetch` tiếp là `cursorNotFound`, connection vẫn dùng được.
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
         assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+    }
+
+    fn exact_page_size_is_done_in_the_first_page_for_any_server_batch_size(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("peekexact");
+        c.seed(&db, "c", 10, 0);
+        // batchSize khớp đúng pageSize: server còn giữ cursor nên phải `getMore` đọc trước mới biết hết.
+        for extra in [json!({}), json!({"batchSize": 10}), json!({"batchSize": 3}), json!({"batchSize": 1})] {
+            let r = c.exec_page(&find_sorted(&db, "c", extra.clone()), 10, MAX_BYTES);
+            let x = st(&r, 0);
+            assert_eq!(ids(&x["rows"]), (0..10).collect::<Vec<i64>>(), "{extra}");
+            assert_eq!(x["done"], true, "{extra}: {x}");
+            assert!(x["cursorId"].is_null(), "{extra}: {x}");
+        }
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+    }
+
+    fn without_a_user_batch_size_page_size_documents_finish_with_no_idle_cursor(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        let db = c.scratch_db("peekidle");
+        c.seed(&db, "c", 10, 0);
+        // Batch xin `pageSize + 1` nên server trả hết 10 document và đóng cursor ngay.
+        let r = c.exec_page(&find_sorted(&db, "c", json!({})), 10, MAX_BYTES);
+        let x = st(&r, 0);
+        assert_eq!(ids(&x["rows"]), (0..10).collect::<Vec<i64>>());
+        assert_eq!(x["done"], true, "{x}");
+        assert!(x["cursorId"].is_null(), "{x}");
+        assert_eq!(monitor.idle_cursors(&db, "c"), 0);
+        // Cùng hành vi cho `aggregate` (cursor.batchSize).
+        let agg = cmd("aggregate", json!("c"), json!({"pipeline": [{"$sort": {"_id": 1}}], "cursor": {}}), Some(&db));
+        let r = c.exec_page(&agg, 10, MAX_BYTES);
+        let x = st(&r, 0);
+        assert_eq!(x["done"], true, "{x}");
+        assert!(x["cursorId"].is_null(), "{x}");
+        assert_eq!(monitor.idle_cursors(&db, "c"), 0);
+    }
+
+    fn page_size_plus_one_document_puts_the_peeked_one_first_on_page_two(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("peekplus");
+        c.seed(&db, "c", 11, 0);
+        for extra in [json!({}), json!({"batchSize": 10}), json!({"batchSize": 3})] {
+            let r = c.exec_page(&find_sorted(&db, "c", extra.clone()), 10, MAX_BYTES);
+            let x = st(&r, 0);
+            assert_eq!(rows_len(x), 10, "{extra}");
+            assert_eq!(x["done"], false, "{extra}");
+            let pages = walk(&c, x, 10, MAX_BYTES);
+            assert_eq!(pages, vec![(0..10).collect::<Vec<i64>>(), vec![10]], "{extra}");
+        }
+    }
+
+    fn fetching_a_multiple_of_page_size_has_no_empty_trailing_page(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("peekmult");
+        c.seed(&db, "c", 1000, 0);
+        for extra in [json!({}), json!({"batchSize": 7}), json!({"batchSize": 100})] {
+            let r = c.exec_page(&find_sorted(&db, "c", extra.clone()), 100, MAX_BYTES);
+            let pages = walk(&c, st(&r, 0), 100, MAX_BYTES);
+            assert_eq!(pages.len(), 10, "{extra}");
+            assert!(pages.iter().all(|p| p.len() == 100), "{extra}: không có trang rỗng thừa");
+            assert_eq!(pages.concat(), (0..1000).collect::<Vec<i64>>(), "{extra}");
+        }
+    }
+
+    fn peeked_document_counts_its_bytes_on_the_next_page(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("peekbytes");
+        // Mỗi document ~130 byte JSON: ngưỡng 200 cắt sau 2 document; document đọc trước (thứ 3)
+        // phải tính byte ở trang sau, nên mọi trang trừ trang cuối có đúng 2 document.
+        c.seed(&db, "c", 9, 100);
+        for extra in [json!({}), json!({"batchSize": 2})] {
+            let r = c.exec_page(&find_sorted(&db, "c", extra.clone()), 100, 200);
+            let pages = walk(&c, st(&r, 0), 100, 200);
+            assert_eq!(pages.iter().map(Vec::len).collect::<Vec<_>>(), [2, 2, 2, 2, 1], "{extra}");
+            assert_eq!(pages.concat(), (0..9).collect::<Vec<i64>>(), "{extra}");
+        }
     }
 
     fn batch_size_zero_and_single_batch_do_not_loop_or_lose_documents(s: &Server) {
@@ -562,8 +637,15 @@ mongo! {
         let c = s.conn();
         let db = c.scratch_db("killed");
         c.seed(&db, "c", 10, 0);
+        // Batch xin `pageSize + 1` = 4 document. Trang 1: document 0..2 (document 3 còn trong batch).
         let r = c.exec_page(&find_sorted(&db, "c", json!({})), 3, MAX_BYTES);
+        assert_eq!(ids(&st(&r, 0)["rows"]), vec![0, 1, 2]);
+        assert_eq!(st(&r, 0)["done"], false);
         let cursor = st(&r, 0)["cursorId"].as_u64().unwrap();
+        // Trang 2 (trước khi kill): document 3, `getMore` 4 document (4..7), lấy 4 và 5.
+        let f = c.fetch_page(cursor, 3, MAX_BYTES);
+        assert_eq!(ids(&ok(&f)["rows"]), vec![3, 4, 5]);
+        assert_eq!(ok(&f)["done"], false);
         // Lấy id cursor ở server (khác `cursorId` của ta) rồi `killCursors` từ connection khác.
         let pipeline = json!([
             {"$currentOp": {"allUsers": true, "idleCursors": true}},
@@ -575,12 +657,52 @@ mongo! {
         let r = monitor.exec(&cmd("killCursors", json!("c"), json!({"cursors": [server_id]}), Some(&db)));
         assert_eq!(docs_of(&r, 0)[0]["cursorsKilled"].as_array().unwrap().len(), 1);
 
+        // Batch đang giữ còn 6, 7 (chưa đủ 3 dòng) nên trang 3 phải `getMore` trên cursor đã bị kill:
+        // đúng lần fetch này báo lỗi server (trang chưa đầy nên không hoãn), rồi cursor bị bỏ.
         let f = c.fetch_page(cursor, 3, MAX_BYTES);
         assert_eq!(err_code(&f), "sqlError", "{f}");
         assert!(f["error"]["message"].as_str().unwrap().starts_with("CursorNotFound (43)"), "{f}");
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
         assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
         assert_eq!(all_ids(&c, &db, "c").len(), 10);
+    }
+
+    /// Lỗi `getMore` lúc trang đã đầy bị hoãn: trang đầy vẫn trả, lỗi báo ở lần fetch sau.
+    fn a_getmore_error_when_the_page_is_already_full_is_deferred_to_the_next_fetch(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        let db = c.scratch_db("deferred");
+        c.seed(&db, "c", 10, 0);
+        // `batchSize` người dùng = 3 cho batch đầu: trang 1 (pageSize 3) dùng hết batch đầu nên
+        // cursor đọc trước ngay trong `execute` một batch `getMore` cỡ `pageSize + 1` = 4
+        // (document 3..6) và giữ lại.
+        let r = c.exec_page(&find_sorted(&db, "c", json!({"batchSize": 3})), 3, MAX_BYTES);
+        assert_eq!(ids(&st(&r, 0)["rows"]), vec![0, 1, 2]);
+        assert_eq!(st(&r, 0)["done"], false);
+        let cursor = st(&r, 0)["cursorId"].as_u64().unwrap();
+        let pipeline = json!([
+            {"$currentOp": {"allUsers": true, "idleCursors": true}},
+            {"$match": {"type": "idleCursor", "ns": format!("{db}.c")}}
+        ]);
+        let ops = monitor.docs(&cmd("aggregate", json!(1), json!({"pipeline": pipeline, "cursor": {}}), Some("admin")));
+        assert_eq!(ops.len(), 1);
+        let server_id = ops[0]["cursor"]["cursorId"].clone();
+        let r = monitor.exec(&cmd("killCursors", json!("c"), json!({"cursors": [server_id]}), Some(&db)));
+        assert_eq!(docs_of(&r, 0)[0]["cursorsKilled"].as_array().unwrap().len(), 1);
+
+        // Fetch pageSize 4 dùng đúng hết batch đang giữ (3,4,5,6): trang đầy, batch cạn nên cursor
+        // đọc trước `getMore` trên cursor đã bị kill, lỗi bị hoãn và trang vẫn tới tay.
+        let f = c.fetch_page(cursor, 4, MAX_BYTES);
+        assert_eq!(ids(&ok(&f)["rows"]), vec![3, 4, 5, 6]);
+        assert_eq!(ok(&f)["done"], false, "{f}");
+        // Lần fetch kế báo lỗi đã hoãn (đúng một lần), rồi cursor bị bỏ.
+        let f = c.fetch_page(cursor, 4, MAX_BYTES);
+        assert_eq!(err_code(&f), "sqlError", "{f}");
+        assert!(f["error"]["message"].as_str().unwrap().starts_with("CursorNotFound (43)"), "{f}");
+        assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        // Nhánh `fill` lỗi `bad_reply` (Q1) không dựng được: cần server trả batch sai định dạng, mà
+        // test dùng MongoDB thật nên không có cách ép server làm vậy.
     }
 
     // ---- dữ liệu bị cắt ----
@@ -625,9 +747,8 @@ mongo! {
         assert!(st(&r, 1)["cursorId"].is_u64());
     }
 
-    /// Trang vừa đầy ở câu không phải cuối: chưa biết còn dòng hay không nên báo `truncated`
-    /// (cùng quy ước với các driver khác, xem `rows_statement`); cursor ở server vẫn được đóng.
-    fn a_non_last_command_with_exactly_a_page_of_rows_is_reported_truncated(s: &Server) {
+    /// Trang vừa đầy ở câu không phải cuối: đọc trước thấy hết document nên `done`, không `truncated`.
+    fn a_non_last_command_with_exactly_a_page_of_rows_is_not_truncated(s: &Server) {
         let monitor = s.conn();
         let c = s.conn();
         let db = c.scratch_db("exacttrunc");
@@ -636,7 +757,8 @@ mongo! {
         let text = format!("{}
 {}", find_sorted(&db, "a", json!({})), find_sorted(&db, "b", json!({})));
         let r = c.exec_page(&text, 3, MAX_BYTES);
-        assert_eq!(st(&r, 0)["truncated"], true, "{r}");
+        assert!(st(&r, 0)["truncated"].is_null(), "{r}");
+        assert_eq!(st(&r, 0)["done"], true, "{r}");
         assert_eq!(rows_len(st(&r, 0)), 3);
         assert!(st(&r, 0)["cursorId"].is_null());
         wait_until_no_cursors(&monitor, &db, "a");
@@ -786,11 +908,14 @@ mongo! {
         let monitor = s.conn();
         let c = s.conn();
         let db = c.scratch_db("cancel_fetch");
-        // Document 0 nhanh, document 1 ngủ 3 giây khi bị `$where` duyệt tới (ở getMore).
+        // Document 0 và 1 nhanh, document 2 ngủ 3 giây khi bị `$where` duyệt tới. Batch xin
+        // `pageSize + 1` = 2 document: execute nhận batch đầu [0, 1] (không `getMore`, document 2
+        // chưa bị duyệt), lấy document 0, giữ document 1. Fetch lấy document 1 rồi `getMore`
+        // (duyệt tới document 2) nên chậm đúng lần fetch và huỷ được ở đó.
         c.exec(&cmd(
             "insert",
             json!("c"),
-            json!({"documents": [{"_id": 0, "slow": false}, {"_id": 1, "slow": true}]}),
+            json!({"documents": [{"_id": 0, "slow": false}, {"_id": 1, "slow": false}, {"_id": 2, "slow": true}]}),
             Some(&db),
         ));
         let m = marker("cancel_fetch");
@@ -800,7 +925,7 @@ mongo! {
             json!({"filter": {"$where": "this.slow ? (sleep(3000) || true) : true"}, "comment": m}),
         );
         let r = c.exec_page(&text, 1, MAX_BYTES);
-        let cursor = st(&r, 0)["cursorId"].as_u64().expect("còn document 1");
+        let cursor = st(&r, 0)["cursorId"].as_u64().expect("còn document 1, 2");
         let id = next_id();
         let conn = c.id;
         let t = std::thread::spawn(move || {

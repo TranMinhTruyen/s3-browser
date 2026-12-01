@@ -1,17 +1,6 @@
 import type { FlattenedTreeNodeData } from '@mantine/core';
 import { Loader, Text } from '@mantine/core';
-import {
-  ChevronDown,
-  ChevronRight,
-  Database,
-  Eye,
-  Folder,
-  Layers,
-  ListTree,
-  type LucideIcon,
-  Table2,
-  Zap,
-} from 'lucide-react';
+import { ChevronRight, Database, Eye, Folder, Layers, ListTree, type LucideIcon, Table2, Zap } from 'lucide-react';
 import { type MouseEvent, memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import TruncatedText from '@/components/display/TruncatedText';
@@ -90,11 +79,7 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
         {meta.state === 'loading' ? (
           <Loader size="0.75rem" />
         ) : hasChildren ? (
-          expanded ? (
-            <ChevronDown size="1rem" />
-          ) : (
-            <ChevronRight size="1rem" />
-          )
+          <ChevronRight size="1rem" className={`${classes.chevronIcon} ${expanded ? classes.chevronOpen : ''}`} />
         ) : null}
       </span>
       <Icon size="1rem" color={color} className={classes.icon} />
