@@ -76,10 +76,16 @@ fn assert_cancelled_quickly_and_usable(s: &Server, c: &Conn, sql: &str, marker: 
     let r = t.join().unwrap();
     assert_eq!(err_code(&r), "cancelled", "{r}");
     assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+    // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo tới khi câu xong (~30s): phải bấm giờ cả bước này.
     assert_eq!(
         c.first("select 1"),
         "1",
         "connection phải dùng được sau khi huỷ"
+    );
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "lệnh sau huỷ bị treo: {:?}",
+        t0.elapsed()
     );
 }
 
@@ -963,12 +969,15 @@ both! {
         let id = next_id();
         let t = c.exec_in_thread(id, &format!("select sleep(30), '{m}' as m"));
         wait_until_active(&monitor, &m);
+        let t0 = Instant::now();
         cancel(id);
         assert_eq!(err_code(&t.join().unwrap()), "cancelled");
         // KILL QUERY chỉ dừng câu, transaction và dữ liệu đã ghi vẫn còn.
         assert_eq!(c.first("select count(*) from t_tx"), "1");
         ok(&c.exec("rollback"));
         assert_eq!(c.first("select count(*) from t_tx"), "0");
+        // Huỷ bị mất thì lệnh kế tiếp treo tới khi `sleep(30)` xong.
+        assert!(t0.elapsed() < Duration::from_secs(5), "lệnh sau huỷ bị treo: {:?}", t0.elapsed());
     }
 
     // ---- bỏ cursor ----

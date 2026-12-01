@@ -199,6 +199,80 @@ fn cancel_from_another_thread_while_running() {
     assert_eq!(counting.calls(), 1);
 }
 
+/// Bất biến của bản sửa race: cờ huỷ chỉ bật khi `cancel` đã giữ lock `conns`. Nếu bật trước,
+/// actor thấy cờ và `set_running(conn, 0)` xen giữa nên `cancel` bỏ lỡ interrupt.
+#[test]
+fn cancel_sets_the_flag_only_while_holding_the_conns_lock() {
+    let reg = registry();
+    let (counting, _rx) = add(reg, 1, "postgres");
+    let guard = reg.begin_request(10, 1);
+    reg.set_running(1, 10);
+
+    let held = lock(&reg.conns);
+    let canceller = std::thread::spawn(move || reg.cancel(10));
+    // Cho canceller thời gian chạm tới lock (chỉ để cửa sổ lỗi có thể xảy ra, không chờ kết quả).
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(
+        !guard.flag.is_cancelled(),
+        "cờ huỷ bật trước khi giữ lock conns: actor có thể gỡ running xen giữa"
+    );
+    assert_eq!(counting.calls(), 0);
+    drop(held);
+
+    canceller.join().unwrap();
+    assert!(guard.flag.is_cancelled());
+    assert_eq!(counting.calls(), 1);
+}
+
+/// Actor giả thấy cờ huỷ là gỡ `running` ngay (như `or_cancel` của driver mạng): request đang
+/// chạy luôn phải bị interrupt, `running` khác thì không. Lặp nhiều lần vì race là xác suất.
+#[test]
+fn cancel_always_interrupts_a_running_request_even_if_the_actor_clears_running_at_once() {
+    let reg = registry();
+    let (counting, _rx) = add(reg, 1, "postgres");
+    for round in 1..=3000u64 {
+        let id = 100 + round;
+        let guard = reg.begin_request(id, 1);
+        reg.set_running(1, id);
+        let flag = guard.flag.clone();
+        let actor = std::thread::spawn(move || {
+            while !flag.is_cancelled() {
+                std::hint::spin_loop();
+            }
+            reg.set_running(1, 0);
+        });
+
+        reg.cancel(id);
+        actor.join().unwrap();
+        drop(guard);
+
+        assert_eq!(counting.calls(), round, "vòng {round}: mất interrupt");
+    }
+}
+
+#[test]
+fn cancel_never_interrupts_when_another_request_is_running_even_under_a_racing_actor() {
+    let reg = registry();
+    let (counting, _rx) = add(reg, 1, "postgres");
+    for round in 0..500u64 {
+        let id = 100 + round;
+        let guard = reg.begin_request(id, 1);
+        reg.set_running(1, 9_999);
+        let flag = guard.flag.clone();
+        let actor = std::thread::spawn(move || {
+            while !flag.is_cancelled() {
+                std::hint::spin_loop();
+            }
+            reg.set_running(1, 0);
+        });
+
+        reg.cancel(id);
+        actor.join().unwrap();
+        drop(guard);
+    }
+    assert_eq!(counting.calls(), 0);
+}
+
 // ---- Bộ đăng ký: kết nối ----
 
 #[test]
