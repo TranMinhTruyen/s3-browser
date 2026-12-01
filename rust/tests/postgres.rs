@@ -810,10 +810,16 @@ fn assert_cancelled_quickly_and_usable(pg: &Server, c: &Conn, sql: &str, marker:
     let r = t.join().unwrap();
     assert_eq!(err_code(&r), "cancelled", "{r}");
     assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+    // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo tới khi câu xong (~30s): phải bấm giờ cả bước này.
     assert_eq!(
         c.first("select 1"),
         "1",
         "connection phải dùng được sau khi huỷ"
+    );
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "lệnh sau huỷ bị treo: {:?}",
+        t0.elapsed()
     );
 }
 
@@ -909,12 +915,19 @@ fn cancel_inside_a_transaction_aborts_it_but_rollback_recovers() {
     let id = next_id();
     let t = c.exec_in_thread(id, &format!("select 1 as x, '{m}' as m from pg_sleep(30)"));
     wait_until_active(&monitor, &m);
+    let t0 = Instant::now();
     cancel(id);
     assert_eq!(err_code(&t.join().unwrap()), "cancelled");
     // Server đánh dấu transaction là aborted: `rollback` phải chạy được rồi mọi thứ bình thường.
     let r = c.exec("rollback");
     assert_eq!(st(&r, 0)["kind"], "affected", "{r}");
     assert_eq!(c.first("select 1"), "1");
+    // Huỷ bị mất thì `rollback` treo tới khi câu 30s xong.
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "lệnh sau huỷ bị treo: {:?}",
+        t0.elapsed()
+    );
 }
 
 // ---- bỏ cursor ----
