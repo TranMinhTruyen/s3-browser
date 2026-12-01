@@ -33,6 +33,8 @@ export type DbProfile = {
 
 interface DbProfileState {
   dbProfiles: Partial<Record<string, DbProfile>>;
+  /** Các profile đang kết nối/ngắt kết nối: chặn gửi trùng và để UI hiện trạng thái bận. */
+  busy: Partial<Record<string, true>>;
 }
 
 interface DbProfileAction {
@@ -57,9 +59,6 @@ const SCOPE = 'dbProfile';
 /** Database đăng nhập của profile PostgreSQL: ô database để trống thì dùng `postgres`. */
 export const loginDatabase = (profile: DbProfile) => profile.config.database || 'postgres';
 
-/** Các profile đang kết nối/ngắt kết nối để click đúp không gửi yêu cầu hai lần. */
-const busy = new Set<string>();
-
 let lastProfiles: DbProfileState['dbProfiles'] | null = null;
 let lastNames: Record<string, string> = {};
 
@@ -82,21 +81,34 @@ const fromOutput = (output: DbProfileOutput, isConnected: boolean): DbProfile =>
   isConnected,
 });
 
-/** Chạy `task` nếu profile chưa có thao tác kết nối/ngắt kết nối nào đang thực hiện. */
-const runExclusive = async (key: string, task: () => Promise<boolean>): Promise<boolean> => {
-  if (busy.has(key)) return false;
-  busy.add(key);
-  try {
-    return await task();
-  } finally {
-    busy.delete(key);
-  }
-};
-
 /** Các profile database được lập chỉ mục theo id. */
-export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction>(
-  (set, get) => ({
+export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction>((set, get) => {
+  /** Chạy `task` nếu profile chưa có thao tác kết nối/ngắt kết nối nào đang thực hiện. */
+  const runExclusive = async (key: string, task: () => Promise<boolean>): Promise<boolean> => {
+    if (get().busy[key]) return false;
+    set(
+      state => {
+        state.busy[key] = true;
+      },
+      undefined,
+      `${SCOPE}/busyStart`
+    );
+    try {
+      return await task();
+    } finally {
+      set(
+        state => {
+          delete state.busy[key];
+        },
+        undefined,
+        `${SCOPE}/busyEnd`
+      );
+    }
+  };
+
+  return {
     dbProfiles: {},
+    busy: {},
 
     getDbProfileById: key => (key ? get().dbProfiles[key] : null),
 
@@ -130,6 +142,7 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
       set(
         state => {
           delete state.dbProfiles[key];
+          delete state.busy[key];
         },
         undefined,
         `${SCOPE}/deleteDbProfile`
@@ -176,9 +189,7 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
 
     reset: () => {
       invalidateLoads(SCOPE);
-      busy.clear();
-      set({ dbProfiles: {} }, undefined, `${SCOPE}/reset`);
+      set({ dbProfiles: {}, busy: {} }, undefined, `${SCOPE}/reset`);
     },
-  }),
-  'DbProfile'
-);
+  };
+}, 'DbProfile');

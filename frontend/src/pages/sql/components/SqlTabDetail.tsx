@@ -40,6 +40,7 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
   // Chỉ ánh xạ id -> tên để profile đổi nhưng tên không đổi sẽ không khiến mọi tab render lại.
   const profileNames = useDbProfileStore(useShallow(selectProfileNames));
   const isConnected = useDbProfileStore(s => !!(selectedProfileId && s.dbProfiles[selectedProfileId]?.isConnected));
+  const busy = useDbProfileStore(s => !!(selectedProfileId && s.busy[selectedProfileId]));
   const connectDbProfile = useDbProfileStore(s => s.connectDbProfile);
   const provider = useDbProfileStore(
     s => (selectedProfileId ? s.dbProfiles[selectedProfileId]?.provider : null) ?? null
@@ -173,6 +174,7 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
     <Paper withBorder h="100%" display="flex" style={{ flexDirection: 'column', overflow: 'hidden' }}>
       <SqlTabActionBar
         isConnected={isConnected}
+        busy={busy}
         selectedProfileId={selectedProfileId}
         profileOptions={optionsData}
         onChangeSelectProfile={onChangeSelectProfile}

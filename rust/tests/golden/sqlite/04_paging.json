@@ -127,7 +127,7 @@
     "response": {
       "ok": true,
       "result": {
-        "done": false,
+        "done": true,
         "rows": [
           [
             "19",
@@ -161,16 +161,6 @@
       }
     },
     "step": "fetch #3 pageSize=7 maxPageBytes=16777216"
-  },
-  {
-    "response": {
-      "ok": true,
-      "result": {
-        "done": true,
-        "rows": []
-      }
-    },
-    "step": "fetch #4 pageSize=7 maxPageBytes=16777216"
   },
   {
     "response": {
@@ -436,7 +426,7 @@
     "response": {
       "ok": true,
       "result": {
-        "done": false,
+        "done": true,
         "rows": [
           [
             "3"
@@ -450,16 +440,6 @@
     "response": {
       "ok": true,
       "result": {
-        "done": true,
-        "rows": []
-      }
-    },
-    "step": "fetch #3 pageSize=0 maxPageBytes=0"
-  },
-  {
-    "response": {
-      "ok": true,
-      "result": {
         "statements": [
           {
             "columns": [
@@ -468,8 +448,7 @@
                 "type": "INTEGER"
               }
             ],
-            "cursorId": 1,
-            "done": false,
+            "done": true,
             "elapsedMs": 0,
             "index": 0,
             "kind": "rows",

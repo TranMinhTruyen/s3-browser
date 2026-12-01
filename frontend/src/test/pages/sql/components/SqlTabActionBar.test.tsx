@@ -32,6 +32,7 @@ function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}
   renderWithProviders(
     <SqlTabActionBar
       isConnected={false}
+      busy={false}
       selectedProfileId="p1"
       profileOptions={options}
       databaseOptions={null}
@@ -96,6 +97,34 @@ describe('SqlTabActionBar', () => {
     setup({ selectedProfileId: null });
     expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
+  });
+
+  it('while busy, disables Connect, shows its loader and ignores clicks', async () => {
+    const { onClickConnect } = setup({ busy: true });
+    const connect = screen.getByRole('button', { name: 'Connect' });
+    expect(connect).toBeDisabled();
+    expect(connect).toHaveAttribute('data-loading', 'true');
+    await userEvent.click(connect);
+    expect(onClickConnect).not.toHaveBeenCalled();
+  });
+
+  it('while busy and already connected, disables Connect without a loader', () => {
+    setup({ busy: true, isConnected: true });
+    const connect = screen.getByRole('button', { name: 'Connect' });
+    expect(connect).toBeDisabled();
+    expect(connect).not.toHaveAttribute('data-loading');
+  });
+
+  it('while busy, disables Run SQL', () => {
+    setup({ busy: true });
+    expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
+  });
+
+  it('enables Connect without a loader when not busy', () => {
+    setup();
+    const connect = screen.getByRole('button', { name: 'Connect' });
+    expect(connect).toBeEnabled();
+    expect(connect).not.toHaveAttribute('data-loading');
   });
 
   describe('cancel', () => {

@@ -2,7 +2,7 @@ import { type FlattenedTreeNodeData, flattenTreeData, Menu, Text } from '@mantin
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { FileDown, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
 import type { MouseEvent } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
@@ -22,6 +22,13 @@ import { notifyNoBackend } from '@/pages/sql/utils/sqlToast';
 const CARD_GAP = 8;
 // Padding dọc bên trong khung cây.
 const TREE_PADDING = 8;
+// Hoạt ảnh mở/đóng cây: hàng mới so le 25ms mỗi hàng, tối đa 150ms; hàng còn lại trượt cùng lúc.
+const ROW_STAGGER_MS = 25;
+const ROW_STAGGER_MAX_MS = 150;
+// Phải khớp thời lượng `.rowIn` trong DbProfiles.module.css.
+const ROW_ANIM_MS = 150;
+const ENTER_SETTLE_MS = ROW_STAGGER_MAX_MS + ROW_ANIM_MS;
+const NO_DELAYS = new Map<string, number>();
 
 /** Một hàng của danh sách phẳng: thẻ hồ sơ, khoảng đệm, node trong cây hoặc dòng trạng thái. */
 type ListRow =
@@ -48,6 +55,7 @@ function DbProfiles() {
   const keys = useDbProfileStore(useShallow(s => Object.keys(s.dbProfiles)));
   // Chỉ cần cờ kết nối của hồ sơ sở hữu menu dùng chung (undefined = không có menu / đã xóa).
   const menuConnected = useDbProfileStore(s => (menuKey ? s.dbProfiles[menuKey]?.isConnected : undefined));
+  const menuBusy = useDbProfileStore(s => !!(menuKey && s.busy[menuKey]));
   const getDbProfileById = useDbProfileStore(s => s.getDbProfileById);
   const removeDbProfile = useDbProfileStore(s => s.removeDbProfile);
   const connectDbProfile = useDbProfileStore(s => s.connectDbProfile);
@@ -80,7 +88,7 @@ function DbProfiles() {
   const onClickConnect = useCallback(
     async (key: string) => {
       const profile = getDbProfileById(key);
-      if (!profile || profile.isConnected) return;
+      if (!profile || profile.isConnected || useDbProfileStore.getState().busy[key]) return;
       if (await connectDbProfile(key)) toast.success(t('toast.connected', { name: profile.name }));
     },
     [getDbProfileById, connectDbProfile, t]
@@ -96,7 +104,7 @@ function DbProfiles() {
   const onClickDisconnect = useCallback(
     async (key: string) => {
       const profile = getDbProfileById(key);
-      if (!profile?.isConnected) return;
+      if (!profile?.isConnected || useDbProfileStore.getState().busy[key]) return;
       if (!(await confirmDiscardEdits(key, profile.name))) return;
       if (!(await disconnectDbProfile(key))) return;
       dropTreeProfile(key);
@@ -109,7 +117,7 @@ function DbProfiles() {
   const onClickEditProfile = useCallback(
     (key: string) => {
       const profile = getDbProfileById(key);
-      if (profile) void DbProfileModal.show({ profile });
+      if (profile && !useDbProfileStore.getState().busy[key]) void DbProfileModal.show({ profile });
     },
     [getDbProfileById]
   );
@@ -117,7 +125,7 @@ function DbProfiles() {
   const onClickDeleteProfile = useCallback(
     async (key: string) => {
       const profile = getDbProfileById(key);
-      if (!profile) return;
+      if (!profile || useDbProfileStore.getState().busy[key]) return;
 
       if (profile.isConnected) {
         const confirmDisconnect = await ConfirmModal.show({ type: 'warning', confirmCode: 'C000003' });
@@ -236,6 +244,44 @@ function DbProfiles() {
 
   useRemeasureOnScale(virtualizer, scale);
 
+  // Hàng mới (do mở cây/nút) kèm độ trễ so le; lần render đầu, lúc chưa có hàng và hàng mount do cuộn không nằm trong map.
+  // Map chỉ có hiệu lực tới khi hoạt ảnh xong (settledRows === rows), để hàng mount lại sau đó không animate lại.
+  // Chỉ đọc ref prevKeys (cập nhật ở effect bên dưới) nên kết quả ổn định kể cả khi render lại.
+  const prevKeys = useRef<Set<string> | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [settledRows, setSettledRows] = useState<ListRow[] | null>(null);
+  const enterDelays = useMemo(() => {
+    const delays = new Map<string, number>();
+    const prev = prevKeys.current;
+    if (!prev || prev.size === 0) return delays;
+    let i = 0;
+    for (const row of rows)
+      if (!prev.has(row.key)) delays.set(row.key, Math.min(i++ * ROW_STAGGER_MS, ROW_STAGGER_MAX_MS));
+    return delays;
+  }, [rows]);
+  const activeDelays = settledRows === rows ? NO_DELAYS : enterDelays;
+
+  // Danh sách đổi: chỉ khi MỞ (có hàng mới, không có hàng bị bỏ) mới bật trượt mượt cho các hàng còn lại (gỡ thuộc tính,
+  // không render lại). Hết ENTER_SETTLE_MS thì gỡ trượt và tắt hoạt ảnh vào của các hàng mới.
+  useLayoutEffect(() => {
+    const prev = prevKeys.current;
+    const next = new Set(rows.map(r => r.key));
+    prevKeys.current = next;
+    const list = listRef.current;
+    const hasNew = enterDelays.size > 0;
+    if (!hasNew || !prev || !list) return;
+    const removed = [...prev].some(key => !next.has(key));
+    if (!removed) list.setAttribute('data-slide', '');
+    const timer = setTimeout(() => {
+      list.removeAttribute('data-slide');
+      setSettledRows(rows);
+    }, ENTER_SETTLE_MS);
+    return () => {
+      clearTimeout(timer);
+      list.removeAttribute('data-slide');
+    };
+  }, [rows, enterDelays]);
+
   const virtualItems = virtualizer.getVirtualItems();
   const menuOpened = menuKey !== null && menuConnected !== undefined;
 
@@ -260,18 +306,28 @@ function DbProfiles() {
       ) : null}
       <Menu width="12.5rem" opened={menuOpened} onChange={onChangeMenu}>
         <Menu.ContextMenu>
-          <div style={{ position: 'relative', height: virtualizer.getTotalSize() }} onContextMenu={onContextMenuRows}>
+          <div
+            ref={listRef}
+            className={classes.list}
+            style={{ position: 'relative', height: virtualizer.getTotalSize() }}
+            onContextMenu={onContextMenuRows}
+          >
             {virtualItems.map(item => {
               const row = rows[item.index];
               // Một nhóm gồm thẻ và các hàng cây bên dưới; hàng trước thẻ tiếp theo (hoặc cuối danh sách) sẽ đóng nhóm.
               const hasTreeBelow = rows[item.index + 1] ? rows[item.index + 1].type !== 'card' : false;
+              const enterDelay = activeDelays.get(row.key);
               const treeClassName = [
                 classes.inGroup,
                 row.type === 'spacer' && row.kind === 'tree-end' ? classes.groupEnd : '',
               ]
                 .filter(Boolean)
                 .join(' ');
-              const className = row.type === 'card' ? (hasTreeBelow ? classes.cardOpen : undefined) : treeClassName;
+              const groupClassName =
+                row.type === 'card' ? (hasTreeBelow ? classes.cardOpen : undefined) : treeClassName;
+              const className = [classes.item, groupClassName, enterDelay === undefined ? '' : classes.rowIn]
+                .filter(Boolean)
+                .join(' ');
               return (
                 <div
                   key={item.key}
@@ -285,6 +341,7 @@ function DbProfiles() {
                     // Khoảng cách trên thẻ dùng rem nên thay đổi theo cỡ giao diện như chính thẻ.
                     paddingTop: row.type === 'card' && item.index > 0 ? `${CARD_GAP / 16}rem` : undefined,
                     transform: `translateY(${item.start}px)`,
+                    animationDelay: enterDelay ? `${enterDelay}ms` : undefined,
                   }}
                 >
                   {row.type === 'card' ? (
@@ -334,7 +391,7 @@ function DbProfiles() {
           {menuDbStatus === null && (
             <>
               {!menuConnected && (
-                <Menu.Item leftSection={<PlugZap size="1rem" />} onClick={onClickMenuConnect}>
+                <Menu.Item leftSection={<PlugZap size="1rem" />} disabled={menuBusy} onClick={onClickMenuConnect}>
                   {t('contextMenu.connect')}
                 </Menu.Item>
               )}
@@ -342,18 +399,19 @@ function DbProfiles() {
                 <Menu.Item
                   leftSection={<Unplug size="1rem" />}
                   color="var(--mantine-color-red-6)"
+                  disabled={menuBusy}
                   onClick={onClickMenuDisconnect}
                 >
                   {t('contextMenu.disconnect')}
                 </Menu.Item>
               )}
               {menuConnected && (
-                <Menu.Item leftSection={<RefreshCw size="1rem" />} onClick={onClickMenuRefresh}>
+                <Menu.Item leftSection={<RefreshCw size="1rem" />} disabled={menuBusy} onClick={onClickMenuRefresh}>
                   {t('contextMenu.refresh')}
                 </Menu.Item>
               )}
               {!menuConnected && (
-                <Menu.Item leftSection={<SquarePen size="1rem" />} onClick={onClickMenuEdit}>
+                <Menu.Item leftSection={<SquarePen size="1rem" />} disabled={menuBusy} onClick={onClickMenuEdit}>
                   {t('contextMenu.edit')}
                 </Menu.Item>
               )}
@@ -364,6 +422,7 @@ function DbProfiles() {
               <Menu.Item
                 leftSection={<Trash size="1rem" />}
                 color="var(--mantine-color-red-6)"
+                disabled={menuBusy}
                 onClick={onClickMenuDelete}
               >
                 {t('contextMenu.delete')}

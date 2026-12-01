@@ -105,6 +105,23 @@ describe('dbProfileStore', () => {
     expect(invalidateLoads).toHaveBeenCalledWith('dbProfile');
   });
 
+  it('starts with no busy profile', () => {
+    expect(store().busy).toEqual({});
+  });
+
+  it('reset clears the busy marks', () => {
+    useDbProfileStore.setState({ busy: { a: true } });
+    store().reset();
+    expect(store().busy).toEqual({});
+  });
+
+  it('deleteDbProfile clears the busy mark of that profile only', () => {
+    seed(profile('a'), profile('b'));
+    useDbProfileStore.setState({ busy: { a: true, b: true } });
+    store().deleteDbProfile('a');
+    expect(store().busy).toEqual({ b: true });
+  });
+
   it('reset empties the profiles', () => {
     seed(profile('a'));
     store().reset();
@@ -325,9 +342,75 @@ describe('dbProfileStore', () => {
       callIPCMock.mockResolvedValue(true as never);
       expect(await store().disconnectDbProfile('s1')).toBe(true); // the busy mark was released
     });
+
+    it('marks the profile busy while connecting and clears it after success', async () => {
+      seed(sqlite('s1'));
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+
+      const pending = store().connectDbProfile('s1');
+      expect(store().busy).toEqual({ s1: true });
+      release(true);
+      await pending;
+
+      expect(store().busy).toEqual({});
+    });
+
+    it('clears the busy mark when the backend returns null', async () => {
+      seed(sqlite('s1'));
+      callIPCMock.mockResolvedValue(null);
+      await store().connectDbProfile('s1');
+      expect(store().busy).toEqual({});
+    });
+
+    it('clears the busy mark when the IPC call throws, and rethrows', async () => {
+      seed(sqlite('s1'));
+      callIPCMock.mockRejectedValue(new Error('boom'));
+      await expect(store().connectDbProfile('s1')).rejects.toThrow('boom');
+      expect(store().busy).toEqual({});
+    });
+
+    it('a second connect in the same tick returns false and calls the IPC once', async () => {
+      seed(sqlite('s1'));
+      callIPCMock.mockResolvedValue(true as never);
+
+      const [first, second] = await Promise.all([store().connectDbProfile('s1'), store().connectDbProfile('s1')]);
+
+      expect(first).toBe(true);
+      expect(second).toBe(false);
+      expect(callIPCMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not block other profiles while one is busy', async () => {
+      seed(sqlite('s1'), sqlite('s2'));
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValueOnce(new Promise(resolve => (release = resolve)) as never);
+      const first = store().connectDbProfile('s1');
+      callIPCMock.mockResolvedValueOnce(true as never);
+
+      expect(await store().connectDbProfile('s2')).toBe(true);
+      expect(store().busy).toEqual({ s1: true });
+      release(true);
+      await first;
+    });
   });
 
   describe('disconnectDbProfile', () => {
+    it('marks the profile busy while disconnecting and clears it afterwards', async () => {
+      seed(sqlite('s1', { isConnected: true }));
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+
+      const pending = store().disconnectDbProfile('s1');
+      expect(store().busy).toEqual({ s1: true });
+      expect(await store().disconnectDbProfile('s1')).toBe(false);
+      release(true);
+      await pending;
+
+      expect(store().busy).toEqual({});
+      expect(callIPCMock).toHaveBeenCalledTimes(1);
+    });
+
     it('disconnects a SQLite profile in the backend and clears the flag', async () => {
       seed(sqlite('s1', { isConnected: true }));
       callIPCMock.mockResolvedValue(true as never);

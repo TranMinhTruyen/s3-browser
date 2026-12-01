@@ -18,7 +18,7 @@ master   ← PR staging → master (chế độ master, người dùng tự merg
 staging  ← PR SP-NN/release → staging (chế độ promote, khi sprint DONE; workflow tạo bản beta)
 SP-NN/release        ← tạo từ origin/staging khi bắt đầu sprint
   ├── SP-NN/<slug>        feature, tách từ origin/SP-NN/release, PR vào SP-NN/release
-  └── SP-NN/sprint_docs   requirement, plan, testcases, evidence, report, memory; PR vào SP-NN/release khi sprint DONE
+  └── SP-NN/sprint_docs   requirement, investigation, plan (+ plan/), logs, testcases, evidence, report, memory; PR vào SP-NN/release khi sprint DONE
 ```
 
 - Feature **không bao giờ** PR vào `staging`. Chỉ `SP-NN/release` được PR vào `staging`.
@@ -53,11 +53,11 @@ Trả về:
 
 Đầu vào: `NN`, tên branch (feature trong bảng "Branch" của `plan.md` đã duyệt, hoặc `SP-NN/sprint_docs`).
 
-1. `git status --porcelain`. Chỉ được phép có dòng `??` dưới `sprints/sprint-NN/`; riêng `SP-NN/sprint_docs` được thêm ` M memory/MEMORY.md` và ` M build/config.yml`. Có thay đổi khác thì dừng, "Cần hỏi người dùng" kèm danh sách file.
+1. `git status --porcelain`. Chỉ được phép có dòng `??` dưới `sprints/sprint-NN/`; riêng `SP-NN/sprint_docs` được thêm ` M` của `memory/MEMORY.md`, `memory/decisions.md`, `memory/pitfalls.md` và ` M build/config.yml`. Có thay đổi khác thì dừng, "Cần hỏi người dùng" kèm danh sách file.
 2. Kiểm tên branch theo regex, không phải `SP-NN/release`.
 3. `git branch --list <branch>` và `git ls-remote --heads origin <branch>`. Đã có thì dừng, "Cần hỏi người dùng" (dùng lại hay đổi tên).
 4. `git fetch origin SP-NN/release`. Lỗi hoặc release branch chưa có trên remote thì dừng (orchestrator phải gọi chế độ `release` trước).
-5. `git switch -c <branch> origin/SP-NN/release`. Không chờ PR feature trước được merge. File chưa track trong thư mục sprint (và `memory/MEMORY.md` đã sửa) đi theo sang branch mới.
+5. `git switch -c <branch> origin/SP-NN/release`. Không chờ PR feature trước được merge. File chưa track trong thư mục sprint (và các file `memory/*.md` đã sửa) đi theo sang branch mới.
 6. Kiểm lại `git branch --show-current`.
 
 Trả về:
@@ -75,7 +75,7 @@ Trả về:
 2. Stage, chạy ở gốc repo:
    - `include_sprint_docs: false`: `git add -A -- ':/' ':(top,exclude)sprints/sprint-NN' ':(top,exclude)memory'`
    - `include_sprint_docs: true`: `git add -A -- ':(top)sprints/sprint-NN' ':(top)memory' ':(top)build/config.yml'`; `git diff --cached -- build/config.yml` chỉ được đổi đúng dòng `version:` thành version orchestrator đưa, khác thì dừng và hỏi (chỉ docs của sprint và memory)
-   Thư mục sprint chưa track được giữ lại để các branch sau còn đọc được `plan.md`, và chỉ được commit ở `SP-NN/sprint_docs`.
+   Thư mục sprint chưa track được giữ lại để các branch sau còn đọc được `plan.md` và `plan/<slug>.md`, và chỉ được commit ở `SP-NN/sprint_docs`.
 3. `git diff --cached --name-only`. Nếu có file khớp `.env`, `.env.*` (trừ `.env.example`), `*.pem`, `*.key`, `*.p12`, `*credentials*`, `*secret*`, `*_test.go` (test Go tạm không bao giờ commit), file sinh ra khi build/test (`coverage/`, `*.out`, `*.log`, `node_modules/`, `dist/`, `build/bin/`), hoặc file > 5 MB (`git diff --cached --stat` để xem), thì **không commit**, trả "Cần hỏi người dùng" kèm danh sách. Không có gì được stage thì báo và dừng.
 4. Đọc `.claude/skills/commit-message/SKILL.md`, mục **Quy tắc message**, và soạn message đúng quy tắc đó: tiếng Anh, Conventional Commits, tiêu đề ≤ 72 ký tự, body giải thích cái gì và tại sao, footer `Refs: sprint-NN, R1, R3`. Branch docs dùng `docs(sprint-NN): ...`. Xem `git log --oneline -15 -- .` để giữ giọng văn và scope.
 5. Commit bằng stdin, không dùng `-m`:

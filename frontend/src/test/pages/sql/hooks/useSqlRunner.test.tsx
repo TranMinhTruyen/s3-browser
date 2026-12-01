@@ -131,6 +131,16 @@ describe('useSqlRunner', () => {
       expect(callsOf(ExecuteSql)).toHaveLength(1);
     });
 
+    it('returns early without any call or toast when the profile is busy', async () => {
+      connectedPg(false);
+      useDbProfileStore.setState({ busy: { 'mock-pg-local': true } });
+      const { result } = mountRunner();
+      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
+      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(toast.warning).not.toHaveBeenCalled();
+      expect(result.current.running).toBe(false);
+    });
+
     it('warns about blank SQL', async () => {
       connectedPg(true);
       const { result } = mountRunner();

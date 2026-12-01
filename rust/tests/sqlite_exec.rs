@@ -139,16 +139,13 @@ fn select_1201_rows_pages() {
 }
 
 #[test]
-fn page_exactly_full_then_empty_done() {
+fn page_exactly_full_is_done_without_cursor() {
     let db = Db::new();
     let r = db.exec(&series(500));
     let st = &statements(&r)[0];
     assert_eq!(rows(st).len(), 500);
-    assert_eq!(st["done"], false);
-    let cur = st["cursorId"].as_u64().unwrap();
-    let f = fetch(db.conn, cur);
-    assert_eq!(ok(&f)["rows"], json!([]));
-    assert_eq!(ok(&f)["done"], true);
+    assert_eq!(st["done"], true);
+    assert!(st.get("cursorId").is_none());
 }
 
 #[test]

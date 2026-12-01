@@ -1,10 +1,11 @@
-import { Badge, Box, Card, Group, isLightColor, useComputedColorScheme } from '@mantine/core';
-import { Cable, ChevronDown, ChevronRight, Unplug } from 'lucide-react';
+import { Badge, Box, Card, Group, isLightColor, Loader, useComputedColorScheme } from '@mantine/core';
+import { Cable, ChevronRight, Unplug } from 'lucide-react';
 import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import classes from '@/components/display/ProfileCard.module.css';
 import TruncatedText from '@/components/display/TruncatedText';
+import treeClasses from '@/pages/sql/navbar/DbTreeRow.module.css';
 import {
   type DbProfile,
   loginDatabase,
@@ -52,10 +53,13 @@ type DbProfileItemProps = {
 function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemProps) {
   const { t } = useTranslation('sqlNavbar');
   const profile = useDbProfileStore(s => s.dbProfiles[profileKey]);
+  const busy = useDbProfileStore(s => !!s.busy[profileKey]);
   const treeOpen = useDbTreeStore(s => !!s.opened[profileKey]);
   const dark = useComputedColorScheme('light') === 'dark';
 
-  const onDoubleClickCard = useCallback(() => onConnect(profileKey), [onConnect, profileKey]);
+  const onDoubleClickCard = useCallback(() => {
+    if (!busy) onConnect(profileKey);
+  }, [busy, onConnect, profileKey]);
   const onClickToggleTree = useCallback(() => onToggleTree(profileKey), [onToggleTree, profileKey]);
 
   if (!profile) return null;
@@ -87,7 +91,13 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
           borderRight: '1px solid var(--mantine-color-default-border)',
         }}
       >
-        {profile.isConnected ? <Cable /> : <Unplug />}
+        {busy ? (
+          <Loader color="var(--mantine-color-blue-filled)" size="sm" />
+        ) : profile.isConnected ? (
+          <Cable />
+        ) : (
+          <Unplug />
+        )}
       </Card.Section>
       <Card.Section
         px="xs"
@@ -120,7 +130,7 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
             tooltip={t(treeOpen ? 'tree.collapse' : 'tree.expand')}
             onClick={onClickToggleTree}
           >
-            {treeOpen ? <ChevronDown /> : <ChevronRight />}
+            <ChevronRight className={`${treeClasses.chevronIcon} ${treeOpen ? treeClasses.chevronOpen : ''}`} />
           </ActionIcon>
         )}
       </Card.Section>

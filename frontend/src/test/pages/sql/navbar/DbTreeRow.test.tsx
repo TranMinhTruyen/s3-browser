@@ -2,6 +2,7 @@ import type { FlattenedTreeNodeData } from '@mantine/core';
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DbTreeRow, { DbTreeStatusRow, NODE_HEIGHT } from '@/pages/sql/navbar/DbTreeRow';
+import treeClasses from '@/pages/sql/navbar/DbTreeRow.module.css';
 import type { NodeKind, NodeMeta } from '@/pages/sql/utils/dbObjectSource';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -100,12 +101,15 @@ describe('DbTreeRow', () => {
   });
 
   it.each([
-    ['expanded', true, 'lucide-chevron-down'],
-    ['collapsed', false, 'lucide-chevron-right'],
-  ])('shows a chevron for a %s node with children, and the chevron toggles without selecting', (_n, expanded, icon) => {
+    ['expanded', true],
+    ['collapsed', false],
+  ])('shows a chevron for a %s node with children, and the chevron toggles without selecting', (_n, expanded) => {
     const { container } = renderRow(table({ hasChildren: true, expanded }));
-    const chevron = container.querySelector(`svg.${icon}`)!;
+    const chevron = container.querySelector('svg.lucide-chevron-right')!;
     expect(chevron).toBeInTheDocument();
+    expect(chevron).toHaveClass(treeClasses.chevronIcon);
+    if (expanded) expect(chevron).toHaveClass(treeClasses.chevronOpen);
+    else expect(chevron).not.toHaveClass(treeClasses.chevronOpen);
 
     fireEvent.click(chevron);
 
@@ -115,7 +119,7 @@ describe('DbTreeRow', () => {
 
   it('shows no chevron and ignores a click on its place for a leaf', () => {
     const { container } = renderRow(table());
-    expect(container.querySelector('svg.lucide-chevron-down, svg.lucide-chevron-right')).not.toBeInTheDocument();
+    expect(container.querySelector('svg.lucide-chevron-right')).not.toBeInTheDocument();
 
     fireEvent.click(container.querySelector('span')!);
 
@@ -163,13 +167,13 @@ describe('DbTreeRow database node', () => {
     const icon = container.querySelector('svg.lucide-database') as SVGElement;
     expect(icon).toHaveAttribute('stroke', 'var(--mantine-color-dimmed)');
     expect(container.querySelector('.mantine-Loader-root')).not.toBeInTheDocument();
-    expect(container.querySelector('svg.lucide-chevron-down, svg.lucide-chevron-right')).not.toBeInTheDocument();
+    expect(container.querySelector('svg.lucide-chevron-right')).not.toBeInTheDocument();
   });
 
   it('shows an open database with the violet icon', () => {
     const { container } = renderRow(dbNode('ready', { hasChildren: true, expanded: true }));
     expect(container.querySelector('svg.lucide-database')).toHaveAttribute('stroke', 'var(--mantine-color-violet-6)');
-    expect(container.querySelector('svg.lucide-chevron-down')).toBeInTheDocument();
+    expect(container.querySelector('svg.lucide-chevron-right')).toHaveClass(treeClasses.chevronOpen);
   });
 
   it('shows a loader instead of the chevron, with the dimmed icon, while the database is opening', () => {

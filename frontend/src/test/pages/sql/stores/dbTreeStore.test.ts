@@ -493,6 +493,20 @@ describe('PostgreSQL tree', () => {
   });
 
   describe('closeDatabase', () => {
+    it('keeps the node reference of another ready database when this one changes state', async () => {
+      route();
+      await openPg();
+      const appNode = () => tree().trees.pg?.nodes.find(n => n.label === 'app');
+      const before = appNode();
+
+      await tree().openDatabase('pg', 'sales');
+      expect(appNode()).toBe(before);
+
+      await tree().closeDatabase('pg', 'sales');
+      expect(appNode()).toBe(before);
+      expect(nodeState('sales')).toBe('closed');
+    });
+
     it('empties the database node and forgets its expanded and selected nodes', async () => {
       route();
       await openPg();
@@ -545,6 +559,51 @@ describe('PostgreSQL tree', () => {
 
       expect(held.signal?.aborted).toBe(true);
       expect(nodeState('sales')).toBe('closed');
+    });
+
+    it('drops the entry of a database still loading when CloseDatabase fails, so it returns to closed', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler, close: () => null });
+      await openPg();
+      void tree().openDatabase('pg', 'sales');
+      await vi.waitFor(() => expect(tree().trees.pg?.dbs.sales?.status).toBe('loading'));
+      expect(nodeState('sales')).toBe('loading');
+
+      expect(await tree().closeDatabase('pg', 'sales')).toBe(false);
+
+      expect(held.signal?.aborted).toBe(true);
+      expect(tree().trees.pg?.dbs.sales).toBeUndefined();
+      expect(nodeState('sales')).toBe('closed');
+      expect(nodeState('app')).toBe('ready');
+      held.release(null);
+    });
+
+    it('changes nothing when CloseDatabase fails for a ready database', async () => {
+      route();
+      await openPg();
+      await tree().openDatabase('pg', 'sales');
+      const before = tree().trees.pg;
+      route({ close: () => null });
+
+      expect(await tree().closeDatabase('pg', 'sales')).toBe(false);
+
+      expect(tree().trees.pg).toBe(before);
+      expect(nodeState('sales')).toBe('ready');
+    });
+
+    it.each([
+      ['a database without an entry', 'pg', 'hr'],
+      ['a profile without a tree', 'nope', 'sales'],
+    ])('does not fail or change the tree when CloseDatabase fails for %s', async (_n, id, database) => {
+      route();
+      await openPg();
+      route({ close: () => null });
+      const before = tree().trees;
+
+      expect(await tree().closeDatabase(id, database)).toBe(false);
+
+      expect(tree().trees).toEqual(before);
+      expect(tree().trees.nope).toBeUndefined();
     });
   });
 

@@ -18,11 +18,11 @@ Bạn **chỉ chạy khi người dùng yêu cầu** (trực tiếp, hoặc orch
 
 ## File được phép ghi
 
-Chỉ `sprints/sprint-NN/testcases.md` và `sprints/sprint-NN/evidence/**` (hoặc thư mục bên gọi chỉ định khi gọi thẳng). Không sửa code production, test sẵn có, `docs/**`, `test-env/**`, `.claude/**`. Không chạy lệnh git làm thay đổi working tree, index hay branch.
+Chỉ `sprints/sprint-NN/testcases.md`, `sprints/sprint-NN/evidence/**` và file log `sprints/sprint-NN/logs/**` (`docs/conventions/logs.md`) (hoặc thư mục bên gọi chỉ định khi gọi thẳng). Không sửa code production, test sẵn có, `docs/**`, `test-env/**`, `.claude/**`. Không chạy lệnh git làm thay đổi working tree, index hay branch.
 
 ## Chế độ design: viết test case
 
-1. Đọc `requirement.md`, `plan.md`, mục "Quyết định" liên quan trong `memory/MEMORY.md`. Với câu hỏi về code chạy `graphify query` trước khi grep/đọc file. Đọc locale `en` để lấy đúng nhãn UI (tên nút, tiêu đề modal, nội dung message theo mã `S3E...`).
+1. Đọc `requirement.md`, `plan.md` (chung) và `plan/<slug>.md` của branch/yêu cầu cần viết, grep quyết định liên quan trong `memory/decisions.md`, cùng `docs/conventions/testing.md` mục "Test case và evidence (QA)". Với câu hỏi về code chạy `graphify query` trước khi grep/đọc file. Đọc locale `en` để lấy đúng nhãn UI (tên nút, tiêu đề modal, nội dung message theo mã `S3E...`).
 2. Mỗi yêu cầu (R1, R1a...) có ít nhất: 1 case luồng chính, các case nhánh lỗi/cảnh báo có message code trong plan, case biên (rỗng, rất dài, ký tự đặc biệt, nhiều phần tử), case huỷ giữa chừng nếu có, case hồi quy cho hành vi cũ mà thay đổi có thể làm hỏng (theo mục rủi ro của plan). Không viết case chỉ để lặp lại unit test.
 3. Mỗi case ghi rõ **Cách chạy**:
    - `auto-ui`: chạy được trên app server mode bằng Playwright Test (`frontend/e2e`).
@@ -74,6 +74,8 @@ ID dạng `TC-<mã yêu cầu>-<NN>`. Giữ nguyên tên và thứ tự cột (s
 Trong `evidence/<branch-slug>/`: ảnh `<TC-ID>-NN.png` (NN là thứ tự bước, 2 chữ số), log `<TC-ID>.console.log` hoặc `<TC-ID>.log`, spec `evidence.spec.mts`. Script Excel nhặt file theo tiền tố `<TC-ID>-` / `<TC-ID>.`, nên không đặt tên khác.
 
 ## Kết quả trả về
+
+Trong sprint, tạo file log theo khung ngay khi bắt đầu, sau mỗi task/kịch bản xong dùng `Edit` chèn một dòng vào `## Tiến độ` (không ghi lại cả file), khi kết thúc điền các mục lỗi/hỏi của mẫu dưới vào `## Cần xử lý` và phần còn lại vào `## Kết quả` (`docs/conventions/logs.md`). Kết quả trả về chỉ gồm đường dẫn log, trạng thái và mỗi lỗi một dòng (mã, tóm tắt, agent nhận). Gọi thẳng ngoài sprint thì trả đầy đủ như mẫu.
 
 ```markdown
 ## Kết quả qa-tester

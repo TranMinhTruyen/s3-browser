@@ -2,13 +2,14 @@
 //!
 //! Vị trí trong luồng: `actor::run` nhận `Cmd::ListDatabases`/`SchemaTree`/`TableInfo`, gọi các
 //! hàm ở đây trên `Client` của connection rồi trả kết quả qua kênh `oneshot` của `Job`.
-//! Mọi truy vấn đi qua `or_cancel` nên huỷ được; tên schema/table truyền bằng tham số `$1`, `$2`
-//! (không ghép chuỗi), chỉ `quote_ident` dùng để dựng DDL và câu `SELECT *`.
+//! Mọi truy vấn đi qua `or_cancel_retry` nên huỷ được (và thử lại 1 lần nếu dính yêu cầu huỷ
+//! muộn của request trước); tên schema/table truyền bằng tham số `$1`, `$2` (không ghép chuỗi),
+//! chỉ `quote_ident` dùng để dựng DDL và câu `SELECT *`.
 //!
 //! Khái niệm Rust: `row.try_get::<_, T>(i)` đọc cột `i` thành kiểu `T` (generic); `T` phải khớp
 //! kiểu cột của PostgreSQL nên cột `name`/`"char"` được ép `::text` trong SQL.
 
-use super::actor::or_cancel;
+use super::actor::or_cancel_retry;
 use crate::protocol::{
     ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
     NamedOn, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
@@ -39,7 +40,7 @@ pub async fn list_databases(
 ) -> DbResult<ListDatabasesResult> {
     let sql = "SELECT datname::text FROM pg_database \
                WHERE datallowconn AND NOT datistemplate ORDER BY datname";
-    let rows = or_cancel(cancel, client.query(sql, &[])).await?;
+    let rows = or_cancel_retry(cancel, || client.query(sql, &[])).await?;
     let databases = rows
         .iter()
         .map(|r| get::<String>(r, 0))
@@ -70,7 +71,7 @@ pub async fn schema_tree(client: &Client, cancel: &CancelSignal) -> DbResult<Sch
     let mut schemas: Vec<SchemaNode> = Vec::new();
     // Tên schema -> vị trí trong `schemas`, để gom đối tượng vào đúng schema.
     let mut pos: HashMap<String, usize> = HashMap::new();
-    for row in &or_cancel(cancel, client.query(&schema_sql, &[])).await? {
+    for row in &or_cancel_retry(cancel, || client.query(&schema_sql, &[])).await? {
         let name: String = get(row, 0)?;
         pos.insert(name.clone(), schemas.len());
         schemas.push(SchemaNode {
@@ -81,7 +82,7 @@ pub async fn schema_tree(client: &Client, cancel: &CancelSignal) -> DbResult<Sch
             triggers: Vec::new(),
         });
     }
-    for row in &or_cancel(cancel, client.query(&rel_sql, &[])).await? {
+    for row in &or_cancel_retry(cancel, || client.query(&rel_sql, &[])).await? {
         let Some(&i) = pos.get(get::<&str>(row, 0)?) else {
             continue;
         };
@@ -92,7 +93,7 @@ pub async fn schema_tree(client: &Client, cancel: &CancelSignal) -> DbResult<Sch
         }
     }
     for (sql, is_index) in [(&index_sql, true), (&trigger_sql, false)] {
-        for row in &or_cancel(cancel, client.query(sql, &[])).await? {
+        for row in &or_cancel_retry(cancel, || client.query(sql, &[])).await? {
             let Some(&i) = pos.get(get::<&str>(row, 0)?) else {
                 continue;
             };
@@ -133,7 +134,10 @@ pub(super) async fn find_relation(
                CASE WHEN c.relkind IN ('v','m') THEN pg_get_viewdef(c.oid, true) END \
                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
                WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r','p','f','v','m')";
-    let rows = or_cancel(cancel, client.query(sql, &[&schema, &table])).await?;
+    let rows = or_cancel_retry(cancel, || async {
+        client.query(sql, &[&schema, &table]).await
+    })
+    .await?;
     rows.first()
         .map(|r| {
             Ok(Relation {
@@ -166,7 +170,7 @@ pub async fn table_info(
          LEFT JOIN pg_constraint pk ON pk.conrelid = a.attrelid AND pk.contype = 'p' \
          WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum";
     let mut columns = Vec::new();
-    for r in &or_cancel(cancel, client.query(col_sql, &[oid])).await? {
+    for r in &or_cancel_retry(cancel, || async { client.query(col_sql, &[oid]).await }).await? {
         columns.push(ColumnInfo {
             cid: get(r, 0)?,
             name: get(r, 1)?,
@@ -188,7 +192,7 @@ pub async fn table_info(
          FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid \
          WHERE x.indrelid = $1 ORDER BY i.relname";
     let mut indexes = Vec::new();
-    for r in &or_cancel(cancel, client.query(idx_sql, &[oid])).await? {
+    for r in &or_cancel_retry(cancel, || async { client.query(idx_sql, &[oid]).await }).await? {
         indexes.push(IndexInfo {
             name: get(r, 0)?,
             unique: get(r, 1)?,
@@ -207,7 +211,7 @@ pub async fn table_info(
          FROM pg_constraint c WHERE c.conrelid = $1 AND c.contype IN ('p','u','c') \
          ORDER BY c.conname";
     let mut constraints = Vec::new();
-    for r in &or_cancel(cancel, client.query(con_sql, &[oid])).await? {
+    for r in &or_cancel_retry(cancel, || async { client.query(con_sql, &[oid]).await }).await? {
         let kind = match get::<&str>(r, 0)? {
             "p" => "PRIMARY KEY",
             "u" => "UNIQUE",
@@ -237,7 +241,7 @@ pub async fn table_info(
          JOIN pg_namespace rn ON rn.oid = rc.relnamespace \
          WHERE c.conrelid = $1 AND c.contype = 'f' ORDER BY c.conname";
     let mut foreign_keys = Vec::new();
-    let fk_rows = or_cancel(cancel, client.query(fk_sql, &[oid])).await?;
+    let fk_rows = or_cancel_retry(cancel, || async { client.query(fk_sql, &[oid]).await }).await?;
     for (n, r) in fk_rows.iter().enumerate() {
         foreign_keys.push(ForeignKeyInfo {
             id: i64::try_from(n).unwrap_or(i64::MAX),
@@ -278,7 +282,7 @@ async fn texts(
     sql: &str,
     oid: &u32,
 ) -> DbResult<Vec<String>> {
-    let rows = or_cancel(cancel, client.query(sql, &[oid])).await?;
+    let rows = or_cancel_retry(cancel, || async { client.query(sql, &[oid]).await }).await?;
     rows.iter().map(|r| get(r, 0)).collect()
 }
 

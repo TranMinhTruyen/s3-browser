@@ -36,3 +36,18 @@
   gap: 0.5rem;
   height: 100%;
 }
+
+/* Chevron dùng chung cho thẻ profile và node cây: một icon xoay 90 độ khi mở. */
+.chevronIcon {
+  transition: transform 150ms ease;
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevronIcon {
+    transition: none;
+  }
+}
