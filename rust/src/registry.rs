@@ -199,10 +199,16 @@ impl Registry {
         let Some((conn_id, flag)) = found else {
             return;
         };
+        // Bật cờ và kiểm `running` trong CÙNG lock `conns` (`set_running`, `remove_conn` cần lock này).
+        // Bật cờ trước khi khoá thì actor có thể thấy cờ, trả `cancelled` và gỡ `running` xen giữa:
+        // ta không interrupt nữa trong khi câu vẫn chạy trên server, lệnh kế tiếp bị treo tới khi
+        // câu đó xong. Trong lock thì chỉ còn hai khả năng: actor đang chạy request này
+        // (`running == id`) và ta interrupt, hoặc actor đặt `running` sau khi ta nhả lock và thấy cờ
+        // đã bật nên không chạy.
+        let conns = lock(&self.conns);
         flag.cancel();
-        // Interrupt dưới lock conns: `remove_conn` và `set_running` cần cùng lock này.
         // (`if let ... && ...`: vừa khớp mẫu `Some` vừa kiểm điều kiện.)
-        if let Some(entry) = lock(&self.conns).get(&conn_id)
+        if let Some(entry) = conns.get(&conn_id)
             && entry.running == id
         {
             entry.interrupt.interrupt();
