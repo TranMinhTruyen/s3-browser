@@ -1,5 +1,8 @@
 import { Center, Loader, Splitter } from '@mantine/core';
+import { Events } from '@wailsio/runtime';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { useSqlTabPersistence } from '@/pages/sql/hooks/useSqlTabPersistence';
 import SqlNavbar from '@/pages/sql/navbar/SqlNavbar';
 import SqlTabPage from '@/pages/sql/SqlTabPage';
@@ -13,6 +16,7 @@ import { normalizeSqlTabProfiles, restoreSqlTabsFromDisk, saveSqlTabState } from
  */
 function SqlWorkspace() {
   const loadDbProfiles = useDbProfileStore(s => s.loadDbProfiles);
+  const { t } = useTranslation('sqlTab');
   const [tabsReady, setTabsReady] = useState(false);
 
   useSqlTabPersistence(tabsReady);
@@ -29,12 +33,23 @@ function SqlWorkspace() {
       ) {
         void saveSqlTabState(useSqlTabStore.getState().serializeTabs());
       }
+      if (tabsLoaded) void useSqlTabStore.getState().checkMissingFiles();
       setTabsReady(true);
     })();
     return () => {
       cancelled = true;
     };
   }, [loadDbProfiles]);
+
+  // Thả file .sql lên cửa sổ ở chế độ SQL: mở mỗi file trong một tab. Đăng ký sau khi workspace đã khôi phục.
+  useEffect(() => {
+    if (!tabsReady) return;
+    return Events.On('db:sql-files-dropped', e => {
+      const { paths, skipped } = e.data;
+      if (skipped > 0) toast.warning(t('toast.skippedFiles', { count: skipped }));
+      if (paths.length > 0) void useSqlTabStore.getState().openFiles(paths);
+    });
+  }, [tabsReady, t]);
 
   return (
     <Splitter h="100%">

@@ -28,6 +28,10 @@ function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}
     onClickConnect: vi.fn(),
     onClickExecute: vi.fn(),
     onClickCancel: vi.fn(),
+    onClickOpen: vi.fn(),
+    onClickSave: vi.fn(),
+    onClickSaveAs: vi.fn(),
+    onSelectEncoding: vi.fn(),
   };
   renderWithProviders(
     <SqlTabActionBar
@@ -38,6 +42,8 @@ function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}
       databaseOptions={null}
       selectedDatabase={null}
       running={false}
+      fileEncoding={null}
+      fileBom={false}
       {...handlers}
       {...props}
     />

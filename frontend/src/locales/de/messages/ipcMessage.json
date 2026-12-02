@@ -110,7 +110,12 @@
     "DBE014": "Profil [{name}] ist nicht verbunden.",
     "DBE015": "Der Vorgang hat nach {timeout} das Zeitlimit überschritten.",
     "DBE016": "Verbindung zur Datenbank [{database}] auf {host}:{port} nicht möglich.",
-    "DBE017": "Die Datenbank [{database}] ist nicht geöffnet."
+    "DBE017": "Die Datenbank [{database}] ist nicht geöffnet.",
+    "DBE018": "Die Datei [{name}] existiert nicht.",
+    "DBE019": "Der Zugriff auf die Datei [{name}] wurde verweigert.",
+    "DBE020": "Die Datei [{name}] ist größer als 10 MB und kann nicht geöffnet werden.",
+    "DBE021": "Die Datei [{name}] kann nicht gelesen oder geschrieben werden.",
+    "DBE022": "Die Dateiengine (s3b_file.dll) konnte nicht geladen werden."
   },
   "master": {
     "MTE001": "Fehler beim Laden der Stammdaten."

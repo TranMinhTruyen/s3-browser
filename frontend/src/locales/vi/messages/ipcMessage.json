@@ -110,7 +110,12 @@
     "DBE014": "Hồ sơ [{name}] chưa được kết nối.",
     "DBE015": "Thao tác đã hết thời gian chờ sau {timeout}.",
     "DBE016": "Không thể kết nối đến cơ sở dữ liệu [{database}] trên {host}:{port}.",
-    "DBE017": "Cơ sở dữ liệu [{database}] chưa được mở."
+    "DBE017": "Cơ sở dữ liệu [{database}] chưa được mở.",
+    "DBE018": "File [{name}] không tồn tại.",
+    "DBE019": "Truy cập file [{name}] bị từ chối.",
+    "DBE020": "File [{name}] lớn hơn 10 MB nên không thể mở.",
+    "DBE021": "Không thể đọc hoặc ghi file [{name}].",
+    "DBE022": "Không thể nạp bộ xử lý file (s3b_file.dll)."
   },
   "master": {
     "MTE001": "Lỗi khi tải dữ liệu master"

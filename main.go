@@ -146,8 +146,12 @@ func main() {
 		OpenInspectorOnStartup: DevMode,
 		EnableFileDrop:         true,
 	})
-	// File được thả vào phần tử có data-file-drop-target sẽ được gửi đến đây kèm đường dẫn đầy đủ.
-	mainWindow.OnWindowEvent(events.Common.WindowFilesDropped, app.BucketHandler.FilesDropped)
+	// File được thả vào phần tử có data-file-drop-target sẽ được gửi đến đây kèm đường dẫn đầy đủ: vùng có
+	// data-tab-id/picker thuộc bucket, vùng data-drop-kind="sql" thuộc db; mỗi bên bỏ qua vùng không phải của mình.
+	mainWindow.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		app.BucketHandler.FilesDropped(event)
+		app.DbHandler.SqlFilesDropped(event)
+	})
 
 	if err := mainApp.Run(); err != nil {
 		println("error:", err.Error())

@@ -66,6 +66,9 @@ func validateTabState(s models.TabState) error {
 		if tab.Table != nil && tab.Table.Name == "" {
 			return fmt.Errorf("SQL table tab %q has an empty table name", tab.ID)
 		}
+		if tab.File != nil && tab.File.Path == "" {
+			return fmt.Errorf("SQL tab %q has an empty file path", tab.ID)
+		}
 		sqlIDs[tab.ID] = struct{}{}
 	}
 	if _, ok := sqlIDs[s.ActiveSqlTab]; len(s.SqlTabs) > 0 && !ok {

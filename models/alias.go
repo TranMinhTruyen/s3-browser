@@ -189,6 +189,24 @@ type (
 	ExecuteSqlOutput = db.ExecuteSqlOutput
 	// FetchRowsOutput tái xuất db.FetchRowsOutput.
 	FetchRowsOutput = db.FetchRowsOutput
+	// ChooseSqlSavePathInput tái xuất db.ChooseSqlSavePathInput.
+	ChooseSqlSavePathInput = db.ChooseSqlSavePathInput
+	// ReadSqlFileInput tái xuất db.ReadSqlFileInput.
+	ReadSqlFileInput = db.ReadSqlFileInput
+	// ReadSqlFileOutput tái xuất db.ReadSqlFileOutput.
+	ReadSqlFileOutput = db.ReadSqlFileOutput
+	// SaveSqlFileInput tái xuất db.SaveSqlFileInput.
+	SaveSqlFileInput = db.SaveSqlFileInput
+	// SaveSqlFileOutput tái xuất db.SaveSqlFileOutput.
+	SaveSqlFileOutput = db.SaveSqlFileOutput
+	// StatSqlFilesInput tái xuất db.StatSqlFilesInput.
+	StatSqlFilesInput = db.StatSqlFilesInput
+	// SqlFileStat tái xuất db.SqlFileStat.
+	SqlFileStat = db.SqlFileStat
+	// StatSqlFilesOutput tái xuất db.StatSqlFilesOutput.
+	StatSqlFilesOutput = db.StatSqlFilesOutput
+	// SqlFilesDroppedOutput tái xuất db.SqlFilesDroppedOutput.
+	SqlFilesDroppedOutput = db.SqlFilesDroppedOutput
 	// DbObject tái xuất db.DbObject.
 	DbObject = db.DbObject
 	// DbSchema tái xuất db.DbSchema.
@@ -237,6 +255,8 @@ type (
 	SaveTabStateInput = setting.SaveTabStateInput
 	// SqlTabTable tái xuất setting.SqlTabTable.
 	SqlTabTable = setting.SqlTabTable
+	// SqlTabFile tái xuất setting.SqlTabFile.
+	SqlTabFile = setting.SqlTabFile
 	// SqlTabItem tái xuất setting.SqlTabItem.
 	SqlTabItem = setting.SqlTabItem
 	// SaveSqlTabStateInput tái xuất setting.SaveSqlTabStateInput.

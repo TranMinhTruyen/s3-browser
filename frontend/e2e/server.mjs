@@ -1,5 +1,5 @@
 // Khởi chạy bản build ở chế độ server cho Playwright (webServer trong playwright.config.ts).
-// Mỗi lần chạy đều sao chép exe và s3b_db.dll vào thư mục mới: bản portable lưu dữ liệu (profile,
+// Mỗi lần chạy đều sao chép exe, s3b_db.dll và s3b_file.dll vào thư mục mới: bản portable lưu dữ liệu (profile,
 // thiết lập, key) cạnh exe nên mỗi lượt bắt đầu với ứng dụng trống và không đụng đến dữ liệu của người phát triển.
 // Trước tiên chạy `bun run e2e:build` để build.
 import { spawn } from 'node:child_process';
@@ -11,7 +11,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..');
 const exe = join(repo, 'build', 'bin', 'S3Browser-server.exe');
 const dll = join(repo, 'rust', 'target', 'x86_64-pc-windows-msvc', 'release', 's3b_db.dll');
-for (const file of [exe, dll]) {
+const fileDll = join(repo, 'rust', 'target', 'x86_64-pc-windows-msvc', 'release', 's3b_file.dll');
+for (const file of [exe, dll, fileDll]) {
   if (!existsSync(file)) {
     // oxlint-disable-next-line no-console -- script CLI, thông báo dành cho người phát triển
     console.error(`Missing ${file}. Run \`bun run e2e:build\` first.`);
@@ -24,6 +25,7 @@ rmSync(runDir, { recursive: true, force: true });
 mkdirSync(runDir, { recursive: true });
 copyFileSync(exe, join(runDir, 'S3Browser-server.exe'));
 copyFileSync(dll, join(runDir, 's3b_db.dll'));
+copyFileSync(fileDll, join(runDir, 's3b_file.dll'));
 
 const child = spawn(join(runDir, 'S3Browser-server.exe'), {
   cwd: runDir,

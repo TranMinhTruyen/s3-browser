@@ -1,10 +1,29 @@
-import { CloseDbTab } from '@wails/S3Browser/internal/handlers/dbhandler';
+import {
+  ChooseSqlFiles,
+  ChooseSqlSavePath,
+  CloseDbTab,
+  ReadSqlFile,
+  SaveSqlFile,
+  StatSqlFiles,
+} from '@wails/S3Browser/internal/handlers/dbhandler';
 import type { SaveSqlTabStateInput, TabState } from '@wails/S3Browser/models/setting';
+import { toast } from 'sonner';
 import { createAppStore } from '@/common/stores/createStore';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 import { createUUID } from '@/common/utils/stringUtils';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+import i18n from '@/locales/i18n';
+import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
+import {
+  DEFAULT_FILE_NAME,
+  fileNameOf,
+  isTabUnsaved,
+  MAX_LISTED_FILES,
+  MAX_SQL_TABS,
+  normalizePath,
+  type SqlTabFile,
+} from '@/pages/sql/utils/sqlFile';
 
 /** Bảng được hiển thị trong tab `TableStructure`. */
 type TabTable = { schema: string; name: string };
@@ -15,6 +34,8 @@ type SqlTab = {
   /** Database của tab (PostgreSQL); null là database đăng nhập, SQLite luôn null. */
   database: string | null;
   table?: TabTable;
+  /** File `.sql` đang gắn với tab; không có là tab nháp. */
+  file?: SqlTabFile;
 };
 
 interface SqlTabState {
@@ -27,7 +48,10 @@ interface SqlTabAction {
   setActiveTab: (tabId: string | null) => void;
   addTab: () => void;
   setQuery: (tabId: string, query: string) => void;
-  /** Đóng tab và yêu cầu backend đóng kết nối cơ sở dữ liệu; hỏi xác nhận trước nếu còn thay đổi hàng chưa commit. */
+  /**
+   * Đóng tab và yêu cầu backend đóng kết nối cơ sở dữ liệu; hỏi xác nhận trước nếu bảng còn thay đổi chưa commit
+   * (`C000012`) hoặc tab SQL chưa lưu.
+   */
   closeTab: (tabId: string) => void;
   // Di chuyển tab đến vị trí của `overId`. Không thay đổi tab đang hoạt động.
   moveTab: (activeId: string, overId: string) => void;
@@ -43,6 +67,16 @@ interface SqlTabAction {
   clearProfile: (profileId: string) => void;
   serializeTabs: () => SaveSqlTabStateInput;
   restoreTabs: (saved: TabState) => void;
+  /** Mở hộp thoại chọn file `.sql` rồi mở từng file trong một tab. */
+  openFilesDialog: () => Promise<void>;
+  /** Mở các file `.sql` theo thứ tự; file đã mở thì chuyển sang tab đó. */
+  openFiles: (paths: string[]) => Promise<void>;
+  /** Lưu tab ra file (hoặc Save as); trả `true` khi đã lưu. */
+  saveTab: (tabId: string, mode: 'save' | 'saveAs') => Promise<boolean>;
+  /** Đọc lại file của tab với encoding đã chọn; trả nội dung mới, `null` khi không đọc lại. */
+  reopenTab: (tabId: string, encoding: string) => Promise<string | null>;
+  /** Báo bằng toast các file của tab không còn trên đĩa. */
+  checkMissingFiles: () => Promise<void>;
   reset: () => void;
 }
 
@@ -53,6 +87,11 @@ const canClose = (tabList: Record<string, SqlTab>, tabId: string) =>
   Object.keys(tabList).length > 1 && Object.hasOwn(tabList, tabId);
 
 const newTab = (): SqlTab => ({ profileId: null, database: null });
+
+/** Tab đang lưu hoặc đọc lại; chặn thao tác chồng nhau trên cùng một tab. Không phải state vì UI không cần. */
+const busyTabs = new Set<string>();
+/** Hộp thoại chọn file đang mở. */
+let dialogOpen = false;
 
 const initialState = (): SqlTabState => {
   const id = createUUID();
@@ -81,6 +120,105 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
     void callIPC(CloseDbTab, [{ tabId }]);
   };
 
+  /** Id tab đầu tiên đang gắn với `path` (so sánh đã chuẩn hoá). */
+  const findFileTab = (path: string) => {
+    const key = normalizePath(path);
+    const { tabList } = get();
+    return Object.keys(tabList).find(id => {
+      const file = tabList[id].file;
+      return file && normalizePath(file.path) === key;
+    });
+  };
+
+  const countSqlTabs = () => Object.values(get().tabList).filter(tab => !tab.table).length;
+
+  const toastMalformed = (path: string, encoding: string) =>
+    toast.warning(i18n.t('sqlTab:toast.malformed', { name: fileNameOf(path), encoding }));
+
+  /** Hỏi Lưu / Không lưu / Huỷ khi đóng tab SQL chưa lưu. */
+  const confirmClose = async (tabId: string) => {
+    const tab = get().tabList[tabId];
+    const name = tab.file ? fileNameOf(tab.file.path) : i18n.t('sqlTab:title.defaultTabName');
+    const choice = await SqlFileChoiceModal.show({
+      message: i18n.t('sqlTab:fileChoice.closeMessage', { name }),
+      primaryLabel: i18n.t('sqlTab:fileChoice.save'),
+      secondaryLabel: i18n.t('sqlTab:fileChoice.dontSave'),
+    });
+    if (choice === 'secondary') {
+      removeTab(tabId);
+    } else if (choice === 'primary') {
+      if (await get().saveTab(tabId, get().tabList[tabId]?.file ? 'save' : 'saveAs')) removeTab(tabId);
+    }
+  };
+
+  /** Ghi tab ra file; `override` ép encoding/BOM khi lưu lại sau lỗi không mã hoá được. */
+  const runSave = async (
+    tabId: string,
+    mode: 'save' | 'saveAs',
+    override?: { encoding: string; bom: boolean }
+  ): Promise<boolean> => {
+    const tab = get().tabList[tabId];
+    if (!tab) return false;
+    const content = get().queryByTab[tabId] ?? '';
+    const encoding = override?.encoding ?? tab.file?.encoding ?? 'UTF-8';
+    const bom = override?.bom ?? tab.file?.bom ?? false;
+    const eol = tab.file?.eol ?? 'crlf';
+
+    let path: string;
+    let input: Parameters<typeof SaveSqlFile>[0];
+    if (mode === 'save' && tab.file && !override) {
+      path = tab.file.path;
+      input = { path, content, encoding, bom, eol, expectedStamp: tab.file.stamp, force: false };
+    } else {
+      const chosen = await callIPC(ChooseSqlSavePath, [
+        { fileName: tab.file ? fileNameOf(tab.file.path) : DEFAULT_FILE_NAME },
+      ]);
+      if (!chosen) return false;
+      path = chosen;
+      input = { path, content, encoding, bom, eol, force: true };
+    }
+
+    let res = await callIPC(SaveSqlFile, [input]);
+    if (!res) return false;
+
+    if (res.status === 'conflict') {
+      const modified = res.reason === 'modified';
+      const choice = await SqlFileChoiceModal.show({
+        message: i18n.t(modified ? 'sqlTab:fileChoice.modifiedMessage' : 'sqlTab:fileChoice.deletedMessage', {
+          name: fileNameOf(path),
+        }),
+        primaryLabel: i18n.t(modified ? 'sqlTab:fileChoice.overwrite' : 'sqlTab:fileChoice.saveHere'),
+        secondaryLabel: i18n.t('sqlTab:fileChoice.saveAs'),
+      });
+      if (choice === 'secondary') return runSave(tabId, 'saveAs', override);
+      if (choice === 'cancel') return false;
+      res = await callIPC(SaveSqlFile, [{ ...input, force: true }]);
+      if (!res) return false;
+    }
+
+    if (res.status === 'unmappable') {
+      const ok = await ConfirmModal.show({
+        type: 'warning',
+        confirmCode: 'C000017',
+        params: { char: res.char, line: res.line, encoding },
+      });
+      return ok ? runSave(tabId, 'saveAs', { encoding: 'UTF-8', bom: false }) : false;
+    }
+    if (res.status !== 'saved') return false;
+
+    const stamp = res.stamp ?? '';
+    set(
+      state => {
+        const target = state.tabList[tabId];
+        // Gõ thêm trong lúc lưu thì tab vẫn còn thay đổi chưa lưu.
+        if (target) target.file = { path, encoding, bom, eol, stamp, dirty: state.queryByTab[tabId] !== content };
+      },
+      undefined,
+      `${SCOPE}/saveTab`
+    );
+    return true;
+  };
+
   return {
     ...initialState(),
 
@@ -107,7 +245,10 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       if (!tabList[tabId] || tabList[tabId].table || queryByTab[tabId] === query) return;
       set(
         state => {
-          if (state.tabList[tabId] && !state.tabList[tabId].table) state.queryByTab[tabId] = query;
+          const tab = state.tabList[tabId];
+          if (!tab || tab.table) return;
+          state.queryByTab[tabId] = query;
+          if (tab.file && !tab.file.dirty) tab.file.dirty = true;
         },
         undefined,
         `${SCOPE}/setQuery`
@@ -117,10 +258,12 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
     closeTab: tabId => {
       if (!canClose(get().tabList, tabId)) return;
       if (!isTableDirty(tabId)) {
-        removeTab(tabId);
+        // Tab không có gì cần lưu đóng đồng bộ; tab SQL chưa lưu thì hỏi.
+        if (isTabUnsaved(get().tabList[tabId], get().queryByTab[tabId])) void confirmClose(tabId);
+        else removeTab(tabId);
         return;
       }
-      // Còn thay đổi hàng chưa commit thì hỏi trước. Hàm này không tự bất đồng bộ nên tab không có thay đổi vẫn đóng đồng bộ.
+      // Còn thay đổi hàng chưa commit thì hỏi trước.
       const name = get().tabList[tabId].table?.name;
       void ConfirmModal.show({ type: 'warning', confirmCode: 'C000012', params: { table: name } }).then(confirmed => {
         if (confirmed) removeTab(tabId);
@@ -252,6 +395,127 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       );
     },
 
+    openFilesDialog: async () => {
+      if (dialogOpen) return;
+      dialogOpen = true;
+      try {
+        const paths = await callIPC(ChooseSqlFiles, []);
+        if (paths?.length) await get().openFiles(paths);
+      } finally {
+        dialogOpen = false;
+      }
+    },
+
+    openFiles: async paths => {
+      let overLimit = 0;
+      for (const path of paths) {
+        const open = (id: string) => set({ activeTab: id }, undefined, `${SCOPE}/openFiles`);
+        const existing = findFileTab(path);
+        if (existing) {
+          open(existing);
+          continue;
+        }
+        if (countSqlTabs() >= MAX_SQL_TABS) {
+          overLimit++;
+          continue;
+        }
+        const res = await callIPC(ReadSqlFile, [{ path }]);
+        if (!res) continue;
+
+        // Trong lúc đọc, tab khác có thể đã mở cùng file hoặc làm đầy giới hạn.
+        const duplicate = findFileTab(path);
+        if (duplicate) {
+          open(duplicate);
+          continue;
+        }
+        if (countSqlTabs() >= MAX_SQL_TABS) {
+          overLimit++;
+          continue;
+        }
+        const id = createUUID();
+        const file: SqlTabFile = {
+          path,
+          encoding: res.encoding,
+          bom: res.bom,
+          eol: res.eol === 'lf' ? 'lf' : 'crlf',
+          stamp: res.stamp,
+          dirty: false,
+        };
+        set(
+          state => {
+            state.tabList[id] = { profileId: null, database: null, file };
+            state.queryByTab[id] = res.content;
+            state.activeTab = id;
+          },
+          undefined,
+          `${SCOPE}/openFiles`
+        );
+        if (res.malformed) toastMalformed(path, res.encoding);
+      }
+      if (overLimit > 0) toast.warning(i18n.t('sqlTab:toast.tooManyTabs', { max: MAX_SQL_TABS, count: overLimit }));
+    },
+
+    saveTab: async (tabId, mode) => {
+      const tab = get().tabList[tabId];
+      if (!tab || tab.table || busyTabs.has(tabId)) return false;
+      busyTabs.add(tabId);
+      try {
+        return await runSave(tabId, mode);
+      } finally {
+        busyTabs.delete(tabId);
+      }
+    },
+
+    reopenTab: async (tabId, encoding) => {
+      const file = get().tabList[tabId]?.file;
+      if (!file || busyTabs.has(tabId)) return null;
+      const { path } = file;
+      if (file.dirty) {
+        const ok = await ConfirmModal.show({
+          type: 'warning',
+          confirmCode: 'C000016',
+          params: { name: fileNameOf(path), encoding },
+        });
+        if (!ok) return null;
+      }
+      busyTabs.add(tabId);
+      try {
+        const res = await callIPC(ReadSqlFile, [{ path, encoding }]);
+        // Tab có thể đã đóng hoặc đổi file trong lúc đọc.
+        if (!res || get().tabList[tabId]?.file?.path !== path) return null;
+        set(
+          state => {
+            state.queryByTab[tabId] = res.content;
+            state.tabList[tabId].file = {
+              path,
+              encoding: res.encoding,
+              bom: res.bom,
+              eol: res.eol === 'lf' ? 'lf' : 'crlf',
+              stamp: res.stamp,
+              dirty: false,
+            };
+          },
+          undefined,
+          `${SCOPE}/reopenTab`
+        );
+        if (res.malformed) toastMalformed(path, res.encoding);
+        return res.content;
+      } finally {
+        busyTabs.delete(tabId);
+      }
+    },
+
+    checkMissingFiles: async () => {
+      const paths = Object.values(get().tabList).flatMap(tab => (tab.file ? [tab.file.path] : []));
+      if (paths.length === 0) return;
+      const res = await callIPC(StatSqlFiles, [{ paths }], { showMessage: false });
+      if (!res) return;
+      const missing = res.files.filter(f => !f.exists).map(f => fileNameOf(f.path));
+      if (missing.length === 0) return;
+      const names = missing.slice(0, MAX_LISTED_FILES).join(', ') + (missing.length > MAX_LISTED_FILES ? ', …' : '');
+      toast.warning(i18n.t('sqlTab:toast.filesMissing', { count: missing.length, names }));
+    },
+
     serializeTabs: () => {
       const { tabList, activeTab, queryByTab } = get();
       const sqlTabs = Object.entries(tabList).filter(([, tab]) => !tab.table);
@@ -262,6 +526,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
           profileId: tab.profileId,
           ...(tab.database ? { database: tab.database } : {}),
           query: queryByTab[id] ?? '',
+          ...(tab.file ? { file: { ...tab.file } } : {}),
         })),
         activeTab: activeSqlTab,
       };
@@ -278,6 +543,18 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
           profileId: tab.profileId ?? null,
           database: tab.database || null,
           ...(tab.table ? { table: { ...tab.table } } : {}),
+          ...(tab.file?.path
+            ? {
+                file: {
+                  path: tab.file.path,
+                  encoding: tab.file.encoding || 'UTF-8',
+                  bom: !!tab.file.bom,
+                  eol: tab.file.eol === 'lf' ? 'lf' : 'crlf',
+                  stamp: tab.file.stamp ?? '',
+                  dirty: !!tab.file.dirty,
+                },
+              }
+            : {}),
         };
         queryByTab[tab.id] = tab.query ?? '';
       });
@@ -287,6 +564,8 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
     },
 
     reset: () => {
+      busyTabs.clear();
+      dialogOpen = false;
       invalidateLoads(SCOPE);
       set(initialState(), undefined, `${SCOPE}/reset`);
     },

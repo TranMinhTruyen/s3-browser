@@ -1,7 +1,7 @@
 import type { SQLNamespace } from '@codemirror/lang-sql';
 import type { EditorView } from '@codemirror/view';
 import { Divider, Paper, Splitter } from '@mantine/core';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
@@ -37,6 +37,11 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
   const setTabProfile = useSqlTabStore(s => s.setTabProfile);
   const setTabDatabase = useSqlTabStore(s => s.setTabDatabase);
   const setQuery = useSqlTabStore(s => s.setQuery);
+  const fileEncoding = useSqlTabStore(s => s.tabList[tabId]?.file?.encoding ?? null);
+  const fileBom = useSqlTabStore(s => !!s.tabList[tabId]?.file?.bom);
+  const openFilesDialog = useSqlTabStore(s => s.openFilesDialog);
+  const saveTab = useSqlTabStore(s => s.saveTab);
+  const reopenTab = useSqlTabStore(s => s.reopenTab);
   // Chỉ ánh xạ id -> tên để profile đổi nhưng tên không đổi sẽ không khiến mọi tab render lại.
   const profileNames = useDbProfileStore(useShallow(selectProfileNames));
   const isConnected = useDbProfileStore(s => !!(selectedProfileId && s.dbProfiles[selectedProfileId]?.isConnected));
@@ -170,8 +175,43 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
     [setQuery, tabId]
   );
 
+  const onClickSave = useCallback(() => saveTab(tabId, 'save'), [saveTab, tabId]);
+  const onClickSaveAs = useCallback(() => saveTab(tabId, 'saveAs'), [saveTab, tabId]);
+
+  // Store đã đặt query bằng nội dung mới nên onDocChange thấy giá trị bằng nhau và bỏ qua; file không bị đánh dấu chưa lưu.
+  const onSelectEncoding = useCallback(
+    async (encoding: string) => {
+      const content = await reopenTab(tabId, encoding);
+      const view = editorRef.current;
+      if (content === null || !view) return;
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: content } });
+    },
+    [reopenTab, tabId]
+  );
+
+  // Ctrl+O mở file, Ctrl+S lưu, Ctrl+Shift+S lưu thành; các phím khác để nguyên cho editor.
+  const onKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLDivElement>) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.code === 'KeyO' && !e.shiftKey) {
+        e.preventDefault();
+        void openFilesDialog();
+      } else if (e.code === 'KeyS') {
+        e.preventDefault();
+        void saveTab(tabId, e.shiftKey ? 'saveAs' : 'save');
+      }
+    },
+    [openFilesDialog, saveTab, tabId]
+  );
+
   return (
-    <Paper withBorder h="100%" display="flex" style={{ flexDirection: 'column', overflow: 'hidden' }}>
+    <Paper
+      withBorder
+      h="100%"
+      display="flex"
+      style={{ flexDirection: 'column', overflow: 'hidden' }}
+      onKeyDown={onKeyDown}
+    >
       <SqlTabActionBar
         isConnected={isConnected}
         busy={busy}
@@ -185,6 +225,12 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
         onClickExecute={onClickExecute}
         running={running}
         onClickCancel={cancel}
+        fileEncoding={fileEncoding}
+        fileBom={fileBom}
+        onClickOpen={openFilesDialog}
+        onClickSave={onClickSave}
+        onClickSaveAs={onClickSaveAs}
+        onSelectEncoding={onSelectEncoding}
       />
 
       <Divider />
