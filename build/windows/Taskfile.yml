@@ -179,9 +179,9 @@ tasks:
       - go tool wails3 generate webview2bootstrapper -dir "{{.ROOT_DIR}}/build/windows/nsis"
       - |
         {{if eq OS "windows"}}
-        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}\{{.BIN_DIR}}\{{.APP_NAME}}.exe" -DARG_DB_DLL="{{.ROOT_DIR}}\{{.BIN_DIR}}\s3b_db.dll" project.nsi
+        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}\{{.BIN_DIR}}\{{.APP_NAME}}.exe" -DARG_DB_DLL="{{.ROOT_DIR}}\{{.BIN_DIR}}\s3b_db.dll" -DARG_FILE_DLL="{{.ROOT_DIR}}\{{.BIN_DIR}}\s3b_file.dll" project.nsi
         {{else}}
-        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" -DARG_DB_DLL="{{.ROOT_DIR}}/{{.BIN_DIR}}/s3b_db.dll" project.nsi
+        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" -DARG_DB_DLL="{{.ROOT_DIR}}/{{.BIN_DIR}}/s3b_db.dll" -DARG_FILE_DLL="{{.ROOT_DIR}}/{{.BIN_DIR}}/s3b_file.dll" project.nsi
         {{end}}
     vars:
       ARCH: '{{.ARCH | default ARCH}}'
