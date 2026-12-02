@@ -67,6 +67,24 @@ Việc cũ của sprint-20 (nối 6 DB mạng, Commit dữ liệu bảng, known 
   - [ ] Lỗi mở một database (không có quyền, `datallowconn = false`) chỉ báo lỗi cho DB đó, không ngắt cả profile.
   - [ ] Chuỗi mới đủ 7 ngôn ngữ; đúng ở 3 cỡ giao diện; `elapsedMs` trang 10.000 dòng PostgreSQL đo với DB cài trên máy theo `CLAUDE.md` mục 8.
 
+### R5: Nhập và xuất file `.sql` trên SQL editor, kéo thả file để mở tab
+- **Mô tả:** Thêm module nhập/xuất file `.sql` cho tab SQL: mở một file `.sql` trên máy thành tab mới, lưu nội dung tab ra file `.sql`. Người dùng kéo thả file `.sql` vào cửa sổ app (khi đang ở chế độ SQL) thì mỗi file mở thành một tab.
+- **Nền tảng:** chế độ SQL (mọi loại profile); app desktop Windows
+- **Màn hình liên quan:** tab SQL (toolbar, editor), thanh tab SQL, toàn cửa sổ ở chế độ SQL
+- **Tiêu chí chấp nhận:**
+  - [ ] **Nút và phím tắt:** toolbar tab SQL có nút Open và Save (Save as trong menu cạnh nút Save); phím tắt `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S`.
+  - [ ] **Mở file:** lệnh "Open file" mở hộp thoại chọn file native (lọc `*.sql`, cho chọn nhiều file); mỗi file mở thành một tab SQL mới, tên tab là tên file, nội dung là nội dung file. File lớn hơn **10 MB** thì báo lỗi, không mở.
+  - [ ] **Encoding:** tự dò encoding khi mở (UTF-8 có/không BOM, UTF-16 theo BOM, Shift-JIS, EUC-JP, GBK, Big5, Windows-1252, Windows-1258). Tab hiện encoding đang dùng; người dùng chọn "Mở lại với encoding" để đọc lại file theo encoding khác khi dò sai. Lưu giữ đúng encoding đang dùng của tab; tab mới chưa có file thì lưu UTF-8 không BOM. Menu encoding có thêm "Lưu với encoding" (giống VS Code): giữ nội dung đang thấy, ghi file theo encoding đã chọn (tab có file thì ghi đè file đó, tab nháp mở Save as; UTF-16 ghi kèm BOM), rồi tab chuyển sang encoding đó. Tab nháp bật nút encoding nhưng chỉ có "Lưu với encoding" (đã chốt 2026-12-02). App nhớ encoding đã chọn theo từng file (`tabs.json`, tối đa 200 file): file chỉ có ASCII bị dò ra UTF-8 thì dùng encoding đã nhớ (đã chốt 2026-12-02). Ký tự không mã hoá được sang encoding của tab thì báo lỗi và gợi ý Save as với UTF-8, không ghi mất ký tự.
+  - [ ] **Kéo thả:** ở chế độ SQL, thả một hoặc nhiều file `.sql` vào bất kỳ đâu trong cửa sổ thì mỗi file mở thành một tab mới giống "Open file". File không phải `.sql` bị bỏ qua và có thông báo. Ở chế độ S3, kéo thả vẫn là upload như hiện nay, không đổi.
+  - [ ] Tab mở từ file (Open file hay kéo thả) **luôn chưa gắn connection**: người dùng tự chọn profile/database trước khi chạy.
+  - [ ] File đã mở sẵn ở một tab thì mở lại chỉ chuyển tới tab đó, không tạo tab trùng.
+  - [ ] **Lưu file:** tab mở từ file thì `Ctrl+S` ghi đè lại đúng file đó; tab chưa có file hoặc lệnh "Save as" thì mở hộp thoại lưu native (mặc định đuôi `.sql`). Lưu xong, tab mang đường dẫn file mới và tên tab đổi theo tên file.
+  - [ ] **File bị sửa bên ngoài:** không theo dõi file liên tục. Khi `Ctrl+S`, nếu file đã bị sửa hoặc xoá từ lúc mở/lưu lần cuối thì hỏi ghi đè hay Save as.
+  - [ ] Tab có thay đổi chưa lưu ra file thì hiện dấu trên tab; đóng tab đó thì hỏi xác nhận (lưu / không lưu / huỷ).
+  - [ ] **Chia lớp:** DLL Rust riêng **`s3b_file.dll`** (`chardetng` + `encoding_rs`, không tokio, không driver DB) đọc file, dò encoding, giải mã/mã hoá, kiểm file bị sửa bên ngoài và ghi file. Phần FFI chung (`s3b_call`, `s3b_free`, đóng gói JSON, `catch_unwind`) tách thành crate dùng chung trong Cargo workspace, `s3b_db.dll` dùng lại, không chép code. Mở file không nạp `s3b_db.dll` (giữ Q6 của plan). Go chỉ làm hộp thoại Open/Save, nhận sự kiện kéo thả, nạp `s3b_file.dll` lười ở lần dùng đầu và chuyển nguyên kết quả Rust về WebView. Bản build, NSIS và bản portable đóng gói thêm `s3b_file.dll`. Lỗi đọc/ghi (không có quyền, file bị xoá, file quá lớn) báo bằng message code, không làm hỏng tab.
+  - [ ] Workspace (tab lưu lại khi khởi động lại app) nhớ đường dẫn file của tab; mở lại app mà file đã bị xoá thì tab vẫn giữ nội dung đã lưu trong workspace và báo file không còn.
+  - [ ] Chuỗi mới đủ 7 ngôn ngữ; đúng ở 3 cỡ giao diện.
+
 ## Ngoài phạm vi
 - Viết lại toàn bộ backend bằng Rust hoặc chuyển sang framework khác (bỏ Go, bỏ Wails).
 - Thay WebView2 bằng UI native.
@@ -85,3 +103,5 @@ Việc cũ của sprint-20 (nối 6 DB mạng, Commit dữ liệu bảng, known 
 - Có giới hạn bộ nhớ Go (`SetMemoryLimit`) cố định hay theo RAM máy.
 - R3: sau bao lâu không thao tác thì coi là idle để trả bộ nhớ cho OS.
 - R4 (đã chốt 2026-11-29): ẩn database template (chỉ DB `datallowconn` và không phải template); tab SQL có ô chọn database trên toolbar như Navicat, mặc định là node đang chọn, workspace lưu database của tab; không giới hạn số database mở cùng lúc; R4 làm trước, độc lập với R1–R3.
+- R5 (đã chốt 2026-12-01): thêm vào sprint-20, độc lập với R1–R3; `Ctrl+S` ghi đè file của tab, "Save as" mở hộp thoại lưu; vùng thả là cả cửa sổ khi ở chế độ SQL; tab mở từ file luôn chưa gắn connection; file tối đa 10 MB; tự dò encoding (gồm Shift-JIS, GBK...), hiện encoding và cho "Mở lại với encoding", lưu giữ encoding của tab; file bị sửa bên ngoài chỉ kiểm khi lưu và hỏi trước khi ghi đè; nút Open/Save trên toolbar tab SQL kèm `Ctrl+O`/`Ctrl+S`/`Ctrl+Shift+S`; danh sách "file mở gần đây" để sprint sau; Rust đọc/ghi file và xử lý encoding trong DLL riêng `s3b_file.dll` (crate FFI dùng chung trong Cargo workspace), Go làm hộp thoại và kéo thả.
+- R6 (bỏ 2026-12-01): không tách `s3b_db.dll` theo driver. Mỗi DLL có runtime tokio (worker = số nhân), heap mimalloc, kho chứng chỉ riêng nên mở nhiều loại DB tốn RAM hơn; `connId` trùng giữa DLL làm `s3b_cancel` dễ sai (kiểu #57); lợi RAM khi chỉ dùng một DB rất nhỏ vì trang code DLL không tính vào Private WS. Chỉ giữ `s3b_file.dll` của R5.
