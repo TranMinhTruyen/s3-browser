@@ -16,6 +16,7 @@ import { tintedColor } from '@/common/theme/tintedColor';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import Button from '@/components/buttons/Button';
 import SegmentedControl from '@/components/inputs/SegmentedControl';
+import classes from '@/components/layouts/MainLayout.module.css';
 import WindowControls from '@/components/layouts/window/WindowControls';
 import { showHistoryModal, showSettingModal } from '@/components/modals/lazyModals';
 import { INFO_BG_COLOR } from '@/components/modals/modalColors';
@@ -110,7 +111,14 @@ function MainLayout() {
   }, []);
 
   return (
-    <AppShell header={{ height: '3rem' }} styles={{ main: { height: '100vh' } }}>
+    // Wails gửi file thả vào phần tử có `data-file-drop-target` gần nhất. Chỉ chế độ SQL đặt ở gốc; ở chế độ S3 không đặt
+    // để vùng thả của từng tab S3 giữ nguyên.
+    <AppShell
+      header={{ height: '3rem' }}
+      styles={{ main: { height: '100vh' } }}
+      className={mode === 'SQL' ? classes.sqlDrop : undefined}
+      {...(mode === 'SQL' ? { 'data-file-drop-target': '', 'data-drop-kind': 'sql' } : {})}
+    >
       <AppShell.Header>
         <Group
           h="100%"

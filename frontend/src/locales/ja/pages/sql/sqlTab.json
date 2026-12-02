@@ -1,11 +1,15 @@
 {
   "title": {
-    "defaultTabName": "新しいクエリ"
+    "defaultTabName": "新しいクエリ",
+    "unsaved": "未保存の変更があります"
   },
   "tooltip": {
     "connect": "接続",
     "execute": "SQLを実行",
-    "cancel": "実行をキャンセル"
+    "cancel": "実行をキャンセル",
+    "openFile": "SQLファイルを開く (Ctrl+O)",
+    "saveFile": "保存 (Ctrl+S)",
+    "saveMenu": "その他の保存オプション"
   },
   "search": {
     "placeholderProfile": "プロファイルを検索",
@@ -34,7 +38,11 @@
     "emptySql": "実行するSQLがありません。",
     "formatAll": "SQLを整形しました。",
     "formatSelection": "選択範囲を整形しました。",
-    "formatError": "SQLを整形できません: {{message}}"
+    "formatError": "SQLを整形できません: {{message}}",
+    "skippedFiles": ".sql ファイルではないため、ドロップされた {{count}} 件をスキップしました。",
+    "tooManyTabs": "SQLタブは最大 {{max}} 個まで開けます。{{count}} 件のファイルは開かれませんでした。",
+    "malformed": "{{name}} に {{encoding}} として無効なバイトが含まれています。文字が正しく表示されない場合は、エンコードを指定して開き直してください。",
+    "filesMissing": "{{count}} 件のファイルが存在しません。タブには最後の内容が残ります: {{names}}"
   },
   "find": {
     "title": "検索と置換",
@@ -51,5 +59,23 @@
     "matchWholeWord": "単語単位で検索する",
     "useRegex": "正規表現を使用する",
     "invalidRegex": "正規表現が正しくありません"
+  },
+  "menu": {
+    "saveAs": "名前を付けて保存 (Ctrl+Shift+S)"
+  },
+  "encoding": {
+    "reopenWith": "エンコードを指定して開き直す",
+    "withBom": "{{encoding}} (BOM付き)",
+    "ariaLabel": "エンコード: {{encoding}}"
+  },
+  "fileChoice": {
+    "closeMessage": "閉じる前に {{name}} の変更を保存しますか？",
+    "modifiedMessage": "{{name}} は、開いた後または最後に保存した後に別のプログラムによって変更されました。上書きしますか？",
+    "deletedMessage": "{{name}} は、開いた後または最後に保存した後に削除または移動されました。同じパスに再度保存しますか？",
+    "save": "保存",
+    "dontSave": "保存しない",
+    "overwrite": "上書き",
+    "saveHere": "同じパスに保存",
+    "saveAs": "名前を付けて保存"
   }
 }

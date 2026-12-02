@@ -65,6 +65,21 @@ var (
 
 	// DBE017 - Database [{database}] chưa được mở.
 	DBE017 = "DBE017"
+
+	// DBE018 - File [{name}] không tồn tại.
+	DBE018 = "DBE018"
+
+	// DBE019 - Không có quyền truy cập file [{name}].
+	DBE019 = "DBE019"
+
+	// DBE020 - File [{name}] lớn hơn 10 MB nên không thể mở.
+	DBE020 = "DBE020"
+
+	// DBE021 - Không thể đọc hoặc ghi file [{name}].
+	DBE021 = "DBE021"
+
+	// DBE022 - Không thể nạp engine đọc/ghi file (s3b_file.dll).
+	DBE022 = "DBE022"
 )
 
 const (
@@ -90,12 +105,14 @@ type Module struct {
 	connMng    *submoduleConnMng
 	queryMng   *submoduleQueryMng
 	nativeMng  *submoduleNativeMng
+	sqlFileMng *submoduleSqlFileMng
 }
 
-// NewModule tạo module cơ sở dữ liệu. Thư viện native chỉ được nạp khi tạo kết nối đầu tiên.
+// NewModule tạo module cơ sở dữ liệu. Hai thư viện native (s3b_db, s3b_file) đều chỉ được nạp ở lần gọi đầu tiên.
 func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.KeyManager) *Module {
 	log := logger.With("component", "db_module")
 	native := newSubmoduleNativeMng(logger, loadNative)
+	fileNative := newSubmoduleNativeMng(logger.With("dll", fileDllName), loadFileNative)
 	q := sqlc.New(db)
 	conns := newSubmoduleConnMng(app, logger, native, q, km)
 
@@ -106,7 +123,38 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
 		connMng:    conns,
 		queryMng:   newSubmoduleQueryMng(app, logger, native, conns),
 		nativeMng:  native,
+		sqlFileMng: newSubmoduleSqlFileMng(app, logger, fileNative),
 	}
+}
+
+// ChooseSqlFiles mở hộp thoại chọn nhiều file .sql và trả về đường dẫn đã sắp theo tên; Body nil nếu người dùng hủy.
+func (m *Module) ChooseSqlFiles() models.Output[[]string] {
+	return m.sqlFileMng.chooseFiles()
+}
+
+// ChooseSqlSavePath mở hộp thoại lưu file .sql và trả về đường dẫn (thêm .sql nếu thiếu đuôi); Body rỗng nếu hủy.
+func (m *Module) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
+	return m.sqlFileMng.chooseSavePath(input)
+}
+
+// ReadSqlFile đọc file .sql bằng s3b_file.dll và chuyển nguyên JSON kết quả (nội dung, encoding, BOM, EOL, stamp).
+func (m *Module) ReadSqlFile(input models.ReadSqlFileInput) models.Output[models.ReadSqlFileOutput] {
+	return m.sqlFileMng.readFile(input)
+}
+
+// SaveSqlFile ghi file .sql; xung đột stamp hoặc ký tự không mã hoá được vẫn là Result=true với Status tương ứng.
+func (m *Module) SaveSqlFile(input models.SaveSqlFileInput) models.Output[models.SaveSqlFileOutput] {
+	return m.sqlFileMng.saveFile(input)
+}
+
+// StatSqlFiles cho biết các đường dẫn còn là file thường hay không, trong một lời gọi.
+func (m *Module) StatSqlFiles(input models.StatSqlFilesInput) models.Output[models.StatSqlFilesOutput] {
+	return m.sqlFileMng.statFiles(input)
+}
+
+// HandleSqlFilesDropped chuyển file .sql thả vào vùng data-drop-kind="sql" thành sự kiện EventSqlFilesDropped.
+func (m *Module) HandleSqlFilesDropped(event *application.WindowEvent) {
+	m.sqlFileMng.handleFilesDropped(event)
 }
 
 // Loaded cho biết thư viện native đã được nạp hay chưa; hàm này không tự nạp thư viện.

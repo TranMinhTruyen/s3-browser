@@ -12,6 +12,16 @@ type SqlTabTable struct {
 	Name   string `json:"name"`
 }
 
+// SqlTabFile là file .sql gắn với tab; Stamp là chuỗi mờ do s3b_file.dll tạo.
+type SqlTabFile struct {
+	Path     string `json:"path"`
+	Encoding string `json:"encoding"`
+	Bom      bool   `json:"bom"`
+	Eol      string `json:"eol"`
+	Stamp    string `json:"stamp"`
+	Dirty    bool   `json:"dirty"` // nội dung chưa được lưu xuống file
+}
+
 // SqlTabItem là một tab SQL đã ghi nhớ.
 type SqlTabItem struct {
 	ID        string       `json:"id"`
@@ -19,6 +29,7 @@ type SqlTabItem struct {
 	Query     string       `json:"query"`
 	Database  string       `json:"database,omitempty"` // database đã chọn (postgres); rỗng = database đăng nhập
 	Table     *SqlTabTable `json:"table,omitempty"`
+	File      *SqlTabFile  `json:"file,omitempty"` // file đang gắn; nil = tab nháp
 }
 
 // TabState là nội dung của tabs.json: bố cục tab S3 và SQL.

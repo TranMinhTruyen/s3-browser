@@ -4,6 +4,8 @@ import (
 	"S3Browser/internal/modules/db"
 	"S3Browser/models"
 	"context"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // DbHandler là service Wails cho chế độ SQL: hồ sơ cơ sở dữ liệu, kết nối và truy vấn.
@@ -111,4 +113,37 @@ func (h *DbHandler) FetchRows(ctx context.Context, input models.FetchRowsInput) 
 // CloseDbTab đóng kết nối của tab.
 func (h *DbHandler) CloseDbTab(input models.CloseDbTabInput) models.Output[bool] {
 	return h.db.CloseDbTab(input)
+}
+
+// ChooseSqlFiles mở hộp thoại chọn các file .sql; Body nil nếu người dùng hủy.
+func (h *DbHandler) ChooseSqlFiles() models.Output[[]string] {
+	return h.db.ChooseSqlFiles()
+}
+
+// ChooseSqlSavePath mở hộp thoại lưu file .sql; Body rỗng nếu người dùng hủy.
+func (h *DbHandler) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
+	return h.db.ChooseSqlSavePath(input)
+}
+
+// ReadSqlFile đọc và giải mã một file .sql.
+func (h *DbHandler) ReadSqlFile(input models.ReadSqlFileInput) models.Output[models.ReadSqlFileOutput] {
+	return h.db.ReadSqlFile(input)
+}
+
+// SaveSqlFile ghi nội dung xuống file .sql.
+func (h *DbHandler) SaveSqlFile(input models.SaveSqlFileInput) models.Output[models.SaveSqlFileOutput] {
+	return h.db.SaveSqlFile(input)
+}
+
+// StatSqlFiles kiểm tra các file .sql còn tồn tại hay không.
+func (h *DbHandler) StatSqlFiles(input models.StatSqlFilesInput) models.Output[models.StatSqlFilesOutput] {
+	return h.db.StatSqlFiles(input)
+}
+
+// SqlFilesDropped là listener WindowFilesDropped của cửa sổ chính, không phải API frontend:
+// wails:ignore ngăn hàm này xuất hiện trong binding được sinh tự động.
+//
+//wails:ignore
+func (h *DbHandler) SqlFilesDropped(event *application.WindowEvent) {
+	h.db.HandleSqlFilesDropped(event)
 }

@@ -1,9 +1,11 @@
-import { Group } from '@mantine/core';
-import { Play, PlugZap, Square } from 'lucide-react';
-import { memo } from 'react';
+import { Box, Divider, Group, Menu } from '@mantine/core';
+import { Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
+import { type MouseEvent, memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
+import Button from '@/components/buttons/Button';
 import Combobox from '@/components/inputs/combobox/Combobox';
+import { REOPEN_ENCODINGS } from '@/pages/sql/utils/sqlFile';
 
 type SqlTabActionBarProps = {
   isConnected: boolean;
@@ -21,6 +23,15 @@ type SqlTabActionBarProps = {
   /** Đang thực thi truy vấn: Execute bị tắt và nút Cancel được hiển thị. */
   running: boolean;
   onClickCancel: () => void;
+  /** Encoding của file gắn với tab; null là tab nháp (nút encoding bị tắt). */
+  fileEncoding: string | null;
+  /** File gắn với tab có BOM. */
+  fileBom: boolean;
+  onClickOpen: () => Promise<void>;
+  onClickSave: () => Promise<boolean>;
+  onClickSaveAs: () => Promise<boolean>;
+  /** Mở lại file với encoding đã chọn. */
+  onSelectEncoding: (encoding: string) => void;
 };
 
 /** Thanh công cụ của tab SQL: chọn hồ sơ và database, kết nối, thực thi và hủy. */
@@ -38,11 +49,55 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     onClickExecute,
     running,
     onClickCancel,
+    fileEncoding,
+    fileBom,
+    onClickOpen,
+    onClickSave,
+    onClickSaveAs,
+    onSelectEncoding,
   } = props;
   const { t } = useTranslation('sqlTab');
 
+  const onClickSaveAsItem = useCallback(() => void onClickSaveAs(), [onClickSaveAs]);
+  const onClickEncodingItem = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => {
+      const encoding = e.currentTarget.dataset.encoding;
+      if (encoding) onSelectEncoding(encoding);
+    },
+    [onSelectEncoding]
+  );
+
+  // Encoding hiện tại không thuộc danh sách thì thêm ở cuối.
+  const encodings: readonly string[] =
+    fileEncoding && !(REOPEN_ENCODINGS as readonly string[]).includes(fileEncoding)
+      ? [...REOPEN_ENCODINGS, fileEncoding]
+      : REOPEN_ENCODINGS;
+  const encodingLabel =
+    fileEncoding === null ? 'UTF-8' : fileBom ? t('encoding.withBom', { encoding: fileEncoding }) : fileEncoding;
+
   return (
     <Group gap="xs" p="0.25rem" style={{ flexShrink: 0 }}>
+      <ActionIcon onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
+        <FolderOpen />
+      </ActionIcon>
+
+      <ActionIcon onClick={onClickSave} tooltip={t('tooltip.saveFile')}>
+        <Save />
+      </ActionIcon>
+
+      <Menu position="bottom-start" withinPortal>
+        <Menu.Target>
+          <ActionIcon tooltip={t('tooltip.saveMenu')}>
+            <ChevronDown />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Item onClick={onClickSaveAsItem}>{t('menu.saveAs')}</Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+
+      <Divider orientation="vertical" />
+
       <Combobox
         value={selectedProfileId}
         onChange={onChangeSelectProfile}
@@ -86,6 +141,33 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
           <Square />
         </ActionIcon>
       )}
+
+      <Menu position="bottom-end" withinPortal disabled={fileEncoding === null}>
+        <Menu.Target>
+          <Button
+            variant="subtle"
+            size="xs"
+            ml="auto"
+            disabled={fileEncoding === null}
+            aria-label={t('encoding.ariaLabel', { encoding: encodingLabel })}
+          >
+            {encodingLabel}
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Label>{t('encoding.reopenWith')}</Menu.Label>
+          {encodings.map(encoding => (
+            <Menu.Item
+              key={encoding}
+              data-encoding={encoding}
+              leftSection={encoding === fileEncoding ? <Check size="1rem" /> : <Box w="1rem" />}
+              onClick={onClickEncodingItem}
+            >
+              {encoding}
+            </Menu.Item>
+          ))}
+        </Menu.Dropdown>
+      </Menu>
     </Group>
   );
 }
