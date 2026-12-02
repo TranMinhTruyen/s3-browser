@@ -577,6 +577,182 @@ describe('sqlTabStore file flow', () => {
     });
   });
 
+  describe('saveWithEncoding', () => {
+    it('file tab: overwrites the same path with the expected stamp and the new encoding, then updates file.encoding', async () => {
+      const id = putFileTab('f1', { encoding: 'UTF-8', bom: false, eol: 'lf', stamp: '9:9', dirty: true }, 'txt');
+      saveMock.mockResolvedValue({ status: 'saved', stamp: '10:10' } as never);
+
+      await expect(store().saveWithEncoding(id, 'Shift_JIS')).resolves.toBe(true);
+
+      expect(saveMock).toHaveBeenCalledWith({
+        path: A,
+        content: 'txt',
+        encoding: 'Shift_JIS',
+        bom: false,
+        eol: 'lf',
+        expectedStamp: '9:9',
+        force: false,
+      });
+      expect(chooseSaveMock).not.toHaveBeenCalled();
+      expect(store().tabList[id].file).toEqual({
+        path: A,
+        encoding: 'Shift_JIS',
+        bom: false,
+        eol: 'lf',
+        stamp: '10:10',
+        dirty: false,
+      });
+    });
+
+    it('draft: asks for a path first, then saves with the chosen encoding', async () => {
+      const id = putDraft('d1', 'select 1');
+      chooseSaveMock.mockResolvedValue(B as never);
+      saveMock.mockResolvedValue({ status: 'saved', stamp: '5:5' } as never);
+
+      await expect(store().saveWithEncoding(id, 'GBK')).resolves.toBe(true);
+
+      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql' });
+      expect(saveMock).toHaveBeenCalledWith({
+        path: B,
+        content: 'select 1',
+        encoding: 'GBK',
+        bom: false,
+        eol: 'crlf',
+        force: true,
+      });
+      expect(store().tabList[id].file).toMatchObject({ path: B, encoding: 'GBK', bom: false });
+    });
+
+    it('draft: cancelling the dialog returns false and writes nothing', async () => {
+      const id = putDraft('d1', 'x');
+      chooseSaveMock.mockResolvedValue(null as never);
+
+      await expect(store().saveWithEncoding(id, 'GBK')).resolves.toBe(false);
+
+      expect(saveMock).not.toHaveBeenCalled();
+      expect(store().tabList[id].file).toBeUndefined();
+    });
+
+    it.each([
+      ['UTF-16LE', true],
+      ['UTF-16BE', true],
+      ['Shift_JIS', false],
+      ['UTF-8', false],
+    ])('%s writes with bom=%s', async (encoding, bom) => {
+      const id = putFileTab('f1', { bom: !bom });
+      saveMock.mockResolvedValue({ status: 'saved', stamp: '2:2' } as never);
+
+      await store().saveWithEncoding(id, encoding);
+
+      expect(saveMock.mock.calls[0][0]).toMatchObject({ encoding, bom });
+      expect(store().tabList[id].file).toMatchObject({ encoding, bom });
+    });
+
+    it('returns false without IPC for a missing tab and a table tab', async () => {
+      await expect(store().saveWithEncoding('nope', 'GBK')).resolves.toBe(false);
+
+      store().openTableTab('p1', null, 'main', 'users');
+      await expect(store().saveWithEncoding(store().activeTab, 'GBK')).resolves.toBe(false);
+
+      expect(saveMock).not.toHaveBeenCalled();
+      expect(chooseSaveMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects a call while the tab is busy and allows one afterwards', async () => {
+      const id = putFileTab('f1');
+      const gate = deferred<unknown>();
+      saveMock.mockReturnValueOnce(gate.promise as never);
+      const first = store().saveWithEncoding(id, 'GBK');
+
+      await expect(store().saveWithEncoding(id, 'Big5')).resolves.toBe(false);
+      expect(saveMock).toHaveBeenCalledTimes(1);
+
+      gate.resolve({ status: 'saved', stamp: '1:1' });
+      await expect(first).resolves.toBe(true);
+      saveMock.mockResolvedValue({ status: 'saved', stamp: '2:2' } as never);
+      await expect(store().saveWithEncoding(id, 'Big5')).resolves.toBe(true);
+    });
+
+    it('releases the busy flag when the save throws', async () => {
+      const id = putFileTab('f1');
+      saveMock.mockRejectedValueOnce(new Error('boom'));
+      await expect(store().saveWithEncoding(id, 'GBK')).rejects.toThrow('boom');
+
+      saveMock.mockResolvedValue({ status: 'saved', stamp: '3:3' } as never);
+      await expect(store().saveWithEncoding(id, 'GBK')).resolves.toBe(true);
+    });
+
+    it('conflict: primary force-writes with the new encoding', async () => {
+      const id = putFileTab('f1', { dirty: true });
+      saveMock
+        .mockResolvedValueOnce({ status: 'conflict', reason: 'modified' } as never)
+        .mockResolvedValueOnce({ status: 'saved', stamp: '9:9' } as never);
+      choiceMock.mockResolvedValue('primary' as never);
+
+      await expect(store().saveWithEncoding(id, 'UTF-16LE')).resolves.toBe(true);
+
+      expect(saveMock.mock.calls[1][0]).toMatchObject({ path: A, encoding: 'UTF-16LE', bom: true, force: true });
+      expect(store().tabList[id].file).toMatchObject({ encoding: 'UTF-16LE', bom: true, stamp: '9:9' });
+    });
+
+    it('conflict: secondary opens Save as and keeps the chosen encoding', async () => {
+      const id = putFileTab('f1');
+      saveMock
+        .mockResolvedValueOnce({ status: 'conflict', reason: 'modified' } as never)
+        .mockResolvedValueOnce({ status: 'saved', stamp: '9:9' } as never);
+      choiceMock.mockResolvedValue('secondary' as never);
+      chooseSaveMock.mockResolvedValue(B as never);
+
+      await expect(store().saveWithEncoding(id, 'GBK')).resolves.toBe(true);
+
+      expect(saveMock.mock.calls[1][0]).toMatchObject({ path: B, encoding: 'GBK', force: true });
+    });
+
+    it('unmappable: confirm OK opens Save as with UTF-8, no BOM', async () => {
+      const id = putFileTab('f1', { dirty: true }, 'a x');
+      saveMock
+        .mockResolvedValueOnce({ status: 'unmappable', char: 'x', line: 1 } as never)
+        .mockResolvedValueOnce({ status: 'saved', stamp: '3:3' } as never);
+      confirmMock.mockResolvedValue(true as never);
+      chooseSaveMock.mockResolvedValue(B as never);
+
+      await expect(store().saveWithEncoding(id, 'Shift_JIS')).resolves.toBe(true);
+
+      expect(confirmMock).toHaveBeenCalledWith(
+        expect.objectContaining({ params: { char: 'x', line: 1, encoding: 'Shift_JIS' } })
+      );
+      expect(chooseSaveMock).toHaveBeenCalledTimes(1);
+      expect(saveMock.mock.calls[1][0]).toMatchObject({ path: B, encoding: 'UTF-8', bom: false, force: true });
+    });
+
+    it('unmappable: declining returns false and keeps the file state', async () => {
+      const id = putFileTab('f1', { dirty: true });
+      saveMock.mockResolvedValue({ status: 'unmappable', char: 'x', line: 1 } as never);
+      confirmMock.mockResolvedValue(false as never);
+
+      await expect(store().saveWithEncoding(id, 'Shift_JIS')).resolves.toBe(false);
+
+      expect(chooseSaveMock).not.toHaveBeenCalled();
+      expect(store().tabList[id].file).toMatchObject({ encoding: 'UTF-8', dirty: true });
+    });
+  });
+
+  describe('saveTab regression after the override change', () => {
+    it("'save' on a draft still opens the dialog and 'saveAs' on a file tab still forces a new path", async () => {
+      const d = putDraft('d1', 'q');
+      chooseSaveMock.mockResolvedValue(B as never);
+      saveMock.mockResolvedValue({ status: 'saved', stamp: '1:1' } as never);
+      await expect(store().saveTab(d, 'save')).resolves.toBe(true);
+      expect(saveMock.mock.calls[0][0]).toMatchObject({ path: B, force: true });
+
+      const f = putFileTab('f1');
+      chooseSaveMock.mockResolvedValue('C:\\dir\\c.sql' as never);
+      await expect(store().saveTab(f, 'saveAs')).resolves.toBe(true);
+      expect(saveMock.mock.calls[1][0]).toMatchObject({ path: 'C:\\dir\\c.sql', force: true });
+      expect(saveMock.mock.calls[1][0]).not.toHaveProperty('expectedStamp');
+    });
+  });
+
   describe('reopenTab', () => {
     it('returns null for a draft, an unknown tab and a tab that is busy saving', async () => {
       const draft = putDraft('d1', 'x');

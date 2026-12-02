@@ -65,6 +65,7 @@
   },
   "encoding": {
     "reopenWith": "以編碼重新開啟",
+    "saveWith": "以編碼儲存",
     "withBom": "{{encoding}}（含 BOM）",
     "ariaLabel": "編碼：{{encoding}}"
   },

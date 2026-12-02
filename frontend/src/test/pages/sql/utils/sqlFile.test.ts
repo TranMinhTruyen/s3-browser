@@ -3,10 +3,12 @@ import {
   DEFAULT_FILE_NAME,
   fileNameOf,
   isTabUnsaved,
+  MAX_FILE_ENCODINGS,
   MAX_LISTED_FILES,
   MAX_SQL_TABS,
   normalizePath,
   REOPEN_ENCODINGS,
+  resolveEncoding,
   type SqlTabFile,
 } from '@/pages/sql/utils/sqlFile';
 
@@ -80,5 +82,34 @@ describe('isTabUnsaved', () => {
     ['draft without query', {}, undefined, false],
   ])('%s -> %s', (_name, tab, query, expected) => {
     expect(isTabUnsaved(tab as never, query)).toBe(expected);
+  });
+});
+
+describe('resolveEncoding', () => {
+  const read = (over: Partial<{ encoding: string; bom: boolean; content: string }> = {}) => ({
+    encoding: 'UTF-8',
+    bom: false,
+    content: 'SELECT 1;\r\n',
+    ...over,
+  });
+
+  it('exposes the remembered-file limit', () => {
+    expect(MAX_FILE_ENCODINGS).toBe(200);
+  });
+
+  it.each([
+    ['ASCII UTF-8 without BOM and a remembered encoding', read(), 'Shift_JIS', 'Shift_JIS'],
+    ['empty content', read({ content: '' }), 'GBK', 'GBK'],
+    ['no remembered encoding', read(), undefined, 'UTF-8'],
+    ['empty remembered encoding', read(), '', 'UTF-8'],
+    ['remembered UTF-16LE', read(), 'UTF-16LE', 'UTF-8'],
+    ['remembered UTF-16BE', read(), 'UTF-16BE', 'UTF-8'],
+    ['detected encoding is not UTF-8', read({ encoding: 'GBK' }), 'Shift_JIS', 'GBK'],
+    ['file has a BOM', read({ bom: true }), 'Shift_JIS', 'UTF-8'],
+    ['content has a non-ASCII character', read({ content: 'SELECT \u00e9' }), 'Shift_JIS', 'UTF-8'],
+    ['content has a character just above 0x7f', read({ content: '\u0080' }), 'Shift_JIS', 'UTF-8'],
+    ['content ends with 0x7f (still ASCII)', read({ content: 'a\u007f' }), 'Shift_JIS', 'Shift_JIS'],
+  ])('%s', (_name, input, remembered, expected) => {
+    expect(resolveEncoding(input, remembered)).toBe(expected);
   });
 });

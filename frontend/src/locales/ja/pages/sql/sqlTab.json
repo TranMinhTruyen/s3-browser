@@ -65,6 +65,7 @@
   },
   "encoding": {
     "reopenWith": "エンコードを指定して開き直す",
+    "saveWith": "エンコードを指定して保存",
     "withBom": "{{encoding}} (BOM付き)",
     "ariaLabel": "エンコード: {{encoding}}"
   },

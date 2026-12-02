@@ -32,6 +32,7 @@ function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}
     onClickSave: vi.fn(),
     onClickSaveAs: vi.fn(),
     onSelectEncoding: vi.fn(),
+    onSaveWithEncoding: vi.fn(),
   };
   renderWithProviders(
     <SqlTabActionBar

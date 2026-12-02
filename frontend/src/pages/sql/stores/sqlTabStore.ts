@@ -19,9 +19,11 @@ import {
   DEFAULT_FILE_NAME,
   fileNameOf,
   isTabUnsaved,
+  MAX_FILE_ENCODINGS,
   MAX_LISTED_FILES,
   MAX_SQL_TABS,
   normalizePath,
+  resolveEncoding,
   type SqlTabFile,
 } from '@/pages/sql/utils/sqlFile';
 
@@ -42,6 +44,8 @@ interface SqlTabState {
   activeTab: string;
   tabList: Record<string, SqlTab>;
   queryByTab: Record<string, string>;
+  /** Encoding đã chọn cho từng file (đường dẫn đã chuẩn hoá); cũ nhất ở đầu. */
+  fileEncodings: Record<string, string>;
 }
 
 interface SqlTabAction {
@@ -73,6 +77,8 @@ interface SqlTabAction {
   openFiles: (paths: string[]) => Promise<void>;
   /** Lưu tab ra file (hoặc Save as); trả `true` khi đã lưu. */
   saveTab: (tabId: string, mode: 'save' | 'saveAs') => Promise<boolean>;
+  /** Lưu nội dung đang thấy với encoding đã chọn (tab nháp thì mở Save as); trả `true` khi đã lưu. */
+  saveWithEncoding: (tabId: string, encoding: string) => Promise<boolean>;
   /** Đọc lại file của tab với encoding đã chọn; trả nội dung mới, `null` khi không đọc lại. */
   reopenTab: (tabId: string, encoding: string) => Promise<string | null>;
   /** Báo bằng toast các file của tab không còn trên đĩa. */
@@ -95,7 +101,7 @@ let dialogOpen = false;
 
 const initialState = (): SqlTabState => {
   const id = createUUID();
-  return { activeTab: id, tabList: { [id]: newTab() }, queryByTab: { [id]: '' } };
+  return { activeTab: id, tabList: { [id]: newTab() }, queryByTab: { [id]: '' }, fileEncodings: {} };
 };
 
 /** Các tab SQL theo thứ tự hiển thị (thứ tự key của object), tab đang hoạt động và profile mỗi tab sử dụng. */
@@ -130,6 +136,16 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
     });
   };
 
+  /** Nhớ encoding của file (đưa lên mới nhất); UTF-8 là mặc định nên xoá. Gọi trong `set` của immer. */
+  const rememberEncoding = (state: SqlTabState, path: string, encoding: string) => {
+    const key = normalizePath(path);
+    delete state.fileEncodings[key];
+    if (encoding === 'UTF-8') return;
+    state.fileEncodings[key] = encoding;
+    const keys = Object.keys(state.fileEncodings);
+    for (const old of keys.slice(0, Math.max(0, keys.length - MAX_FILE_ENCODINGS))) delete state.fileEncodings[old];
+  };
+
   const countSqlTabs = () => Object.values(get().tabList).filter(tab => !tab.table).length;
 
   const toastMalformed = (path: string, encoding: string) =>
@@ -151,7 +167,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
     }
   };
 
-  /** Ghi tab ra file; `override` ép encoding/BOM khi lưu lại sau lỗi không mã hoá được. */
+  /** Ghi tab ra file; `override` ép encoding/BOM (Lưu với encoding, hoặc lưu lại UTF-8 sau lỗi không mã hoá được). */
   const runSave = async (
     tabId: string,
     mode: 'save' | 'saveAs',
@@ -166,7 +182,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
 
     let path: string;
     let input: Parameters<typeof SaveSqlFile>[0];
-    if (mode === 'save' && tab.file && !override) {
+    if (mode === 'save' && tab.file) {
       path = tab.file.path;
       input = { path, content, encoding, bom, eol, expectedStamp: tab.file.stamp, force: false };
     } else {
@@ -212,6 +228,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
         const target = state.tabList[tabId];
         // Gõ thêm trong lúc lưu thì tab vẫn còn thay đổi chưa lưu.
         if (target) target.file = { path, encoding, bom, eol, stamp, dirty: state.queryByTab[tabId] !== content };
+        rememberEncoding(state, path, encoding);
       },
       undefined,
       `${SCOPE}/saveTab`
@@ -435,7 +452,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
         const id = createUUID();
         const file: SqlTabFile = {
           path,
-          encoding: res.encoding,
+          encoding: resolveEncoding(res, get().fileEncodings[normalizePath(path)]),
           bom: res.bom,
           eol: res.eol === 'lf' ? 'lf' : 'crlf',
           stamp: res.stamp,
@@ -461,6 +478,18 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       busyTabs.add(tabId);
       try {
         return await runSave(tabId, mode);
+      } finally {
+        busyTabs.delete(tabId);
+      }
+    },
+
+    saveWithEncoding: async (tabId, encoding) => {
+      const tab = get().tabList[tabId];
+      if (!tab || tab.table || busyTabs.has(tabId)) return false;
+      busyTabs.add(tabId);
+      try {
+        // UTF-16 cần BOM để lần mở sau dò được; encoding khác ghi không BOM.
+        return await runSave(tabId, tab.file ? 'save' : 'saveAs', { encoding, bom: encoding.startsWith('UTF-16') });
       } finally {
         busyTabs.delete(tabId);
       }
@@ -494,6 +523,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
               stamp: res.stamp,
               dirty: false,
             };
+            rememberEncoding(state, path, res.encoding);
           },
           undefined,
           `${SCOPE}/reopenTab`
@@ -517,7 +547,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
     },
 
     serializeTabs: () => {
-      const { tabList, activeTab, queryByTab } = get();
+      const { tabList, activeTab, queryByTab, fileEncodings } = get();
       const sqlTabs = Object.entries(tabList).filter(([, tab]) => !tab.table);
       const activeSqlTab = sqlTabs.some(([id]) => id === activeTab) ? activeTab : (sqlTabs[0]?.[0] ?? '');
       return {
@@ -529,10 +559,18 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
           ...(tab.file ? { file: { ...tab.file } } : {}),
         })),
         activeTab: activeSqlTab,
+        ...(Object.keys(fileEncodings).length > 0 ? { fileEncodings: { ...fileEncodings } } : {}),
       };
     },
 
     restoreTabs: saved => {
+      // Bỏ mục rỗng (tabs.json sửa tay); vẫn nạp khi không có tab nào để khôi phục.
+      const fileEncodings = Object.fromEntries(
+        Object.entries(saved.sqlFileEncodings ?? {}).filter(
+          (entry): entry is [string, string] => !!entry[0] && !!entry[1]
+        )
+      );
+      set({ fileEncodings }, undefined, `${SCOPE}/restoreTabs`);
       const tabs = (saved.sqlTabs ?? []).filter(tab => tab.id && !tab.table);
       if (tabs.length === 0 || new Set(tabs.map(tab => tab.id)).size !== tabs.length) return;
 

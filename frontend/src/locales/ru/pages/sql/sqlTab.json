@@ -65,6 +65,7 @@
   },
   "encoding": {
     "reopenWith": "Открыть снова с кодировкой",
+    "saveWith": "Сохранить с кодировкой",
     "withBom": "{{encoding}} с BOM",
     "ariaLabel": "Кодировка: {{encoding}}"
   },
