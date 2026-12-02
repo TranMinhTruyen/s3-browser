@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[workspace]
+members = ["crates/s3b_ffi", "crates/s3b_file"]
+# Không có default-members thì cargo build/test/clippy ở rust/ chỉ chạy package gốc
+default-members = [".", "crates/s3b_ffi", "crates/s3b_file"]
+
 [lib]
 name = "s3b_db"
 # cdylib cho Go load; rlib để cargo test gọi được code của crate
@@ -23,6 +28,7 @@ redis = { version = "1.8.2", default-features = false, features = ["tokio-comp"]
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
 rustls-pki-types = "1"
+s3b_ffi = { path = "crates/s3b_ffi" }
 ryu = "1.0.23"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["raw_value"] }

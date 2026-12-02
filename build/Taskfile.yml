@@ -169,7 +169,7 @@ tasks:
 
 
   build:dll:
-    summary: Builds the Rust native DB library (s3b_db.dll) and copies it next to the exe
+    summary: Builds the Rust native libraries (s3b_db.dll, s3b_file.dll) and copies them next to the exe
     run: once
     sources:
       - rust/Cargo.toml
@@ -177,8 +177,11 @@ tasks:
       - rust/rust-toolchain.toml
       - rust/.cargo/config.toml
       - rust/src/**/*.rs
+      - rust/crates/**/Cargo.toml
+      - rust/crates/**/*.rs
     generates:
       - rust/target/x86_64-pc-windows-msvc/release/s3b_db.dll
+      - rust/target/x86_64-pc-windows-msvc/release/s3b_file.dll
     preconditions:
       - sh: cargo --version
         msg: "cargo not found. Install Rust via https://rustup.rs"
@@ -186,17 +189,19 @@ tasks:
       - cd rust && cargo build --release --target x86_64-pc-windows-msvc
 
   copy:dll:
-    summary: Copies s3b_db.dll into OUT_DIR (default BIN_DIR)
+    summary: Copies s3b_db.dll and s3b_file.dll into OUT_DIR (default BIN_DIR)
     internal: true
     deps:
       - task: build:dll
     # Bỏ qua khi DLL không đổi: ứng dụng đang chạy giữ khóa bản sao nên không thể ghi đè.
     sources:
       - rust/target/x86_64-pc-windows-msvc/release/s3b_db.dll
+      - rust/target/x86_64-pc-windows-msvc/release/s3b_file.dll
     generates:
       - '{{.OUT_DIR | default .BIN_DIR}}/s3b_db.dll'
+      - '{{.OUT_DIR | default .BIN_DIR}}/s3b_file.dll'
     cmds:
-      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force '{{.OUT_DIR | default .BIN_DIR}}' | Out-Null; try { Copy-Item -Force 'rust/target/x86_64-pc-windows-msvc/release/s3b_db.dll' '{{.OUT_DIR | default .BIN_DIR}}/s3b_db.dll' -ErrorAction Stop } catch { Write-Error 's3b_db.dll is in use. Stop the running app, then build again.'; exit 1 }"
+      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force '{{.OUT_DIR | default .BIN_DIR}}' | Out-Null; try { Copy-Item -Force 'rust/target/x86_64-pc-windows-msvc/release/s3b_db.dll' '{{.OUT_DIR | default .BIN_DIR}}/s3b_db.dll' -ErrorAction Stop; Copy-Item -Force 'rust/target/x86_64-pc-windows-msvc/release/s3b_file.dll' '{{.OUT_DIR | default .BIN_DIR}}/s3b_file.dll' -ErrorAction Stop } catch { Write-Error 's3b_db.dll or s3b_file.dll is in use. Stop the running app, then build again.'; exit 1 }"
         platforms: [windows]
 
   generate:bindings:
