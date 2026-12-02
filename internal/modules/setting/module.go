@@ -141,5 +141,6 @@ func (m *Module) SaveSqlTabState(input models.SaveSqlTabStateInput) models.Outpu
 	}
 	output.Body.SqlTabs = input.Tabs
 	output.Body.ActiveSqlTab = input.ActiveTab
+	output.Body.SqlFileEncodings = input.FileEncodings
 	return output
 }

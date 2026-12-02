@@ -65,12 +65,14 @@ const original = {
   openFilesDialog: useSqlTabStore.getState().openFilesDialog,
   saveTab: useSqlTabStore.getState().saveTab,
   reopenTab: useSqlTabStore.getState().reopenTab,
+  saveWithEncoding: useSqlTabStore.getState().saveWithEncoding,
 };
 
 const actions = {
   openFilesDialog: vi.fn(async () => {}),
   saveTab: vi.fn(async () => true),
   reopenTab: vi.fn(async (): Promise<string | null> => null),
+  saveWithEncoding: vi.fn(async (_tabId: string, _encoding: string) => true),
 };
 
 const attachFile = (over: Partial<SqlTabFile> = {}) =>
@@ -95,6 +97,7 @@ describe('SqlTabDetail file actions', () => {
     actions.openFilesDialog.mockResolvedValue(undefined);
     actions.saveTab.mockResolvedValue(true);
     actions.reopenTab.mockResolvedValue(null);
+    actions.saveWithEncoding.mockResolvedValue(true);
     useSqlTabStore.setState({ ...actions } as never);
     editor.view = createView('select 1', { anchor: 0 });
     views.push(editor.view as EditorView);
@@ -120,9 +123,9 @@ describe('SqlTabDetail file actions', () => {
       expect(actions.saveTab).toHaveBeenNthCalledWith(2, tabId(), 'saveAs');
     });
 
-    it('a draft shows a disabled UTF-8 encoding button; a file tab shows its encoding and BOM', () => {
+    it('a draft shows an enabled UTF-8 encoding button; a file tab shows its encoding and BOM', () => {
       const { unmount } = renderWithProviders(<SqlTabDetail tabId={tabId()} />);
-      expect(screen.getByRole('button', { name: 'Encoding: UTF-8' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Encoding: UTF-8' })).toBeEnabled();
       unmount();
 
       attachFile({ encoding: 'UTF-16LE', bom: true });
@@ -201,7 +204,8 @@ describe('SqlTabDetail file actions', () => {
   describe('reopen with encoding', () => {
     const chooseEncoding = async (name: string) => {
       await userEvent.click(screen.getByRole('button', { name: /^Encoding:/ }));
-      await userEvent.click(await screen.findByRole('menuitem', { name, hidden: true }));
+      const items = await screen.findAllByRole('menuitem', { name, hidden: true });
+      await userEvent.click(items[0]);
     };
 
     it('replaces the editor text with the re-read content and keeps the tab clean', async () => {
@@ -245,6 +249,30 @@ describe('SqlTabDetail file actions', () => {
 
       await waitFor(() => expect(actions.reopenTab).toHaveBeenCalledTimes(1));
       expect(view().state.doc.toString()).toBe('select 1');
+    });
+  });
+
+  describe('save with encoding', () => {
+    it('passes this tab id and the chosen encoding to the store', async () => {
+      attachFile();
+      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
+
+      await userEvent.click(screen.getByRole('button', { name: /^Encoding:/ }));
+      const items = await screen.findAllByRole('menuitem', { name: 'UTF-16BE', hidden: true });
+      await userEvent.click(items[1]);
+
+      expect(actions.saveWithEncoding).toHaveBeenCalledTimes(1);
+      expect(actions.saveWithEncoding).toHaveBeenCalledWith(tabId(), 'UTF-16BE');
+      expect(actions.reopenTab).not.toHaveBeenCalled();
+    });
+
+    it('works for a draft tab too', async () => {
+      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Encoding: UTF-8' }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'GBK', hidden: true }));
+
+      expect(actions.saveWithEncoding).toHaveBeenCalledWith(tabId(), 'GBK');
     });
   });
 });

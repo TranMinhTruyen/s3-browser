@@ -84,6 +84,11 @@ function SqlEditor({
           // nên Enter vẫn xuống dòng và Esc không làm gì khi popup đóng. Tab cũng chấp nhận gợi ý.
           autocompletion({ activateOnTyping: true }),
           Prec.high(keymap.of([{ key: 'Tab', run: acceptCompletion }])),
+          // Thả file: để Wails (listener trên document) mở file thành tab mới; trả true để CodeMirror
+          // không tự đọc file và chèn nội dung vào tài liệu đang mở. Kéo thả chữ vẫn do CodeMirror xử lý.
+          EditorView.domEventHandlers({
+            drop: event => event.dataTransfer?.types.includes('Files') ?? false,
+          }),
           EditorView.updateListener.of(update => {
             if (update.docChanged) handlersRef.current.onDocChange?.(update.state.doc.toString());
           }),

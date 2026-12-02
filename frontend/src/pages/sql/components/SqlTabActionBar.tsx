@@ -23,7 +23,7 @@ type SqlTabActionBarProps = {
   /** Đang thực thi truy vấn: Execute bị tắt và nút Cancel được hiển thị. */
   running: boolean;
   onClickCancel: () => void;
-  /** Encoding của file gắn với tab; null là tab nháp (nút encoding bị tắt). */
+  /** Encoding của file gắn với tab; null là tab nháp (menu chỉ có "Lưu với encoding"). */
   fileEncoding: string | null;
   /** File gắn với tab có BOM. */
   fileBom: boolean;
@@ -32,6 +32,8 @@ type SqlTabActionBarProps = {
   onClickSaveAs: () => Promise<boolean>;
   /** Mở lại file với encoding đã chọn. */
   onSelectEncoding: (encoding: string) => void;
+  /** Lưu nội dung đang thấy với encoding đã chọn. */
+  onSaveWithEncoding: (encoding: string) => void;
 };
 
 /** Thanh công cụ của tab SQL: chọn hồ sơ và database, kết nối, thực thi và hủy. */
@@ -55,16 +57,19 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     onClickSave,
     onClickSaveAs,
     onSelectEncoding,
+    onSaveWithEncoding,
   } = props;
   const { t } = useTranslation('sqlTab');
 
   const onClickSaveAsItem = useCallback(() => void onClickSaveAs(), [onClickSaveAs]);
   const onClickEncodingItem = useCallback(
     (e: MouseEvent<HTMLButtonElement>) => {
-      const encoding = e.currentTarget.dataset.encoding;
-      if (encoding) onSelectEncoding(encoding);
+      const { encoding, action } = e.currentTarget.dataset;
+      if (!encoding) return;
+      if (action === 'save') onSaveWithEncoding(encoding);
+      else onSelectEncoding(encoding);
     },
-    [onSelectEncoding]
+    [onSelectEncoding, onSaveWithEncoding]
   );
 
   // Encoding hiện tại không thuộc danh sách thì thêm ở cuối.
@@ -142,25 +147,43 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         </ActionIcon>
       )}
 
-      <Menu position="bottom-end" withinPortal disabled={fileEncoding === null}>
+      <Menu position="bottom-end" withinPortal>
         <Menu.Target>
           <Button
             variant="subtle"
             size="xs"
             ml="auto"
-            disabled={fileEncoding === null}
             aria-label={t('encoding.ariaLabel', { encoding: encodingLabel })}
           >
             {encodingLabel}
           </Button>
         </Menu.Target>
         <Menu.Dropdown>
-          <Menu.Label>{t('encoding.reopenWith')}</Menu.Label>
+          {/* Tab nháp chưa có file để đọc lại nên chỉ có "Lưu với encoding". */}
+          {fileEncoding !== null && (
+            <>
+              <Menu.Label>{t('encoding.reopenWith')}</Menu.Label>
+              {encodings.map(encoding => (
+                <Menu.Item
+                  key={encoding}
+                  data-action="reopen"
+                  data-encoding={encoding}
+                  leftSection={encoding === fileEncoding ? <Check size="1rem" /> : <Box w="1rem" />}
+                  onClick={onClickEncodingItem}
+                >
+                  {encoding}
+                </Menu.Item>
+              ))}
+              <Menu.Divider />
+            </>
+          )}
+          <Menu.Label>{t('encoding.saveWith')}</Menu.Label>
           {encodings.map(encoding => (
             <Menu.Item
               key={encoding}
+              data-action="save"
               data-encoding={encoding}
-              leftSection={encoding === fileEncoding ? <Check size="1rem" /> : <Box w="1rem" />}
+              leftSection={<Box w="1rem" />}
               onClick={onClickEncodingItem}
             >
               {encoding}

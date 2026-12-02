@@ -13,6 +13,8 @@ import (
 const (
 	tabsFileName = "tabs.json"
 	maxTabs      = 100
+	// maxFileEncodings giới hạn số file .sql được nhớ encoding; khớp MAX_FILE_ENCODINGS của frontend.
+	maxFileEncodings = 200
 )
 
 // submoduleTabMng đọc và ghi tabs.json trong thư mục dữ liệu ứng dụng; mu tuần tự hóa thao tác get và save.
@@ -74,6 +76,14 @@ func validateTabState(s models.TabState) error {
 	if _, ok := sqlIDs[s.ActiveSqlTab]; len(s.SqlTabs) > 0 && !ok {
 		return fmt.Errorf("active SQL tab %q is not in the SQL tab list", s.ActiveSqlTab)
 	}
+	if len(s.SqlFileEncodings) > maxFileEncodings {
+		return fmt.Errorf("too many SQL file encodings: %d (max %d)", len(s.SqlFileEncodings), maxFileEncodings)
+	}
+	for path, encoding := range s.SqlFileEncodings {
+		if path == "" || encoding == "" {
+			return errors.New("SQL file encoding has an empty path or encoding")
+		}
+	}
 	return nil
 }
 
@@ -128,6 +138,7 @@ func (m *submoduleTabMng) save(state models.TabState) (invalid, err error) {
 	}
 	state.SqlTabs = current.SqlTabs
 	state.ActiveSqlTab = current.ActiveSqlTab
+	state.SqlFileEncodings = current.SqlFileEncodings
 	if invalid = validateTabState(state); invalid != nil {
 		return invalid, nil
 	}
@@ -145,6 +156,7 @@ func (m *submoduleTabMng) saveSql(input models.SaveSqlTabStateInput) (invalid, e
 	}
 	state.SqlTabs = input.Tabs
 	state.ActiveSqlTab = input.ActiveTab
+	state.SqlFileEncodings = input.FileEncodings
 	if invalid = validateTabState(state); invalid != nil {
 		return invalid, nil
 	}

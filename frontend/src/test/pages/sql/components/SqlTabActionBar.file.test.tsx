@@ -18,6 +18,7 @@ function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}
     onClickSave: vi.fn(async () => true),
     onClickSaveAs: vi.fn(async () => true),
     onSelectEncoding: vi.fn(),
+    onSaveWithEncoding: vi.fn(),
   };
   renderWithProviders(
     <SqlTabActionBar
@@ -67,18 +68,36 @@ describe('SqlTabActionBar file controls', () => {
     expect(onClickSave).not.toHaveBeenCalled();
   });
 
-  it('a draft shows a disabled UTF-8 encoding button that opens no menu', async () => {
+  it('a draft shows an enabled UTF-8 encoding button whose menu only has Save with encoding', async () => {
     setup({ fileEncoding: null, fileBom: true });
 
     const button = screen.getByRole('button', { name: 'Encoding: UTF-8' });
     expect(button).toHaveTextContent('UTF-8');
-    expect(button).toBeDisabled();
+    expect(button).toBeEnabled();
     await userEvent.click(button);
-    expect(screen.queryByRole('menuitem', { hidden: true })).not.toBeInTheDocument();
+
+    const items = await screen.findAllByRole('menuitem', { hidden: true });
+    expect(screen.getByText('Save with encoding')).toBeInTheDocument();
+    expect(screen.queryByText('Reopen with encoding')).not.toBeInTheDocument();
+    expect(items.map(i => i.textContent)).toEqual([...REOPEN_ENCODINGS]);
+    items.forEach(item => {
+      expect(item.querySelector('svg.lucide-check')).toBeNull();
+    });
+  });
+
+  it('a draft: choosing an item calls onSaveWithEncoding only', async () => {
+    const { onSaveWithEncoding, onSelectEncoding } = setup({ fileEncoding: null });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Encoding: UTF-8' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'UTF-16LE', hidden: true }));
+
+    expect(onSaveWithEncoding).toHaveBeenCalledTimes(1);
+    expect(onSaveWithEncoding).toHaveBeenCalledWith('UTF-16LE');
+    expect(onSelectEncoding).not.toHaveBeenCalled();
   });
 
   // jsdom không có layout nên Mantine đặt dropdown `display: none`; truy vấn kèm `hidden` để đọc DOM của menu.
-  it('shows the 9 encodings with a tick on the current one, and a label', async () => {
+  it('a file tab shows both sections with a tick on the current encoding only in the reopen section', async () => {
     setup({ fileEncoding: 'Shift_JIS' });
 
     const button = screen.getByRole('button', { name: 'Encoding: Shift_JIS' });
@@ -87,23 +106,27 @@ describe('SqlTabActionBar file controls', () => {
 
     const items = await screen.findAllByRole('menuitem', { hidden: true });
     expect(screen.getByText('Reopen with encoding')).toBeInTheDocument();
-    expect(items.map(i => i.textContent)).toEqual([...REOPEN_ENCODINGS]);
-    items.forEach(item => {
+    expect(screen.getByText('Save with encoding')).toBeInTheDocument();
+    const n = REOPEN_ENCODINGS.length;
+    expect(items.map(i => i.textContent)).toEqual([...REOPEN_ENCODINGS, ...REOPEN_ENCODINGS]);
+    items.forEach((item, i) => {
       const ticked = item.querySelector('svg.lucide-check') !== null;
-      expect(ticked).toBe(item.textContent === 'Shift_JIS');
+      expect(ticked).toBe(i < n && item.textContent === 'Shift_JIS');
     });
   });
 
-  it('adds an encoding that is not in the list as a 10th ticked item', async () => {
+  it('adds an encoding that is not in the list at the end of both sections', async () => {
     setup({ fileEncoding: 'windows-1251' });
 
     await userEvent.click(screen.getByRole('button', { name: 'Encoding: windows-1251' }));
 
     const items = await screen.findAllByRole('menuitem', { hidden: true });
-    expect(items).toHaveLength(10);
-    const last = items[9];
-    expect(last).toHaveTextContent('windows-1251');
-    expect(last.querySelector('svg.lucide-check')).toBeInTheDocument();
+    const n = REOPEN_ENCODINGS.length;
+    expect(items).toHaveLength((n + 1) * 2);
+    expect(items[n]).toHaveTextContent('windows-1251');
+    expect(items[n].querySelector('svg.lucide-check')).toBeInTheDocument();
+    expect(items[2 * n + 1]).toHaveTextContent('windows-1251');
+    expect(items[2 * n + 1].querySelector('svg.lucide-check')).toBeNull();
     expect(within(items[0]).queryByText('windows-1251')).not.toBeInTheDocument();
   });
 
@@ -113,13 +136,23 @@ describe('SqlTabActionBar file controls', () => {
     expect(screen.getByRole('button', { name: 'Encoding: UTF-8 with BOM' })).toHaveTextContent('UTF-8 with BOM');
   });
 
-  it('choosing an item reports that encoding', async () => {
-    const { onSelectEncoding } = setup({ fileEncoding: 'UTF-8' });
+  it('reopen section calls onSelectEncoding, save section calls onSaveWithEncoding', async () => {
+    const { onSelectEncoding, onSaveWithEncoding } = setup({ fileEncoding: 'UTF-8' });
 
     await userEvent.click(screen.getByRole('button', { name: 'Encoding: UTF-8' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'GBK', hidden: true }));
+    const reopenItems = await screen.findAllByRole('menuitem', { name: 'GBK', hidden: true });
+    await userEvent.click(reopenItems[0]);
 
     expect(onSelectEncoding).toHaveBeenCalledTimes(1);
     expect(onSelectEncoding).toHaveBeenCalledWith('GBK');
+    expect(onSaveWithEncoding).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Encoding: UTF-8' }));
+    const saveItems = await screen.findAllByRole('menuitem', { name: 'GBK', hidden: true });
+    await userEvent.click(saveItems[1]);
+
+    expect(onSaveWithEncoding).toHaveBeenCalledTimes(1);
+    expect(onSaveWithEncoding).toHaveBeenCalledWith('GBK');
+    expect(onSelectEncoding).toHaveBeenCalledTimes(1);
   });
 });

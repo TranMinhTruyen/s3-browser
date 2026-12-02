@@ -42,6 +42,7 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
   const openFilesDialog = useSqlTabStore(s => s.openFilesDialog);
   const saveTab = useSqlTabStore(s => s.saveTab);
   const reopenTab = useSqlTabStore(s => s.reopenTab);
+  const saveWithEncoding = useSqlTabStore(s => s.saveWithEncoding);
   // Chỉ ánh xạ id -> tên để profile đổi nhưng tên không đổi sẽ không khiến mọi tab render lại.
   const profileNames = useDbProfileStore(useShallow(selectProfileNames));
   const isConnected = useDbProfileStore(s => !!(selectedProfileId && s.dbProfiles[selectedProfileId]?.isConnected));
@@ -177,6 +178,10 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
 
   const onClickSave = useCallback(() => saveTab(tabId, 'save'), [saveTab, tabId]);
   const onClickSaveAs = useCallback(() => saveTab(tabId, 'saveAs'), [saveTab, tabId]);
+  const onSaveWithEncoding = useCallback(
+    (encoding: string) => void saveWithEncoding(tabId, encoding),
+    [saveWithEncoding, tabId]
+  );
 
   // Store đã đặt query bằng nội dung mới nên onDocChange thấy giá trị bằng nhau và bỏ qua; file không bị đánh dấu chưa lưu.
   const onSelectEncoding = useCallback(
@@ -231,6 +236,7 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
         onClickSave={onClickSave}
         onClickSaveAs={onClickSaveAs}
         onSelectEncoding={onSelectEncoding}
+        onSaveWithEncoding={onSaveWithEncoding}
       />
 
       <Divider />

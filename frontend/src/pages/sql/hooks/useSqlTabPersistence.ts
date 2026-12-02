@@ -34,7 +34,8 @@ export function useSqlTabPersistence(enabled: boolean): void {
       if (
         state.activeTab !== previous.activeTab ||
         state.tabList !== previous.tabList ||
-        state.queryByTab !== previous.queryByTab
+        state.queryByTab !== previous.queryByTab ||
+        state.fileEncodings !== previous.fileEncodings
       ) {
         schedule();
       }

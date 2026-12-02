@@ -65,6 +65,7 @@
   },
   "encoding": {
     "reopenWith": "Mở lại với encoding",
+    "saveWith": "Lưu với encoding",
     "withBom": "{{encoding}} có BOM",
     "ariaLabel": "Encoding: {{encoding}}"
   },

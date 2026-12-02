@@ -65,6 +65,7 @@
   },
   "encoding": {
     "reopenWith": "Mit Kodierung erneut öffnen",
+    "saveWith": "Mit Kodierung speichern",
     "withBom": "{{encoding}} mit BOM",
     "ariaLabel": "Kodierung: {{encoding}}"
   },

@@ -38,4 +38,6 @@ type TabState struct {
 	ActiveTab    string       `json:"activeTab"`
 	SqlTabs      []SqlTabItem `json:"sqlTabs,omitempty"`
 	ActiveSqlTab string       `json:"activeSqlTab,omitempty"`
+	// SqlFileEncodings là encoding đã chọn cho từng file .sql, dùng khi file chỉ có ASCII nên không dò được.
+	SqlFileEncodings map[string]string `json:"sqlFileEncodings,omitempty"`
 }
