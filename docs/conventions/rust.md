@@ -19,6 +19,18 @@
 - ctx Go bị huỷ → `s3b_cancel`; Rust trả mã `cancelled` → Go trả `Result=false` im lặng.
 - Lỗi từ Rust có mã ổn định; Go map sang message code dạng `DBE<NNN>` trong `modules/db/module.go`, đủ key 7 ngôn ngữ trong `ipcMessage.json`.
 
+## Hiệu năng và bộ nhớ
+
+Áp dụng cho mọi code Rust (`s3b_db.dll`, `s3b_file.dll`).
+
+- **Ưu tiên hiệu năng tối đa và RAM thấp nhất.** Khi hai mục tiêu mâu thuẫn thì **giữ RAM thấp trước**; chỉ đổi thêm RAM khi không đạt mục tiêu thời gian và có số đo trước/sau chứng minh.
+- RAM không được tăng theo kích thước kết quả hay file: xử lý dạng stream/theo trang, đọc/ghi file qua buffer cỡ cố định (`BufReader`/`BufWriter`), không đọc cả file hay cả kết quả vào RAM.
+- Tránh cấp phát thừa: mượn (`&str`, `&[u8]`, `Cow`) thay vì `clone`/`to_string`; `with_capacity` khi biết trước cỡ; tái dùng buffer trong vòng lặp (`clear()` thay vì tạo mới); không tạo `Vec`/`String` trung gian chỉ để chuyển tiếp.
+- Ghi JSON thẳng vào buffer đầu ra (serialize trực tiếp), không dựng `serde_json::Value` trung gian cho dữ liệu dòng.
+- Giải phóng sớm: drop cursor, connection, buffer lớn ngay khi xong; cache/pool phải có giới hạn cỡ; buffer đã phình to sau một lần dùng lớn thì `shrink_to_fit` hoặc bỏ.
+- Bộ nhớ trả qua FFI luôn được giải phóng bằng `s3b_free` của chính DLL đó, không giữ bản sao phía Rust sau khi trả.
+- Thay đổi đường dữ liệu nóng (đọc dòng, export/import) phải kèm số đo thời gian và RAM đỉnh trước/sau.
+
 ## Driver
 
 - **Ưu tiên hiệu năng tối đa.** Mục tiêu: `elapsedMs` của Rust cho trang 10.000 dòng (~2 MB JSON) **< 40 ms, nhắm < 20 ms**, đo bằng bản release, không chạy dưới debugger (debugger bật debug heap của Windows làm cấp phát chậm ~10 lần), với DB cài trên máy local (DB trong Docker Desktop có sàn mạng ~24 ms nên chỉ dùng để so sánh trước/sau). Thay đổi đường đọc dòng phải kèm số đo trước/sau và golden test giữ nguyên kết quả.
