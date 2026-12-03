@@ -6,6 +6,8 @@
 > 3. **Tối ưu (R3 trước, rồi R2, Q13=A)**: chỉ làm các task đã được duyệt ở giai đoạn 2.
 >
 > **Trạng thái (cập nhật 2026-11-25, cuối giai đoạn 2).** Giai đoạn 1 đã có số đo nền **trước R4** (commit `eae30fe`, `sprints/sprint-20/measurements.md`). Người dùng đã trả lời Q14, Q27–Q33 (2026-11-25): mục tiêu tham vọng Q14=B nhưng **không reload** (Q29=A), chỉ dùng GC và cờ WebView2; điểm nào không đạt thì báo rõ kèm số đo và nguyên nhân, không coi là lỗi sprint. Đã bỏ N1, N2, B5, `FreeOSMemory` của B4 (Q30=A) và F3 (reload, Q29=A). Danh sách task cuối ở mục 6 "Giai đoạn 3". **Điều kiện bắt đầu giai đoạn 3:** người dùng merge PR #54 và #55 → lượt **M1** đo nền sau R4 bằng `test-env/mem-bench-all.ps1 -Runs 3` → mới làm task giai đoạn 3. **Chưa bắt đầu task nào của giai đoạn 3.**
+>
+> **R5f (file `.sql`, = R5 của `requirement.md`)**: mục 11, thêm 2026-12-01, trạng thái **SẴN SÀNG** (Q35–Q38 đã trả lời). Task, test, RG, checklist ở `plan/sql_file_native.md` và `plan/sql_file_io.md`.
 
 ## 1. Tóm tắt yêu cầu
 - R1: Công cụ đo RAM chạy lại được. Đo Private Working Set của **cả cây process** (process Go có nạp `s3b_db.dll`, cùng mọi process `msedgewebview2.exe` con cháu của app), ghi riêng Go heap/runtime, DLL Rust, WebView2 (browser, renderer, GPU, utility) và JS heap. Đo 6 kịch bản a–f trên bản release, mỗi kịch bản 3 lần lấy trung vị. Đo A5:SQL Mk-2 và Navicat cùng cách. Số đo ghi vào báo cáo sprint kèm cách chạy lại. Theo Q21=B, R1 đo luôn số nền cho ngưỡng Q10: thời gian restore từ thu nhỏ tới khi UI vẽ xong, và thao tác đầu sau idle (cuộn list 10.000 object, mở tab).
@@ -403,6 +405,7 @@ Tên branch chưa kiểm với remote (planner không có Bash). `git-flow` ph�
 | SP-20/idle_memory_trim | R3 | B3, B4, F1 | Giai đoạn 3, sau M1b, làm trước R2 (Q13=A). **Chỉ tạo khi có task qua cổng**: B3 (G-flag hoặc G-gc), F1 (G-gc), B4 (G-gc và G-vis). Sinh lại bindings chỉ khi có B4. Không task nào thì không tạo branch |
 | SP-20/memory_tuning | R2 | F2, B6 | Giai đoạn 3, sau R3. **Chỉ tạo khi có task qua cổng**: F2 (G-dom), B6 (chỉ khi người dùng duyệt sau G-fetchall). F2 và F1 cùng sửa `MainLayout.tsx` ở đoạn khác nhau (F1 thêm một dòng gọi hook, F2 sửa logic `visited`): branch tách từ release không chờ merge nên có thể conflict nhỏ. Không task nào thì không tạo branch |
 | SP-20/postgres_navicat_tree | R5 (= R4 `requirement.md`) | N3, N4, B8, B9, B10, F4–F9 | RG-N3-*, RG-N4-01, RG-B8-01, RG-B9-*, RG-B10-01, RG-F4..F9-* | Thêm 2026-11-29, chi tiết ở mục 9.9. Làm trước và độc lập với giai đoạn 3 của R1–R3 |
+| SP-20/sql_file_native, SP-20/sql_file_io | R5f (= R5 `requirement.md`) | N5, N6, B11; B12–B14, F10–F15 | Thêm 2026-12-01, chi tiết ở mục 11.5 và `plan/sql_file_native.md`, `plan/sql_file_io.md`. Độc lập với R1–R3 |
 
 ## 6. Thứ tự thực hiện (luôn tuần tự, xong branch này mới sang branch sau)
 **Giai đoạn 1: đo nền** (Q20 đã đổi 2026-11-23, Q23 không còn cần bù; không còn câu hỏi chờ; B2, B1d, B1b, B1a, B1c làm được ngay)
@@ -1475,5 +1478,262 @@ Mã confirm mới (FE, `components/modals/confirmModal.json` → `confirmCode`):
 - Mục 8 "Hợp đồng FFI"/"Phân lớp Rust": thêm method `listDatabases` (chỉ PG) và ghi rằng `schemaTree`/`tableInfo`/`tableRows` nay chạy cho SQLite và PostgreSQL. Agent không tự sửa `CLAUDE.md`.
 - Mục 9 (Frontend): đề xuất ghi quy tắc "args IPC của SQLite không có key `database`; PG thêm `database` khi khác DB đăng nhập" nếu người dùng muốn giữ cho sprint-21 R1.
 
+## 11. R5f: Nhập/xuất file `.sql`, kéo thả mở tab, `s3b_file.dll` (= R5 trong `requirement.md`)
+
+> Thêm ngày 2026-12-01. Nhãn **R5f** = R5 của `requirement.md` (file `.sql`); không nhầm với "R5" ở mục 9 (= R4 của requirement, PostgreSQL). Độc lập với R1–R3. Trạng thái: **SẴN SÀNG** (Q35–Q37 trả lời 2026-12-01). Hợp đồng ở 11.4; task N/B/F, test, RG, checklist ở [plan/sql_file_native.md](plan/sql_file_native.md) (N5, N6, B11) và [plan/sql_file_io.md](plan/sql_file_io.md) (B12–B14, F10–F15). Mã đã dùng: Q35–Q38, D1–D33, N5–N6, B11–B14, F10–F15, rủi ro 50–62, confirm `C000016`–`C000017`, message `DBE018`–`DBE022`.
+
+### 11.0 Tóm tắt yêu cầu
+- R5f: toolbar tab SQL có nút Open, Save (menu cạnh Save có Save as); phím `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S`.
+- Open: hộp thoại native lọc `*.sql`, chọn nhiều file; mỗi file một tab mới, tên tab = tên file, **luôn chưa gắn connection**; file > 10 MB báo lỗi; file đã mở ở tab khác thì chỉ chuyển tới tab đó.
+- Encoding: tự dò (UTF-8 có/không BOM, UTF-16 theo BOM, Shift_JIS, EUC-JP, GBK, Big5, windows-1252, windows-1258); tab hiện encoding; "Mở lại với encoding"; lưu giữ encoding của tab (tab chưa có file lưu UTF-8 không BOM); ký tự không mã hoá được thì báo lỗi, gợi ý Save as UTF-8, không ghi mất ký tự.
+- Kéo thả: ở chế độ SQL thả một/nhiều `.sql` vào bất kỳ đâu trong cửa sổ → mỗi file một tab; file khác bị bỏ qua và báo; chế độ S3 giữ nguyên upload.
+- Save: tab có file → `Ctrl+S` ghi đè đúng file; tab chưa có file hoặc Save as → hộp thoại lưu (mặc định `.sql`); lưu xong tab mang đường dẫn mới, tên tab đổi theo. File bị sửa/xoá bên ngoài chỉ kiểm khi `Ctrl+S` và hỏi ghi đè hay Save as.
+- Tab có thay đổi chưa lưu ra file hiện dấu; đóng tab đó hỏi Lưu / Không lưu / Huỷ.
+- Chia lớp: `s3b_file.dll` riêng (`chardetng` + `encoding_rs`, không tokio, không driver) đọc, dò, giải/mã hoá, kiểm sửa ngoài, ghi file; phần FFI chung (`s3b_call`, `s3b_free`, đóng gói JSON, `catch_unwind`) thành crate dùng chung trong Cargo workspace, `s3b_db.dll` dùng lại. Mở file không nạp `s3b_db.dll`. Go chỉ làm hộp thoại, nhận thả, nạp `s3b_file.dll` lười, chuyển nguyên kết quả Rust. Build/NSIS/portable có thêm `s3b_file.dll`. Lỗi đọc/ghi báo bằng message code.
+- Workspace nhớ đường dẫn file của tab; mở lại app mà file đã bị xoá thì tab giữ nội dung và báo file không còn.
+- Chuỗi mới đủ 7 ngôn ngữ, đúng ở 3 cỡ giao diện.
+
+### 11.1 Hiện trạng và phân tích tác động
+#### 11.1.1 Hiện trạng (từ `investigation.md` mục 1.1, đã đọc lại các dòng được trỏ)
+- Rust: `rust/Cargo.toml` là **một package** `s3b_db` (`cdylib`+`rlib`), chưa có `[workspace]`; `[profile.release] panic = "unwind"` ([Cargo.toml:38-40](../../rust/Cargo.toml)); `rust/.cargo/config.toml` đặt `crt-static`. 4 export ở [ffi.rs:29-95](../../rust/src/ffi.rs): phần dùng chung được là thân `s3b_call` (kiểm null, copy request, `Box::into_raw`, `catch_unwind`) và `s3b_free`; `s3b_init` gắn tokio + TLS, `s3b_cancel` gắn `registry`. `Request`, `DbError`, `DbResult`, `ok_response`, `error_response` ở [protocol/mod.rs:27-94](../../rust/src/protocol/mod.rs); `parse_params`, `missing_field` ở [dispatch.rs:21-52](../../rust/src/dispatch.rs) (không phụ thuộc DB). `#[global_allocator]` mimalloc ở [lib.rs:25-26](../../rust/src/lib.rs). `encoding_rs` chỉ có gián tiếp trong `Cargo.lock`, `chardetng` chưa có.
+- Go: [native_windows.go:15-82](../../internal/modules/db/native_windows.go) `const dllName = "s3b_db.dll"`, `loadNative()` bắt buộc đủ 4 symbol và gọi `s3b_init`; [submodule_native_mng.go:50-178](../../internal/modules/db/submodule_native_mng.go) nạp lười (`get`), `callNativeRaw` (tách nhanh theo `okPrefix`), `callNative[T]`; `failCall` (247-277) map `loadError` → `DBE009` ("s3b_db.dll") nên không dùng nguyên văn cho DLL thứ hai. `NewModule` ([module.go:97-110](../../internal/modules/db/module.go)) là nơi duy nhất tạo `submoduleNativeMng`. Mẫu hộp thoại: `chooseFile` ([submodule_profile_mng.go:256-278](../../internal/modules/db/submodule_profile_mng.go)), `pickPaths` nhiều file ([submodule_uploader_mng.go:56-64](../../internal/modules/bucket/submodule_uploader_mng.go)), `chooseSavePath` ([profile/submodule_file_mng.go:113-122](../../internal/modules/profile/submodule_file_mng.go)); `DBE013` = "Cannot open the file dialog.". Package `db` chưa có `events.go`.
+- Kéo thả: một listener [main.go:150](../../main.go) → `BucketHandler.FilesDropped` → `handleDrop` ([submodule_uploader_drop.go:35-56](../../internal/modules/bucket/submodule_uploader_drop.go)): bỏ qua khi không có vùng thả; `data-tab-id` rỗng thì **không phát gì** (dòng 51-56) và không mở rộng thư mục trước kiểm này. Chế độ chỉ có ở FE ([MainLayout.tsx:67-82](../../frontend/src/components/layouts/MainLayout.tsx)); workspace đã thăm vẫn mount (`display:none`). Vùng thả S3 là `Paper` của [TabDetail.tsx:306-315](../../frontend/src/pages/s3/components/TabDetail.tsx); overlay `.dropZone:global(.file-drop-target-active)` ở `pages/s3/object/page.module.css:23-28`.
+- FE tab SQL: [sqlTabStore.ts](../../frontend/src/pages/sql/stores/sqlTabStore.ts) `SqlTab = {profileId, database, table?}` (13-18); `setQuery` (105-115) bỏ qua khi giá trị không đổi; `closeTab` (117-128) chỉ hỏi khi bảng chưa commit (`C000012`); `serializeTabs`/`restoreTabs` (255-287) chỉ lưu `{id, profileId, database?, query}`. `onDocChange` của [SqlEditor.tsx:87-89](../../frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx) gọi **đồng bộ** `setQuery` với `doc.toString()` mỗi lần đổi; keymap chỉ có `Ctrl-q/f/e`. [SqlTabDetail.tsx:173-235](../../frontend/src/pages/sql/components/SqlTabDetail.tsx) gốc là một `Paper`; `initialDoc` lấy từ store một lần (dòng 70). [SqlTabLabel.tsx:31-36](../../frontend/src/pages/sql/components/SqlTabLabel.tsx) hiện `StatusDot` + tên profile hoặc "New query". [SqlTabActionBar.tsx:44-90](../../frontend/src/pages/sql/components/SqlTabActionBar.tsx) (props 8-24; đọc lại 2026-12-01) một `Group`: Combobox profile, Combobox database, Connect, Execute, Cancel. `ConfirmModal` chỉ 2 nút, 16 nơi gọi. Persistence: [useSqlTabPersistence.ts:17-41](../../frontend/src/pages/sql/hooks/useSqlTabPersistence.ts) `JSON.stringify` toàn bộ state mỗi lần lưu (debounce 500 ms); Go [submodule_tab_mng.go:13-75](../../internal/modules/setting/submodule_tab_mng.go) `maxTabs = 100` cho tab SQL, vượt thì từ chối lưu.
+- Đóng gói: [build/Taskfile.yml:171-200](../../build/Taskfile.yml) `build:dll`/`copy:dll` ghi cứng `s3b_db.dll`, `sources` chỉ `rust/src/**/*.rs`; NSIS `-DARG_DB_DLL` ([build/windows/Taskfile.yml:182-184](../../build/windows/Taskfile.yml)) + `File "${ARG_DB_DLL}"` ([project.nsi:127](../../build/windows/nsis/project.nsi)); portable đi qua `copy:dll`. `frontend/e2e/server.mjs:13-26` chép exe + `s3b_db.dll`. CI `quality.yml` chạy `cargo clippy --all-targets` trong `rust/`.
+- Chưa xác minh (giữ nhãn của báo cáo): `chardetng` phân biệt windows-1258 với windows-1252; `AddFilter("*.sql")` của hộp thoại Open/Save trên Windows thật; kích thước `tabs.json` khi có file 10 MB.
+
+#### 11.1.2 Bảng tác động (symbol đang có bị sửa)
+Branch dự kiến (xem 11.3 D1): **N** = `SP-20/sql_file_native`, **IO** = `SP-20/sql_file_io`.
+
+| Symbol | Vị trí | Loại thay đổi | Nơi gọi (trực tiếp → gián tiếp) | Test sẵn có | Rủi ro | Branch |
+|---|---|---|---|---|---|---|
+| `s3b_call`, `s3b_free` | rust/src/ffi.rs:47,87 | chỉ nội bộ (thân gọi crate `s3b_ffi`; chữ ký C giữ nguyên) | Go `nativeLib.call` → `callNativeRaw` → mọi method `DbHandler` | `rust/tests/ffi_protocol.rs`, `rust/tests/common/mod.rs` | medium | N |
+| `s3b_init`, `s3b_cancel` | ffi.rs:29,78 | chỉ nội bộ (lấy hằng mã trả về từ `s3b_ffi`) | `loadNative`; goroutine huỷ ở `callNativeRaw` | `ffi_protocol.rs`, `ffi_uninit.rs`, `ffi_tls.rs`, `postgres_cancel_race.rs` | low | N |
+| `Request`, `DbError`, `DbResult`, `ok_response`, `error_response` | protocol/mod.rs:27-94 | di chuyển sang `s3b_ffi`, `s3b_db::protocol` re-export (đường dẫn import cũ giữ nguyên) | `dispatch.rs`, `drivers/**`, `examples/db_bench/**`, tests | `rust/tests/unit/protocol/mod.rs`, `ffi_protocol.rs`, toàn bộ `cargo test` | medium | N |
+| `parse_params`, `missing_field` | dispatch.rs:21-52 | di chuyển sang `s3b_ffi`, `dispatch.rs` import lại | `route` | `rust/tests/unit/dispatch.rs` | medium | N |
+| `rust/Cargo.toml` | 1-56 | thêm `[workspace]`, phụ thuộc `s3b_ffi` | `build:dll`, CI `quality.yml`, `rust-cache` | `cargo test` | medium | N |
+| `build:dll`, `copy:dll`; `-DARG_DB_DLL`/`File` NSIS | build/Taskfile.yml:171-200; windows/Taskfile.yml:182-184; project.nsi:127 | hành vi (build và chép thêm `s3b_file.dll`) | `windows:build:native`, `build:debug`, `build:portable`, `windows:package` → CI release/pre-release/mem-bench | không có | medium | N |
+| `dllName`, `loadNative`, `nativeLib.cancel` | internal/modules/db/native_windows.go:15-82; native_other.go:7-9 | chỉ nội bộ (tham số hoá tên DLL và tập symbol; `s3b_db.dll` giữ nguyên 4 symbol + `s3b_init`) | `NewModule` (module.go:98) → `NewApp` → mọi handler SQL | Go: không có (test tạm) | medium | IO |
+| `NewModule` | module.go:97-110 | hành vi (thêm submodule file + instance native thứ hai, nạp lười) | `NewApp` (app.go:63) | không có | low | IO |
+| `SqlTabItem`, `validateTabState` | models/setting/tab_output.go:16-22; submodule_tab_mng.go:37-75 | chữ ký model (thêm field `file` omitempty) + thêm nhánh kiểm | `SettingHandler.SaveSqlTabState/GetTabState` → FE `sqlTabPersistence.ts` | FE `sqlTabStore*.test.ts`, `SqlWorkspace.test.tsx` | medium | IO |
+| listener `WindowFilesDropped` | main.go:150 | hành vi (một listener gọi cả bucket và db) | cửa sổ chính → `TabDetail.tsx`/`UploadPickerModal.tsx` (S3) | FE `useFilesDroppedUpload.test.tsx` | high (S3 thả phải giữ nguyên) | IO |
+| `SqlTab`, `setQuery`, `closeTab`, `serializeTabs`, `restoreTabs` | sqlTabStore.ts:13-18,105-128,255-287 | hành vi + type | `SqlTabDetail`, `TabStrip` (closeTab), `useSqlTabPersistence`, `sqlTabPersistence`, `SqlWorkspace`, `DbProfiles*`, `TableStructureDetail`, `useSqlRunner` | `sqlTabStore.test.ts`, `.dirty`, `.query`, `.tables`, `TabStrip.test.tsx`, `SqlWorkspace.test.tsx` | high | IO |
+| `SqlTabActionBar` (props) | SqlTabActionBar.tsx:8-24 | chữ ký props (thêm) | `SqlTabDetail.tsx:175` | `SqlTabActionBar.test.tsx` | medium | IO |
+| `SqlTabDetail` | SqlTabDetail.tsx:32-236 | hành vi (phím tắt, nút file, mở lại encoding) | `SqlTabPage` | `SqlTabDetail.test.tsx`, `SqlTabDetailGuards.test.tsx` | medium | IO |
+| `SqlTabLabel` | SqlTabLabel.tsx:14-37 | hành vi (tên file, dấu chưa lưu) | `SqlTabPage.tsx:17` → `TabStrip` | `SqlTabLabel.test.tsx` | low | IO |
+| `SqlWorkspace` | SqlWorkspace.tsx:20-37 | hành vi (kiểm file còn không sau restore, nghe event thả) | `MainLayout` | `SqlWorkspace.test.tsx` | medium | IO |
+| `MainLayout` | MainLayout.tsx:115 (`AppShell`) | hành vi (vùng thả khi `mode === 'SQL'`) | `App` | `test/components/layouts/MainLayout*.test.tsx` | medium | IO |
+| `frontend/e2e/server.mjs` | 13-26 | chép thêm `s3b_file.dll` | e2e Playwright, `qa-tester` | e2e | low | IO |
+
+Không sửa nhưng phải giữ: `handleDrop`/`dropFiles` của bucket (thả SQL không có `data-tab-id` nên bị bỏ qua, xem 11.3 D8), `ConfirmModal` (16 nơi gọi), `TabStrip`/`SortableTab`, `SqlEditor`, `useFilesDroppedUpload`, `dbProfileStore`, `dbTreeStore`, `Module.Loaded()`/`memprobe` (chỉ báo `s3b_db.dll`).
+
+#### 11.1.3 Chọn Go/Rust
+| Chức năng | Lớp | Lý do |
+|---|---|---|
+| Đọc file ≤ 10 MB, dò encoding, giải mã, mã hoá, kiểm sửa ngoài, ghi file, kiểm file còn không | Rust `s3b_file.dll` | Dữ liệu lớn (10 MB) và nặng CPU (dò `chardetng`, chuyển mã); yêu cầu đã chốt (`go.md` mục Chọn Go hay Rust) |
+| Hộp thoại Open/Save, nhận thả, lọc đuôi `.sql`, nạp DLL lười, map lỗi sang message | Go `internal/modules/db` | Nhẹ, cần API Wails; yêu cầu đã chốt |
+| Chống tab trùng, dấu chưa lưu, hỏi khi đóng/ghi đè, phím tắt, hiển thị | FE | Trạng thái UI |
+
+### 11.2 Câu hỏi
+| # | Câu hỏi | Phương án | Đề xuất | Trả lời |
+|---|---|---|---|---|
+| Q35 | Encoding đang dùng của tab hiện ở đâu và "Mở lại với encoding" đặt ở đâu? | A: nút chữ (ví dụ `Shift_JIS`) ở cuối bên phải toolbar tab SQL, bấm mở menu danh sách encoding để mở lại; tab chưa có file hiện `UTF-8` và bị tắt<br>B: thanh trạng thái mỏng dưới editor (trên vùng kết quả) hiện đường dẫn file và encoding, bấm encoding mở menu<br>C: không hiện thường trực; menu cạnh nút Save có mục "Encoding: X" mở menu con | A | **A** (2026-12-01): nút chữ cuối bên phải toolbar tab SQL, bấm mở menu; tab chưa có file hiện `UTF-8` và nút tắt |
+| Q36 | Tab SQL **không** mở từ file (tab nháp) có nội dung thì có hiện dấu chưa lưu và hỏi khi đóng không? Hiện nay đóng tab nháp là đóng ngay | A: chỉ tab gắn file mới có dấu và hỏi; tab nháp giữ hành vi cũ<br>B: tab nháp có nội dung khác rỗng cũng có dấu và hỏi Lưu/Không lưu/Huỷ (Lưu mở hộp thoại Save as) | A | **B** (2026-12-01): cả tab nháp có nội dung cũng có dấu và hỏi khi đóng; Lưu mở Save as (đổi hành vi cũ). Định nghĩa "chưa lưu" ở D26 |
+| Q37 | Dò ra encoding ngoài 9 encoding của yêu cầu (ví dụ windows-1251 tiếng Nga, EUC-KR tiếng Hàn) thì làm gì? | A: dùng luôn encoding dò được (mọi encoding `encoding_rs` hỗ trợ), hiện đúng tên; menu "Mở lại với" là 9 encoding của yêu cầu cộng encoding hiện tại<br>B: chỉ dùng 9 encoding; dò ra encoding khác thì đọc bằng windows-1252, người dùng tự mở lại<br>C: danh sách cố định 11 encoding (thêm windows-1251, EUC-KR); ngoài danh sách thì như B | A | **A** (2026-12-01): dùng encoding dò được, hiện đúng tên; menu "Mở lại với" = 9 encoding + encoding hiện tại (D28) |
+| Q38 | (Review vòng 1 P1, `SP-20/sql_file_native`) `readFile` 10 MB tự dò mất ~470 ms (mục tiêu 300 ms), ~95% ở `chardetng` quét cả file. Dò thế nào? | A: `chardetng` chỉ nạp cửa sổ 1 MiB bắt đầu từ đầu dòng chứa byte đầu tiên `>= 0x80` hoặc ESC; ~100–130 ms, đúng cả khi chữ Nhật/Trung nằm sau > 1 MiB ASCII<br>B: cửa sổ 1 MiB từ đầu file; cùng tốc độ, file có > 1 MiB ASCII đầu bị dò thành `windows-1252`<br>C: giữ dò cả file, đổi mục tiêu thành ≤ 500 ms | A | **A** (2026-12-01): cửa sổ 1 MiB từ đầu dòng chứa byte non-ASCII/ESC đầu tiên (D6, §11.4.1); mục tiêu `readFile` 10 MB tự dò ≤ 200 ms |
+
+Điểm 1–14 ở mục 10 của `investigation.md`: 1, 2, 3, 4, 5, 6 (tab có file), 7, 8, 9, 11, 13, 14 tự quyết ở 11.3; 6 (tab nháp) → Q36; 10 → Q35; 12 → 11.3 D24. Q37 là điểm mới khi rà biên encoding.
+
+### 11.3 Quyết định kỹ thuật
+- **D1 Hai branch, tuần tự**: `SP-20/sql_file_native` (workspace, crate `s3b_ffi`, crate `s3b_file`, refactor `s3b_db` dùng `s3b_ffi`, đóng gói build/NSIS bởi `go-backend` như B1 sprint-19) rồi `SP-20/sql_file_io` (Go + bindings + FE + `e2e/server.mjs`). Không tách Go và FE: FE cần binding do Go sinh, tách thì branch FE không qua `tsc` khi PR Go chưa merge. Branch IO không phụ thuộc code Rust lúc build (Go nạp DLL lúc chạy, test Go mock `nativeCaller`); chỉ test tay cần `s3b_file.dll` của branch N — căn cứ: process.md B3.5/B4, `CLAUDE.md` mục 4 luật 2.
+- **D2 Bố cục workspace**: giữ package `s3b_db` ở gốc `rust/` (không dời `src/`, `tests/`, `examples/`) và thêm `[workspace] members = ["crates/s3b_ffi", "crates/s3b_file"]`, `default-members = [".", "crates/s3b_ffi", "crates/s3b_file"]` để `cargo build/test/clippy` trong `rust/` phủ cả 3 crate (CI `quality.yml` và `rust-cache workspaces: rust` không phải sửa). `[profile.release] panic = "unwind"` ở gốc áp cho mọi crate; `rust/.cargo/config.toml` (`crt-static`) và `Cargo.lock` dùng chung; DLL ra cùng `rust/target/x86_64-pc-windows-msvc/release/` — căn cứ: investigation 1.1(a), 1.1(f); memory 2026-11-17.
+- **D3 Crate `s3b_ffi`** (`rust/crates/s3b_ffi`, chỉ `rlib`): hằng `OK`, `ERR_ARG`, `ERR_PANIC`; `unsafe fn call(req_ptr, req_len, out_ptr, out_len, handler: fn(Vec<u8>) -> Vec<u8>) -> i32` (kiểm null, copy, `catch_unwind`, `Box::into_raw`); `unsafe fn free(ptr, len)`; `Request<'a>`, `ApiError {code, message}` (+ `new`, `internal`), `ApiResult<T>`, `ok_response`, `error_response`, `parse_params`, `missing_field`, hằng `INVALID_REQUEST`, `INTERNAL`. Hàm `#[no_mangle]` **không** đặt trong `s3b_ffi`; mỗi DLL giữ `s3b_call`/`s3b_free` một dòng gọi `s3b_ffi`. `s3b_db::protocol` re-export (`pub use`) và `pub type DbError = ApiError; pub type DbResult<T> = ApiResult<T>` để mọi import `s3b_db::protocol::{DbError, ok_response, error_response}` và test cũ không đổi; `ERR_INIT`, `s3b_init`, `s3b_cancel`, mã lỗi DB ở lại `s3b_db` — căn cứ: yêu cầu "không chép code", investigation 1.3 (16 chỗ `s3b_db::` trong tests).
+- **D4 `s3b_file.dll`** (`rust/crates/s3b_file`, `cdylib`+`rlib`): chỉ export `s3b_call`, `s3b_free`; xử lý đồng bộ, không tokio, không mimalloc (mỗi DLL mimalloc có heap riêng, R5f không có cấp phát nhỏ dày; giữ RAM thấp theo mục tiêu sprint), không `s3b_cancel` (đọc/ghi ≤ 10 MB cục bộ, không có điểm huỷ). Phụ thuộc: `s3b_ffi`, `serde`, `serde_json`, `encoding_rs`, `chardetng` (crate thuần Rust, MIT/Apache) — căn cứ: requirement R5 dòng "Chia lớp", R6 (bỏ tách DLL vì mỗi DLL có runtime/heap riêng).
+- **D5 Method của `s3b_file`** (hợp đồng chi tiết ở 11.4.1): `readFile {path, encoding?}` → `{content, encoding, bom, eol, malformed, stamp}`; `writeFile {path, content, encoding, bom, eol, expectedStamp?, force}` → `{status: "saved"|"conflict"|"unmappable", stamp?, reason?: "modified"|"deleted", char?, line?}`; `statFiles {paths}` → `{files: [{path, exists}]}`. Mã lỗi: `invalidRequest`, `internal` (từ `s3b_ffi`), `fileNotFound`, `accessDenied`, `notAFile`, `fileTooLarge`, `ioError`. Xung đột và ký tự không mã hoá được là **kết quả** (không phải lỗi) để FE hỏi người dùng mà không phải phân biệt lỗi qua `callIPC` (chỉ trả `body`/`null`) — căn cứ: frontend.md mục IPC.
+- **D6 Dò encoding**: BOM (`Encoding::for_bom`) → UTF-8 hợp lệ (không BOM) → `chardetng` (`guess(None, false)`; Q37=A: dùng luôn encoding dò được kể cả ngoài 9 encoding, trả `Encoding::name()`). **Cửa sổ dò (Q38=A)**: `chardetng` chỉ nhận tối đa 1 MiB (`DETECT_WINDOW = 1 << 20`) bắt đầu từ đầu dòng chứa byte đầu tiên `>= 0x80` hoặc `== 0x1B` (ESC của ISO-2022-JP); đầu dòng tìm lùi tối đa 4 096 byte, không thấy `\n` trong khoảng đó thì cửa sổ bắt đầu đúng ở byte đó (tránh dòng ASCII dài > 1 MiB đẩy chữ thật ra khỏi cửa sổ; `chardetng` chỉ giữ ≤ 2 byte trước byte non-ASCII đầu tiên làm ngữ cảnh, chardetng-0.1.17 lib.rs:2915-2932). `last = (cuối cửa sổ == cuối file)`; file nhỏ hơn cửa sổ dò đủ như cũ. Lý do: dò cả file 10 MB tốn 550–760 ms (review vòng 1 P1), 1 MiB ~52–72 ms. File ISO-2022-JP thuần 7-bit vẫn là UTF-8 hợp lệ nên ra `UTF-8` ở bước 2 (thứ tự D6 không đổi); ESC trong cửa sổ chỉ có tác dụng khi file còn byte `>= 0x80`. Tên encoding là tên chuẩn của `encoding_rs` (`UTF-8`, `UTF-16LE`, `UTF-16BE`, `Shift_JIS`, `EUC-JP`, `GBK`, `Big5`, `windows-1252`, `windows-1258`). Mã hoá UTF-16 tự làm (`encoding_rs` không có encoder UTF-16); encoding khác dùng encoder **không thay thế** để tìm ký tự đầu tiên không mã hoá được → `status: "unmappable"`, không ghi file. Giải mã có byte lỗi → `malformed: true`, FE hiện toast cảnh báo gợi ý "Mở lại với encoding" (bảo vệ "không ghi mất ký tự" khi người dùng lưu lại) — căn cứ: requirement R5 dòng Encoding.
+- **D7 Kiểm sửa ngoài**: `stamp` là chuỗi mờ `"<mtime ns>:<size>"` do Rust tạo khi đọc/ghi; chỉ `Ctrl+S` (không `force`) so `expectedStamp` với file hiện tại: file mất → `conflict/deleted`, khác → `conflict/modified`. Thứ tự trong `writeFile`: mã hoá → kiểm xung đột → ghi (`std::fs::write`, không file tạm + rename để giữ ACL/hardlink). Save as và "Ghi đè" sau xung đột dùng `force: true` (hộp thoại native đã hỏi ghi đè) — căn cứ: requirement R5 dòng "File bị sửa bên ngoài".
+- **D8 Kéo thả**: FE đặt `data-file-drop-target` + `data-drop-kind="sql"` trên gốc `AppShell` của `MainLayout` **chỉ khi** `mode === 'SQL'` (cả cửa sổ gồm header; ở S3 không có thuộc tính nên S3 giữ nguyên). Không đặt `data-tab-id` → `handleDrop` của bucket tự bỏ qua (submodule_uploader_drop.go:51-56), không sửa bucket. `main.go:150` đổi thành **một** listener gọi lần lượt `BucketHandler.FilesDropped` rồi `DbHandler.SqlFilesDropped` (không dựa vào việc Wails gọi nhiều listener cho cùng event, chưa xác minh được vì docs 403). Go lọc đuôi `.sql` (không phân biệt hoa thường), thư mục và file khác tính vào `skipped`, phát event `db:sql-files-dropped` `{paths, skipped}`. Overlay khi kéo qua dùng cùng kiểu `.dropZone` của S3 (viền 2px dashed indigo, nền indigo-light) — căn cứ: investigation 1.1(d), memory 2026-11-09 [wails].
+- **D9 Go đặt trong package `db`** (không tạo module mới): tham số hoá loader `loadDll(name string, withInitCancel bool)`; `loadNative` = `s3b_db.dll` + 4 symbol + `s3b_init` như cũ; `loadFileNative` = `s3b_file.dll` + `s3b_call`/`s3b_free`, `cancel` không làm gì. Instance `submoduleNativeMng` thứ hai (nạp lười, `nextId` riêng) dùng lại `callNativeRaw`/`callNative`; submodule mới `submoduleSqlFileMng` có hàm map lỗi riêng (không dùng `failCall` vì `DBE009` ghi `s3b_db.dll`). Message mới nhóm `db` từ `DBE018`; hộp thoại lỗi dùng lại `DBE013`. Không timeout và không nhận ctx từ FE (DLL không huỷ được; ghi đã xong thì phải báo thành công): gọi `callNativeRaw`/`callNative` với `context.Background()` (xem D33) — căn cứ: investigation 10 điểm 2, go.md mục Output.
+- **D10 Chuyển nguyên kết quả Rust**: `ReadSqlFile` trả raw theo mẫu `models/db/query_output.go` + `query_output_json.go` (`MarshalJSON`, `//go:build !wailsgen`); `SaveSqlFile`, `StatSqlFiles` nhỏ nên giải mã bằng `callNative[T]` — căn cứ: go.md mục Lệnh (tag `wailsgen`), rust.md mục Driver.
+- **D11 Dấu chưa lưu là cờ** `file.dirty` trong `SqlTab` (không giữ bản sao nội dung đã lưu: file 10 MB sẽ tốn gấp đôi RAM): bật ở lần `setQuery` đầu tiên làm đổi nội dung, tắt khi mở/lưu/mở lại; sau khi lưu xong `dirty = (nội dung hiện tại !== nội dung đã gửi đi lưu)`. Cờ được lưu trong workspace. Undo về nội dung gốc vẫn tính là chưa lưu. Tab nháp (không file) không có cờ, tính theo nội dung (Q36=B, xem D26) — căn cứ: mục tiêu RAM của sprint, `setQuery` đồng bộ (SqlEditor.tsx:87-89).
+- **D12 Hỏi 3 lựa chọn**: modal mới `frontend/src/pages/sql/modals/fileChoice/SqlFileChoiceModal.tsx` (`createMantineModal`, kết quả `'primary' | 'secondary' | 'cancel'`) dùng cho đóng tab chưa lưu (Lưu / Không lưu / Huỷ) và xung đột khi lưu (Ghi đè / Save as / Huỷ); `ConfirmModal` không đổi (16 nơi gọi). Mở lại với encoding khi tab chưa lưu và gợi ý Save as UTF-8 dùng `ConfirmModal` với mã mới `C000016`, `C000017` — căn cứ: investigation 10 điểm 5, frontend.md mục Modal.
+- **D13 Phím tắt** bắt bằng `onKeyDown` trên `Paper` gốc của `SqlTabDetail` (phủ toolbar, editor, Find/Replace, kết quả; CodeMirror không bind `Mod-o/Mod-s` nên sự kiện nổi lên tới đây), `preventDefault`; không sửa keymap `SqlEditor`; tab `TableStructure` không có nút và phím file — căn cứ: investigation 1.1(e).
+- **D14 Chống tab trùng**: so đường dẫn sau khi đổi `/` → `\` và chữ thường (NTFS không phân biệt hoa thường); có thì chỉ kích hoạt tab đó, không đọc file — căn cứ: mẫu `openTableTab` (sqlTabStore.ts:142-167).
+- **D15 Giới hạn 100 tab SQL**: mở/thả khi tổng tab SQL không phải bảng đạt 100 thì bỏ qua các file còn lại và hiện toast cảnh báo số file bị bỏ — căn cứ: `maxTabs = 100` (submodule_tab_mng.go:15), vượt thì workspace không lưu được.
+- **D16 Khôi phục workspace**: `SqlTabItem.file = {path, encoding, bom, eol, stamp, dirty}` (§11.4.2, D25); sau khi restore xong gọi **một** `StatSqlFiles` cho mọi tab có file; file không còn → toast cảnh báo liệt kê tên file, tab giữ nội dung và đường dẫn; `Ctrl+S` sau đó gặp `conflict/deleted` và hỏi như D7. Không có tab file thì không gọi (không nạp `s3b_file.dll` lúc khởi động) — căn cứ: requirement R5 dòng Workspace.
+- **D17 Không chặn UNC**; Rust chỉ nhận file thường (`is_file`, nếu không → `notAFile`). Đường dẫn chỉ đến từ hộp thoại, thao tác thả hoặc `tabs.json` của app, không từ file người khác gửi (khác `isUnsafePath` của import profile) — căn cứ: investigation 10 điểm 14.
+- **D18 Không hỏi khi thoát app**: workspace đã giữ nội dung và cờ chưa lưu; yêu cầu chỉ nói đóng tab; chưa có hook đóng cửa sổ đã xác minh — căn cứ: investigation 10 điểm 7.
+- **D19 Hộp thoại**: Open lọc `SQL files` `*.sql`, chọn nhiều, sắp theo tên như `pickFiles`; Save lọc `*.sql`, tên mặc định là tên file của tab hoặc `query.sql` với tab chưa có file; Go thêm `.sql` khi đường dẫn chọn được không có đuôi. Lưu thành công không hiện toast (tên tab và dấu chưa lưu là phản hồi). Huỷ hộp thoại → body rỗng, `Result=true` — căn cứ: mẫu `chooseFile`, `chooseSavePath`, `pickFiles`, memory 2026-11-02 [wails].
+- **D20 Nhãn tab file** = tên file (`TruncatedText`), vẫn có `StatusDot` khi đã chọn profile, dấu chưa lưu là chấm tròn sau tên, tooltip của tên là đường dẫn đầy đủ; tab không file giữ nhãn cũ và có thêm chấm chưa lưu khi D26 nói chưa lưu (Q36=B) — căn cứ: requirement "tên tab là tên file".
+- **D21 Nạp lười**: `s3b_file.dll` chỉ nạp ở lời gọi file đầu tiên; `Module.Loaded()`/`memprobe` vẫn chỉ báo `s3b_db.dll` (không đổi kịch bản đo R1).
+- **D22 Hiệu năng chấp nhận** (đưa vào rủi ro khi SẴN SÀNG): `onDocChange` tạo chuỗi cả tài liệu mỗi lần gõ và persistence `JSON.stringify` cả workspace mỗi 500 ms là hành vi cũ; với file 10 MB sẽ chậm thấy được. R5f không đổi hai đường này (ngoài phạm vi); verifier đo tay gõ phím trên file 10 MB và ghi số.
+- **D23 Đóng gói**: `build:dll` theo dõi thêm `rust/crates/**`, sinh cả 2 DLL; `copy:dll` chép cả 2; NSIS thêm `-DARG_FILE_DLL` + `File "${ARG_FILE_DLL}"`; `e2e/server.mjs` chép thêm `s3b_file.dll`.
+- **D24 Lệch quy ước cần người dùng cập nhật (luật 7, agent không tự sửa)**: `docs/conventions/rust.md` mục Cấu trúc (workspace 3 crate, `s3b_file.dll`), Hợp đồng FFI (`s3b_db` 4 hàm, `s3b_file` 2 hàm, phần chung ở `s3b_ffi`), Lệnh/Test (unit test của crate con ở `rust/crates/<crate>/tests/unit/`, `#[path]` tính từ `crates/<crate>/src/`); `docs/conventions/go.md` mục "Chọn Go hay Rust" (thao tác file nặng thêm method ở `s3b_file.dll`) và mục Cấu trúc (lớp gọi DLL trong `modules/db` nạp 2 DLL); `docs/ARCHITECTURE*.md` (7 ngôn ngữ), README/user guide (chưa có tài liệu chế độ SQL); `.claude/agents/rust-native.md`, `rust-tester.md` (mô tả chỉ nói `s3b_db.dll`); `DBE009` vẫn đúng vì chỉ cho `s3b_db.dll`.
+- **D25 Kiểu xuống dòng (EOL)**: CodeMirror tách dòng theo `\r\n`, `\r`, `\n` và `doc.toString()` nối bằng `\n` (mặc định của `@codemirror/state` khi không đặt `EditorState.lineSeparator`; `SqlEditor` không đặt). Không xử lý thì lưu file CRLF sẽ đổi mọi dòng sang LF. Vì vậy Rust trả `content` đã chuẩn hoá về `\n` kèm `eol` (`"crlf"` nếu lần xuống dòng đầu tiên là `\r\n`, `"lf"` nếu là `\n` hoặc `\r` đơn, `"crlf"` nếu file không có xuống dòng); khi ghi đổi `\n` thành `eol`. Tab chưa có file ghi `crlf` (app chỉ build Windows, Notepad/SSMS mặc định CRLF). File lẫn CRLF/LF được ghi đồng nhất theo kiểu đầu tiên (rủi ro 50). Workspace lưu `eol` cùng file của tab — căn cứ: requirement "lưu giữ đúng encoding", "không ghi mất ký tự" (giữ nguyên định dạng file ngoài phần người dùng sửa).
+- **D26 Định nghĩa "chưa lưu" (Q36=B)**, một hàm thuần `isTabUnsaved(tab, query)` dùng chung cho dấu trên tab và hỏi khi đóng:
+  - Tab bảng (`table`): luôn `false` (giữ luồng `C000012` riêng của bảng).
+  - Tab có `file`: bằng `file.dirty` (D11). Mở file, mở lại với encoding, lưu thành công: `dirty=false` (lưu xong mà người dùng đã gõ thêm trong lúc lưu thì `dirty=true`). Tab file khôi phục từ workspace giữ `dirty` đã lưu.
+  - Tab nháp (không `file`): `/\S/.test(query)` (có ít nhất một ký tự không phải khoảng trắng). Tab rỗng hoặc chỉ có khoảng trắng: `false`, đóng ngay như cũ. Tab nháp khôi phục từ workspace có nội dung: **chưa lưu** (có dấu ngay khi mở app), vì tab nháp không có file để so. Tab nháp vừa Save as trở thành tab file `dirty=false`.
+  - Chỉ hỏi ở action `closeTab` (nơi gọi: nút X của `TabStrip`). Không hỏi khi: đóng tab cuối (`canClose` chặn, không làm gì), ngắt kết nối, xoá profile, đóng database (`closeProfileTables` chỉ đóng tab bảng, không đụng tab SQL), `reset`, thoát app (D18).
+  - Căn cứ: Q36=B; sqlTabStore.ts:51-53, 117-128, 169-207; DbProfiles.tsx:97-146.
+- **D27 Toolbar tab SQL (Q35=A)**: thứ tự từ trái: `Open` | `Save` | nút `▼` mở menu (mục "Save as") | `Divider` dọc | Combobox profile | Combobox database (chỉ PG) | Connect | Execute | Cancel (khi chạy) | khoảng trống | nút encoding (sát phải). Nhóm file đặt đầu để không bị xê dịch khi nút Cancel hiện/ẩn và không đổi thứ tự tương đối của các nút cũ. Nút encoding là wrapper `components/buttons/Button` (variant `subtle`, size `xs`) làm `Menu.Target`; chữ là tên encoding (có BOM thì dùng key `encoding.withBom`); tab chưa có file hiện `UTF-8` và `disabled`. Tab `TableStructure` không có các nút này — căn cứ: Q35=A, SqlTabActionBar.tsx:44-90, frontend.md mục Component (wrapper Button nhận `ref` qua props nên làm `Menu.Target` được, Button.tsx:15-46).
+- **D28 Menu "Mở lại với encoding" (Q37=A)**: `Menu.Label` + 9 mục theo thứ tự `UTF-8`, `UTF-16LE`, `UTF-16BE`, `Shift_JIS`, `EUC-JP`, `GBK`, `Big5`, `windows-1252`, `windows-1258`; encoding hiện tại không thuộc 9 thì thêm ở cuối; mục đang dùng có icon `Check`. Chọn mục bất kỳ (kể cả mục đang dùng) đọc lại file từ đĩa bằng encoding đó; tab đang chưa lưu thì hỏi `C000016` trước — căn cứ: Q37=A, requirement dòng Encoding.
+- **D29 Chống bấm lặp**: `sqlTabStore.ts` giữ `Set<string>` cấp module (không phải state) các tab đang lưu/mở lại, và cờ `dialogOpen` cho Open; thao tác lặp trong lúc đang chạy bị bỏ qua im lặng (tránh hai lần lưu cùng `expectedStamp` tự sinh xung đột giả). `reset()` xoá cả hai — căn cứ: D7.
+- **D30 Kéo thả, chi tiết**: Go chỉ kiểm đuôi `.sql` (không phân biệt hoa thường), không đọc đĩa; mục khác (kể cả thư mục) tính vào `skipped`; thư mục tên `x.sql` lọt qua sẽ bị Rust báo `notAFile` → `DBE021`. Đường dẫn sắp theo tên file chữ thường rồi theo đường dẫn (cùng quy tắc `pickFiles`, submodule_uploader_drop.go:94-100). FE chỉ đăng ký listener sau khi `tabsReady` (thả trước đó bị bỏ qua, tránh `restoreTabs` ghi đè tab vừa mở) — căn cứ: SqlWorkspace.tsx:15-37.
+- **D31 10 MB = 10 485 760 byte** (MiB, khớp cách hiển thị KiB/MiB từ sprint-17); Rust kiểm `metadata.len()` trước khi đọc, chỉ áp cho `readFile` — căn cứ: requirement "File lớn hơn 10 MB".
+- **D32 Luồng file của FE nằm trong `sqlTabStore.ts`** (action `openFiles`, `openFilesDialog`, `saveTab`, `reopenTab`, `checkMissingFiles`), vì `closeTab` phải gọi `saveTab` và store đã là nơi gọi `ConfirmModal`/`CloseDbTab`; util mới `pages/sql/utils/sqlFile.ts` chỉ chứa hàm thuần (không import store) để không có vòng import — căn cứ: sqlTabStore.ts:1-7, 63-128.
+- **D33 Go gọi `s3b_file.dll` bằng `context.Background()`**, handler file không nhận `ctx` (mẫu `ChooseDbFile`, db_handler.go:41-44): DLL không có `s3b_cancel`, file ≤ 10 MB, hộp thoại chặn tới khi đóng. Lỗi map bằng hàm `fileFail` riêng (không `failCall`) — căn cứ: submodule_native_mng.go:119-178, 247-277.
+
+### 11.4 Hợp đồng giữa các lớp
+#### 11.4.1 Rust (`s3b_file.dll`) ↔ Go
+- Export: chỉ `s3b_call(req_ptr, req_len, out_ptr*, out_len*) -> i32` và `s3b_free(ptr, len)`, cùng chữ ký C và mã trả về (`0` OK, `1` con trỏ null, `-1` panic) với `s3b_db.dll`. Không có `s3b_init`, `s3b_cancel`. Gói tin như `s3b_db`: request `{"id":<u64>,"method":"...","params":{...}}`; response `{"ok":true,"result":<json>}` hoặc `{"ok":false,"error":{"code":"...","message":"..."}}`. `message` không chứa nội dung file.
+- **`readFile`**
+  - params: `{"path":"C:\\sql\\a.sql"}` (tự dò) hoặc `{"path":"C:\\sql\\a.sql","encoding":"Shift_JIS"}` (mở lại với encoding; nhãn theo `Encoding::for_label`, không phân biệt hoa thường).
+  - result: `{"content":"SELECT 1;\nSELECT 2;\n","encoding":"Shift_JIS","bom":false,"eol":"crlf","malformed":false,"stamp":"1764567890123456789:1234"}`.
+  - Quy tắc: `metadata` lỗi NotFound → `fileNotFound`; PermissionDenied → `accessDenied`; không phải file thường → `notAFile`; `len > 10485760` → `fileTooLarge` (không đọc nội dung); lỗi đọc khác → `ioError`; `encoding` lạ → `invalidRequest`. Tự dò: BOM (`Encoding::for_bom`) → UTF-8 hợp lệ không BOM → `chardetng` trên cửa sổ tối đa 1 MiB theo D6 (Q38=A: `feed(&bytes[start..end], end == bytes.len())`, `guess(None, false)`); giải mã luôn trên **cả** file. Đọc bằng `take(10485761)`: đọc được hơn 10485760 byte (file bị ghi thêm sau `metadata`) → `fileTooLarge`. Encoding chỉ định: bỏ BOM nếu đầu file đúng BOM của encoding đó (`bom=true`), không thì `bom=false`. Giải mã `decode_without_bom_handling`; có byte lỗi → `malformed=true` (vẫn trả nội dung có U+FFFD). `content` bỏ BOM, đổi `\r\n` và `\r` đơn thành `\n`; `eol` theo D25. `encoding` là `Encoding::name()`. `stamp` là chuỗi mờ `"<mtime nanosecond kể từ UNIX epoch>:<kích thước byte>"`, Go/FE chỉ lưu và gửi lại.
+- **`writeFile`**
+  - params: `{"path":"C:\\sql\\a.sql","content":"SELECT 1;\n","encoding":"UTF-8","bom":false,"eol":"crlf","expectedStamp":"1764567890123456789:1234","force":false}`; `expectedStamp` có thể vắng; `force` vắng = `false`.
+  - result (một trong ba):
+    - `{"status":"saved","stamp":"1764567999000000000:1240"}`
+    - `{"status":"conflict","reason":"modified"}` hoặc `{"status":"conflict","reason":"deleted"}`
+    - `{"status":"unmappable","char":"😀","line":12}`
+  - Trình tự: kiểm `encoding` (`for_label` không ra → `invalidRequest`; encoding có `output_encoding() != chính nó` mà không phải UTF-16LE/BE → `invalidRequest`) → chuẩn hoá `\r\n`/`\r` về `\n` rồi đổi `\n` thành `\r\n` khi `eol="crlf"` → mã hoá (UTF-8: bytes; UTF-16LE/BE: tự ghép từ `encode_utf16`; còn lại `Encoder::encode_from_utf8_without_replacement`) → gặp ký tự không mã hoá được thì trả `unmappable` (`char` là ký tự đó, `line` = số `\n` đứng trước nó trong `content` nhận vào + 1) và **không chạm đĩa** → nếu `force=false` và có `expectedStamp`: file không còn → `conflict/deleted`, stamp hiện tại khác → `conflict/modified` → thêm BOM khi `bom=true` (UTF-8 `EF BB BF`, UTF-16LE `FF FE`, UTF-16BE `FE FF`; encoding khác bỏ qua `bom`) → `std::fs::write` → đọc lại `metadata` lấy `stamp` → `saved`. Lỗi ghi: NotFound (thư mục cha không còn) → `fileNotFound`; PermissionDenied → `accessDenied`; đường dẫn là thư mục → `notAFile`; khác → `ioError`.
+- **`statFiles`**
+  - params: `{"paths":["C:\\sql\\a.sql","C:\\sql\\b.sql"]}`
+  - result: `{"files":[{"path":"C:\\sql\\a.sql","exists":true},{"path":"C:\\sql\\b.sql","exists":false}]}` (cùng thứ tự; `exists` = `metadata` đọc được và là file thường; không báo lỗi theo từng đường dẫn).
+- Mã lỗi Rust và message Go:
+
+| Mã Rust | Nghĩa | Message Go |
+|---|---|---|
+| `fileNotFound` | file (hoặc thư mục cha khi ghi) không tồn tại | `DBE018` |
+| `accessDenied` | không có quyền | `DBE019` |
+| `fileTooLarge` | > 10 485 760 byte (chỉ `readFile`) | `DBE020` |
+| `notAFile`, `ioError`, `invalidRequest`, `internal`, mã khác | lỗi đọc/ghi khác, request sai, panic | `DBE021` |
+| (Go) `loadError` | không nạp được `s3b_file.dll` | `DBE022` |
+
+  Params của message: `{"name": filepath.Base(path)}` (`StatSqlFiles`: `name` rỗng, FE không hiện message).
+
+#### 11.4.2 Go ↔ Frontend
+- Handler `DbHandler` (`internal/handlers/db_handler.go`), binding `@wails/S3Browser/internal/handlers/dbhandler`:
+
+| Method Go | Binding TS | Body | Ghi chú |
+|---|---|---|---|
+| `ChooseSqlFiles() models.Output[[]string]` | `ChooseSqlFiles()` | đường dẫn đã sắp theo tên; huỷ → `Body=nil`, `Result=true` | lọc `SQL files` `*.sql`, chọn nhiều; lỗi hộp thoại `DBE013` |
+| `ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string]` | `ChooseSqlSavePath(input)` | đường dẫn; huỷ → `""`, `Result=true` | lọc `*.sql`, tên mặc định `input.FileName`; đường dẫn không có đuôi thì thêm `.sql`; lỗi `DBE013` |
+| `ReadSqlFile(input models.ReadSqlFileInput) models.Output[models.ReadSqlFileOutput]` | `ReadSqlFile(input)` | chuyển nguyên `result` của `readFile` | lỗi theo 11.4.1 |
+| `SaveSqlFile(input models.SaveSqlFileInput) models.Output[models.SaveSqlFileOutput]` | `SaveSqlFile(input)` | `writeFile` đã decode | `conflict`/`unmappable` là `Result=true` |
+| `StatSqlFiles(input models.StatSqlFilesInput) models.Output[models.StatSqlFilesOutput]` | `StatSqlFiles(input)` | `statFiles` đã decode | FE gọi với `showMessage:false` |
+| `SqlFilesDropped(event *application.WindowEvent)` (`//wails:ignore`) | không có | — | listener thả file, phát event bên dưới |
+
+- Model mới (package `models/db`, re-export ở `models/alias.go`; TS ở `@wails/S3Browser/models/db`):
+
+| Struct | Field (Go → json) |
+|---|---|
+| `ChooseSqlSavePathInput` | `FileName string` → `fileName` |
+| `ReadSqlFileInput` | `Path string` → `path`; `Encoding string` → `encoding,omitempty` (rỗng = tự dò) |
+| `ReadSqlFileOutput` | `Content string` → `content`; `Encoding string` → `encoding`; `Bom bool` → `bom`; `Eol string` → `eol`; `Malformed bool` → `malformed`; `Stamp string` → `stamp`; field không export `raw json.RawMessage`; method `WithRaw`; `MarshalJSON` trong file `//go:build !wailsgen` (mẫu `query_output_json.go`) |
+| `SaveSqlFileInput` | `Path` → `path`; `Content` → `content`; `Encoding` → `encoding`; `Bom bool` → `bom`; `Eol` → `eol`; `ExpectedStamp string` → `expectedStamp,omitempty`; `Force bool` → `force` |
+| `SaveSqlFileOutput` | `Status string` → `status`; `Stamp string` → `stamp,omitempty`; `Reason string` → `reason,omitempty`; `Char string` → `char,omitempty`; `Line int` → `line,omitempty` |
+| `StatSqlFilesInput` | `Paths []string` → `paths` |
+| `SqlFileStat` | `Path string` → `path`; `Exists bool` → `exists` |
+| `StatSqlFilesOutput` | `Files []SqlFileStat` → `files` |
+| `SqlFilesDroppedOutput` | `Paths []string` → `paths`; `Skipped int` → `skipped` |
+
+- Event: `db:sql-files-dropped` (hằng `EventSqlFilesDropped` trong file mới `internal/modules/db/events.go`, `application.RegisterEvent[models.SqlFilesDroppedOutput]` trong `init()`), payload `SqlFilesDroppedOutput`. Chỉ phát khi phần tử nhận thả có `data-drop-kind="sql"` và (`len(paths) > 0` hoặc `skipped > 0`).
+- Workspace (package `models/setting`, TS `@wails/S3Browser/models/setting`): struct mới `SqlTabFile { Path string json:"path"; Encoding string json:"encoding"; Bom bool json:"bom"; Eol string json:"eol"; Stamp string json:"stamp"; Dirty bool json:"dirty" }`; `SqlTabItem` thêm `File *SqlTabFile json:"file,omitempty"`; re-export `SqlTabFile` ở `models/alias.go`. `validateTabState` thêm: `File != nil && File.Path == ""` → lỗi `SQL tab %q has an empty file path`.
+- Vùng thả (FE → Go qua thuộc tính DOM): gốc `AppShell` của `MainLayout` có `data-file-drop-target=""` và `data-drop-kind="sql"` **chỉ khi** `mode === 'SQL'`; không có `data-tab-id`.
+
+#### 11.4.3 Message code mới (nhóm `db`, `cnst.Db`)
+| Mã | Loại | Nội dung en | Params |
+|---|---|---|---|
+| DBE018 | Error | File [{name}] does not exist. | `name` |
+| DBE019 | Error | Access to file [{name}] was denied. | `name` |
+| DBE020 | Error | File [{name}] is larger than 10 MB and cannot be opened. | `name` |
+| DBE021 | Error | Cannot read or write file [{name}]. | `name` |
+| DBE022 | Error | The file engine (s3b_file.dll) could not be loaded. | — |
+
+#### 11.4.4 Key i18n mới
+| Namespace | Key | en | Placeholder |
+|---|---|---|---|
+| `sqlTab` | `tooltip.openFile` | Open SQL file (Ctrl+O) | — |
+| `sqlTab` | `tooltip.saveFile` | Save (Ctrl+S) | — |
+| `sqlTab` | `tooltip.saveMenu` | More save options | — |
+| `sqlTab` | `menu.saveAs` | Save as (Ctrl+Shift+S) | — |
+| `sqlTab` | `encoding.reopenWith` | Reopen with encoding | — |
+| `sqlTab` | `encoding.withBom` | {{encoding}} with BOM | `encoding` |
+| `sqlTab` | `encoding.ariaLabel` | Encoding: {{encoding}} | `encoding` |
+| `sqlTab` | `title.unsaved` | Unsaved changes | — |
+| `sqlTab` | `fileChoice.closeMessage` | Do you want to save the changes to {{name}} before closing? | `name` |
+| `sqlTab` | `fileChoice.modifiedMessage` | {{name}} was changed by another program after it was opened or last saved. Overwrite it? | `name` |
+| `sqlTab` | `fileChoice.deletedMessage` | {{name}} was deleted or moved after it was opened or last saved. Save it to the same path again? | `name` |
+| `sqlTab` | `fileChoice.save` | Save | — |
+| `sqlTab` | `fileChoice.dontSave` | Don't save | — |
+| `sqlTab` | `fileChoice.overwrite` | Overwrite | — |
+| `sqlTab` | `fileChoice.saveHere` | Save to same path | — |
+| `sqlTab` | `fileChoice.saveAs` | Save as | — |
+| `sqlTab` | `toast.skippedFiles` | {{count}} dropped item(s) were skipped because they are not .sql files. | `count` |
+| `sqlTab` | `toast.tooManyTabs` | At most {{max}} SQL tabs can be open. {{count}} file(s) were not opened. | `max`, `count` |
+| `sqlTab` | `toast.malformed` | {{name}} contains bytes that are not valid {{encoding}}. If the text looks wrong, use Reopen with encoding. | `name`, `encoding` |
+| `sqlTab` | `toast.filesMissing` | {{count}} file(s) no longer exist. Their tabs keep the last content: {{names}} | `count`, `names` |
+| `confirmModal` | `confirmCode.C000016` | File [{name}] has unsaved changes. Discard them and reopen it with {encoding}? | `name`, `encoding` |
+| `confirmModal` | `confirmCode.C000017` | Character [{char}] on line {line} cannot be saved in {encoding}. Save as a new file in UTF-8 instead? | `char`, `line`, `encoding` |
+| `ipcMessage` | `db.DBE018`–`db.DBE022` | như 11.4.3 | như 11.4.3 |
+
+Tiêu đề modal 3 lựa chọn dùng lại `confirmModal:title.warning`, nút Huỷ dùng `common:button.cancel`. Tên encoding và danh sách 9 encoding là định danh kỹ thuật, không dịch.
+
+#### 11.4.5 Migration / query
+- Không có (không chạm SQLite của app, không `sqlc`). `tabs.json` thêm `file` theo 11.4.2, JSON cũ không có `file` vẫn đọc được (`omitempty`, con trỏ `nil`).
+
+### 11.5 Branch
+| Branch | Yêu cầu | Task | RG | File plan |
+|---|---|---|---|---|
+| SP-20/sql_file_native | R5f | N5, N6, B11 | RG-N5-01..05, RG-B11-01 | [plan/sql_file_native.md](plan/sql_file_native.md) |
+| SP-20/sql_file_io | R5f | B12, B13, B14, F10, F11, F12, F13, F14, F15 | RG-B12-01..02, RG-B13-01..02, RG-B14-01..02, RG-F11-01..11, RG-F13-01..02, RG-F14-01, RG-F15-01..04 | [plan/sql_file_io.md](plan/sql_file_io.md) |
+
+Tên đã kiểm `git ls-remote --heads origin 'SP-20/*'` (2026-12-01): chưa có trên remote. Branch IO không phụ thuộc code Rust lúc build/test tự động (Go nạp DLL lúc chạy, test Go dùng `nativeCaller` giả); chỉ test tay và e2e cần `s3b_file.dll` của branch N (build từ `SP-20/release` sau khi PR N merge, hoặc build từ branch N trên máy).
+
+### 11.6 Thứ tự thực hiện
+1. `SP-20/sql_file_native`: tách từ `origin/SP-20/release` → N5 → rust-tester (RT-N5, RG-N5) → N6 → rust-tester (RT-N6) → B11 (`go-backend`, chỉ Taskfile/NSIS, không sinh bindings, không go-tester vì không có code Go) → verifier → code-reviewer → commit, push, PR vào `SP-20/release`.
+2. `SP-20/sql_file_io`: tách từ `origin/SP-20/release` khi branch 1 đã có PR → B12 → B13 → B14 → `go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts` (skill `wails3-bindings`) → go-tester (test tạm, xoá sau khi chạy) → F10 → F12 → F11 → F13 → F14 → F15 → react-tester → verifier → code-reviewer → commit, push, PR vào `SP-20/release`.
+
+### 11.7 Rủi ro
+| # | Rủi ro | Mức độ | Cách giảm thiểu |
+|---|---|---|---|
+| 50 | File lẫn CRLF và LF bị ghi đồng nhất theo kiểu xuống dòng đầu tiên; file có `\r` đơn (Mac cũ) được ghi thành LF | low | D25; ghi trong tiêu chí test tay; không có yêu cầu giữ lẫn |
+| 51 | Hộp thoại Save của Wails có hỏi ghi đè khi chọn file đã có hay không **chưa xác minh** (docs 403, memory "lưu đè chưa test tay"); Save as dùng `force=true` nên nếu Wails không hỏi thì ghi đè im lặng | medium | Test tay bắt buộc trong tiêu chí xong branch IO; nếu Wails không hỏi thì `react-frontend`/verifier báo planner (hướng dự phòng: FE gọi `StatSqlFiles` và hỏi trước khi ghi) |
+| 52 | `AddFilter("*.sql")` và chọn nhiều file của hộp thoại Open trên Windows thật chưa xác minh | low | Test tay; mẫu `pickPaths` đã chạy ở S3 |
+| 53 | Thả file lên header (vùng `--wails-draggable: drag`) và overlay `::after` của gốc `AppShell` chưa xác minh trên WebView2 | medium | Test tay thả lên header, navbar, editor, vùng kết quả; header không nhận thả thì báo planner, không tự đổi |
+| 54 | File 10 MB: gõ phím chậm vì `onDocChange` tạo chuỗi cả tài liệu và workspace `JSON.stringify` mỗi 500 ms (hành vi cũ, D22) | medium | Ngoài phạm vi; verifier đo tay thời gian mở file 10 MB và cảm nhận gõ, ghi số vào log; đề xuất sprint sau nếu chậm |
+| 55 | `chardetng` có thể nhầm windows-1258 với windows-1252 và các encoding gần nhau (chưa xác minh) | low | Menu "Mở lại với encoding" (D28); toast `malformed` khi có byte lỗi; RT-N6 ghi kết quả dò mẫu tiếng Việt |
+| 56 | Q36=B đổi hành vi cũ: tab nháp có nội dung (kể cả khôi phục từ workspace) có dấu và hỏi khi đóng; test cũ đóng tab nháp có nội dung phải sửa | medium | D26; danh sách "Test cũ được phép sửa theo plan" trong `plan/sql_file_io.md`; RG-F11-01..04 giữ các đường không hỏi |
+| 57 | Tách `s3b_ffi` và đổi `Cargo.toml` thành workspace làm hỏng build/test `s3b_db`, CI `quality.yml`, `rust-cache` | medium | Re-export giữ nguyên đường dẫn `s3b_db::protocol::*`, `s3b_db::ffi::*`; RG-N5-01..05; verifier chạy đủ `cargo test` có Docker với `S3B_REQUIRE_DB=1` và clippy |
+| 58 | **R5f có 12 task** (vượt khoảng 10) | medium | Đã chia 2 branch tuần tự; nếu cần giảm tải có thể dời F15 (kéo thả) sang sprint sau, khi đó không đạt tiêu chí "Kéo thả" của R5 |
+| 59 | Bấm Save/Ctrl+S lặp hoặc mở lại trong lúc đang lưu sinh xung đột giả | low | D29 |
+| 60 | Save as vào đường dẫn đang mở ở tab khác tạo hai tab cùng file (chống trùng D14 chỉ áp cho Open/thả) | low | Chấp nhận; ghi ở checklist review; mở lại sau đó chuyển tới tab đầu tiên có đường dẫn đó |
+| 61 | Thả file khi chunk SQL chưa tải xong hoặc trước `tabsReady` bị bỏ qua im lặng | low | D30; chỉ xảy ra trong vài trăm ms đầu |
+| 62 | Thêm DLL thứ hai: build dev lỗi "file in use" khi app dev đang chạy (memory 2026-11-17), NSIS/portable thiếu `s3b_file.dll` | low | B11 sửa `copy:dll` chép cả hai, thông báo nêu cả hai tên; RG-B11-01; test tay bản portable và installer |
+
+### 11.8 Tiêu chí hoàn thành (R5f)
+- [ ] `cargo test` (cả workspace, có Docker, `S3B_REQUIRE_DB=1`) và `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` qua; mọi RG-N5 pass.
+- [ ] `task common:build:dll` sinh `s3b_db.dll` và `s3b_file.dll`; bản build, portable và installer NSIS có cả hai DLL cạnh exe.
+- [ ] Unit test FE đạt Branches (C1) và Lines ≥ 95% cho từng file FE đã đổi; mọi RG pass; test Go tạm (B12–B14) qua rồi xoá.
+- [ ] Bấm Open hoặc `Ctrl+O` → hộp thoại lọc `*.sql`, chọn 3 file → 3 tab mới, tên tab là tên file, chưa gắn profile, nội dung đúng; chọn lại 1 file đã mở → chỉ chuyển tới tab đó.
+- [ ] Mở file 11 MB → toast `DBE020`, không tạo tab; file không có quyền → `DBE019`.
+- [ ] Mở file Shift_JIS, GBK, Big5, EUC-JP, windows-1252, windows-1258, UTF-16LE/BE có BOM, UTF-8 có/không BOM → nút encoding hiện đúng tên (dò sai thì "Mở lại với" đúng encoding cho nội dung đúng); sửa rồi `Ctrl+S` → file giữ encoding, BOM và kiểu xuống dòng (so byte bằng công cụ ngoài).
+- [ ] Tab Shift_JIS gõ ký tự emoji rồi `Ctrl+S` → hỏi `C000017`, file trên đĩa không đổi; chọn OK → Save as UTF-8.
+- [ ] Sửa file bằng Notepad rồi `Ctrl+S` trong app → modal Ghi đè / Save as / Huỷ; xoá file rồi `Ctrl+S` → modal "Save to same path" / Save as / Huỷ.
+- [ ] Tab nháp có nội dung và tab file đã sửa có chấm chưa lưu; đóng → modal Lưu / Không lưu / Huỷ; tab nháp rỗng đóng ngay; ngắt kết nối/xoá profile không hỏi.
+- [ ] Ở chế độ SQL thả 2 `.sql` + 1 `.txt` + 1 thư mục → 2 tab mới, toast bỏ qua 2 mục; ở chế độ S3 thả file vào danh sách object vẫn upload như cũ.
+- [ ] Mở app lại → tab file giữ đường dẫn, encoding, nội dung; file đã bị xoá → toast `toast.filesMissing`, tab giữ nội dung.
+- [ ] Mở file `.sql` trong phiên chưa vào Connect → `s3b_db.dll` chưa được nạp (log `memprobe` `nativeLoaded=false` hoặc Process Explorer).
+- [ ] Chuỗi mới đủ 7 ngôn ngữ; toolbar, nhãn tab, modal đúng ở small/medium/large.
+
+### 11.9 Lệch `CLAUDE.md` / `docs/conventions/` cần người dùng cập nhật
+- Như D24. Thêm: `docs/conventions/rust.md` mục Hợp đồng FFI nên ghi `s3b_file.dll` chỉ có 2 hàm (`s3b_call`, `s3b_free`) và Go loader nạp theo tập symbol; mục Test nên ghi đường dẫn unit test của crate con `rust/crates/<crate>/tests/unit/` (đã dùng trong plan này).
+
 ## 10. Lịch sử thay đổi
 - 2026-11-29: thêm R5 (= R4 của `requirement.md`, PostgreSQL thật + cây mọi database kiểu Navicat) theo yêu cầu orchestrator, áp các quyết định người dùng đã chốt cùng ngày. Mã mới: N3, N4, B8, B9, B10, F4–F9, RG-N3-01..03, RG-N4-01, RG-B8-01, RG-B9-01..06, RG-B10-01, RG-F4-01..03, RG-F5-01, RG-F6-01..02, RG-F7-01..02, RG-F8-01..03, RG-F9-01..02, Rủi ro 39–49, message `DBE016`, `DBE017`, confirm `C000015`, branch `SP-20/postgres_navicat_tree`. Không đổi nội dung R1–R4 cũ; mục 1 và mục 5 chỉ thêm một dòng trỏ tới mục 9.
+- 2026-12-01: thêm mục 11 cho **R5f** (= R5 của `requirement.md`, file `.sql`), Pha 1: tóm tắt, hiện trạng, bảng tác động, chọn Go/Rust, câu hỏi Q35–Q37, quyết định D1–D24. Trạng thái R5f: CHỜ TRẢ LỜI; chưa có task/branch/RG. Không đổi mục 1–10 cũ.
+- 2026-12-01 (lần 2): áp trả lời Q35=A, Q36=B, Q37=A của người dùng. Sửa D5 (thêm `eol`, `line`), D6, D9, D11, D20; thêm D25–D33, mục 11.4–11.9 (hợp đồng, branch, thứ tự, rủi ro 50–62, tiêu chí, lệch quy ước); sửa số dòng `SqlTabActionBar` (8-24, 44-90) theo code hiện tại. Tạo `plan/sql_file_native.md` (N5, N6, B11, RG-N5-01..05, RG-B11-01) và `plan/sql_file_io.md` (B12–B14, F10–F15, RG-B12..F15). Message `DBE018`–`DBE022`, confirm `C000016`–`C000017`, event `db:sql-files-dropped`. Trạng thái R5f: SẴN SÀNG. Thêm dòng trạng thái R5f ở đầu file và dòng ở mục 5.
+- 2026-12-01 (lần 3): review vòng 1 `SP-20/sql_file_native` (`logs/sql_file_native/005-code-reviewer.md` P1, B1, Q1, Q2, C1; `004-verifier.md`). Người dùng chọn Q38=A: sửa D6 và §11.4.1 (cửa sổ dò 1 MiB, đọc bằng `take`), mục tiêu `readFile` 10 MB tự dò 300 → 200 ms. `plan/sql_file_native.md`: N6 (bước 6, 7, thêm bước 10), case mới N6 (cửa sổ dò, đổi tên test Q2, perf), RG-B11-01, B11 bước 5/tiêu chí xong, Checklist verifier (`windows:build` thay `common:build:dll`; không xoá file trong `build/bin`).
+- 2026-12-01 (lần 3): ghi `plan/sql_file_io.md` (B12–B14, F10–F15, RG-B12-01..02, RG-B13-01..02, RG-B14-01..02, RG-F11-01..11, RG-F13-01..02, RG-F14-01, RG-F15-01..04); D16 thêm `eol`; mục 11.5 thêm RG-F11-11 (đóng nhiều tab liên tiếp).

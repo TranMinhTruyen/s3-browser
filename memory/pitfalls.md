@@ -83,6 +83,7 @@
 - 2026-11-22 [test-env] Container `s3b-db-test` mount cert từ `test-env/certs` của thư mục chạy `docker compose`; `gen-certs.sh` sinh lại cả CA (đổi cả cert MinIO) — đổi thư mục chạy thì chép cùng bộ cert rồi `up -d` lại, giữ volume.
 - 2026-11-23 [frontend] Fetch all ở tab Data của profile PostgreSQL vẫn tải từng trang — mock `getMockRows` bỏ qua cờ `all` — mock phải tôn trọng mọi tham số mới của `fetchTableRows`.
 - 2026-11-23 [frontend] Chữ cạnh label Checkbox Mantine `xs` lệch ~1px dù cùng `lh` — dùng checkbox không `label` + `<Text component="label" htmlFor>` cùng kiểu chữ bên cạnh.
+- 2026-12-02 [ci] `quality.yml` chạy Ubuntu với `GOOS=windows` nên `go tool golangci-lint`/`go tool wails3` build thành `.exe` Windows, chạy báo "exec format error" — `go tool` dùng GOOS của môi trường — build tool với `GOOS= GOARCH=` vào `$RUNNER_TEMP` rồi chạy với `GOOS=windows` (ea2736d, vào thẳng `SP-20/release`).
 
 ## Tóm tắt cũ
 

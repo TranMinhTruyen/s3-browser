@@ -65,6 +65,8 @@
 - 2026-11-22 [sprint-19] Unit test Rust (cần hàm private) đặt ở `rust/tests/unit/<cây src>.rs`, nối vào cuối file nguồn bằng `#[cfg(test)] #[path = "<tương đối thư mục chứa file src>/tests/unit/…"] mod tests;`; không tạo `tests/unit/main.rs`; chuyển nguyên văn, không đổi hành vi — người dùng yêu cầu tách code test khỏi file production (PR #48).
 - 2026-11-23 [quy trình] Việc làm thêm sau khi sprint đã promote: người dùng cho commit thẳng lên `SP-NN/release` không PR, rồi PR release → `staging` giữ version cũ (tag đã có, workflow bỏ qua), ra cùng beta sprint sau, CHANGELOG ghi Unreleased — tránh lệch quy ước `beta.<số sprint>`.
 - 2026-11-23 [sql] Refresh tab Data còn thay đổi chưa commit thì hỏi `C000014` rồi bỏ thay đổi (không khoá nút); `refresh()` của `useTableRows` không đổi `resetKey` (bỏ thay đổi bằng `rollback()`) — người dùng chọn.
+- 2026-12-02 [sprint-20] Hoãn mọi phép đo hiệu năng (`sprints/sprint-20/measurements.md`: đo lại R1 sau #54/#55, R2, R3) — còn nhiều chức năng chưa làm xong; khi hoàn thiện các chức năng sẽ đo toàn bộ một lần. Sprint-20 chốt DONE một phần (R4, R5 xong).
+- 2026-12-02 [sprint-20] R5 (nhập/xuất `.sql`) và R4 (PostgreSQL thật, cây mọi database) làm trong sprint-20 độc lập với R1–R3; R6 (tách `s3b_db.dll` theo driver) bỏ — mỗi DLL một runtime tokio/heap/kho chứng chỉ nên tốn RAM hơn, `connId` trùng giữa DLL làm `s3b_cancel` dễ sai.
 
 ## Tóm tắt cũ
 

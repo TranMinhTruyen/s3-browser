@@ -5,17 +5,34 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.1.0-beta.20] - 2026-12-02
 
 ### Added
 
 - The **Data** tab of a table can now be edited in place: change cells (or **Set NULL**), **Add row**, **Delete row** / **Restore row**, and **Rollback** to drop every pending change. Changed, new and deleted rows are marked, and **Changed rows** counts them. Saving to the database (**Commit**) is not supported yet, so the button stays disabled. Closing a table tab, or disconnecting or deleting a profile, asks for confirmation while changes are pending.
 - **Fit columns to data**, **Copy** and **Copy with column names** in the Data grid and the SQL result grids.
 - **Fetch all data** in the Data tab reads every remaining row in one go; untick it to stop. **Loaded rows** shows how many rows are loaded, and **Refresh** reloads the first page (unticking Fetch all data).
+- **PostgreSQL** profiles now connect for real: host, port, an optional sign-in database (empty means `postgres`), user and TLS mode with an optional CA file. The object tree, the table structure and the data come from the server; the sample data is gone.
+- The tree of a PostgreSQL profile lists every database on the server (templates and databases that do not accept connections are hidden). Double click or **Open database** opens a database with its own connection and loads its schemas; **Close database** closes it again. An error opening one database does not disconnect the profile.
+- The SQL tab toolbar has a database picker. SQL tabs and table tabs run on the database of the tab, and the workspace remembers it.
+- **Open**, **Save** and **Save as** for `.sql` files in SQL tabs (**Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S**). Each file opens in its own tab named after the file; files over 10 MB are refused, and a file that is already open is switched to. In SQL mode, dropping `.sql` files anywhere in the window opens them too; other files are skipped.
+- The encoding of a file is detected (UTF-8 with or without BOM, UTF-16, Shift_JIS, EUC-JP, GBK, Big5, windows-1252, windows-1258) and shown on the tab. **Reopen with encoding** and **Save with encoding** change it, and the choice is remembered per file. A character that cannot be saved in the file's encoding is never dropped: the app offers to save a new UTF-8 file instead.
+- Tabs with unsaved file changes are marked, and closing one asks **Save** / **Don't save** / Cancel. Saving checks whether another program changed or deleted the file and asks before overwriting. Opened files are kept in the workspace; if a file no longer exists at startup, its tab keeps the last content.
+
+### Changed
+
+- The installer and the portable build also include `s3b_file.dll`, the native library that reads and writes `.sql` files.
+
+### Fixed
+
+- Secret keys, database passwords and other values passed to the backend were written to the console and `app.log`. Call arguments and results are no longer logged.
+- Opening two tables at the same time could cancel one of them with a "request cancelled" message.
 
 ### Known issues
 
 - Table edits cannot be saved yet (Commit is disabled).
+- MySQL, MariaDB, SQL Server, MongoDB and Redis are not connected to the interface yet.
+- The new translations (Vietnamese, Japanese, Simplified and Traditional Chinese, Russian, German) have not been reviewed by native speakers.
 
 ## [1.1.0-beta.19] - 2026-11-22
 

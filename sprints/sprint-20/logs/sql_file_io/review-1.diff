@@ -1,0 +1,4420 @@
+diff --git a/frontend/e2e/server.mjs b/frontend/e2e/server.mjs
+index d8a80b0..35fac55 100644
+--- a/frontend/e2e/server.mjs
++++ b/frontend/e2e/server.mjs
+@@ -1,5 +1,5 @@
+ // Khởi chạy bản build ở chế độ server cho Playwright (webServer trong playwright.config.ts).
+-// Mỗi lần chạy đều sao chép exe và s3b_db.dll vào thư mục mới: bản portable lưu dữ liệu (profile,
++// Mỗi lần chạy đều sao chép exe, s3b_db.dll và s3b_file.dll vào thư mục mới: bản portable lưu dữ liệu (profile,
+ // thiết lập, key) cạnh exe nên mỗi lượt bắt đầu với ứng dụng trống và không đụng đến dữ liệu của người phát triển.
+ // Trước tiên chạy `bun run e2e:build` để build.
+ import { spawn } from 'node:child_process';
+@@ -11,7 +11,8 @@ const here = dirname(fileURLToPath(import.meta.url));
+ const repo = join(here, '..', '..');
+ const exe = join(repo, 'build', 'bin', 'S3Browser-server.exe');
+ const dll = join(repo, 'rust', 'target', 'x86_64-pc-windows-msvc', 'release', 's3b_db.dll');
+-for (const file of [exe, dll]) {
++const fileDll = join(repo, 'rust', 'target', 'x86_64-pc-windows-msvc', 'release', 's3b_file.dll');
++for (const file of [exe, dll, fileDll]) {
+   if (!existsSync(file)) {
+     // oxlint-disable-next-line no-console -- script CLI, thông báo dành cho người phát triển
+     console.error(`Missing ${file}. Run \`bun run e2e:build\` first.`);
+@@ -24,6 +25,7 @@ rmSync(runDir, { recursive: true, force: true });
+ mkdirSync(runDir, { recursive: true });
+ copyFileSync(exe, join(runDir, 'S3Browser-server.exe'));
+ copyFileSync(dll, join(runDir, 's3b_db.dll'));
++copyFileSync(fileDll, join(runDir, 's3b_file.dll'));
+ 
+ const child = spawn(join(runDir, 'S3Browser-server.exe'), {
+   cwd: runDir,
+diff --git a/frontend/src/components/layouts/MainLayout.tsx b/frontend/src/components/layouts/MainLayout.tsx
+index 1104a5a..e3807d3 100644
+--- a/frontend/src/components/layouts/MainLayout.tsx
++++ b/frontend/src/components/layouts/MainLayout.tsx
+@@ -16,6 +16,7 @@ import { tintedColor } from '@/common/theme/tintedColor';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import Button from '@/components/buttons/Button';
+ import SegmentedControl from '@/components/inputs/SegmentedControl';
++import classes from '@/components/layouts/MainLayout.module.css';
+ import WindowControls from '@/components/layouts/window/WindowControls';
+ import { showHistoryModal, showSettingModal } from '@/components/modals/lazyModals';
+ import { INFO_BG_COLOR } from '@/components/modals/modalColors';
+@@ -110,7 +111,14 @@ function MainLayout() {
+   }, []);
+ 
+   return (
+-    <AppShell header={{ height: '3rem' }} styles={{ main: { height: '100vh' } }}>
++    // Wails gửi file thả vào phần tử có `data-file-drop-target` gần nhất. Chỉ chế độ SQL đặt ở gốc; ở chế độ S3 không đặt
++    // để vùng thả của từng tab S3 giữ nguyên.
++    <AppShell
++      header={{ height: '3rem' }}
++      styles={{ main: { height: '100vh' } }}
++      className={mode === 'SQL' ? classes.sqlDrop : undefined}
++      {...(mode === 'SQL' ? { 'data-file-drop-target': '', 'data-drop-kind': 'sql' } : {})}
++    >
+       <AppShell.Header>
+         <Group
+           h="100%"
+diff --git a/frontend/src/locales/de/components/modals/confirmModal.json b/frontend/src/locales/de/components/modals/confirmModal.json
+index b6eebfe..0eb85f4 100644
+--- a/frontend/src/locales/de/components/modals/confirmModal.json
++++ b/frontend/src/locales/de/components/modals/confirmModal.json
+@@ -17,6 +17,8 @@
+     "C000012": "Die Tabelle [{table}] hat nicht committete Änderungen. Änderungen verwerfen und den Tab schließen?",
+     "C000013": "Tabellen des Profils [{name}] haben nicht committete Änderungen. Änderungen verwerfen und fortfahren?",
+     "C000014": "Tabelle [{table}] hat nicht festgeschriebene Änderungen. Verwerfen und Daten neu laden?",
+-    "C000015": "Die Datenbank [{database}] enthält Tabellen mit nicht festgeschriebenen Änderungen. Verwerfen und fortfahren?"
++    "C000015": "Die Datenbank [{database}] enthält Tabellen mit nicht festgeschriebenen Änderungen. Verwerfen und fortfahren?",
++    "C000016": "Die Datei [{name}] hat nicht gespeicherte Änderungen. Verwerfen und mit {encoding} erneut öffnen?",
++    "C000017": "Das Zeichen [{char}] in Zeile {line} kann nicht in {encoding} gespeichert werden. Stattdessen als neue Datei in UTF-8 speichern?"
+   }
+ }
+diff --git a/frontend/src/locales/de/messages/ipcMessage.json b/frontend/src/locales/de/messages/ipcMessage.json
+index 13d67a8..f40bdc2 100644
+--- a/frontend/src/locales/de/messages/ipcMessage.json
++++ b/frontend/src/locales/de/messages/ipcMessage.json
+@@ -110,7 +110,12 @@
+     "DBE014": "Profil [{name}] ist nicht verbunden.",
+     "DBE015": "Der Vorgang hat nach {timeout} das Zeitlimit überschritten.",
+     "DBE016": "Verbindung zur Datenbank [{database}] auf {host}:{port} nicht möglich.",
+-    "DBE017": "Die Datenbank [{database}] ist nicht geöffnet."
++    "DBE017": "Die Datenbank [{database}] ist nicht geöffnet.",
++    "DBE018": "Die Datei [{name}] existiert nicht.",
++    "DBE019": "Der Zugriff auf die Datei [{name}] wurde verweigert.",
++    "DBE020": "Die Datei [{name}] ist größer als 10 MB und kann nicht geöffnet werden.",
++    "DBE021": "Die Datei [{name}] kann nicht gelesen oder geschrieben werden.",
++    "DBE022": "Die Dateiengine (s3b_file.dll) konnte nicht geladen werden."
+   },
+   "master": {
+     "MTE001": "Fehler beim Laden der Stammdaten."
+diff --git a/frontend/src/locales/de/pages/sql/sqlTab.json b/frontend/src/locales/de/pages/sql/sqlTab.json
+index 278cd30..360a184 100644
+--- a/frontend/src/locales/de/pages/sql/sqlTab.json
++++ b/frontend/src/locales/de/pages/sql/sqlTab.json
+@@ -1,11 +1,15 @@
+ {
+   "title": {
+-    "defaultTabName": "Neue Abfrage"
++    "defaultTabName": "Neue Abfrage",
++    "unsaved": "Nicht gespeicherte Änderungen"
+   },
+   "tooltip": {
+     "connect": "Verbinden",
+     "execute": "SQL ausführen",
+-    "cancel": "Ausführung abbrechen"
++    "cancel": "Ausführung abbrechen",
++    "openFile": "SQL-Datei öffnen (Ctrl+O)",
++    "saveFile": "Speichern (Ctrl+S)",
++    "saveMenu": "Weitere Speicheroptionen"
+   },
+   "search": {
+     "placeholderProfile": "Profil suchen",
+@@ -34,7 +38,11 @@
+     "emptySql": "Es gibt kein SQL zum Ausführen.",
+     "formatAll": "SQL formatiert.",
+     "formatSelection": "Auswahl formatiert.",
+-    "formatError": "SQL kann nicht formatiert werden: {{message}}"
++    "formatError": "SQL kann nicht formatiert werden: {{message}}",
++    "skippedFiles": "{{count}} abgelegte Element(e) wurden übersprungen, da es keine .sql-Dateien sind.",
++    "tooManyTabs": "Es können höchstens {{max}} SQL-Tabs geöffnet sein. {{count}} Datei(en) wurden nicht geöffnet.",
++    "malformed": "{{name}} enthält Bytes, die in {{encoding}} ungültig sind. Wenn der Text falsch aussieht, öffnen Sie die Datei mit einer anderen Kodierung erneut.",
++    "filesMissing": "{{count}} Datei(en) existieren nicht mehr. Ihre Tabs behalten den letzten Inhalt: {{names}}"
+   },
+   "find": {
+     "title": "Suchen und ersetzen",
+@@ -51,5 +59,23 @@
+     "matchWholeWord": "Nur ganze Wörter",
+     "useRegex": "Regulären Ausdruck verwenden",
+     "invalidRegex": "Ungültiger regulärer Ausdruck"
++  },
++  "menu": {
++    "saveAs": "Speichern unter (Ctrl+Shift+S)"
++  },
++  "encoding": {
++    "reopenWith": "Mit Kodierung erneut öffnen",
++    "withBom": "{{encoding}} mit BOM",
++    "ariaLabel": "Kodierung: {{encoding}}"
++  },
++  "fileChoice": {
++    "closeMessage": "Möchten Sie die Änderungen an {{name}} vor dem Schließen speichern?",
++    "modifiedMessage": "{{name}} wurde nach dem Öffnen oder letzten Speichern von einem anderen Programm geändert. Überschreiben?",
++    "deletedMessage": "{{name}} wurde nach dem Öffnen oder letzten Speichern gelöscht oder verschoben. Erneut am selben Pfad speichern?",
++    "save": "Speichern",
++    "dontSave": "Nicht speichern",
++    "overwrite": "Überschreiben",
++    "saveHere": "Am selben Pfad speichern",
++    "saveAs": "Speichern unter"
+   }
+ }
+diff --git a/frontend/src/locales/en/components/modals/confirmModal.json b/frontend/src/locales/en/components/modals/confirmModal.json
+index 11d6556..eec410e 100644
+--- a/frontend/src/locales/en/components/modals/confirmModal.json
++++ b/frontend/src/locales/en/components/modals/confirmModal.json
+@@ -17,6 +17,8 @@
+     "C000012": "Table [{table}] has uncommitted changes. Discard them and close the tab?",
+     "C000013": "Profile [{name}] has tables with uncommitted changes. Discard them and continue?",
+     "C000014": "Table [{table}] has uncommitted changes. Discard them and reload the data?",
+-    "C000015": "Database [{database}] has tables with uncommitted changes. Discard them and continue?"
++    "C000015": "Database [{database}] has tables with uncommitted changes. Discard them and continue?",
++    "C000016": "File [{name}] has unsaved changes. Discard them and reopen it with {encoding}?",
++    "C000017": "Character [{char}] on line {line} cannot be saved in {encoding}. Save as a new file in UTF-8 instead?"
+   }
+ }
+diff --git a/frontend/src/locales/en/messages/ipcMessage.json b/frontend/src/locales/en/messages/ipcMessage.json
+index 3e0f341..946e2c9 100644
+--- a/frontend/src/locales/en/messages/ipcMessage.json
++++ b/frontend/src/locales/en/messages/ipcMessage.json
+@@ -110,7 +110,12 @@
+     "DBE014": "Profile [{name}] is not connected.",
+     "DBE015": "The operation timed out after {timeout}.",
+     "DBE016": "Cannot connect to database [{database}] on {host}:{port}.",
+-    "DBE017": "Database [{database}] is not open."
++    "DBE017": "Database [{database}] is not open.",
++    "DBE018": "File [{name}] does not exist.",
++    "DBE019": "Access to file [{name}] was denied.",
++    "DBE020": "File [{name}] is larger than 10 MB and cannot be opened.",
++    "DBE021": "Cannot read or write file [{name}].",
++    "DBE022": "The file engine (s3b_file.dll) could not be loaded."
+   },
+   "master": {
+     "MTE001": "Error while loading master data."
+diff --git a/frontend/src/locales/en/pages/sql/sqlTab.json b/frontend/src/locales/en/pages/sql/sqlTab.json
+index d8ce7c6..7904db3 100644
+--- a/frontend/src/locales/en/pages/sql/sqlTab.json
++++ b/frontend/src/locales/en/pages/sql/sqlTab.json
+@@ -1,11 +1,15 @@
+ {
+   "title": {
+-    "defaultTabName": "New query"
++    "defaultTabName": "New query",
++    "unsaved": "Unsaved changes"
+   },
+   "tooltip": {
+     "connect": "Connect",
+     "execute": "Run SQL",
+-    "cancel": "Cancel execution"
++    "cancel": "Cancel execution",
++    "openFile": "Open SQL file (Ctrl+O)",
++    "saveFile": "Save (Ctrl+S)",
++    "saveMenu": "More save options"
+   },
+   "search": {
+     "placeholderProfile": "Search profile",
+@@ -34,7 +38,11 @@
+     "emptySql": "There is no SQL to run.",
+     "formatAll": "SQL formatted.",
+     "formatSelection": "Selection formatted.",
+-    "formatError": "Cannot format SQL: {{message}}"
++    "formatError": "Cannot format SQL: {{message}}",
++    "skippedFiles": "{{count}} dropped item(s) were skipped because they are not .sql files.",
++    "tooManyTabs": "At most {{max}} SQL tabs can be open. {{count}} file(s) were not opened.",
++    "malformed": "{{name}} contains bytes that are not valid {{encoding}}. If the text looks wrong, use Reopen with encoding.",
++    "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}"
+   },
+   "find": {
+     "title": "Find and replace",
+@@ -51,5 +59,23 @@
+     "matchWholeWord": "Match whole word",
+     "useRegex": "Use regular expression",
+     "invalidRegex": "Invalid regular expression"
++  },
++  "menu": {
++    "saveAs": "Save as (Ctrl+Shift+S)"
++  },
++  "encoding": {
++    "reopenWith": "Reopen with encoding",
++    "withBom": "{{encoding}} with BOM",
++    "ariaLabel": "Encoding: {{encoding}}"
++  },
++  "fileChoice": {
++    "closeMessage": "Do you want to save the changes to {{name}} before closing?",
++    "modifiedMessage": "{{name}} was changed by another program after it was opened or last saved. Overwrite it?",
++    "deletedMessage": "{{name}} was deleted or moved after it was opened or last saved. Save it to the same path again?",
++    "save": "Save",
++    "dontSave": "Don't save",
++    "overwrite": "Overwrite",
++    "saveHere": "Save to same path",
++    "saveAs": "Save as"
+   }
+ }
+diff --git a/frontend/src/locales/ja/components/modals/confirmModal.json b/frontend/src/locales/ja/components/modals/confirmModal.json
+index bce6384..857203f 100644
+--- a/frontend/src/locales/ja/components/modals/confirmModal.json
++++ b/frontend/src/locales/ja/components/modals/confirmModal.json
+@@ -17,6 +17,8 @@
+     "C000012": "テーブル [{table}] にコミットされていない変更があります。変更を破棄してタブを閉じますか？",
+     "C000013": "プロファイル [{name}] のテーブルにコミットされていない変更があります。変更を破棄して続行しますか？",
+     "C000014": "テーブル [{table}] にコミットされていない変更があります。変更を破棄してデータを再読み込みしますか？",
+-    "C000015": "データベース [{database}] にコミットされていない変更があるテーブルがあります。変更を破棄して続行しますか？"
++    "C000015": "データベース [{database}] にコミットされていない変更があるテーブルがあります。変更を破棄して続行しますか？",
++    "C000016": "ファイル [{name}] に未保存の変更があります。変更を破棄して {encoding} で開き直しますか？",
++    "C000017": "{line} 行目の文字 [{char}] は {encoding} で保存できません。代わりに UTF-8 の新しいファイルとして保存しますか？"
+   }
+ }
+diff --git a/frontend/src/locales/ja/messages/ipcMessage.json b/frontend/src/locales/ja/messages/ipcMessage.json
+index 1884e7b..1bc0404 100644
+--- a/frontend/src/locales/ja/messages/ipcMessage.json
++++ b/frontend/src/locales/ja/messages/ipcMessage.json
+@@ -110,7 +110,12 @@
+     "DBE014": "プロファイル [{name}] は接続されていません。",
+     "DBE015": "操作が {timeout} 後にタイムアウトしました。",
+     "DBE016": "{host}:{port} のデータベース [{database}] に接続できません。",
+-    "DBE017": "データベース [{database}] は開かれていません。"
++    "DBE017": "データベース [{database}] は開かれていません。",
++    "DBE018": "ファイル [{name}] が存在しません。",
++    "DBE019": "ファイル [{name}] へのアクセスが拒否されました。",
++    "DBE020": "ファイル [{name}] は 10 MB を超えているため開けません。",
++    "DBE021": "ファイル [{name}] を読み書きできません。",
++    "DBE022": "ファイルエンジン (s3b_file.dll) を読み込めませんでした。"
+   },
+   "master": {
+     "MTE001": "マスターデータの読み込み中にエラーが発生しました"
+diff --git a/frontend/src/locales/ja/pages/sql/sqlTab.json b/frontend/src/locales/ja/pages/sql/sqlTab.json
+index 113ad30..c64b999 100644
+--- a/frontend/src/locales/ja/pages/sql/sqlTab.json
++++ b/frontend/src/locales/ja/pages/sql/sqlTab.json
+@@ -1,11 +1,15 @@
+ {
+   "title": {
+-    "defaultTabName": "新しいクエリ"
++    "defaultTabName": "新しいクエリ",
++    "unsaved": "未保存の変更があります"
+   },
+   "tooltip": {
+     "connect": "接続",
+     "execute": "SQLを実行",
+-    "cancel": "実行をキャンセル"
++    "cancel": "実行をキャンセル",
++    "openFile": "SQLファイルを開く (Ctrl+O)",
++    "saveFile": "保存 (Ctrl+S)",
++    "saveMenu": "その他の保存オプション"
+   },
+   "search": {
+     "placeholderProfile": "プロファイルを検索",
+@@ -34,7 +38,11 @@
+     "emptySql": "実行するSQLがありません。",
+     "formatAll": "SQLを整形しました。",
+     "formatSelection": "選択範囲を整形しました。",
+-    "formatError": "SQLを整形できません: {{message}}"
++    "formatError": "SQLを整形できません: {{message}}",
++    "skippedFiles": ".sql ファイルではないため、ドロップされた {{count}} 件をスキップしました。",
++    "tooManyTabs": "SQLタブは最大 {{max}} 個まで開けます。{{count}} 件のファイルは開かれませんでした。",
++    "malformed": "{{name}} に {{encoding}} として無効なバイトが含まれています。文字が正しく表示されない場合は、エンコードを指定して開き直してください。",
++    "filesMissing": "{{count}} 件のファイルが存在しません。タブには最後の内容が残ります: {{names}}"
+   },
+   "find": {
+     "title": "検索と置換",
+@@ -51,5 +59,23 @@
+     "matchWholeWord": "単語単位で検索する",
+     "useRegex": "正規表現を使用する",
+     "invalidRegex": "正規表現が正しくありません"
++  },
++  "menu": {
++    "saveAs": "名前を付けて保存 (Ctrl+Shift+S)"
++  },
++  "encoding": {
++    "reopenWith": "エンコードを指定して開き直す",
++    "withBom": "{{encoding}} (BOM付き)",
++    "ariaLabel": "エンコード: {{encoding}}"
++  },
++  "fileChoice": {
++    "closeMessage": "閉じる前に {{name}} の変更を保存しますか？",
++    "modifiedMessage": "{{name}} は、開いた後または最後に保存した後に別のプログラムによって変更されました。上書きしますか？",
++    "deletedMessage": "{{name}} は、開いた後または最後に保存した後に削除または移動されました。同じパスに再度保存しますか？",
++    "save": "保存",
++    "dontSave": "保存しない",
++    "overwrite": "上書き",
++    "saveHere": "同じパスに保存",
++    "saveAs": "名前を付けて保存"
+   }
+ }
+diff --git a/frontend/src/locales/ru/components/modals/confirmModal.json b/frontend/src/locales/ru/components/modals/confirmModal.json
+index 918bd4c..6c0aec4 100644
+--- a/frontend/src/locales/ru/components/modals/confirmModal.json
++++ b/frontend/src/locales/ru/components/modals/confirmModal.json
+@@ -17,6 +17,8 @@
+     "C000012": "В таблице [{table}] есть незафиксированные изменения. Отменить их и закрыть вкладку?",
+     "C000013": "В таблицах профиля [{name}] есть незафиксированные изменения. Отменить их и продолжить?",
+     "C000014": "В таблице [{table}] есть незафиксированные изменения. Отменить их и перезагрузить данные?",
+-    "C000015": "В базе данных [{database}] есть таблицы с незафиксированными изменениями. Отменить их и продолжить?"
++    "C000015": "В базе данных [{database}] есть таблицы с незафиксированными изменениями. Отменить их и продолжить?",
++    "C000016": "В файле [{name}] есть несохранённые изменения. Отменить их и открыть файл снова с кодировкой {encoding}?",
++    "C000017": "Символ [{char}] в строке {line} нельзя сохранить в {encoding}. Сохранить как новый файл в UTF-8?"
+   }
+ }
+diff --git a/frontend/src/locales/ru/messages/ipcMessage.json b/frontend/src/locales/ru/messages/ipcMessage.json
+index 7934f8b..f6309fe 100644
+--- a/frontend/src/locales/ru/messages/ipcMessage.json
++++ b/frontend/src/locales/ru/messages/ipcMessage.json
+@@ -110,7 +110,12 @@
+     "DBE014": "Профиль [{name}] не подключён.",
+     "DBE015": "Время ожидания операции истекло через {timeout}.",
+     "DBE016": "Не удалось подключиться к базе данных [{database}] на {host}:{port}.",
+-    "DBE017": "База данных [{database}] не открыта."
++    "DBE017": "База данных [{database}] не открыта.",
++    "DBE018": "Файл [{name}] не существует.",
++    "DBE019": "Доступ к файлу [{name}] запрещён.",
++    "DBE020": "Файл [{name}] больше 10 МБ и не может быть открыт.",
++    "DBE021": "Не удаётся прочитать или записать файл [{name}].",
++    "DBE022": "Не удалось загрузить файловый модуль (s3b_file.dll)."
+   },
+   "master": {
+     "MTE001": "Ошибка загрузки основных данных."
+diff --git a/frontend/src/locales/ru/pages/sql/sqlTab.json b/frontend/src/locales/ru/pages/sql/sqlTab.json
+index c086f01..9aa6a2d 100644
+--- a/frontend/src/locales/ru/pages/sql/sqlTab.json
++++ b/frontend/src/locales/ru/pages/sql/sqlTab.json
+@@ -1,11 +1,15 @@
+ {
+   "title": {
+-    "defaultTabName": "Новый запрос"
++    "defaultTabName": "Новый запрос",
++    "unsaved": "Есть несохранённые изменения"
+   },
+   "tooltip": {
+     "connect": "Подключиться",
+     "execute": "Выполнить SQL",
+-    "cancel": "Отменить выполнение"
++    "cancel": "Отменить выполнение",
++    "openFile": "Открыть файл SQL (Ctrl+O)",
++    "saveFile": "Сохранить (Ctrl+S)",
++    "saveMenu": "Другие варианты сохранения"
+   },
+   "search": {
+     "placeholderProfile": "Поиск профиля",
+@@ -34,7 +38,11 @@
+     "emptySql": "Нет SQL для выполнения.",
+     "formatAll": "SQL отформатирован.",
+     "formatSelection": "Выделенный фрагмент отформатирован.",
+-    "formatError": "Не удалось отформатировать SQL: {{message}}"
++    "formatError": "Не удалось отформатировать SQL: {{message}}",
++    "skippedFiles": "Пропущено перетащенных элементов: {{count}}, так как это не файлы .sql.",
++    "tooManyTabs": "Можно открыть не более {{max}} вкладок SQL. Не открыто файлов: {{count}}.",
++    "malformed": "{{name}} содержит байты, недопустимые для {{encoding}}. Если текст выглядит неправильно, откройте файл снова с другой кодировкой.",
++    "filesMissing": "Файлов больше не существует: {{count}}. Их вкладки сохраняют последнее содержимое: {{names}}"
+   },
+   "find": {
+     "title": "Найти и заменить",
+@@ -51,5 +59,23 @@
+     "matchWholeWord": "Слово целиком",
+     "useRegex": "Использовать регулярное выражение",
+     "invalidRegex": "Недопустимое регулярное выражение"
++  },
++  "menu": {
++    "saveAs": "Сохранить как (Ctrl+Shift+S)"
++  },
++  "encoding": {
++    "reopenWith": "Открыть снова с кодировкой",
++    "withBom": "{{encoding}} с BOM",
++    "ariaLabel": "Кодировка: {{encoding}}"
++  },
++  "fileChoice": {
++    "closeMessage": "Сохранить изменения в {{name}} перед закрытием?",
++    "modifiedMessage": "{{name}} был изменён другой программой после открытия или последнего сохранения. Перезаписать?",
++    "deletedMessage": "{{name}} был удалён или перемещён после открытия или последнего сохранения. Сохранить снова по тому же пути?",
++    "save": "Сохранить",
++    "dontSave": "Не сохранять",
++    "overwrite": "Перезаписать",
++    "saveHere": "Сохранить по тому же пути",
++    "saveAs": "Сохранить как"
+   }
+ }
+diff --git a/frontend/src/locales/vi/components/modals/confirmModal.json b/frontend/src/locales/vi/components/modals/confirmModal.json
+index 708b4d1..b4af401 100644
+--- a/frontend/src/locales/vi/components/modals/confirmModal.json
++++ b/frontend/src/locales/vi/components/modals/confirmModal.json
+@@ -17,6 +17,8 @@
+     "C000012": "Bảng [{table}] có thay đổi chưa commit. Bỏ các thay đổi và đóng tab?",
+     "C000013": "Hồ sơ [{name}] có bảng với thay đổi chưa commit. Bỏ các thay đổi và tiếp tục?",
+     "C000014": "Bảng [{table}] có thay đổi chưa commit. Bỏ các thay đổi đó và tải lại dữ liệu?",
+-    "C000015": "Cơ sở dữ liệu [{database}] có bảng chứa thay đổi chưa commit. Bỏ các thay đổi đó và tiếp tục?"
++    "C000015": "Cơ sở dữ liệu [{database}] có bảng chứa thay đổi chưa commit. Bỏ các thay đổi đó và tiếp tục?",
++    "C000016": "File [{name}] có thay đổi chưa lưu. Bỏ các thay đổi và mở lại với {encoding}?",
++    "C000017": "Ký tự [{char}] ở dòng {line} không thể lưu bằng {encoding}. Lưu thành file mới với UTF-8?"
+   }
+ }
+diff --git a/frontend/src/locales/vi/messages/ipcMessage.json b/frontend/src/locales/vi/messages/ipcMessage.json
+index e6b5618..574e36a 100644
+--- a/frontend/src/locales/vi/messages/ipcMessage.json
++++ b/frontend/src/locales/vi/messages/ipcMessage.json
+@@ -110,7 +110,12 @@
+     "DBE014": "Hồ sơ [{name}] chưa được kết nối.",
+     "DBE015": "Thao tác đã hết thời gian chờ sau {timeout}.",
+     "DBE016": "Không thể kết nối đến cơ sở dữ liệu [{database}] trên {host}:{port}.",
+-    "DBE017": "Cơ sở dữ liệu [{database}] chưa được mở."
++    "DBE017": "Cơ sở dữ liệu [{database}] chưa được mở.",
++    "DBE018": "File [{name}] không tồn tại.",
++    "DBE019": "Truy cập file [{name}] bị từ chối.",
++    "DBE020": "File [{name}] lớn hơn 10 MB nên không thể mở.",
++    "DBE021": "Không thể đọc hoặc ghi file [{name}].",
++    "DBE022": "Không thể nạp bộ xử lý file (s3b_file.dll)."
+   },
+   "master": {
+     "MTE001": "Lỗi khi tải dữ liệu master"
+diff --git a/frontend/src/locales/vi/pages/sql/sqlTab.json b/frontend/src/locales/vi/pages/sql/sqlTab.json
+index 0793703..7964922 100644
+--- a/frontend/src/locales/vi/pages/sql/sqlTab.json
++++ b/frontend/src/locales/vi/pages/sql/sqlTab.json
+@@ -1,11 +1,15 @@
+ {
+   "title": {
+-    "defaultTabName": "Truy vấn mới"
++    "defaultTabName": "Truy vấn mới",
++    "unsaved": "Có thay đổi chưa lưu"
+   },
+   "tooltip": {
+     "connect": "Kết nối",
+     "execute": "Chạy SQL",
+-    "cancel": "Huỷ thực thi"
++    "cancel": "Huỷ thực thi",
++    "openFile": "Mở file SQL (Ctrl+O)",
++    "saveFile": "Lưu (Ctrl+S)",
++    "saveMenu": "Thêm tuỳ chọn lưu"
+   },
+   "search": {
+     "placeholderProfile": "Tìm profile",
+@@ -34,7 +38,11 @@
+     "emptySql": "Không có SQL để chạy.",
+     "formatAll": "Đã định dạng SQL.",
+     "formatSelection": "Đã định dạng phần đã chọn.",
+-    "formatError": "Không thể định dạng SQL: {{message}}"
++    "formatError": "Không thể định dạng SQL: {{message}}",
++    "skippedFiles": "Đã bỏ qua {{count}} mục được thả vì không phải file .sql.",
++    "tooManyTabs": "Chỉ mở được tối đa {{max}} tab SQL. {{count}} file chưa được mở.",
++    "malformed": "{{name}} chứa byte không hợp lệ theo {{encoding}}. Nếu chữ hiển thị sai, hãy dùng Mở lại với encoding.",
++    "filesMissing": "{{count}} file không còn tồn tại. Các tab của chúng giữ nội dung cuối cùng: {{names}}"
+   },
+   "find": {
+     "title": "Tìm và thay thế",
+@@ -51,5 +59,23 @@
+     "matchWholeWord": "Khớp toàn bộ từ",
+     "useRegex": "Dùng biểu thức chính quy",
+     "invalidRegex": "Biểu thức chính quy không hợp lệ"
++  },
++  "menu": {
++    "saveAs": "Lưu thành (Ctrl+Shift+S)"
++  },
++  "encoding": {
++    "reopenWith": "Mở lại với encoding",
++    "withBom": "{{encoding}} có BOM",
++    "ariaLabel": "Encoding: {{encoding}}"
++  },
++  "fileChoice": {
++    "closeMessage": "Bạn có muốn lưu các thay đổi của {{name}} trước khi đóng không?",
++    "modifiedMessage": "{{name}} đã bị chương trình khác thay đổi sau khi mở hoặc lưu lần cuối. Ghi đè?",
++    "deletedMessage": "{{name}} đã bị xoá hoặc di chuyển sau khi mở hoặc lưu lần cuối. Lưu lại vào cùng đường dẫn?",
++    "save": "Lưu",
++    "dontSave": "Không lưu",
++    "overwrite": "Ghi đè",
++    "saveHere": "Lưu vào cùng đường dẫn",
++    "saveAs": "Lưu thành"
+   }
+ }
+diff --git a/frontend/src/locales/zh-CN/components/modals/confirmModal.json b/frontend/src/locales/zh-CN/components/modals/confirmModal.json
+index 15c7d6a..83bb13a 100644
+--- a/frontend/src/locales/zh-CN/components/modals/confirmModal.json
++++ b/frontend/src/locales/zh-CN/components/modals/confirmModal.json
+@@ -17,6 +17,8 @@
+     "C000012": "表 [{table}] 有未提交的更改。是否放弃更改并关闭标签页？",
+     "C000013": "配置文件 [{name}] 的表有未提交的更改。是否放弃更改并继续？",
+     "C000014": "表 [{table}] 有未提交的更改。放弃这些更改并重新加载数据？",
+-    "C000015": "数据库 [{database}] 中有表存在未提交的更改。放弃这些更改并继续？"
++    "C000015": "数据库 [{database}] 中有表存在未提交的更改。放弃这些更改并继续？",
++    "C000016": "文件 [{name}] 有未保存的更改。放弃更改并使用 {encoding} 重新打开？",
++    "C000017": "第 {line} 行的字符 [{char}] 无法以 {encoding} 保存。是否改为以 UTF-8 另存为新文件？"
+   }
+ }
+diff --git a/frontend/src/locales/zh-CN/messages/ipcMessage.json b/frontend/src/locales/zh-CN/messages/ipcMessage.json
+index 9814082..074a9e3 100644
+--- a/frontend/src/locales/zh-CN/messages/ipcMessage.json
++++ b/frontend/src/locales/zh-CN/messages/ipcMessage.json
+@@ -110,7 +110,12 @@
+     "DBE014": "配置文件 [{name}] 未连接。",
+     "DBE015": "操作在 {timeout} 后超时。",
+     "DBE016": "无法连接到 {host}:{port} 上的数据库 [{database}]。",
+-    "DBE017": "数据库 [{database}] 未打开。"
++    "DBE017": "数据库 [{database}] 未打开。",
++    "DBE018": "文件 [{name}] 不存在。",
++    "DBE019": "访问文件 [{name}] 被拒绝。",
++    "DBE020": "文件 [{name}] 大于 10 MB，无法打开。",
++    "DBE021": "无法读取或写入文件 [{name}]。",
++    "DBE022": "无法加载文件引擎 (s3b_file.dll)。"
+   },
+   "master": {
+     "MTE001": "加载主数据时出错。"
+diff --git a/frontend/src/locales/zh-CN/pages/sql/sqlTab.json b/frontend/src/locales/zh-CN/pages/sql/sqlTab.json
+index 17378a1..47991dd 100644
+--- a/frontend/src/locales/zh-CN/pages/sql/sqlTab.json
++++ b/frontend/src/locales/zh-CN/pages/sql/sqlTab.json
+@@ -1,11 +1,15 @@
+ {
+   "title": {
+-    "defaultTabName": "新查询"
++    "defaultTabName": "新查询",
++    "unsaved": "有未保存的更改"
+   },
+   "tooltip": {
+     "connect": "连接",
+     "execute": "运行 SQL",
+-    "cancel": "取消执行"
++    "cancel": "取消执行",
++    "openFile": "打开 SQL 文件 (Ctrl+O)",
++    "saveFile": "保存 (Ctrl+S)",
++    "saveMenu": "更多保存选项"
+   },
+   "search": {
+     "placeholderProfile": "搜索配置文件",
+@@ -34,7 +38,11 @@
+     "emptySql": "没有可运行的 SQL。",
+     "formatAll": "SQL 已格式化。",
+     "formatSelection": "所选内容已格式化。",
+-    "formatError": "无法格式化 SQL：{{message}}"
++    "formatError": "无法格式化 SQL：{{message}}",
++    "skippedFiles": "已跳过 {{count}} 个拖入的项目，因为它们不是 .sql 文件。",
++    "tooManyTabs": "最多只能打开 {{max}} 个 SQL 标签页。有 {{count}} 个文件未打开。",
++    "malformed": "{{name}} 包含不符合 {{encoding}} 的字节。如果文字显示异常，请使用“使用编码重新打开”。",
++    "filesMissing": "{{count}} 个文件已不存在。其标签页保留最后的内容：{{names}}"
+   },
+   "find": {
+     "title": "查找和替换",
+@@ -51,5 +59,23 @@
+     "matchWholeWord": "全字匹配",
+     "useRegex": "使用正则表达式",
+     "invalidRegex": "正则表达式无效"
++  },
++  "menu": {
++    "saveAs": "另存为 (Ctrl+Shift+S)"
++  },
++  "encoding": {
++    "reopenWith": "使用编码重新打开",
++    "withBom": "{{encoding}}（带 BOM）",
++    "ariaLabel": "编码：{{encoding}}"
++  },
++  "fileChoice": {
++    "closeMessage": "关闭前是否保存对 {{name}} 的更改？",
++    "modifiedMessage": "{{name}} 在打开或上次保存后被其他程序修改。是否覆盖？",
++    "deletedMessage": "{{name}} 在打开或上次保存后被删除或移动。是否再次保存到相同路径？",
++    "save": "保存",
++    "dontSave": "不保存",
++    "overwrite": "覆盖",
++    "saveHere": "保存到相同路径",
++    "saveAs": "另存为"
+   }
+ }
+diff --git a/frontend/src/locales/zh-TW/components/modals/confirmModal.json b/frontend/src/locales/zh-TW/components/modals/confirmModal.json
+index d8f2813..b9745f5 100644
+--- a/frontend/src/locales/zh-TW/components/modals/confirmModal.json
++++ b/frontend/src/locales/zh-TW/components/modals/confirmModal.json
+@@ -17,6 +17,8 @@
+     "C000012": "資料表 [{table}] 有尚未提交的變更。要捨棄變更並關閉分頁嗎？",
+     "C000013": "設定檔 [{name}] 的資料表有尚未提交的變更。要捨棄變更並繼續嗎？",
+     "C000014": "資料表 [{table}] 有未提交的變更。捨棄這些變更並重新載入資料？",
+-    "C000015": "資料庫 [{database}] 中有資料表存在未提交的變更。捨棄這些變更並繼續？"
++    "C000015": "資料庫 [{database}] 中有資料表存在未提交的變更。捨棄這些變更並繼續？",
++    "C000016": "檔案 [{name}] 有未儲存的變更。捨棄變更並以 {encoding} 重新開啟？",
++    "C000017": "第 {line} 行的字元 [{char}] 無法以 {encoding} 儲存。是否改以 UTF-8 另存為新檔案？"
+   }
+ }
+diff --git a/frontend/src/locales/zh-TW/messages/ipcMessage.json b/frontend/src/locales/zh-TW/messages/ipcMessage.json
+index cc85a95..5a94700 100644
+--- a/frontend/src/locales/zh-TW/messages/ipcMessage.json
++++ b/frontend/src/locales/zh-TW/messages/ipcMessage.json
+@@ -110,7 +110,12 @@
+     "DBE014": "設定檔 [{name}] 尚未連線。",
+     "DBE015": "操作在 {timeout} 後逾時。",
+     "DBE016": "無法連線到 {host}:{port} 上的資料庫 [{database}]。",
+-    "DBE017": "資料庫 [{database}] 尚未開啟。"
++    "DBE017": "資料庫 [{database}] 尚未開啟。",
++    "DBE018": "檔案 [{name}] 不存在。",
++    "DBE019": "存取檔案 [{name}] 被拒絕。",
++    "DBE020": "檔案 [{name}] 大於 10 MB，無法開啟。",
++    "DBE021": "無法讀取或寫入檔案 [{name}]。",
++    "DBE022": "無法載入檔案引擎 (s3b_file.dll)。"
+   },
+   "master": {
+     "MTE001": "載入主資料時發生錯誤。"
+diff --git a/frontend/src/locales/zh-TW/pages/sql/sqlTab.json b/frontend/src/locales/zh-TW/pages/sql/sqlTab.json
+index 32e87db..acd11ee 100644
+--- a/frontend/src/locales/zh-TW/pages/sql/sqlTab.json
++++ b/frontend/src/locales/zh-TW/pages/sql/sqlTab.json
+@@ -1,11 +1,15 @@
+ {
+   "title": {
+-    "defaultTabName": "新查詢"
++    "defaultTabName": "新查詢",
++    "unsaved": "有未儲存的變更"
+   },
+   "tooltip": {
+     "connect": "連線",
+     "execute": "執行 SQL",
+-    "cancel": "取消執行"
++    "cancel": "取消執行",
++    "openFile": "開啟 SQL 檔案 (Ctrl+O)",
++    "saveFile": "儲存 (Ctrl+S)",
++    "saveMenu": "更多儲存選項"
+   },
+   "search": {
+     "placeholderProfile": "搜尋設定檔",
+@@ -34,7 +38,11 @@
+     "emptySql": "沒有可執行的 SQL。",
+     "formatAll": "SQL 已格式化。",
+     "formatSelection": "所選內容已格式化。",
+-    "formatError": "無法格式化 SQL：{{message}}"
++    "formatError": "無法格式化 SQL：{{message}}",
++    "skippedFiles": "已略過 {{count}} 個拖入的項目，因為它們不是 .sql 檔案。",
++    "tooManyTabs": "最多只能開啟 {{max}} 個 SQL 分頁。有 {{count}} 個檔案未開啟。",
++    "malformed": "{{name}} 包含不符合 {{encoding}} 的位元組。如果文字顯示異常，請使用「以編碼重新開啟」。",
++    "filesMissing": "{{count}} 個檔案已不存在。其分頁保留最後的內容：{{names}}"
+   },
+   "find": {
+     "title": "尋找和取代",
+@@ -51,5 +59,23 @@
+     "matchWholeWord": "全字拼寫須符合",
+     "useRegex": "使用規則運算式",
+     "invalidRegex": "規則運算式無效"
++  },
++  "menu": {
++    "saveAs": "另存新檔 (Ctrl+Shift+S)"
++  },
++  "encoding": {
++    "reopenWith": "以編碼重新開啟",
++    "withBom": "{{encoding}}（含 BOM）",
++    "ariaLabel": "編碼：{{encoding}}"
++  },
++  "fileChoice": {
++    "closeMessage": "關閉前是否儲存對 {{name}} 的變更？",
++    "modifiedMessage": "{{name}} 在開啟或上次儲存後被其他程式修改。是否覆寫？",
++    "deletedMessage": "{{name}} 在開啟或上次儲存後被刪除或移動。是否再次儲存到相同路徑？",
++    "save": "儲存",
++    "dontSave": "不儲存",
++    "overwrite": "覆寫",
++    "saveHere": "儲存到相同路徑",
++    "saveAs": "另存新檔"
+   }
+ }
+diff --git a/frontend/src/pages/sql/SqlWorkspace.tsx b/frontend/src/pages/sql/SqlWorkspace.tsx
+index e634185..88e4547 100644
+--- a/frontend/src/pages/sql/SqlWorkspace.tsx
++++ b/frontend/src/pages/sql/SqlWorkspace.tsx
+@@ -1,5 +1,8 @@
+ import { Center, Loader, Splitter } from '@mantine/core';
++import { Events } from '@wailsio/runtime';
+ import { useEffect, useState } from 'react';
++import { useTranslation } from 'react-i18next';
++import { toast } from 'sonner';
+ import { useSqlTabPersistence } from '@/pages/sql/hooks/useSqlTabPersistence';
+ import SqlNavbar from '@/pages/sql/navbar/SqlNavbar';
+ import SqlTabPage from '@/pages/sql/SqlTabPage';
+@@ -13,6 +16,7 @@ import { normalizeSqlTabProfiles, restoreSqlTabsFromDisk, saveSqlTabState } from
+  */
+ function SqlWorkspace() {
+   const loadDbProfiles = useDbProfileStore(s => s.loadDbProfiles);
++  const { t } = useTranslation('sqlTab');
+   const [tabsReady, setTabsReady] = useState(false);
+ 
+   useSqlTabPersistence(tabsReady);
+@@ -29,6 +33,7 @@ function SqlWorkspace() {
+       ) {
+         void saveSqlTabState(useSqlTabStore.getState().serializeTabs());
+       }
++      if (tabsLoaded) void useSqlTabStore.getState().checkMissingFiles();
+       setTabsReady(true);
+     })();
+     return () => {
+@@ -36,6 +41,16 @@ function SqlWorkspace() {
+     };
+   }, [loadDbProfiles]);
+ 
++  // Thả file .sql lên cửa sổ ở chế độ SQL: mở mỗi file trong một tab. Đăng ký sau khi workspace đã khôi phục.
++  useEffect(() => {
++    if (!tabsReady) return;
++    return Events.On('db:sql-files-dropped', e => {
++      const { paths, skipped } = e.data;
++      if (skipped > 0) toast.warning(t('toast.skippedFiles', { count: skipped }));
++      if (paths.length > 0) void useSqlTabStore.getState().openFiles(paths);
++    });
++  }, [tabsReady, t]);
++
+   return (
+     <Splitter h="100%">
+       <Splitter.Pane defaultSize="18%" min="18%" p="0.25rem">
+diff --git a/frontend/src/pages/sql/components/SqlTabActionBar.tsx b/frontend/src/pages/sql/components/SqlTabActionBar.tsx
+index 3fe40c1..0e4f09a 100644
+--- a/frontend/src/pages/sql/components/SqlTabActionBar.tsx
++++ b/frontend/src/pages/sql/components/SqlTabActionBar.tsx
+@@ -1,9 +1,11 @@
+-import { Group } from '@mantine/core';
+-import { Play, PlugZap, Square } from 'lucide-react';
+-import { memo } from 'react';
++import { Box, Divider, Group, Menu } from '@mantine/core';
++import { Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
++import { type MouseEvent, memo, useCallback } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import ActionIcon from '@/components/buttons/ActionIcon';
++import Button from '@/components/buttons/Button';
+ import Combobox from '@/components/inputs/combobox/Combobox';
++import { REOPEN_ENCODINGS } from '@/pages/sql/utils/sqlFile';
+ 
+ type SqlTabActionBarProps = {
+   isConnected: boolean;
+@@ -21,6 +23,15 @@ type SqlTabActionBarProps = {
+   /** Đang thực thi truy vấn: Execute bị tắt và nút Cancel được hiển thị. */
+   running: boolean;
+   onClickCancel: () => void;
++  /** Encoding của file gắn với tab; null là tab nháp (nút encoding bị tắt). */
++  fileEncoding: string | null;
++  /** File gắn với tab có BOM. */
++  fileBom: boolean;
++  onClickOpen: () => Promise<void>;
++  onClickSave: () => Promise<boolean>;
++  onClickSaveAs: () => Promise<boolean>;
++  /** Mở lại file với encoding đã chọn. */
++  onSelectEncoding: (encoding: string) => void;
+ };
+ 
+ /** Thanh công cụ của tab SQL: chọn hồ sơ và database, kết nối, thực thi và hủy. */
+@@ -38,11 +49,55 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+     onClickExecute,
+     running,
+     onClickCancel,
++    fileEncoding,
++    fileBom,
++    onClickOpen,
++    onClickSave,
++    onClickSaveAs,
++    onSelectEncoding,
+   } = props;
+   const { t } = useTranslation('sqlTab');
+ 
++  const onClickSaveAsItem = useCallback(() => void onClickSaveAs(), [onClickSaveAs]);
++  const onClickEncodingItem = useCallback(
++    (e: MouseEvent<HTMLButtonElement>) => {
++      const encoding = e.currentTarget.dataset.encoding;
++      if (encoding) onSelectEncoding(encoding);
++    },
++    [onSelectEncoding]
++  );
++
++  // Encoding hiện tại không thuộc danh sách thì thêm ở cuối.
++  const encodings: readonly string[] =
++    fileEncoding && !(REOPEN_ENCODINGS as readonly string[]).includes(fileEncoding)
++      ? [...REOPEN_ENCODINGS, fileEncoding]
++      : REOPEN_ENCODINGS;
++  const encodingLabel =
++    fileEncoding === null ? 'UTF-8' : fileBom ? t('encoding.withBom', { encoding: fileEncoding }) : fileEncoding;
++
+   return (
+     <Group gap="xs" p="0.25rem" style={{ flexShrink: 0 }}>
++      <ActionIcon onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
++        <FolderOpen />
++      </ActionIcon>
++
++      <ActionIcon onClick={onClickSave} tooltip={t('tooltip.saveFile')}>
++        <Save />
++      </ActionIcon>
++
++      <Menu position="bottom-start" withinPortal>
++        <Menu.Target>
++          <ActionIcon tooltip={t('tooltip.saveMenu')}>
++            <ChevronDown />
++          </ActionIcon>
++        </Menu.Target>
++        <Menu.Dropdown>
++          <Menu.Item onClick={onClickSaveAsItem}>{t('menu.saveAs')}</Menu.Item>
++        </Menu.Dropdown>
++      </Menu>
++
++      <Divider orientation="vertical" />
++
+       <Combobox
+         value={selectedProfileId}
+         onChange={onChangeSelectProfile}
+@@ -86,6 +141,33 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+           <Square />
+         </ActionIcon>
+       )}
++
++      <Menu position="bottom-end" withinPortal disabled={fileEncoding === null}>
++        <Menu.Target>
++          <Button
++            variant="subtle"
++            size="xs"
++            ml="auto"
++            disabled={fileEncoding === null}
++            aria-label={t('encoding.ariaLabel', { encoding: encodingLabel })}
++          >
++            {encodingLabel}
++          </Button>
++        </Menu.Target>
++        <Menu.Dropdown>
++          <Menu.Label>{t('encoding.reopenWith')}</Menu.Label>
++          {encodings.map(encoding => (
++            <Menu.Item
++              key={encoding}
++              data-encoding={encoding}
++              leftSection={encoding === fileEncoding ? <Check size="1rem" /> : <Box w="1rem" />}
++              onClick={onClickEncodingItem}
++            >
++              {encoding}
++            </Menu.Item>
++          ))}
++        </Menu.Dropdown>
++      </Menu>
+     </Group>
+   );
+ }
+diff --git a/frontend/src/pages/sql/components/SqlTabDetail.tsx b/frontend/src/pages/sql/components/SqlTabDetail.tsx
+index 1a33489..61b2b31 100644
+--- a/frontend/src/pages/sql/components/SqlTabDetail.tsx
++++ b/frontend/src/pages/sql/components/SqlTabDetail.tsx
+@@ -1,7 +1,7 @@
+ import type { SQLNamespace } from '@codemirror/lang-sql';
+ import type { EditorView } from '@codemirror/view';
+ import { Divider, Paper, Splitter } from '@mantine/core';
+-import { memo, useCallback, useMemo, useRef, useState } from 'react';
++import { type KeyboardEvent, memo, useCallback, useMemo, useRef, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { toast } from 'sonner';
+ import { useShallow } from 'zustand/react/shallow';
+@@ -37,6 +37,10 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
+   const setTabProfile = useSqlTabStore(s => s.setTabProfile);
+   const setTabDatabase = useSqlTabStore(s => s.setTabDatabase);
+   const setQuery = useSqlTabStore(s => s.setQuery);
++  const file = useSqlTabStore(s => s.tabList[tabId]?.file);
++  const openFilesDialog = useSqlTabStore(s => s.openFilesDialog);
++  const saveTab = useSqlTabStore(s => s.saveTab);
++  const reopenTab = useSqlTabStore(s => s.reopenTab);
+   // Chỉ ánh xạ id -> tên để profile đổi nhưng tên không đổi sẽ không khiến mọi tab render lại.
+   const profileNames = useDbProfileStore(useShallow(selectProfileNames));
+   const isConnected = useDbProfileStore(s => !!(selectedProfileId && s.dbProfiles[selectedProfileId]?.isConnected));
+@@ -170,8 +174,43 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
+     [setQuery, tabId]
+   );
+ 
++  const onClickSave = useCallback(() => saveTab(tabId, 'save'), [saveTab, tabId]);
++  const onClickSaveAs = useCallback(() => saveTab(tabId, 'saveAs'), [saveTab, tabId]);
++
++  // Store đã đặt query bằng nội dung mới nên onDocChange thấy giá trị bằng nhau và bỏ qua; file không bị đánh dấu chưa lưu.
++  const onSelectEncoding = useCallback(
++    async (encoding: string) => {
++      const content = await reopenTab(tabId, encoding);
++      const view = editorRef.current;
++      if (content === null || !view) return;
++      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: content } });
++    },
++    [reopenTab, tabId]
++  );
++
++  // Ctrl+O mở file, Ctrl+S lưu, Ctrl+Shift+S lưu thành; các phím khác để nguyên cho editor.
++  const onKeyDown = useCallback(
++    (e: KeyboardEvent<HTMLDivElement>) => {
++      if (!e.ctrlKey || e.altKey || e.metaKey) return;
++      if (e.code === 'KeyO' && !e.shiftKey) {
++        e.preventDefault();
++        void openFilesDialog();
++      } else if (e.code === 'KeyS') {
++        e.preventDefault();
++        void saveTab(tabId, e.shiftKey ? 'saveAs' : 'save');
++      }
++    },
++    [openFilesDialog, saveTab, tabId]
++  );
++
+   return (
+-    <Paper withBorder h="100%" display="flex" style={{ flexDirection: 'column', overflow: 'hidden' }}>
++    <Paper
++      withBorder
++      h="100%"
++      display="flex"
++      style={{ flexDirection: 'column', overflow: 'hidden' }}
++      onKeyDown={onKeyDown}
++    >
+       <SqlTabActionBar
+         isConnected={isConnected}
+         busy={busy}
+@@ -185,6 +224,12 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
+         onClickExecute={onClickExecute}
+         running={running}
+         onClickCancel={cancel}
++        fileEncoding={file?.encoding ?? null}
++        fileBom={!!file?.bom}
++        onClickOpen={openFilesDialog}
++        onClickSave={onClickSave}
++        onClickSaveAs={onClickSaveAs}
++        onSelectEncoding={onSelectEncoding}
+       />
+ 
+       <Divider />
+diff --git a/frontend/src/pages/sql/components/SqlTabLabel.tsx b/frontend/src/pages/sql/components/SqlTabLabel.tsx
+index b5dbc42..38f3b6e 100644
+--- a/frontend/src/pages/sql/components/SqlTabLabel.tsx
++++ b/frontend/src/pages/sql/components/SqlTabLabel.tsx
+@@ -4,12 +4,15 @@ import { memo } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import StatusDot from '@/components/display/StatusDot';
+ import TruncatedText from '@/components/display/TruncatedText';
++import classes from '@/pages/sql/components/SqlTabLabel.module.css';
+ import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+ import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
++import { fileNameOf, isTabUnsaved } from '@/pages/sql/utils/sqlFile';
+ 
+ /**
+  * Tiêu đề tab: biểu tượng bảng và tên bảng với tab TableStructure; với tab SQL là tên profile đã chọn kèm chấm trạng thái
+- * kết nối, hoặc tên mặc định nếu chưa chọn profile.
++ * kết nối, hoặc tên mặc định nếu chưa chọn profile. Tab SQL gắn file hiện tên file (tooltip là đường dẫn đầy đủ);
++ * tab chưa lưu có chấm tròn sau tên.
+  */
+ function SqlTabLabel({ tabId }: { tabId: string }) {
+   const { t } = useTranslation('sqlTab');
+@@ -18,6 +21,8 @@ function SqlTabLabel({ tabId }: { tabId: string }) {
+   const profileId = useSqlTabStore(s => s.tabList[tabId]?.profileId);
+   const name = useDbProfileStore(s => (profileId ? s.dbProfiles[profileId]?.name : undefined));
+   const isConnected = useDbProfileStore(s => (profileId ? s.dbProfiles[profileId]?.isConnected : undefined));
++  const filePath = useSqlTabStore(s => s.tabList[tabId]?.file?.path);
++  const unsaved = useSqlTabStore(s => isTabUnsaved(s.tabList[tabId], s.queryByTab[tabId]));
+ 
+   if (tableName !== undefined) {
+     return (
+@@ -31,7 +36,14 @@ function SqlTabLabel({ tabId }: { tabId: string }) {
+   return (
+     <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+       {name === undefined ? null : <StatusDot connected={!!isConnected} />}
+-      <TruncatedText>{name ?? t('title.defaultTabName')}</TruncatedText>
++      {filePath ? (
++        <TruncatedText label={filePath} alwaysTip>
++          {fileNameOf(filePath)}
++        </TruncatedText>
++      ) : (
++        <TruncatedText>{name ?? t('title.defaultTabName')}</TruncatedText>
++      )}
++      {unsaved && <span className={classes.unsaved} role="img" aria-label={t('title.unsaved')} />}
+     </Group>
+   );
+ }
+diff --git a/frontend/src/pages/sql/stores/sqlTabStore.ts b/frontend/src/pages/sql/stores/sqlTabStore.ts
+index 6d1efa2..f2ad2cb 100644
+--- a/frontend/src/pages/sql/stores/sqlTabStore.ts
++++ b/frontend/src/pages/sql/stores/sqlTabStore.ts
+@@ -1,10 +1,29 @@
+-import { CloseDbTab } from '@wails/S3Browser/internal/handlers/dbhandler';
++import {
++  ChooseSqlFiles,
++  ChooseSqlSavePath,
++  CloseDbTab,
++  ReadSqlFile,
++  SaveSqlFile,
++  StatSqlFiles,
++} from '@wails/S3Browser/internal/handlers/dbhandler';
+ import type { SaveSqlTabStateInput, TabState } from '@wails/S3Browser/models/setting';
++import { toast } from 'sonner';
+ import { createAppStore } from '@/common/stores/createStore';
+ import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
+ import { createUUID } from '@/common/utils/stringUtils';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
++import i18n from '@/locales/i18n';
++import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
+ import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
++import {
++  DEFAULT_FILE_NAME,
++  fileNameOf,
++  isTabUnsaved,
++  MAX_LISTED_FILES,
++  MAX_SQL_TABS,
++  normalizePath,
++  type SqlTabFile,
++} from '@/pages/sql/utils/sqlFile';
+ 
+ /** Bảng được hiển thị trong tab `TableStructure`. */
+ type TabTable = { schema: string; name: string };
+@@ -15,6 +34,8 @@ type SqlTab = {
+   /** Database của tab (PostgreSQL); null là database đăng nhập, SQLite luôn null. */
+   database: string | null;
+   table?: TabTable;
++  /** File `.sql` đang gắn với tab; không có là tab nháp. */
++  file?: SqlTabFile;
+ };
+ 
+ interface SqlTabState {
+@@ -27,7 +48,10 @@ interface SqlTabAction {
+   setActiveTab: (tabId: string | null) => void;
+   addTab: () => void;
+   setQuery: (tabId: string, query: string) => void;
+-  /** Đóng tab và yêu cầu backend đóng kết nối cơ sở dữ liệu; hỏi xác nhận trước nếu còn thay đổi hàng chưa commit. */
++  /**
++   * Đóng tab và yêu cầu backend đóng kết nối cơ sở dữ liệu; hỏi xác nhận trước nếu bảng còn thay đổi chưa commit
++   * (`C000012`) hoặc tab SQL chưa lưu.
++   */
+   closeTab: (tabId: string) => void;
+   // Di chuyển tab đến vị trí của `overId`. Không thay đổi tab đang hoạt động.
+   moveTab: (activeId: string, overId: string) => void;
+@@ -43,6 +67,16 @@ interface SqlTabAction {
+   clearProfile: (profileId: string) => void;
+   serializeTabs: () => SaveSqlTabStateInput;
+   restoreTabs: (saved: TabState) => void;
++  /** Mở hộp thoại chọn file `.sql` rồi mở từng file trong một tab. */
++  openFilesDialog: () => Promise<void>;
++  /** Mở các file `.sql` theo thứ tự; file đã mở thì chuyển sang tab đó. */
++  openFiles: (paths: string[]) => Promise<void>;
++  /** Lưu tab ra file (hoặc Save as); trả `true` khi đã lưu. */
++  saveTab: (tabId: string, mode: 'save' | 'saveAs') => Promise<boolean>;
++  /** Đọc lại file của tab với encoding đã chọn; trả nội dung mới, `null` khi không đọc lại. */
++  reopenTab: (tabId: string, encoding: string) => Promise<string | null>;
++  /** Báo bằng toast các file của tab không còn trên đĩa. */
++  checkMissingFiles: () => Promise<void>;
+   reset: () => void;
+ }
+ 
+@@ -54,6 +88,11 @@ const canClose = (tabList: Record<string, SqlTab>, tabId: string) =>
+ 
+ const newTab = (): SqlTab => ({ profileId: null, database: null });
+ 
++/** Tab đang lưu hoặc đọc lại; chặn thao tác chồng nhau trên cùng một tab. Không phải state vì UI không cần. */
++const busyTabs = new Set<string>();
++/** Hộp thoại chọn file đang mở. */
++let dialogOpen = false;
++
+ const initialState = (): SqlTabState => {
+   const id = createUUID();
+   return { activeTab: id, tabList: { [id]: newTab() }, queryByTab: { [id]: '' } };
+@@ -81,6 +120,105 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
+     void callIPC(CloseDbTab, [{ tabId }]);
+   };
+ 
++  /** Id tab đầu tiên đang gắn với `path` (so sánh đã chuẩn hoá). */
++  const findFileTab = (path: string) => {
++    const key = normalizePath(path);
++    const { tabList } = get();
++    return Object.keys(tabList).find(id => {
++      const file = tabList[id].file;
++      return file && normalizePath(file.path) === key;
++    });
++  };
++
++  const countSqlTabs = () => Object.values(get().tabList).filter(tab => !tab.table).length;
++
++  const toastMalformed = (path: string, encoding: string) =>
++    toast.warning(i18n.t('sqlTab:toast.malformed', { name: fileNameOf(path), encoding }));
++
++  /** Hỏi Lưu / Không lưu / Huỷ khi đóng tab SQL chưa lưu. */
++  const confirmClose = async (tabId: string) => {
++    const tab = get().tabList[tabId];
++    const name = tab.file ? fileNameOf(tab.file.path) : i18n.t('sqlTab:title.defaultTabName');
++    const choice = await SqlFileChoiceModal.show({
++      message: i18n.t('sqlTab:fileChoice.closeMessage', { name }),
++      primaryLabel: i18n.t('sqlTab:fileChoice.save'),
++      secondaryLabel: i18n.t('sqlTab:fileChoice.dontSave'),
++    });
++    if (choice === 'secondary') {
++      removeTab(tabId);
++    } else if (choice === 'primary') {
++      if (await get().saveTab(tabId, get().tabList[tabId]?.file ? 'save' : 'saveAs')) removeTab(tabId);
++    }
++  };
++
++  /** Ghi tab ra file; `override` ép encoding/BOM khi lưu lại sau lỗi không mã hoá được. */
++  const runSave = async (
++    tabId: string,
++    mode: 'save' | 'saveAs',
++    override?: { encoding: string; bom: boolean }
++  ): Promise<boolean> => {
++    const tab = get().tabList[tabId];
++    if (!tab) return false;
++    const content = get().queryByTab[tabId] ?? '';
++    const encoding = override?.encoding ?? tab.file?.encoding ?? 'UTF-8';
++    const bom = override?.bom ?? tab.file?.bom ?? false;
++    const eol = tab.file?.eol ?? 'crlf';
++
++    let path: string;
++    let input: Parameters<typeof SaveSqlFile>[0];
++    if (mode === 'save' && tab.file && !override) {
++      path = tab.file.path;
++      input = { path, content, encoding, bom, eol, expectedStamp: tab.file.stamp, force: false };
++    } else {
++      const chosen = await callIPC(ChooseSqlSavePath, [
++        { fileName: tab.file ? fileNameOf(tab.file.path) : DEFAULT_FILE_NAME },
++      ]);
++      if (!chosen) return false;
++      path = chosen;
++      input = { path, content, encoding, bom, eol, force: true };
++    }
++
++    let res = await callIPC(SaveSqlFile, [input]);
++    if (!res) return false;
++
++    if (res.status === 'conflict') {
++      const modified = res.reason === 'modified';
++      const choice = await SqlFileChoiceModal.show({
++        message: i18n.t(modified ? 'sqlTab:fileChoice.modifiedMessage' : 'sqlTab:fileChoice.deletedMessage', {
++          name: fileNameOf(path),
++        }),
++        primaryLabel: i18n.t(modified ? 'sqlTab:fileChoice.overwrite' : 'sqlTab:fileChoice.saveHere'),
++        secondaryLabel: i18n.t('sqlTab:fileChoice.saveAs'),
++      });
++      if (choice === 'secondary') return runSave(tabId, 'saveAs', override);
++      if (choice === 'cancel') return false;
++      res = await callIPC(SaveSqlFile, [{ ...input, force: true }]);
++      if (!res) return false;
++    }
++
++    if (res.status === 'unmappable') {
++      const ok = await ConfirmModal.show({
++        type: 'warning',
++        confirmCode: 'C000017',
++        params: { char: res.char, line: res.line, encoding },
++      });
++      return ok ? runSave(tabId, 'saveAs', { encoding: 'UTF-8', bom: false }) : false;
++    }
++    if (res.status !== 'saved') return false;
++
++    const stamp = res.stamp ?? '';
++    set(
++      state => {
++        const target = state.tabList[tabId];
++        // Gõ thêm trong lúc lưu thì tab vẫn còn thay đổi chưa lưu.
++        if (target) target.file = { path, encoding, bom, eol, stamp, dirty: state.queryByTab[tabId] !== content };
++      },
++      undefined,
++      `${SCOPE}/saveTab`
++    );
++    return true;
++  };
++
+   return {
+     ...initialState(),
+ 
+@@ -107,7 +245,10 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
+       if (!tabList[tabId] || tabList[tabId].table || queryByTab[tabId] === query) return;
+       set(
+         state => {
+-          if (state.tabList[tabId] && !state.tabList[tabId].table) state.queryByTab[tabId] = query;
++          const tab = state.tabList[tabId];
++          if (!tab || tab.table) return;
++          state.queryByTab[tabId] = query;
++          if (tab.file && !tab.file.dirty) tab.file.dirty = true;
+         },
+         undefined,
+         `${SCOPE}/setQuery`
+@@ -117,10 +258,12 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
+     closeTab: tabId => {
+       if (!canClose(get().tabList, tabId)) return;
+       if (!isTableDirty(tabId)) {
+-        removeTab(tabId);
++        // Tab không có gì cần lưu đóng đồng bộ; tab SQL chưa lưu thì hỏi.
++        if (isTabUnsaved(get().tabList[tabId], get().queryByTab[tabId])) void confirmClose(tabId);
++        else removeTab(tabId);
+         return;
+       }
+-      // Còn thay đổi hàng chưa commit thì hỏi trước. Hàm này không tự bất đồng bộ nên tab không có thay đổi vẫn đóng đồng bộ.
++      // Còn thay đổi hàng chưa commit thì hỏi trước.
+       const name = get().tabList[tabId].table?.name;
+       void ConfirmModal.show({ type: 'warning', confirmCode: 'C000012', params: { table: name } }).then(confirmed => {
+         if (confirmed) removeTab(tabId);
+@@ -252,6 +395,127 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
+       );
+     },
+ 
++    openFilesDialog: async () => {
++      if (dialogOpen) return;
++      dialogOpen = true;
++      try {
++        const paths = await callIPC(ChooseSqlFiles, []);
++        if (paths?.length) await get().openFiles(paths);
++      } finally {
++        dialogOpen = false;
++      }
++    },
++
++    openFiles: async paths => {
++      let overLimit = 0;
++      for (const path of paths) {
++        const open = (id: string) => set({ activeTab: id }, undefined, `${SCOPE}/openFiles`);
++        const existing = findFileTab(path);
++        if (existing) {
++          open(existing);
++          continue;
++        }
++        if (countSqlTabs() >= MAX_SQL_TABS) {
++          overLimit++;
++          continue;
++        }
++        const res = await callIPC(ReadSqlFile, [{ path }]);
++        if (!res) continue;
++
++        // Trong lúc đọc, tab khác có thể đã mở cùng file hoặc làm đầy giới hạn.
++        const duplicate = findFileTab(path);
++        if (duplicate) {
++          open(duplicate);
++          continue;
++        }
++        if (countSqlTabs() >= MAX_SQL_TABS) {
++          overLimit++;
++          continue;
++        }
++        const id = createUUID();
++        const file: SqlTabFile = {
++          path,
++          encoding: res.encoding,
++          bom: res.bom,
++          eol: res.eol === 'lf' ? 'lf' : 'crlf',
++          stamp: res.stamp,
++          dirty: false,
++        };
++        set(
++          state => {
++            state.tabList[id] = { profileId: null, database: null, file };
++            state.queryByTab[id] = res.content;
++            state.activeTab = id;
++          },
++          undefined,
++          `${SCOPE}/openFiles`
++        );
++        if (res.malformed) toastMalformed(path, res.encoding);
++      }
++      if (overLimit > 0) toast.warning(i18n.t('sqlTab:toast.tooManyTabs', { max: MAX_SQL_TABS, count: overLimit }));
++    },
++
++    saveTab: async (tabId, mode) => {
++      const tab = get().tabList[tabId];
++      if (!tab || tab.table || busyTabs.has(tabId)) return false;
++      busyTabs.add(tabId);
++      try {
++        return await runSave(tabId, mode);
++      } finally {
++        busyTabs.delete(tabId);
++      }
++    },
++
++    reopenTab: async (tabId, encoding) => {
++      const file = get().tabList[tabId]?.file;
++      if (!file || busyTabs.has(tabId)) return null;
++      const { path } = file;
++      if (file.dirty) {
++        const ok = await ConfirmModal.show({
++          type: 'warning',
++          confirmCode: 'C000016',
++          params: { name: fileNameOf(path), encoding },
++        });
++        if (!ok) return null;
++      }
++      busyTabs.add(tabId);
++      try {
++        const res = await callIPC(ReadSqlFile, [{ path, encoding }]);
++        // Tab có thể đã đóng hoặc đổi file trong lúc đọc.
++        if (!res || get().tabList[tabId]?.file?.path !== path) return null;
++        set(
++          state => {
++            state.queryByTab[tabId] = res.content;
++            state.tabList[tabId].file = {
++              path,
++              encoding: res.encoding,
++              bom: res.bom,
++              eol: res.eol === 'lf' ? 'lf' : 'crlf',
++              stamp: res.stamp,
++              dirty: false,
++            };
++          },
++          undefined,
++          `${SCOPE}/reopenTab`
++        );
++        if (res.malformed) toastMalformed(path, res.encoding);
++        return res.content;
++      } finally {
++        busyTabs.delete(tabId);
++      }
++    },
++
++    checkMissingFiles: async () => {
++      const paths = Object.values(get().tabList).flatMap(tab => (tab.file ? [tab.file.path] : []));
++      if (paths.length === 0) return;
++      const res = await callIPC(StatSqlFiles, [{ paths }], { showMessage: false });
++      if (!res) return;
++      const missing = res.files.filter(f => !f.exists).map(f => fileNameOf(f.path));
++      if (missing.length === 0) return;
++      const names = missing.slice(0, MAX_LISTED_FILES).join(', ') + (missing.length > MAX_LISTED_FILES ? ', …' : '');
++      toast.warning(i18n.t('sqlTab:toast.filesMissing', { count: missing.length, names }));
++    },
++
+     serializeTabs: () => {
+       const { tabList, activeTab, queryByTab } = get();
+       const sqlTabs = Object.entries(tabList).filter(([, tab]) => !tab.table);
+@@ -262,6 +526,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
+           profileId: tab.profileId,
+           ...(tab.database ? { database: tab.database } : {}),
+           query: queryByTab[id] ?? '',
++          ...(tab.file ? { file: { ...tab.file } } : {}),
+         })),
+         activeTab: activeSqlTab,
+       };
+@@ -278,6 +543,18 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
+           profileId: tab.profileId ?? null,
+           database: tab.database || null,
+           ...(tab.table ? { table: { ...tab.table } } : {}),
++          ...(tab.file?.path
++            ? {
++                file: {
++                  path: tab.file.path,
++                  encoding: tab.file.encoding || 'UTF-8',
++                  bom: !!tab.file.bom,
++                  eol: tab.file.eol === 'lf' ? 'lf' : 'crlf',
++                  stamp: tab.file.stamp ?? '',
++                  dirty: !!tab.file.dirty,
++                },
++              }
++            : {}),
+         };
+         queryByTab[tab.id] = tab.query ?? '';
+       });
+@@ -287,6 +564,8 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
+     },
+ 
+     reset: () => {
++      busyTabs.clear();
++      dialogOpen = false;
+       invalidateLoads(SCOPE);
+       set(initialState(), undefined, `${SCOPE}/reset`);
+     },
+diff --git a/frontend/src/test/pages/sql/components/SqlTabActionBar.test.tsx b/frontend/src/test/pages/sql/components/SqlTabActionBar.test.tsx
+index 38b733e..be02dfd 100644
+--- a/frontend/src/test/pages/sql/components/SqlTabActionBar.test.tsx
++++ b/frontend/src/test/pages/sql/components/SqlTabActionBar.test.tsx
+@@ -28,6 +28,10 @@ function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}
+     onClickConnect: vi.fn(),
+     onClickExecute: vi.fn(),
+     onClickCancel: vi.fn(),
++    onClickOpen: vi.fn(),
++    onClickSave: vi.fn(),
++    onClickSaveAs: vi.fn(),
++    onSelectEncoding: vi.fn(),
+   };
+   renderWithProviders(
+     <SqlTabActionBar
+@@ -38,6 +42,8 @@ function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}
+       databaseOptions={null}
+       selectedDatabase={null}
+       running={false}
++      fileEncoding={null}
++      fileBom={false}
+       {...handlers}
+       {...props}
+     />
+diff --git a/internal/handlers/db_handler.go b/internal/handlers/db_handler.go
+index 1abe522..cfa37fe 100644
+--- a/internal/handlers/db_handler.go
++++ b/internal/handlers/db_handler.go
+@@ -4,6 +4,8 @@ import (
+ 	"S3Browser/internal/modules/db"
+ 	"S3Browser/models"
+ 	"context"
++
++	"github.com/wailsapp/wails/v3/pkg/application"
+ )
+ 
+ // DbHandler là service Wails cho chế độ SQL: hồ sơ cơ sở dữ liệu, kết nối và truy vấn.
+@@ -112,3 +114,36 @@ func (h *DbHandler) FetchRows(ctx context.Context, input models.FetchRowsInput)
+ func (h *DbHandler) CloseDbTab(input models.CloseDbTabInput) models.Output[bool] {
+ 	return h.db.CloseDbTab(input)
+ }
++
++// ChooseSqlFiles mở hộp thoại chọn các file .sql; Body nil nếu người dùng hủy.
++func (h *DbHandler) ChooseSqlFiles() models.Output[[]string] {
++	return h.db.ChooseSqlFiles()
++}
++
++// ChooseSqlSavePath mở hộp thoại lưu file .sql; Body rỗng nếu người dùng hủy.
++func (h *DbHandler) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
++	return h.db.ChooseSqlSavePath(input)
++}
++
++// ReadSqlFile đọc và giải mã một file .sql.
++func (h *DbHandler) ReadSqlFile(input models.ReadSqlFileInput) models.Output[models.ReadSqlFileOutput] {
++	return h.db.ReadSqlFile(input)
++}
++
++// SaveSqlFile ghi nội dung xuống file .sql.
++func (h *DbHandler) SaveSqlFile(input models.SaveSqlFileInput) models.Output[models.SaveSqlFileOutput] {
++	return h.db.SaveSqlFile(input)
++}
++
++// StatSqlFiles kiểm tra các file .sql còn tồn tại hay không.
++func (h *DbHandler) StatSqlFiles(input models.StatSqlFilesInput) models.Output[models.StatSqlFilesOutput] {
++	return h.db.StatSqlFiles(input)
++}
++
++// SqlFilesDropped là listener WindowFilesDropped của cửa sổ chính, không phải API frontend:
++// wails:ignore ngăn hàm này xuất hiện trong binding được sinh tự động.
++//
++//wails:ignore
++func (h *DbHandler) SqlFilesDropped(event *application.WindowEvent) {
++	h.db.HandleSqlFilesDropped(event)
++}
+diff --git a/internal/modules/db/module.go b/internal/modules/db/module.go
+index e970e56..6beb9e0 100644
+--- a/internal/modules/db/module.go
++++ b/internal/modules/db/module.go
+@@ -65,6 +65,21 @@ var (
+ 
+ 	// DBE017 - Database [{database}] chưa được mở.
+ 	DBE017 = "DBE017"
++
++	// DBE018 - File [{name}] không tồn tại.
++	DBE018 = "DBE018"
++
++	// DBE019 - Không có quyền truy cập file [{name}].
++	DBE019 = "DBE019"
++
++	// DBE020 - File [{name}] lớn hơn 10 MB nên không thể mở.
++	DBE020 = "DBE020"
++
++	// DBE021 - Không thể đọc hoặc ghi file [{name}].
++	DBE021 = "DBE021"
++
++	// DBE022 - Không thể nạp engine đọc/ghi file (s3b_file.dll).
++	DBE022 = "DBE022"
+ )
+ 
+ const (
+@@ -90,12 +105,14 @@ type Module struct {
+ 	connMng    *submoduleConnMng
+ 	queryMng   *submoduleQueryMng
+ 	nativeMng  *submoduleNativeMng
++	sqlFileMng *submoduleSqlFileMng
+ }
+ 
+-// NewModule tạo module cơ sở dữ liệu. Thư viện native chỉ được nạp khi tạo kết nối đầu tiên.
++// NewModule tạo module cơ sở dữ liệu. Hai thư viện native (s3b_db, s3b_file) đều chỉ được nạp ở lần gọi đầu tiên.
+ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.KeyManager) *Module {
+ 	log := logger.With("component", "db_module")
+ 	native := newSubmoduleNativeMng(logger, loadNative)
++	fileNative := newSubmoduleNativeMng(logger.With("dll", fileDllName), loadFileNative)
+ 	q := sqlc.New(db)
+ 	conns := newSubmoduleConnMng(app, logger, native, q, km)
+ 
+@@ -106,9 +123,40 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
+ 		connMng:    conns,
+ 		queryMng:   newSubmoduleQueryMng(app, logger, native, conns),
+ 		nativeMng:  native,
++		sqlFileMng: newSubmoduleSqlFileMng(app, logger, fileNative),
+ 	}
+ }
+ 
++// ChooseSqlFiles mở hộp thoại chọn nhiều file .sql và trả về đường dẫn đã sắp theo tên; Body nil nếu người dùng hủy.
++func (m *Module) ChooseSqlFiles() models.Output[[]string] {
++	return m.sqlFileMng.chooseFiles()
++}
++
++// ChooseSqlSavePath mở hộp thoại lưu file .sql và trả về đường dẫn (thêm .sql nếu thiếu đuôi); Body rỗng nếu hủy.
++func (m *Module) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
++	return m.sqlFileMng.chooseSavePath(input)
++}
++
++// ReadSqlFile đọc file .sql bằng s3b_file.dll và chuyển nguyên JSON kết quả (nội dung, encoding, BOM, EOL, stamp).
++func (m *Module) ReadSqlFile(input models.ReadSqlFileInput) models.Output[models.ReadSqlFileOutput] {
++	return m.sqlFileMng.readFile(input)
++}
++
++// SaveSqlFile ghi file .sql; xung đột stamp hoặc ký tự không mã hoá được vẫn là Result=true với Status tương ứng.
++func (m *Module) SaveSqlFile(input models.SaveSqlFileInput) models.Output[models.SaveSqlFileOutput] {
++	return m.sqlFileMng.saveFile(input)
++}
++
++// StatSqlFiles cho biết các đường dẫn còn là file thường hay không, trong một lời gọi.
++func (m *Module) StatSqlFiles(input models.StatSqlFilesInput) models.Output[models.StatSqlFilesOutput] {
++	return m.sqlFileMng.statFiles(input)
++}
++
++// HandleSqlFilesDropped chuyển file .sql thả vào vùng data-drop-kind="sql" thành sự kiện EventSqlFilesDropped.
++func (m *Module) HandleSqlFilesDropped(event *application.WindowEvent) {
++	m.sqlFileMng.handleFilesDropped(event)
++}
++
+ // Loaded cho biết thư viện native đã được nạp hay chưa; hàm này không tự nạp thư viện.
+ func (m *Module) Loaded() bool {
+ 	return m.nativeMng.loaded()
+diff --git a/internal/modules/db/native_other.go b/internal/modules/db/native_other.go
+index 3500a62..3618f83 100644
+--- a/internal/modules/db/native_other.go
++++ b/internal/modules/db/native_other.go
+@@ -8,3 +8,8 @@ import "errors"
+ func loadNative() (nativeCaller, error) {
+ 	return nil, errors.New("the native database library is only available on Windows")
+ }
++
++// loadFileNative báo lỗi: thư viện file native chỉ được build cho Windows.
++func loadFileNative() (nativeCaller, error) {
++	return nil, errors.New("the native file library is only available on Windows")
++}
+diff --git a/internal/modules/db/native_windows.go b/internal/modules/db/native_windows.go
+index 55238d1..8425c65 100644
+--- a/internal/modules/db/native_windows.go
++++ b/internal/modules/db/native_windows.go
+@@ -14,45 +14,59 @@ import (
+ // dllName là thư viện native được đặt cạnh exe.
+ const dllName = "s3b_db.dll"
+ 
+-// nativeCaller là thư viện s3b_db: call chờ đến khi JSON phản hồi sẵn sàng, cancel ngắt yêu cầu đang chạy theo id.
++// fileDllName là thư viện đọc/ghi file .sql, không có s3b_init và s3b_cancel.
++const fileDllName = "s3b_file.dll"
++
++// nativeCaller là thư viện native: call chờ đến khi JSON phản hồi sẵn sàng, cancel ngắt yêu cầu đang chạy theo id.
+ type nativeCaller interface {
+ 	call(req []byte) ([]byte, error)
+ 	cancel(id uint64)
+ }
+ 
+-// nativeLib gọi các hàm export của s3b_db.dll mà không dùng cgo.
++// nativeLib gọi các hàm export của thư viện native mà không dùng cgo.
+ type nativeLib struct {
+ 	callProc   uintptr
+ 	cancelProc uintptr
+ 	freeProc   uintptr
+ }
+ 
+-// loadNative nạp s3b_db.dll từ thư mục exe (dùng đường dẫn tuyệt đối để không thể bị thay thế qua search path)
+-// rồi gọi s3b_init.
+-func loadNative() (nativeCaller, error) {
++// loadNative nạp s3b_db.dll (đủ 4 symbol, gọi s3b_init).
++func loadNative() (nativeCaller, error) { return loadDll(dllName, true) }
++
++// loadFileNative nạp s3b_file.dll (chỉ s3b_call và s3b_free).
++func loadFileNative() (nativeCaller, error) { return loadDll(fileDllName, false) }
++
++// loadDll nạp thư viện name từ thư mục exe (dùng đường dẫn tuyệt đối để không thể bị thay thế qua search path);
++// withInitCancel yêu cầu thêm s3b_init (được gọi một lần) và s3b_cancel.
++func loadDll(name string, withInitCancel bool) (nativeCaller, error) {
+ 	exe, err := os.Executable()
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	handle, err := windows.LoadLibraryEx(filepath.Join(filepath.Dir(exe), dllName), 0,
++	handle, err := windows.LoadLibraryEx(filepath.Join(filepath.Dir(exe), name), 0,
+ 		windows.LOAD_LIBRARY_SEARCH_APPLICATION_DIR|windows.LOAD_LIBRARY_SEARCH_SYSTEM32)
+ 	if err != nil {
+-		return nil, fmt.Errorf("load %s: %w", dllName, err)
++		return nil, fmt.Errorf("load %s: %w", name, err)
+ 	}
+ 
+ 	lib := &nativeLib{}
+ 	var initProc uintptr
+-	for name, dst := range map[string]*uintptr{
+-		"s3b_init": &initProc, "s3b_call": &lib.callProc, "s3b_cancel": &lib.cancelProc, "s3b_free": &lib.freeProc,
+-	} {
+-		if *dst, err = windows.GetProcAddress(handle, name); err != nil {
++	symbols := map[string]*uintptr{"s3b_call": &lib.callProc, "s3b_free": &lib.freeProc}
++	if withInitCancel {
++		symbols["s3b_init"] = &initProc
++		symbols["s3b_cancel"] = &lib.cancelProc
++	}
++	for sym, dst := range symbols {
++		if *dst, err = windows.GetProcAddress(handle, sym); err != nil {
+ 			_ = windows.FreeLibrary(handle)
+-			return nil, fmt.Errorf("find %s: %w", name, err)
++			return nil, fmt.Errorf("find %s in %s: %w", sym, name, err)
+ 		}
+ 	}
+-	if r, _, _ := syscall.SyscallN(initProc); int32(r) != 0 {
+-		_ = windows.FreeLibrary(handle)
+-		return nil, fmt.Errorf("s3b_init failed: %d", int32(r))
++	if withInitCancel {
++		if r, _, _ := syscall.SyscallN(initProc); int32(r) != 0 {
++			_ = windows.FreeLibrary(handle)
++			return nil, fmt.Errorf("s3b_init failed: %d", int32(r))
++		}
+ 	}
+ 	return lib, nil
+ }
+@@ -78,5 +92,8 @@ func (l *nativeLib) call(req []byte) ([]byte, error) {
+ 
+ // cancel yêu cầu thư viện ngắt request id.
+ func (l *nativeLib) cancel(id uint64) {
++	if l.cancelProc == 0 { // s3b_file.dll không có s3b_cancel
++		return
++	}
+ 	_, _, _ = syscall.SyscallN(l.cancelProc, uintptr(id))
+ }
+diff --git a/internal/modules/setting/submodule_tab_mng.go b/internal/modules/setting/submodule_tab_mng.go
+index 666fe2a..c608c71 100644
+--- a/internal/modules/setting/submodule_tab_mng.go
++++ b/internal/modules/setting/submodule_tab_mng.go
+@@ -66,6 +66,9 @@ func validateTabState(s models.TabState) error {
+ 		if tab.Table != nil && tab.Table.Name == "" {
+ 			return fmt.Errorf("SQL table tab %q has an empty table name", tab.ID)
+ 		}
++		if tab.File != nil && tab.File.Path == "" {
++			return fmt.Errorf("SQL tab %q has an empty file path", tab.ID)
++		}
+ 		sqlIDs[tab.ID] = struct{}{}
+ 	}
+ 	if _, ok := sqlIDs[s.ActiveSqlTab]; len(s.SqlTabs) > 0 && !ok {
+diff --git a/main.go b/main.go
+index 71e2955..b6f54c6 100644
+--- a/main.go
++++ b/main.go
+@@ -146,8 +146,12 @@ func main() {
+ 		OpenInspectorOnStartup: DevMode,
+ 		EnableFileDrop:         true,
+ 	})
+-	// File được thả vào phần tử có data-file-drop-target sẽ được gửi đến đây kèm đường dẫn đầy đủ.
+-	mainWindow.OnWindowEvent(events.Common.WindowFilesDropped, app.BucketHandler.FilesDropped)
++	// File được thả vào phần tử có data-file-drop-target sẽ được gửi đến đây kèm đường dẫn đầy đủ: vùng có
++	// data-tab-id/picker thuộc bucket, vùng data-drop-kind="sql" thuộc db; mỗi bên bỏ qua vùng không phải của mình.
++	mainWindow.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
++		app.BucketHandler.FilesDropped(event)
++		app.DbHandler.SqlFilesDropped(event)
++	})
+ 
+ 	if err := mainApp.Run(); err != nil {
+ 		println("error:", err.Error())
+diff --git a/models/alias.go b/models/alias.go
+index 101a473..77982f7 100644
+--- a/models/alias.go
++++ b/models/alias.go
+@@ -189,6 +189,24 @@ type (
+ 	ExecuteSqlOutput = db.ExecuteSqlOutput
+ 	// FetchRowsOutput tái xuất db.FetchRowsOutput.
+ 	FetchRowsOutput = db.FetchRowsOutput
++	// ChooseSqlSavePathInput tái xuất db.ChooseSqlSavePathInput.
++	ChooseSqlSavePathInput = db.ChooseSqlSavePathInput
++	// ReadSqlFileInput tái xuất db.ReadSqlFileInput.
++	ReadSqlFileInput = db.ReadSqlFileInput
++	// ReadSqlFileOutput tái xuất db.ReadSqlFileOutput.
++	ReadSqlFileOutput = db.ReadSqlFileOutput
++	// SaveSqlFileInput tái xuất db.SaveSqlFileInput.
++	SaveSqlFileInput = db.SaveSqlFileInput
++	// SaveSqlFileOutput tái xuất db.SaveSqlFileOutput.
++	SaveSqlFileOutput = db.SaveSqlFileOutput
++	// StatSqlFilesInput tái xuất db.StatSqlFilesInput.
++	StatSqlFilesInput = db.StatSqlFilesInput
++	// SqlFileStat tái xuất db.SqlFileStat.
++	SqlFileStat = db.SqlFileStat
++	// StatSqlFilesOutput tái xuất db.StatSqlFilesOutput.
++	StatSqlFilesOutput = db.StatSqlFilesOutput
++	// SqlFilesDroppedOutput tái xuất db.SqlFilesDroppedOutput.
++	SqlFilesDroppedOutput = db.SqlFilesDroppedOutput
+ 	// DbObject tái xuất db.DbObject.
+ 	DbObject = db.DbObject
+ 	// DbSchema tái xuất db.DbSchema.
+@@ -237,6 +255,8 @@ type (
+ 	SaveTabStateInput = setting.SaveTabStateInput
+ 	// SqlTabTable tái xuất setting.SqlTabTable.
+ 	SqlTabTable = setting.SqlTabTable
++	// SqlTabFile tái xuất setting.SqlTabFile.
++	SqlTabFile = setting.SqlTabFile
+ 	// SqlTabItem tái xuất setting.SqlTabItem.
+ 	SqlTabItem = setting.SqlTabItem
+ 	// SaveSqlTabStateInput tái xuất setting.SaveSqlTabStateInput.
+diff --git a/models/setting/tab_output.go b/models/setting/tab_output.go
+index a875b16..5196060 100644
+--- a/models/setting/tab_output.go
++++ b/models/setting/tab_output.go
+@@ -12,6 +12,16 @@ type SqlTabTable struct {
+ 	Name   string `json:"name"`
+ }
+ 
++// SqlTabFile là file .sql gắn với tab; Stamp là chuỗi mờ do s3b_file.dll tạo.
++type SqlTabFile struct {
++	Path     string `json:"path"`
++	Encoding string `json:"encoding"`
++	Bom      bool   `json:"bom"`
++	Eol      string `json:"eol"`
++	Stamp    string `json:"stamp"`
++	Dirty    bool   `json:"dirty"` // nội dung chưa được lưu xuống file
++}
++
+ // SqlTabItem là một tab SQL đã ghi nhớ.
+ type SqlTabItem struct {
+ 	ID        string       `json:"id"`
+@@ -19,6 +29,7 @@ type SqlTabItem struct {
+ 	Query     string       `json:"query"`
+ 	Database  string       `json:"database,omitempty"` // database đã chọn (postgres); rỗng = database đăng nhập
+ 	Table     *SqlTabTable `json:"table,omitempty"`
++	File      *SqlTabFile  `json:"file,omitempty"` // file đang gắn; nil = tab nháp
+ }
+ 
+ // TabState là nội dung của tabs.json: bố cục tab S3 và SQL.
+diff --git a/frontend/src/components/layouts/MainLayout.module.css b/frontend/src/components/layouts/MainLayout.module.css
+new file mode 100644
+index 0000000..3a92608
+--- /dev/null
++++ b/frontend/src/components/layouts/MainLayout.module.css
+@@ -0,0 +1,12 @@
++/* Runtime Wails thêm file-drop-target-active khi file được kéo qua vùng thả; lớp phủ cố định phủ cả cửa sổ,
++   nằm trên header AppShell (z-index 100) và dưới modal (200). */
++.sqlDrop:global(.file-drop-target-active)::after {
++  content: "";
++  position: fixed;
++  inset: 0;
++  z-index: 150;
++  pointer-events: none;
++  outline: 2px dashed var(--mantine-color-indigo-light-color);
++  outline-offset: -4px;
++  background-color: var(--mantine-color-indigo-light);
++}
+diff --git a/frontend/src/pages/sql/components/SqlTabLabel.module.css b/frontend/src/pages/sql/components/SqlTabLabel.module.css
+new file mode 100644
+index 0000000..6e66740
+--- /dev/null
++++ b/frontend/src/pages/sql/components/SqlTabLabel.module.css
+@@ -0,0 +1,8 @@
++/* Chấm tròn "chưa lưu": làm tròn theo bội 2 px để đều ở mọi cỡ giao diện và DPI. */
++.unsaved {
++  flex-shrink: 0;
++  width: round(nearest, 0.5rem, 2px);
++  height: round(nearest, 0.5rem, 2px);
++  border-radius: 50%;
++  background-color: var(--mantine-color-orange-6);
++}
+diff --git a/frontend/src/pages/sql/modals/fileChoice/SqlFileChoiceModal.tsx b/frontend/src/pages/sql/modals/fileChoice/SqlFileChoiceModal.tsx
+new file mode 100644
+index 0000000..a98d3a6
+--- /dev/null
++++ b/frontend/src/pages/sql/modals/fileChoice/SqlFileChoiceModal.tsx
+@@ -0,0 +1,86 @@
++import { Divider, Group, Modal, Text, Title } from '@mantine/core';
++import { TriangleAlert } from 'lucide-react';
++import { useCallback } from 'react';
++import { useTranslation } from 'react-i18next';
++import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
++import Button from '@/components/buttons/Button';
++import CloseButton from '@/components/buttons/CloseButton';
++import { WARNING_BG_COLOR, WARNING_COLOR } from '@/components/modals/modalColors';
++
++/** Lựa chọn của người dùng: nút chính (phải), nút phụ (giữa) hoặc Huỷ (gồm Escape, click ngoài, nút X). */
++type SqlFileChoice = 'primary' | 'secondary' | 'cancel';
++
++type SqlFileChoiceModalProps = ModalProps & {
++  message: string;
++  primaryLabel: string;
++  secondaryLabel: string;
++};
++
++/** Modal 3 lựa chọn: hỏi lưu khi đóng tab và xử lý xung đột file khi lưu. */
++export default createMantineModal<SqlFileChoiceModalProps, SqlFileChoice>(
++  props => {
++    const { message, primaryLabel, secondaryLabel, mantine, size = 'md', centered = true, ...restProps } = props;
++
++    const { t } = useTranslation('confirmModal');
++    const { resolve, hide } = mantine.handler;
++
++    const onClickChoice = useCallback(
++      (choice: SqlFileChoice) => {
++        resolve(choice);
++        hide();
++      },
++      [resolve, hide]
++    );
++    const onClickCancel = useCallback(() => onClickChoice('cancel'), [onClickChoice]);
++    const onClickSecondary = useCallback(() => onClickChoice('secondary'), [onClickChoice]);
++    const onClickPrimary = useCallback(() => onClickChoice('primary'), [onClickChoice]);
++
++    return (
++      <Modal.Root {...mantine.props} size={size} centered={centered} {...restProps}>
++        <Modal.Overlay />
++        <Modal.Content>
++          <Modal.Header
++            pos="relative"
++            p="0.5rem"
++            mih="0"
++            style={{ justifyContent: 'flex-end', backgroundColor: WARNING_BG_COLOR }}
++          >
++            <Group
++              gap="xs"
++              style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
++            >
++              <TriangleAlert color={WARNING_COLOR} />
++              <Title order={4} style={{ color: WARNING_COLOR }}>
++                {t('title.warning')}
++              </Title>
++            </Group>
++            <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
++          </Modal.Header>
++
++          <Divider />
++
++          <Modal.Body p="0.5rem">
++            <Modal.Stack>
++              <Text ta="center">{message}</Text>
++            </Modal.Stack>
++          </Modal.Body>
++
++          <Divider />
++
++          <Group p="0.5rem" justify="space-between" wrap="nowrap">
++            <Button onClick={onClickCancel} color="red">
++              {t('common:button.cancel')}
++            </Button>
++            <Group gap="xs" wrap="nowrap">
++              <Button variant="default" onClick={onClickSecondary}>
++                {secondaryLabel}
++              </Button>
++              <Button onClick={onClickPrimary}>{primaryLabel}</Button>
++            </Group>
++          </Group>
++        </Modal.Content>
++      </Modal.Root>
++    );
++  },
++  { cancelValue: 'cancel' }
++);
+diff --git a/frontend/src/pages/sql/utils/sqlFile.ts b/frontend/src/pages/sql/utils/sqlFile.ts
+new file mode 100644
+index 0000000..5a81dc7
+--- /dev/null
++++ b/frontend/src/pages/sql/utils/sqlFile.ts
+@@ -0,0 +1,45 @@
++/** File `.sql` đang gắn với một tab SQL. */
++export type SqlTabFile = {
++  path: string;
++  encoding: string;
++  bom: boolean;
++  eol: 'lf' | 'crlf';
++  /** Dấu thời gian của file lúc đọc/lưu gần nhất, dùng để phát hiện file bị sửa ngoài app. */
++  stamp: string;
++  /** Nội dung tab đã khác file trên đĩa. */
++  dirty: boolean;
++};
++
++/** Tên mặc định ở hộp thoại lưu của tab nháp. */
++export const DEFAULT_FILE_NAME = 'query.sql';
++/** Số tab SQL tối đa, khớp `maxTabs` của Go submodule_tab_mng.go. */
++export const MAX_SQL_TABS = 100;
++/** Số tên file tối đa liệt kê trong toast file không còn tồn tại. */
++export const MAX_LISTED_FILES = 5;
++/** Các encoding của menu "Mở lại với encoding". */
++export const REOPEN_ENCODINGS = [
++  'UTF-8',
++  'UTF-16LE',
++  'UTF-16BE',
++  'Shift_JIS',
++  'EUC-JP',
++  'GBK',
++  'Big5',
++  'windows-1252',
++  'windows-1258',
++] as const;
++
++/** Chuẩn hoá đường dẫn Windows để so sánh (không phân biệt hoa thường và kiểu gạch chéo). */
++export const normalizePath = (path: string) => path.replaceAll('/', '\\').toLowerCase();
++
++export const fileNameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1);
++
++/**
++ * Tab có nội dung chưa lưu không: tab bảng không tính; tab file theo `file.dirty`;
++ * tab nháp khi có ít nhất một ký tự không phải khoảng trắng.
++ */
++export function isTabUnsaved(tab: { table?: unknown; file?: SqlTabFile } | undefined, query: string | undefined) {
++  if (!tab || tab.table) return false;
++  if (tab.file) return tab.file.dirty;
++  return /\S/.test(query ?? '');
++}
+diff --git a/frontend/src/test/components/layouts/MainLayoutDrop.test.tsx b/frontend/src/test/components/layouts/MainLayoutDrop.test.tsx
+new file mode 100644
+index 0000000..d39f2fd
+--- /dev/null
++++ b/frontend/src/test/components/layouts/MainLayoutDrop.test.tsx
+@@ -0,0 +1,58 @@
++import { screen } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { describe, expect, it, vi } from 'vitest';
++import MainLayout from '@/components/layouts/MainLayout';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++vi.mock('@/pages/s3/transfer/downloader/DownloaderWindow', () => ({ default: () => <div /> }));
++vi.mock('@/pages/s3/transfer/uploader/UploaderWindow', () => ({ default: () => <div /> }));
++vi.mock('@/pages/s3/S3Workspace', () => ({ default: () => <div>s3 workspace</div> }));
++vi.mock('@/pages/sql/SqlWorkspace', () => ({ default: () => <div>sql workspace</div> }));
++vi.mock('@/components/modals/lazyModals', () => ({
++  showConnectModal: vi.fn(),
++  showHistoryModal: vi.fn(),
++  showSettingModal: vi.fn(),
++}));
++vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
++vi.mock('@wailsio/runtime', () => ({
++  Window: { IsMaximised: () => Promise.resolve(false), Minimise: vi.fn(), ToggleMaximise: vi.fn(), Close: vi.fn() },
++  Events: {
++    On: () => () => {},
++    Types: { Common: { WindowMaximise: 'max', WindowUnMaximise: 'unmax', WindowRestore: 'restore' } },
++  },
++}));
++
++const root = (container: HTMLElement) => container.querySelector<HTMLElement>('.mantine-AppShell-root') as HTMLElement;
++
++describe('MainLayout file drop target', () => {
++  it('sets no drop attributes and no drop class in S3 mode, so the S3 drop zones keep working', async () => {
++    const { container } = renderWithProviders(<MainLayout />);
++    await screen.findByText('s3 workspace');
++
++    expect(root(container)).toBeInTheDocument();
++    expect(root(container)).not.toHaveAttribute('data-file-drop-target');
++    expect(root(container)).not.toHaveAttribute('data-drop-kind');
++    expect(root(container).className).not.toContain('sqlDrop');
++    expect(container.querySelector('[data-file-drop-target]')).toBeNull();
++  });
++
++  it('marks the root as the sql drop target in SQL mode and removes it when going back to S3', async () => {
++    const { container } = renderWithProviders(<MainLayout />);
++    await screen.findByText('s3 workspace');
++
++    await userEvent.click(screen.getByRole('radio', { name: 'SQL' }));
++    await screen.findByText('sql workspace');
++
++    expect(root(container)).toHaveAttribute('data-file-drop-target', '');
++    expect(root(container)).toHaveAttribute('data-drop-kind', 'sql');
++    expect(root(container).className).toContain('sqlDrop');
++    expect(container.querySelectorAll('[data-file-drop-target]')).toHaveLength(1);
++    expect(container.querySelector('[data-tab-id]')).toBeNull();
++
++    await userEvent.click(screen.getByRole('radio', { name: 'S3' }));
++
++    expect(root(container)).not.toHaveAttribute('data-file-drop-target');
++    expect(root(container)).not.toHaveAttribute('data-drop-kind');
++    expect(root(container).className).not.toContain('sqlDrop');
++  });
++});
+diff --git a/frontend/src/test/pages/sql/SqlTabPageClose.test.tsx b/frontend/src/test/pages/sql/SqlTabPageClose.test.tsx
+new file mode 100644
+index 0000000..86a7614
+--- /dev/null
++++ b/frontend/src/test/pages/sql/SqlTabPageClose.test.tsx
+@@ -0,0 +1,144 @@
++import { screen, waitFor } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { CloseDbTab } from '@wails/S3Browser/internal/handlers/dbhandler';
++import { memo, useState } from 'react';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { callIPC } from '@/common/utils/ipcUtils';
++import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
++import SqlTabPage from '@/pages/sql/SqlTabPage';
++import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({ CloseDbTab: vi.fn() }));
++vi.mock('@/pages/sql/modals/fileChoice/SqlFileChoiceModal', () => ({ default: { show: vi.fn() } }));
++
++const detail = vi.hoisted(() => ({ created: 0 }));
++const dnd = vi.hoisted(() => ({
++  props: {} as Record<string, any>,
++  overlayProps: {} as Record<string, any>,
++  sortableProps: {} as Record<string, any>,
++  sensors: [] as any[],
++}));
++
++vi.mock('@/pages/sql/components/SqlTabDetail', () => ({
++  default: memo(({ tabId }: { tabId: string }) => {
++    const [instance] = useState(() => detail.created++);
++    return <div data-testid={`detail-${tabId}`} data-instance={instance} />;
++  }),
++}));
++vi.mock('@/pages/sql/components/tableStructure/TableStructureDetail', () => ({
++  default: ({ tabId }: { tabId: string }) => <div data-testid={`table-${tabId}`} />,
++}));
++vi.mock('@/components/tabs/TabDragPreview', () => ({
++  default: ({ label, closable }: any) => (
++    <div data-testid="preview">
++      {label}
++      {`:${closable}`}
++    </div>
++  ),
++}));
++vi.mock('@/pages/sql/components/SqlTabLabel', () => ({
++  default: ({ tabId }: { tabId: string }) => <span>{`label-${tabId}`}</span>,
++}));
++vi.mock('motion/react', async () => (await import('@/test/_helpers/mockMotion')).motionMock);
++vi.mock('@dnd-kit/core', () => {
++  class PointerSensor {}
++  return {
++    PointerSensor,
++    useSensor: (sensor: unknown, options: unknown) => ({ sensor, options }),
++    useSensors: (...sensors: unknown[]) => {
++      dnd.sensors = sensors;
++      return sensors;
++    },
++    DndContext: ({ children, ...props }: any) => {
++      dnd.props = props;
++      return <>{children}</>;
++    },
++    DragOverlay: ({ children, ...props }: any) => {
++      dnd.overlayProps = props;
++      return <div data-testid="overlay">{children}</div>;
++    },
++  };
++});
++vi.mock('@dnd-kit/sortable', () => ({
++  horizontalListSortingStrategy: 'horizontal',
++  SortableContext: ({ children, ...props }: any) => {
++    dnd.sortableProps = props;
++    return <>{children}</>;
++  },
++  useSortable: () => ({
++    attributes: { role: 'button', tabIndex: 0, 'aria-describedby': 'x' },
++    listeners: {},
++    setNodeRef: () => {},
++    transform: null,
++    transition: undefined,
++    isDragging: false,
++  }),
++}));
++vi.mock('@dnd-kit/modifiers', () => ({ restrictToHorizontalAxis: 'h', restrictToFirstScrollableAncestor: 's' }));
++vi.mock('@dnd-kit/utilities', () => ({ CSS: { Translate: { toString: () => '' } } }));
++
++const tabIds = () => Object.keys(useSqlTabStore.getState().tabList);
++const choiceMock = vi.mocked(SqlFileChoiceModal.show);
++const closeButtons = () => screen.getAllByRole('button', { name: 'Close tab' });
++
++/** Hai tab: tab đầu có truy vấn đang chạy (giả lập bằng câu SQL dài), tab sau là tab nháp rỗng. */
++function setupRunningTab() {
++  const [running] = tabIds();
++  useSqlTabStore.getState().setQuery(running, 'SELECT pg_sleep(10)');
++  useSqlTabStore.getState().addTab();
++  return running;
++}
++
++describe('SqlTabPage closing a tab with unsaved SQL', () => {
++  beforeEach(() => {
++    useSqlTabStore.getState().reset();
++    detail.created = 0;
++    vi.mocked(callIPC).mockImplementation((async (fn: (...a: unknown[]) => unknown, args: unknown[]) =>
++      fn(...args)) as never);
++  });
++
++  it('Do not save: removes the tab and its detail and tells the backend once (the running query is cancelled there)', async () => {
++    choiceMock.mockResolvedValue('secondary' as never);
++    renderWithProviders(<SqlTabPage />);
++    const running = setupRunningTab();
++    await waitFor(() => expect(closeButtons()).toHaveLength(2));
++    await userEvent.click(screen.getAllByRole('tab')[0]);
++    expect(screen.getByTestId(`detail-${running}`)).toBeInTheDocument();
++
++    await userEvent.click(closeButtons()[0]);
++
++    await waitFor(() => expect(tabIds()).not.toContain(running));
++    expect(screen.queryByTestId(`detail-${running}`)).not.toBeInTheDocument();
++    expect(CloseDbTab).toHaveBeenCalledTimes(1);
++    expect(CloseDbTab).toHaveBeenCalledWith({ tabId: running });
++  });
++
++  it('Cancel: keeps the tab, its detail and the running query, and does not tell the backend', async () => {
++    choiceMock.mockResolvedValue('cancel' as never);
++    renderWithProviders(<SqlTabPage />);
++    const running = setupRunningTab();
++    await waitFor(() => expect(closeButtons()).toHaveLength(2));
++    await userEvent.click(screen.getAllByRole('tab')[0]);
++
++    await userEvent.click(closeButtons()[0]);
++
++    await waitFor(() => expect(choiceMock).toHaveBeenCalledTimes(1));
++    expect(tabIds()).toContain(running);
++    expect(useSqlTabStore.getState().queryByTab[running]).toBe('SELECT pg_sleep(10)');
++    expect(screen.getByTestId(`detail-${running}`)).toBeInTheDocument();
++    expect(CloseDbTab).not.toHaveBeenCalled();
++  });
++
++  it('an empty tab closes at once without asking', async () => {
++    renderWithProviders(<SqlTabPage />);
++    useSqlTabStore.getState().addTab();
++    await waitFor(() => expect(closeButtons()).toHaveLength(2));
++
++    await userEvent.click(closeButtons()[1]);
++
++    expect(choiceMock).not.toHaveBeenCalled();
++    expect(tabIds()).toHaveLength(1);
++  });
++});
+diff --git a/frontend/src/test/pages/sql/SqlWorkspaceFiles.test.tsx b/frontend/src/test/pages/sql/SqlWorkspaceFiles.test.tsx
+new file mode 100644
+index 0000000..1450b89
+--- /dev/null
++++ b/frontend/src/test/pages/sql/SqlWorkspaceFiles.test.tsx
+@@ -0,0 +1,188 @@
++import { act, screen, waitFor } from '@testing-library/react';
++import { GetAllDbProfile } from '@wails/S3Browser/internal/handlers/dbhandler';
++import { Events } from '@wailsio/runtime';
++import { toast } from 'sonner';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { callIPC } from '@/common/utils/ipcUtils';
++import SqlWorkspace from '@/pages/sql/SqlWorkspace';
++import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
++import { normalizeSqlTabProfiles, restoreSqlTabsFromDisk, saveSqlTabState } from '@/pages/sql/utils/sqlTabPersistence';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({ GetAllDbProfile: vi.fn() }));
++vi.mock('@wailsio/runtime', () => ({ Events: { On: vi.fn() } }));
++vi.mock('sonner', () => ({ toast: { warning: vi.fn() } }));
++vi.mock('@/pages/sql/navbar/SqlNavbar', () => ({ default: () => <div>sql navbar</div> }));
++vi.mock('@/pages/sql/SqlTabPage', () => ({ default: () => <div>sql tab page</div> }));
++vi.mock('@/pages/sql/utils/sqlTabPersistence', () => ({
++  restoreSqlTabsFromDisk: vi.fn(),
++  saveSqlTabState: vi.fn(),
++  normalizeSqlTabProfiles: vi.fn(),
++  isSqlTabRestoreFailed: vi.fn(() => false),
++}));
++
++const DROP_EVENT = 'db:sql-files-dropped';
++const original = {
++  openFiles: useSqlTabStore.getState().openFiles,
++  checkMissingFiles: useSqlTabStore.getState().checkMissingFiles,
++};
++const openFiles = vi.fn(async (_paths: string[]) => {});
++const checkMissingFiles = vi.fn(async () => {});
++const off = vi.fn();
++const onMock = vi.mocked(Events.On);
++
++type DropHandler = (e: { data: { paths: string[]; skipped: number } }) => void;
++const dropHandler = () => {
++  const call = onMock.mock.calls.find(([name]) => name === DROP_EVENT);
++  return call?.[1] as unknown as DropHandler | undefined;
++};
++
++/** Chờ effect đăng ký listener (chạy sau lần render có tab page) rồi trả handler. */
++const registered = async () => {
++  await waitFor(() => expect(dropHandler()).toBeTypeOf('function'));
++  return dropHandler() as DropHandler;
++};
++
++const deferred = <T,>() => {
++  let resolve!: (value: T) => void;
++  const promise = new Promise<T>(r => (resolve = r));
++  return { promise, resolve };
++};
++
++describe('SqlWorkspace file support', () => {
++  beforeEach(() => {
++    openFiles.mockReset();
++    checkMissingFiles.mockReset();
++    off.mockReset();
++    onMock.mockReturnValue(off as never);
++    vi.mocked(callIPC).mockResolvedValue({ dbProfiles: [] } as never);
++    vi.mocked(restoreSqlTabsFromDisk).mockResolvedValue(true);
++    vi.mocked(normalizeSqlTabProfiles).mockReturnValue(false);
++    useSqlTabStore.setState({ openFiles, checkMissingFiles } as never);
++  });
++
++  afterEach(() => {
++    useSqlTabStore.setState(original);
++  });
++
++  describe('checking files at startup', () => {
++    it('checks the missing files once after the workspace was restored', async () => {
++      renderWithProviders(<SqlWorkspace />);
++      await screen.findByText('sql tab page');
++
++      expect(checkMissingFiles).toHaveBeenCalledTimes(1);
++    });
++
++    it('does not check them when the restore failed', async () => {
++      vi.mocked(restoreSqlTabsFromDisk).mockResolvedValue(false);
++      renderWithProviders(<SqlWorkspace />);
++      await screen.findByText('sql tab page');
++
++      expect(checkMissingFiles).not.toHaveBeenCalled();
++    });
++
++    it('still saves the normalised tabs when profiles and tabs loaded and a profile was dropped', async () => {
++      vi.mocked(normalizeSqlTabProfiles).mockReturnValue(true);
++      renderWithProviders(<SqlWorkspace />);
++      await screen.findByText('sql tab page');
++
++      expect(callIPC).toHaveBeenCalledWith(GetAllDbProfile, [], expect.anything());
++      expect(saveSqlTabState).toHaveBeenCalledTimes(1);
++      expect(checkMissingFiles).toHaveBeenCalledTimes(1);
++    });
++
++    it.each([
++      ['profiles failed to load', () => vi.mocked(callIPC).mockResolvedValue(null as never)],
++      ['tabs failed to restore', () => vi.mocked(restoreSqlTabsFromDisk).mockResolvedValue(false)],
++    ])('does not save the tab state when %s', async (_name, arrange) => {
++      vi.mocked(normalizeSqlTabProfiles).mockReturnValue(true);
++      arrange();
++      renderWithProviders(<SqlWorkspace />);
++      await screen.findByText('sql tab page');
++
++      expect(saveSqlTabState).not.toHaveBeenCalled();
++    });
++
++    it('does not call the backend for file stats when no tab has a file (real store)', async () => {
++      useSqlTabStore.setState(original);
++      renderWithProviders(<SqlWorkspace />);
++      await screen.findByText('sql tab page');
++
++      expect(callIPC).toHaveBeenCalledTimes(1);
++    });
++  });
++
++  describe('dropped files', () => {
++    it('registers the listener only after the tabs were restored', async () => {
++      const gate = deferred<boolean>();
++      vi.mocked(restoreSqlTabsFromDisk).mockReturnValue(gate.promise);
++      renderWithProviders(<SqlWorkspace />);
++
++      expect(screen.queryByText('sql tab page')).not.toBeInTheDocument();
++      expect(dropHandler()).toBeUndefined();
++
++      gate.resolve(true);
++      await screen.findByText('sql tab page');
++
++      await registered();
++      expect(onMock.mock.calls.filter(([name]) => name === DROP_EVENT)).toHaveLength(1);
++    });
++
++    it('opens the dropped paths without a toast when nothing was skipped', async () => {
++      renderWithProviders(<SqlWorkspace />);
++      await screen.findByText('sql tab page');
++
++      const handler = await registered();
++      act(() => handler({ data: { paths: ['a.sql'], skipped: 0 } }));
++
++      expect(openFiles).toHaveBeenCalledWith(['a.sql']);
++      expect(toast.warning).not.toHaveBeenCalled();
++    });
++
++    it('only warns when every dropped item was skipped', async () => {
++      renderWithProviders(<SqlWorkspace />);
++      await screen.findByText('sql tab page');
++
++      const handler = await registered();
++      act(() => handler({ data: { paths: [], skipped: 2 } }));
++
++      expect(toast.warning).toHaveBeenCalledWith('2 dropped item(s) were skipped because they are not .sql files.');
++      expect(openFiles).not.toHaveBeenCalled();
++    });
++
++    it('warns about the skipped items and still opens the others', async () => {
++      renderWithProviders(<SqlWorkspace />);
++      await screen.findByText('sql tab page');
++
++      const handler = await registered();
++      act(() => handler({ data: { paths: ['a.sql', 'b.sql'], skipped: 1 } }));
++
++      expect(toast.warning).toHaveBeenCalledTimes(1);
++      expect(openFiles).toHaveBeenCalledWith(['a.sql', 'b.sql']);
++    });
++
++    it('unregisters the listener when unmounted', async () => {
++      const { unmount } = renderWithProviders(<SqlWorkspace />);
++      await screen.findByText('sql tab page');
++      await registered();
++      expect(off).not.toHaveBeenCalled();
++
++      unmount();
++
++      expect(off).toHaveBeenCalledTimes(1);
++    });
++
++    it('does not register a listener when unmounted before the restore finished', async () => {
++      const gate = deferred<boolean>();
++      vi.mocked(restoreSqlTabsFromDisk).mockReturnValue(gate.promise);
++      const { unmount } = renderWithProviders(<SqlWorkspace />);
++
++      unmount();
++      await act(async () => gate.resolve(true));
++
++      expect(dropHandler()).toBeUndefined();
++      expect(checkMissingFiles).not.toHaveBeenCalled();
++    });
++  });
++});
+diff --git a/frontend/src/test/pages/sql/components/SqlTabActionBar.file.test.tsx b/frontend/src/test/pages/sql/components/SqlTabActionBar.file.test.tsx
+new file mode 100644
+index 0000000..b262356
+--- /dev/null
++++ b/frontend/src/test/pages/sql/components/SqlTabActionBar.file.test.tsx
+@@ -0,0 +1,125 @@
++import { screen, within } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { describe, expect, it, vi } from 'vitest';
++import SqlTabActionBar from '@/pages/sql/components/SqlTabActionBar';
++import { REOPEN_ENCODINGS } from '@/pages/sql/utils/sqlFile';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++vi.mock('@/components/inputs/combobox/Combobox', () => ({ default: () => <div>picker</div> }));
++
++function setup(props: Partial<React.ComponentProps<typeof SqlTabActionBar>> = {}) {
++  const handlers = {
++    onChangeSelectProfile: vi.fn(),
++    onChangeSelectDatabase: vi.fn(),
++    onClickConnect: vi.fn(),
++    onClickExecute: vi.fn(),
++    onClickCancel: vi.fn(),
++    onClickOpen: vi.fn(async () => {}),
++    onClickSave: vi.fn(async () => true),
++    onClickSaveAs: vi.fn(async () => true),
++    onSelectEncoding: vi.fn(),
++  };
++  renderWithProviders(
++    <SqlTabActionBar
++      isConnected={false}
++      busy={false}
++      selectedProfileId="p1"
++      profileOptions={[]}
++      databaseOptions={null}
++      selectedDatabase={null}
++      running={false}
++      fileEncoding={null}
++      fileBom={false}
++      {...handlers}
++      {...props}
++    />
++  );
++  return handlers;
++}
++
++describe('SqlTabActionBar file controls', () => {
++  it('puts Open, Save and the save menu before the profile picker, in that order', () => {
++    setup();
++
++    const names = screen.getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent);
++    expect(names.slice(0, 3)).toEqual(['Open SQL file (Ctrl+O)', 'Save (Ctrl+S)', 'More save options']);
++    expect(screen.getByRole('separator')).toBeInTheDocument();
++  });
++
++  it('Open and Save call their callbacks', async () => {
++    const { onClickOpen, onClickSave, onClickSaveAs } = setup();
++
++    await userEvent.click(screen.getByRole('button', { name: 'Open SQL file (Ctrl+O)' }));
++    await userEvent.click(screen.getByRole('button', { name: 'Save (Ctrl+S)' }));
++
++    expect(onClickOpen).toHaveBeenCalledTimes(1);
++    expect(onClickSave).toHaveBeenCalledTimes(1);
++    expect(onClickSaveAs).not.toHaveBeenCalled();
++  });
++
++  it('the save menu offers Save as that calls onClickSaveAs', async () => {
++    const { onClickSaveAs, onClickSave } = setup();
++
++    await userEvent.click(screen.getByRole('button', { name: 'More save options' }));
++    await userEvent.click(await screen.findByRole('menuitem', { name: 'Save as (Ctrl+Shift+S)', hidden: true }));
++
++    expect(onClickSaveAs).toHaveBeenCalledTimes(1);
++    expect(onClickSave).not.toHaveBeenCalled();
++  });
++
++  it('a draft shows a disabled UTF-8 encoding button that opens no menu', async () => {
++    setup({ fileEncoding: null, fileBom: true });
++
++    const button = screen.getByRole('button', { name: 'Encoding: UTF-8' });
++    expect(button).toHaveTextContent('UTF-8');
++    expect(button).toBeDisabled();
++    await userEvent.click(button);
++    expect(screen.queryByRole('menuitem', { hidden: true })).not.toBeInTheDocument();
++  });
++
++  // jsdom không có layout nên Mantine đặt dropdown `display: none`; truy vấn kèm `hidden` để đọc DOM của menu.
++  it('shows the 9 encodings with a tick on the current one, and a label', async () => {
++    setup({ fileEncoding: 'Shift_JIS' });
++
++    const button = screen.getByRole('button', { name: 'Encoding: Shift_JIS' });
++    expect(button).toBeEnabled();
++    await userEvent.click(button);
++
++    const items = await screen.findAllByRole('menuitem', { hidden: true });
++    expect(screen.getByText('Reopen with encoding')).toBeInTheDocument();
++    expect(items.map(i => i.textContent)).toEqual([...REOPEN_ENCODINGS]);
++    items.forEach(item => {
++      const ticked = item.querySelector('svg.lucide-check') !== null;
++      expect(ticked).toBe(item.textContent === 'Shift_JIS');
++    });
++  });
++
++  it('adds an encoding that is not in the list as a 10th ticked item', async () => {
++    setup({ fileEncoding: 'windows-1251' });
++
++    await userEvent.click(screen.getByRole('button', { name: 'Encoding: windows-1251' }));
++
++    const items = await screen.findAllByRole('menuitem', { hidden: true });
++    expect(items).toHaveLength(10);
++    const last = items[9];
++    expect(last).toHaveTextContent('windows-1251');
++    expect(last.querySelector('svg.lucide-check')).toBeInTheDocument();
++    expect(within(items[0]).queryByText('windows-1251')).not.toBeInTheDocument();
++  });
++
++  it('shows "with BOM" in the button when the file has a BOM', () => {
++    setup({ fileEncoding: 'UTF-8', fileBom: true });
++
++    expect(screen.getByRole('button', { name: 'Encoding: UTF-8 with BOM' })).toHaveTextContent('UTF-8 with BOM');
++  });
++
++  it('choosing an item reports that encoding', async () => {
++    const { onSelectEncoding } = setup({ fileEncoding: 'UTF-8' });
++
++    await userEvent.click(screen.getByRole('button', { name: 'Encoding: UTF-8' }));
++    await userEvent.click(await screen.findByRole('menuitem', { name: 'GBK', hidden: true }));
++
++    expect(onSelectEncoding).toHaveBeenCalledTimes(1);
++    expect(onSelectEncoding).toHaveBeenCalledWith('GBK');
++  });
++});
+diff --git a/frontend/src/test/pages/sql/components/SqlTabDetail.file.test.tsx b/frontend/src/test/pages/sql/components/SqlTabDetail.file.test.tsx
+new file mode 100644
+index 0000000..71dc163
+--- /dev/null
++++ b/frontend/src/test/pages/sql/components/SqlTabDetail.file.test.tsx
+@@ -0,0 +1,215 @@
++import type { EditorView } from '@codemirror/view';
++import { fireEvent, screen, waitFor } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { useEffect } from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import SqlTabDetail from '@/pages/sql/components/SqlTabDetail';
++import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
++import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
++import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
++import type { SqlTabFile } from '@/pages/sql/utils/sqlFile';
++import { createView } from '@/test/_helpers/codemirror';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++type EditorProps = {
++  viewRef: { current: EditorView | null };
++  onDocChange: (doc: string) => void;
++};
++
++const editor = vi.hoisted(() => ({ props: null as unknown, view: null as unknown, mount: true }));
++
++vi.mock('@/pages/sql/components/sqlEditor/SqlEditor', () => ({
++  default: function EditorMock(props: EditorProps) {
++    editor.props = props;
++    useEffect(() => {
++      props.viewRef.current = editor.mount ? (editor.view as EditorView) : null;
++    });
++    return <div data-testid="editor" />;
++  },
++}));
++vi.mock('@/pages/sql/components/sqlResult/SqlResultPanel', () => ({ default: () => <div data-testid="result" /> }));
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
++  ConnectDb: vi.fn(),
++  CloseDbTab: vi.fn(),
++  ExecuteSql: vi.fn(),
++  FetchRows: vi.fn(),
++  GetAllDbProfile: vi.fn(),
++  OpenDatabase: vi.fn(),
++  GetSchemaTree: vi.fn(),
++  ListDatabases: vi.fn(),
++  CloseDatabase: vi.fn(),
++}));
++
++const props = () => editor.props as EditorProps;
++const view = () => editor.view as EditorView;
++const tabId = () => useSqlTabStore.getState().activeTab;
++
++const fileOf = (over: Partial<SqlTabFile> = {}): SqlTabFile => ({
++  path: 'C:\\q\\a.sql',
++  encoding: 'Shift_JIS',
++  bom: false,
++  eol: 'crlf',
++  stamp: '1:1',
++  dirty: false,
++  ...over,
++});
++
++const original = {
++  openFilesDialog: useSqlTabStore.getState().openFilesDialog,
++  saveTab: useSqlTabStore.getState().saveTab,
++  reopenTab: useSqlTabStore.getState().reopenTab,
++};
++
++const actions = {
++  openFilesDialog: vi.fn(async () => {}),
++  saveTab: vi.fn(async () => true),
++  reopenTab: vi.fn(async (): Promise<string | null> => null),
++};
++
++const attachFile = (over: Partial<SqlTabFile> = {}) =>
++  useSqlTabStore.setState(s => {
++    s.tabList[tabId()].file = fileOf(over);
++  });
++
++/** Gõ phím trong vùng của tab; trả `true` nếu sự kiện không bị `preventDefault`. */
++const press = (init: KeyboardEventInit) =>
++  fireEvent.keyDown(screen.getByRole('button', { name: 'Save (Ctrl+S)' }), init);
++
++const views: EditorView[] = [];
++
++describe('SqlTabDetail file actions', () => {
++  beforeEach(() => {
++    useDbProfileStore.getState().reset();
++    useSqlTabStore.getState().reset();
++    useDbTreeStore.getState().reset();
++    Object.values(actions).forEach(a => {
++      a.mockReset();
++    });
++    actions.openFilesDialog.mockResolvedValue(undefined);
++    actions.saveTab.mockResolvedValue(true);
++    actions.reopenTab.mockResolvedValue(null);
++    useSqlTabStore.setState({ ...actions } as never);
++    editor.view = createView('select 1', { anchor: 0 });
++    views.push(editor.view as EditorView);
++    editor.mount = true;
++  });
++
++  afterEach(() => {
++    useSqlTabStore.setState(original);
++    for (const v of views.splice(0)) v.destroy();
++  });
++
++  describe('toolbar', () => {
++    it('Open, Save and Save as call the store with this tab', async () => {
++      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++
++      await userEvent.click(screen.getByRole('button', { name: 'Open SQL file (Ctrl+O)' }));
++      await userEvent.click(screen.getByRole('button', { name: 'Save (Ctrl+S)' }));
++      await userEvent.click(screen.getByRole('button', { name: 'More save options' }));
++      await userEvent.click(await screen.findByRole('menuitem', { name: 'Save as (Ctrl+Shift+S)', hidden: true }));
++
++      expect(actions.openFilesDialog).toHaveBeenCalledTimes(1);
++      expect(actions.saveTab).toHaveBeenNthCalledWith(1, tabId(), 'save');
++      expect(actions.saveTab).toHaveBeenNthCalledWith(2, tabId(), 'saveAs');
++    });
++
++    it('a draft shows a disabled UTF-8 encoding button; a file tab shows its encoding and BOM', () => {
++      const { unmount } = renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++      expect(screen.getByRole('button', { name: 'Encoding: UTF-8' })).toBeDisabled();
++      unmount();
++
++      attachFile({ encoding: 'UTF-16LE', bom: true });
++      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++      expect(screen.getByRole('button', { name: 'Encoding: UTF-16LE with BOM' })).toBeEnabled();
++    });
++  });
++
++  describe('shortcuts', () => {
++    it('Ctrl+O opens the file dialog and prevents the default', () => {
++      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++
++      const notPrevented = press({ key: 'o', code: 'KeyO', ctrlKey: true });
++
++      expect(notPrevented).toBe(false);
++      expect(actions.openFilesDialog).toHaveBeenCalledTimes(1);
++      expect(actions.saveTab).not.toHaveBeenCalled();
++    });
++
++    it('Ctrl+S saves and Ctrl+Shift+S saves as, both preventing the default', () => {
++      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++
++      expect(press({ key: 's', code: 'KeyS', ctrlKey: true })).toBe(false);
++      expect(press({ key: 'S', code: 'KeyS', ctrlKey: true, shiftKey: true })).toBe(false);
++
++      expect(actions.saveTab).toHaveBeenNthCalledWith(1, tabId(), 'save');
++      expect(actions.saveTab).toHaveBeenNthCalledWith(2, tabId(), 'saveAs');
++    });
++
++    it.each([
++      ['Ctrl+Alt+S', { key: 's', code: 'KeyS', ctrlKey: true, altKey: true }],
++      ['Meta+Ctrl+S', { key: 's', code: 'KeyS', ctrlKey: true, metaKey: true }],
++      ['S without Ctrl', { key: 's', code: 'KeyS' }],
++      ['Ctrl+Shift+O', { key: 'O', code: 'KeyO', ctrlKey: true, shiftKey: true }],
++      ['Ctrl+P', { key: 'p', code: 'KeyP', ctrlKey: true }],
++    ])('%s does nothing and is not prevented', (_name, init) => {
++      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++
++      const notPrevented = press(init);
++
++      expect(notPrevented).toBe(true);
++      expect(actions.openFilesDialog).not.toHaveBeenCalled();
++      expect(actions.saveTab).not.toHaveBeenCalled();
++    });
++  });
++
++  describe('reopen with encoding', () => {
++    const chooseEncoding = async (name: string) => {
++      await userEvent.click(screen.getByRole('button', { name: /^Encoding:/ }));
++      await userEvent.click(await screen.findByRole('menuitem', { name, hidden: true }));
++    };
++
++    it('replaces the editor text with the re-read content and keeps the tab clean', async () => {
++      attachFile();
++      actions.reopenTab.mockImplementation(async () => {
++        useSqlTabStore.setState(s => {
++          s.queryByTab[tabId()] = 'new content';
++          const file = s.tabList[tabId()].file;
++          if (file) file.dirty = false;
++        });
++        return 'new content';
++      });
++      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++
++      // Hành vi của editor thật: mỗi lần văn bản đổi, onDocChange báo về store.
++      await chooseEncoding('GBK');
++      await waitFor(() => expect(view().state.doc.toString()).toBe('new content'));
++      props().onDocChange(view().state.doc.toString());
++
++      expect(actions.reopenTab).toHaveBeenCalledWith(tabId(), 'GBK');
++      expect(useSqlTabStore.getState().tabList[tabId()].file?.dirty).toBe(false);
++    });
++
++    it('leaves the editor untouched when nothing was re-read (null)', async () => {
++      attachFile();
++      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++
++      await chooseEncoding('Big5');
++
++      await waitFor(() => expect(actions.reopenTab).toHaveBeenCalledWith(tabId(), 'Big5'));
++      expect(view().state.doc.toString()).toBe('select 1');
++    });
++
++    it('does not throw when there is no editor view', async () => {
++      attachFile();
++      editor.mount = false;
++      actions.reopenTab.mockResolvedValue('text');
++      renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++
++      await chooseEncoding('GBK');
++
++      await waitFor(() => expect(actions.reopenTab).toHaveBeenCalledTimes(1));
++      expect(view().state.doc.toString()).toBe('select 1');
++    });
++  });
++});
+diff --git a/frontend/src/test/pages/sql/components/SqlTabLabel.file.test.tsx b/frontend/src/test/pages/sql/components/SqlTabLabel.file.test.tsx
+new file mode 100644
+index 0000000..3fc036a
+--- /dev/null
++++ b/frontend/src/test/pages/sql/components/SqlTabLabel.file.test.tsx
+@@ -0,0 +1,112 @@
++import { act, screen } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { beforeEach, describe, expect, it } from 'vitest';
++import SqlTabLabel from '@/pages/sql/components/SqlTabLabel';
++import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
++import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
++import type { SqlTabFile } from '@/pages/sql/utils/sqlFile';
++import { pgProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++const PATH = 'C:\\work\\queries\\a.sql';
++const tabId = () => useSqlTabStore.getState().activeTab;
++const swatch = (container: HTMLElement) => container.querySelector<HTMLElement>('.mantine-ColorSwatch-root');
++
++const fileOf = (over: Partial<SqlTabFile> = {}): SqlTabFile => ({
++  path: PATH,
++  encoding: 'UTF-8',
++  bom: false,
++  eol: 'crlf',
++  stamp: '1:1',
++  dirty: false,
++  ...over,
++});
++
++const setTab = (patch: { file?: SqlTabFile; query?: string; profileId?: string | null }) => {
++  const id = tabId();
++  act(() => {
++    useSqlTabStore.setState(s => {
++      if (patch.file) s.tabList[id].file = patch.file;
++      if (patch.profileId !== undefined) s.tabList[id].profileId = patch.profileId;
++      if (patch.query !== undefined) s.queryByTab[id] = patch.query;
++    });
++  });
++};
++
++describe('SqlTabLabel file tabs', () => {
++  beforeEach(() => {
++    useDbProfileStore.getState().reset();
++    useDbProfileStore.setState({ dbProfiles: toProfileMap(pgProfile('mock-pg-local', { name: 'Local PostgreSQL' })) });
++    useSqlTabStore.getState().reset();
++  });
++
++  it('shows the file name instead of the default name, and the full path as tooltip on hover', async () => {
++    setTab({ file: fileOf() });
++    renderWithProviders(<SqlTabLabel tabId={tabId()} />);
++
++    expect(screen.getByText('a.sql')).toBeInTheDocument();
++    expect(screen.queryByText('New query')).not.toBeInTheDocument();
++
++    await userEvent.hover(screen.getByText('a.sql'));
++
++    expect(await screen.findByText(PATH)).toBeInTheDocument();
++  });
++
++  it('a file tab with a profile shows the file name and the status dot, not the profile name', () => {
++    setTab({ file: fileOf(), profileId: 'mock-pg-local' });
++    const { container } = renderWithProviders(<SqlTabLabel tabId={tabId()} />);
++
++    expect(screen.getByText('a.sql')).toBeInTheDocument();
++    expect(screen.queryByText('Local PostgreSQL')).not.toBeInTheDocument();
++    expect(swatch(container)).toBeInTheDocument();
++  });
++
++  it('shows the unsaved dot for a dirty file and no dot for a clean one', () => {
++    setTab({ file: fileOf({ dirty: true }) });
++    renderWithProviders(<SqlTabLabel tabId={tabId()} />);
++
++    expect(screen.getByRole('img', { name: 'Unsaved changes' })).toBeInTheDocument();
++
++    setTab({ file: fileOf({ dirty: false }) });
++
++    expect(screen.queryByRole('img', { name: 'Unsaved changes' })).not.toBeInTheDocument();
++  });
++
++  it('a clean file tab with text has no dot (the file state decides, not the text)', () => {
++    setTab({ file: fileOf(), query: 'SELECT 1' });
++    renderWithProviders(<SqlTabLabel tabId={tabId()} />);
++
++    expect(screen.queryByRole('img')).not.toBeInTheDocument();
++  });
++
++  it('a draft shows the dot only while it has a non-blank character', () => {
++    renderWithProviders(<SqlTabLabel tabId={tabId()} />);
++    expect(screen.queryByRole('img', { name: 'Unsaved changes' })).not.toBeInTheDocument();
++
++    act(() => useSqlTabStore.getState().setQuery(tabId(), 'SELECT 1'));
++    expect(screen.getByRole('img', { name: 'Unsaved changes' })).toBeInTheDocument();
++    expect(screen.getByText('New query')).toBeInTheDocument();
++
++    act(() => useSqlTabStore.getState().setQuery(tabId(), '   '));
++    expect(screen.queryByRole('img', { name: 'Unsaved changes' })).not.toBeInTheDocument();
++  });
++
++  it('a table tab never shows the dot', () => {
++    useSqlTabStore.getState().openTableTab('mock-pg-local', null, 'public', 'users');
++    renderWithProviders(<SqlTabLabel tabId={tabId()} />);
++
++    expect(screen.getByText('users')).toBeInTheDocument();
++    expect(screen.queryByRole('img', { name: 'Unsaved changes' })).not.toBeInTheDocument();
++  });
++
++  it('typing into a file tab turns the dot on, saving turns it off', () => {
++    setTab({ file: fileOf() });
++    renderWithProviders(<SqlTabLabel tabId={tabId()} />);
++
++    act(() => useSqlTabStore.getState().setQuery(tabId(), 'changed'));
++    expect(screen.getByRole('img', { name: 'Unsaved changes' })).toBeInTheDocument();
++
++    setTab({ file: fileOf({ dirty: false }) });
++    expect(screen.queryByRole('img', { name: 'Unsaved changes' })).not.toBeInTheDocument();
++  });
++});
+diff --git a/frontend/src/test/pages/sql/modals/fileChoice/SqlFileChoiceModal.test.tsx b/frontend/src/test/pages/sql/modals/fileChoice/SqlFileChoiceModal.test.tsx
+new file mode 100644
+index 0000000..09dec38
+--- /dev/null
++++ b/frontend/src/test/pages/sql/modals/fileChoice/SqlFileChoiceModal.test.tsx
+@@ -0,0 +1,60 @@
++import { act, screen, waitFor } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { beforeEach, describe, expect, it } from 'vitest';
++import { useModalStackStore } from '@/common/stores/modalStackStore';
++import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++const flush = () => act(async () => {});
++
++/** Mở modal; trả về promise kết quả trong object để `await` không chờ người dùng chọn. */
++async function open() {
++  renderWithProviders(<div />);
++  let result!: Promise<string | null>;
++  act(() => {
++    result = SqlFileChoiceModal.show({ message: 'Save a.sql?', primaryLabel: 'Save', secondaryLabel: "Don't save" });
++  });
++  await flush();
++  return { result };
++}
++
++describe('SqlFileChoiceModal', () => {
++  beforeEach(() => {
++    useModalStackStore.getState().reset();
++  });
++
++  it('shows the message and the three buttons with the given labels', async () => {
++    await open();
++
++    expect(screen.getByText('Warning')).toBeInTheDocument();
++    expect(screen.getByText('Save a.sql?')).toBeInTheDocument();
++    const footer = screen.getByRole('button', { name: 'Cancel' }).parentElement as HTMLElement;
++    expect(Array.from(footer.querySelectorAll('button')).map(b => b.textContent)).toEqual([
++      'Cancel',
++      "Don't save",
++      'Save',
++    ]);
++  });
++
++  it.each([
++    ['Save', 'primary'],
++    ["Don't save", 'secondary'],
++    ['Cancel', 'cancel'],
++    ['Close', 'cancel'],
++  ])('button %s resolves %s', async (name, expected) => {
++    const { result } = await open();
++
++    await userEvent.click(screen.getByRole('button', { name }));
++
++    await expect(result).resolves.toBe(expected);
++    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
++  });
++
++  it('resolves cancel on Escape', async () => {
++    const { result } = await open();
++
++    await userEvent.keyboard('{Escape}');
++
++    await expect(result).resolves.toBe('cancel');
++  });
++});
+diff --git a/frontend/src/test/pages/sql/stores/sqlTabStore.file.test.ts b/frontend/src/test/pages/sql/stores/sqlTabStore.file.test.ts
+new file mode 100644
+index 0000000..5857c14
+--- /dev/null
++++ b/frontend/src/test/pages/sql/stores/sqlTabStore.file.test.ts
+@@ -0,0 +1,1113 @@
++import {
++  ChooseSqlFiles,
++  ChooseSqlSavePath,
++  CloseDbTab,
++  ReadSqlFile,
++  SaveSqlFile,
++  StatSqlFiles,
++} from '@wails/S3Browser/internal/handlers/dbhandler';
++import { toast } from 'sonner';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { callIPC } from '@/common/utils/ipcUtils';
++import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
++import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
++import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
++import { setTableDirty } from '@/pages/sql/utils/dirtyTables';
++import type { SqlTabFile } from '@/pages/sql/utils/sqlFile';
++
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
++  ChooseSqlFiles: vi.fn(),
++  ChooseSqlSavePath: vi.fn(),
++  CloseDbTab: vi.fn(),
++  ReadSqlFile: vi.fn(),
++  SaveSqlFile: vi.fn(),
++  StatSqlFiles: vi.fn(),
++}));
++vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
++vi.mock('@/pages/sql/modals/fileChoice/SqlFileChoiceModal', () => ({ default: { show: vi.fn() } }));
++vi.mock('sonner', () => ({ toast: { warning: vi.fn() } }));
++
++const store = () => useSqlTabStore.getState();
++const ids = () => Object.keys(store().tabList);
++const callIPCMock = vi.mocked(callIPC);
++const readMock = vi.mocked(ReadSqlFile);
++const saveMock = vi.mocked(SaveSqlFile);
++const chooseSaveMock = vi.mocked(ChooseSqlSavePath);
++const chooseFilesMock = vi.mocked(ChooseSqlFiles);
++const statMock = vi.mocked(StatSqlFiles);
++const choiceMock = vi.mocked(SqlFileChoiceModal.show);
++const confirmMock = vi.mocked(ConfirmModal.show);
++const toastMock = vi.mocked(toast.warning);
++
++const A = 'C:\\dir\\a.sql';
++const B = 'C:\\dir\\b.sql';
++
++const deferred = <T>() => {
++  let resolve!: (value: T) => void;
++  const promise = new Promise<T>(r => (resolve = r));
++  return { promise, resolve };
++};
++
++const readOut = (over: Record<string, unknown> = {}) =>
++  ({
++    content: 'SELECT 1',
++    encoding: 'UTF-8',
++    bom: false,
++    eol: 'crlf',
++    stamp: '1:1',
++    malformed: false,
++    ...over,
++  }) as never;
++
++const fileOf = (over: Partial<SqlTabFile> = {}): SqlTabFile => ({
++  path: A,
++  encoding: 'UTF-8',
++  bom: false,
++  eol: 'crlf',
++  stamp: '1:1',
++  dirty: false,
++  ...over,
++});
++
++/** Thêm trực tiếp một tab file vào store (không qua IPC). */
++const putFileTab = (id: string, over: Partial<SqlTabFile> = {}, query = 'SELECT 1') => {
++  useSqlTabStore.setState(s => {
++    s.tabList[id] = { profileId: null, database: null, file: fileOf(over) };
++    s.queryByTab[id] = query;
++    s.activeTab = id;
++  });
++  return id;
++};
++
++/** Thêm trực tiếp một tab nháp. */
++const putDraft = (id: string, query: string) => {
++  useSqlTabStore.setState(s => {
++    s.tabList[id] = { profileId: null, database: null };
++    s.queryByTab[id] = query;
++    s.activeTab = id;
++  });
++  return id;
++};
++
++const closeDbCalls = () => callIPCMock.mock.calls.filter(([fn]) => fn === CloseDbTab);
++
++describe('sqlTabStore file flow', () => {
++  beforeEach(() => {
++    callIPCMock.mockImplementation((async (fn: (...a: unknown[]) => unknown, args: unknown[]) => fn(...args)) as never);
++    store().reset();
++    setTableDirty('tbl', false);
++  });
++
++  describe('setQuery on a file tab', () => {
++    it('marks the file dirty on the first change and does not touch it again afterwards', () => {
++      const id = putFileTab('f1');
++
++      store().setQuery(id, 'SELECT 2');
++      const fileAfterFirst = store().tabList[id].file;
++      expect(fileAfterFirst?.dirty).toBe(true);
++
++      store().setQuery(id, 'SELECT 3');
++      expect(store().tabList[id].file).toBe(fileAfterFirst);
++      expect(store().queryByTab[id]).toBe('SELECT 3');
++    });
++
++    it('keeps old behaviour: unchanged value, table tab and unknown id leave the state untouched; a draft gets no file', () => {
++      const draft = putDraft('d1', 'x');
++      const before = store().queryByTab;
++      store().setQuery(draft, 'x');
++      store().setQuery('nope', 'y');
++      expect(store().queryByTab).toBe(before);
++
++      store().openTableTab('p1', null, 'main', 'users');
++      const table = store().activeTab;
++      const withTable = store().queryByTab;
++      store().setQuery(table, 'z');
++      expect(store().queryByTab).toBe(withTable);
++
++      store().setQuery(draft, 'changed');
++      expect(store().queryByTab[draft]).toBe('changed');
++      expect(store().tabList[draft]).toEqual({ profileId: null, database: null });
++    });
++  });
++
++  describe('openFiles', () => {
++    it('opens each path in its own tab without profile, query = content, last tab active', async () => {
++      readMock.mockImplementation((async ({ path }: { path: string }) =>
++        readOut({ content: `from ${path}`, eol: path === A ? 'lf' : 'weird', bom: path === B, stamp: path })) as never);
++
++      await store().openFiles([A, B]);
++
++      const [, first, second] = ids();
++      expect(readMock).toHaveBeenNthCalledWith(1, { path: A });
++      expect(readMock).toHaveBeenNthCalledWith(2, { path: B });
++      expect(store().tabList[first]).toEqual({
++        profileId: null,
++        database: null,
++        file: { path: A, encoding: 'UTF-8', bom: false, eol: 'lf', stamp: A, dirty: false },
++      });
++      expect(store().tabList[second].file).toEqual({
++        path: B,
++        encoding: 'UTF-8',
++        bom: true,
++        eol: 'crlf',
++        stamp: B,
++        dirty: false,
++      });
++      expect(store().queryByTab[first]).toBe(`from ${A}`);
++      expect(store().activeTab).toBe(second);
++      expect(toastMock).not.toHaveBeenCalled();
++    });
++
++    it('only activates a file that is already open (case and slash insensitive) without reading it', async () => {
++      readMock.mockResolvedValue(readOut());
++      await store().openFiles([A]);
++      const opened = store().activeTab;
++      store().addTab();
++      readMock.mockClear();
++
++      await store().openFiles(['c:/DIR/A.SQL']);
++
++      expect(readMock).not.toHaveBeenCalled();
++      expect(store().activeTab).toBe(opened);
++      expect(ids()).toHaveLength(3);
++    });
++
++    it('does not add a tab when the read fails (null)', async () => {
++      readMock.mockResolvedValue(null as never);
++
++      await store().openFiles([A]);
++
++      expect(ids()).toHaveLength(1);
++      expect(toastMock).not.toHaveBeenCalled();
++    });
++
++    it('warns about malformed bytes with the file name and encoding', async () => {
++      readMock.mockResolvedValue(readOut({ malformed: true, encoding: 'Shift_JIS' }));
++
++      await store().openFiles([A]);
++
++      expect(ids()).toHaveLength(2);
++      expect(toastMock).toHaveBeenCalledTimes(1);
++      expect(toastMock).toHaveBeenCalledWith(expect.stringContaining('a.sql'));
++      expect(toastMock).toHaveBeenCalledWith(expect.stringContaining('Shift_JIS'));
++    });
++
++    it('refuses to read when 100 SQL tabs are open and reports the number of skipped files', async () => {
++      for (let i = 0; i < 99; i++) store().addTab();
++      expect(ids()).toHaveLength(100);
++
++      await store().openFiles([A, B]);
++
++      expect(readMock).not.toHaveBeenCalled();
++      expect(ids()).toHaveLength(100);
++      expect(toastMock).toHaveBeenCalledTimes(1);
++      expect(toastMock).toHaveBeenCalledWith('At most 100 SQL tabs can be open. 2 file(s) were not opened.');
++    });
++
++    it('does not count table tabs toward the limit', async () => {
++      for (let i = 0; i < 98; i++) store().addTab();
++      store().openTableTab('p1', null, 'main', 'users');
++      expect(ids()).toHaveLength(100);
++      readMock.mockResolvedValue(readOut());
++
++      await store().openFiles([A]);
++
++      expect(ids()).toHaveLength(101);
++      expect(toastMock).not.toHaveBeenCalled();
++    });
++
++    it('does not add a second tab when the same file got opened while it was being read', async () => {
++      const gate = deferred<unknown>();
++      readMock.mockReturnValue(gate.promise as never);
++
++      const pending = store().openFiles([A]);
++      const other = putFileTab('other', { path: 'c:/dir/A.sql' });
++      store().addTab();
++      gate.resolve(readOut());
++      await pending;
++
++      expect(ids().filter(id => store().tabList[id].file)).toEqual([other]);
++      expect(store().activeTab).toBe(other);
++    });
++
++    it('stops adding when the limit was reached while the file was being read', async () => {
++      const gate = deferred<unknown>();
++      readMock.mockReturnValue(gate.promise as never);
++
++      const pending = store().openFiles([A]);
++      for (let i = 0; i < 99; i++) store().addTab();
++      gate.resolve(readOut());
++      await pending;
++
++      expect(ids()).toHaveLength(100);
++      expect(toastMock).toHaveBeenCalledWith('At most 100 SQL tabs can be open. 1 file(s) were not opened.');
++    });
++  });
++
++  describe('openFilesDialog', () => {
++    it('opens the chosen files', async () => {
++      chooseFilesMock.mockResolvedValue([A] as never);
++      readMock.mockResolvedValue(readOut());
++
++      await store().openFilesDialog();
++
++      expect(chooseFilesMock).toHaveBeenCalledWith();
++      expect(readMock).toHaveBeenCalledWith({ path: A });
++      expect(ids()).toHaveLength(2);
++    });
++
++    it.each([[null], [[]]])('does nothing when the dialog returns %j', async value => {
++      chooseFilesMock.mockResolvedValue(value as never);
++
++      await store().openFilesDialog();
++
++      expect(readMock).not.toHaveBeenCalled();
++      expect(ids()).toHaveLength(1);
++    });
++
++    it('ignores a second call while the first dialog is still open, then works again', async () => {
++      const gate = deferred<string[] | null>();
++      chooseFilesMock.mockReturnValue(gate.promise as never);
++
++      const first = store().openFilesDialog();
++      await store().openFilesDialog();
++      expect(chooseFilesMock).toHaveBeenCalledTimes(1);
++
++      gate.resolve(null);
++      await first;
++      chooseFilesMock.mockResolvedValue(null as never);
++      await store().openFilesDialog();
++      expect(chooseFilesMock).toHaveBeenCalledTimes(2);
++    });
++
++    it('releases the dialog guard when opening throws', async () => {
++      chooseFilesMock.mockRejectedValueOnce(new Error('boom'));
++      await expect(store().openFilesDialog()).rejects.toThrow('boom');
++
++      chooseFilesMock.mockResolvedValue(null as never);
++      await store().openFilesDialog();
++      expect(chooseFilesMock).toHaveBeenCalledTimes(2);
++    });
++  });
++
++  describe('saveTab', () => {
++    it('saves a file tab to its path with the expected stamp, keeping encoding, BOM and EOL', async () => {
++      const id = putFileTab(
++        'f1',
++        { encoding: 'Shift_JIS', bom: true, eol: 'lf', stamp: '9:9', dirty: true },
++        'new text'
++      );
++      saveMock.mockResolvedValue({ status: 'saved', stamp: '10:10' } as never);
++
++      await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++
++      expect(saveMock).toHaveBeenCalledWith({
++        path: A,
++        content: 'new text',
++        encoding: 'Shift_JIS',
++        bom: true,
++        eol: 'lf',
++        expectedStamp: '9:9',
++        force: false,
++      });
++      expect(chooseSaveMock).not.toHaveBeenCalled();
++      expect(store().tabList[id].file).toEqual({
++        path: A,
++        encoding: 'Shift_JIS',
++        bom: true,
++        eol: 'lf',
++        stamp: '10:10',
++        dirty: false,
++      });
++      expect(toastMock).not.toHaveBeenCalled();
++    });
++
++    it('keeps the tab dirty when text was typed while saving', async () => {
++      const id = putFileTab('f1', { dirty: true }, 'v1');
++      saveMock.mockImplementation((async () => {
++        store().setQuery(id, 'v2');
++        return { status: 'saved', stamp: '2:2' };
++      }) as never);
++
++      await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++
++      expect(store().tabList[id].file).toMatchObject({ stamp: '2:2', dirty: true });
++    });
++
++    it('stores an empty stamp when the backend sends none', async () => {
++      const id = putFileTab('f1');
++      saveMock.mockResolvedValue({ status: 'saved' } as never);
++
++      await store().saveTab(id, 'save');
++
++      expect(store().tabList[id].file?.stamp).toBe('');
++    });
++
++    it('asks for a path for a draft (query.sql, forced, UTF-8, CRLF, no BOM) and attaches the file afterwards', async () => {
++      const id = putDraft('d1', 'SELECT 1');
++      chooseSaveMock.mockResolvedValue('C:\\out\\q.sql' as never);
++      saveMock.mockResolvedValue({ status: 'saved', stamp: '3:3' } as never);
++
++      await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++
++      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql' });
++      expect(saveMock).toHaveBeenCalledWith({
++        path: 'C:\\out\\q.sql',
++        content: 'SELECT 1',
++        encoding: 'UTF-8',
++        bom: false,
++        eol: 'crlf',
++        force: true,
++      });
++      expect(store().tabList[id].file).toEqual({
++        path: 'C:\\out\\q.sql',
++        encoding: 'UTF-8',
++        bom: false,
++        eol: 'crlf',
++        stamp: '3:3',
++        dirty: false,
++      });
++    });
++
++    it('Save as on a file tab suggests the current file name and forces the write', async () => {
++      const id = putFileTab('f1', { stamp: '1:1' });
++      chooseSaveMock.mockResolvedValue('C:\\other\\copy.sql' as never);
++      saveMock.mockResolvedValue({ status: 'saved', stamp: '4:4' } as never);
++
++      await store().saveTab(id, 'saveAs');
++
++      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql' });
++      expect(saveMock).toHaveBeenCalledWith(expect.objectContaining({ path: 'C:\\other\\copy.sql', force: true }));
++      expect(saveMock.mock.calls[0][0]).not.toHaveProperty('expectedStamp');
++      expect(store().tabList[id].file?.path).toBe('C:\\other\\copy.sql');
++    });
++
++    it.each([[null], ['']])('returns false without writing when the save dialog returns %j', async value => {
++      const id = putDraft('d1', 'x');
++      chooseSaveMock.mockResolvedValue(value as never);
++
++      await expect(store().saveTab(id, 'save')).resolves.toBe(false);
++
++      expect(saveMock).not.toHaveBeenCalled();
++    });
++
++    it('returns false when SaveSqlFile fails (null)', async () => {
++      const id = putFileTab('f1');
++      saveMock.mockResolvedValue(null as never);
++
++      await expect(store().saveTab(id, 'save')).resolves.toBe(false);
++    });
++
++    it('returns false for an unknown status', async () => {
++      const id = putFileTab('f1');
++      saveMock.mockResolvedValue({ status: 'weird' } as never);
++
++      await expect(store().saveTab(id, 'save')).resolves.toBe(false);
++      expect(store().tabList[id].file?.stamp).toBe('1:1');
++    });
++
++    it('returns false for an unknown tab and for a table tab', async () => {
++      store().openTableTab('p1', null, 'main', 'users');
++
++      await expect(store().saveTab('nope', 'save')).resolves.toBe(false);
++      await expect(store().saveTab(store().activeTab, 'save')).resolves.toBe(false);
++      expect(saveMock).not.toHaveBeenCalled();
++      expect(chooseSaveMock).not.toHaveBeenCalled();
++    });
++
++    it('rejects a second save while the first is running, and allows one afterwards', async () => {
++      const id = putFileTab('f1');
++      const gate = deferred<unknown>();
++      saveMock.mockReturnValueOnce(gate.promise as never);
++
++      const first = store().saveTab(id, 'save');
++      await expect(store().saveTab(id, 'save')).resolves.toBe(false);
++      expect(saveMock).toHaveBeenCalledTimes(1);
++
++      gate.resolve({ status: 'saved', stamp: '5:5' });
++      await expect(first).resolves.toBe(true);
++
++      saveMock.mockResolvedValue({ status: 'saved', stamp: '6:6' } as never);
++      await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++      expect(saveMock).toHaveBeenCalledTimes(2);
++    });
++
++    it('releases the busy flag when the save throws', async () => {
++      const id = putFileTab('f1');
++      saveMock.mockRejectedValueOnce(new Error('boom'));
++      await expect(store().saveTab(id, 'save')).rejects.toThrow('boom');
++
++      saveMock.mockResolvedValue({ status: 'saved', stamp: '7:7' } as never);
++      await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++    });
++
++    it('does not recreate a tab that was closed while saving', async () => {
++      const id = putFileTab('f1');
++      store().addTab();
++      saveMock.mockImplementation((async () => {
++        store().closeTab(id);
++        return { status: 'saved', stamp: '8:8' };
++      }) as never);
++
++      await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++
++      expect(store().tabList[id]).toBeUndefined();
++      expect(ids()).toHaveLength(2);
++    });
++
++    describe('conflict', () => {
++      it('modified: offers Overwrite / Save as and force-writes on primary', async () => {
++        const id = putFileTab('f1', { dirty: true });
++        saveMock
++          .mockResolvedValueOnce({ status: 'conflict', reason: 'modified' } as never)
++          .mockResolvedValueOnce({ status: 'saved', stamp: '9:9' } as never);
++        choiceMock.mockResolvedValue('primary' as never);
++
++        await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++
++        expect(choiceMock).toHaveBeenCalledWith({
++          message: expect.stringContaining('a.sql was changed by another program'),
++          primaryLabel: 'Overwrite',
++          secondaryLabel: 'Save as',
++        });
++        expect(saveMock).toHaveBeenCalledTimes(2);
++        expect(saveMock.mock.calls[1][0]).toEqual({ ...saveMock.mock.calls[0][0], force: true });
++        expect(store().tabList[id].file).toMatchObject({ stamp: '9:9', dirty: false });
++      });
++
++      it('deleted: offers Save to same path / Save as', async () => {
++        const id = putFileTab('f1');
++        saveMock
++          .mockResolvedValueOnce({ status: 'conflict', reason: 'deleted' } as never)
++          .mockResolvedValueOnce({ status: 'saved', stamp: '9:9' } as never);
++        choiceMock.mockResolvedValue('primary' as never);
++
++        await store().saveTab(id, 'save');
++
++        expect(choiceMock).toHaveBeenCalledWith({
++          message: expect.stringContaining('a.sql was deleted or moved'),
++          primaryLabel: 'Save to same path',
++          secondaryLabel: 'Save as',
++        });
++      });
++
++      it('secondary: shows the save dialog and saves to the chosen path', async () => {
++        const id = putFileTab('f1');
++        saveMock
++          .mockResolvedValueOnce({ status: 'conflict', reason: 'modified' } as never)
++          .mockResolvedValueOnce({ status: 'saved', stamp: '9:9' } as never);
++        choiceMock.mockResolvedValue('secondary' as never);
++        chooseSaveMock.mockResolvedValue(B as never);
++
++        await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++
++        expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql' });
++        expect(saveMock.mock.calls[1][0]).toMatchObject({ path: B, force: true });
++        expect(store().tabList[id].file?.path).toBe(B);
++      });
++
++      it('cancel: returns false and writes nothing more', async () => {
++        const id = putFileTab('f1', { dirty: true });
++        saveMock.mockResolvedValue({ status: 'conflict', reason: 'modified' } as never);
++        choiceMock.mockResolvedValue('cancel' as never);
++
++        await expect(store().saveTab(id, 'save')).resolves.toBe(false);
++
++        expect(saveMock).toHaveBeenCalledTimes(1);
++        expect(store().tabList[id].file?.dirty).toBe(true);
++      });
++
++      it('returns false when the forced write fails (null)', async () => {
++        const id = putFileTab('f1');
++        saveMock
++          .mockResolvedValueOnce({ status: 'conflict', reason: 'modified' } as never)
++          .mockResolvedValueOnce(null as never);
++        choiceMock.mockResolvedValue('primary' as never);
++
++        await expect(store().saveTab(id, 'save')).resolves.toBe(false);
++      });
++
++      it('secondary after the tab was closed in the meantime returns false', async () => {
++        const id = putFileTab('f1');
++        store().addTab();
++        saveMock.mockResolvedValue({ status: 'conflict', reason: 'modified' } as never);
++        choiceMock.mockImplementation((async () => {
++          store().closeTab(id);
++          return 'secondary';
++        }) as never);
++
++        await expect(store().saveTab(id, 'save')).resolves.toBe(false);
++
++        expect(chooseSaveMock).not.toHaveBeenCalled();
++      });
++    });
++
++    describe('unmappable', () => {
++      const unmappable = { status: 'unmappable', char: '😀', line: 3 } as never;
++
++      it('asks C000017 with char, line and encoding; OK saves as UTF-8 without BOM via the save dialog', async () => {
++        const id = putFileTab('f1', { encoding: 'Shift_JIS', bom: true, dirty: true }, 'a 😀');
++        saveMock.mockResolvedValueOnce(unmappable).mockResolvedValueOnce({ status: 'saved', stamp: '3:3' } as never);
++        confirmMock.mockResolvedValue(true as never);
++        chooseSaveMock.mockResolvedValue(B as never);
++
++        await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++
++        expect(confirmMock).toHaveBeenCalledWith({
++          type: 'warning',
++          confirmCode: 'C000017',
++          params: { char: '😀', line: 3, encoding: 'Shift_JIS' },
++        });
++        expect(saveMock.mock.calls[1][0]).toMatchObject({ path: B, encoding: 'UTF-8', bom: false, force: true });
++        expect(store().tabList[id].file).toMatchObject({ path: B, encoding: 'UTF-8', bom: false });
++      });
++
++      it('declining returns false and leaves the file state untouched', async () => {
++        const id = putFileTab('f1', { encoding: 'Shift_JIS', dirty: true });
++        saveMock.mockResolvedValue(unmappable);
++        confirmMock.mockResolvedValue(false as never);
++
++        await expect(store().saveTab(id, 'save')).resolves.toBe(false);
++
++        expect(chooseSaveMock).not.toHaveBeenCalled();
++        expect(saveMock).toHaveBeenCalledTimes(1);
++        expect(store().tabList[id].file).toMatchObject({ encoding: 'Shift_JIS', dirty: true });
++      });
++    });
++  });
++
++  describe('reopenTab', () => {
++    it('returns null for a draft, an unknown tab and a tab that is busy saving', async () => {
++      const draft = putDraft('d1', 'x');
++      const file = putFileTab('f1');
++      const gate = deferred<unknown>();
++      saveMock.mockReturnValueOnce(gate.promise as never);
++      const saving = store().saveTab(file, 'save');
++
++      await expect(store().reopenTab(draft, 'Big5')).resolves.toBeNull();
++      await expect(store().reopenTab('nope', 'Big5')).resolves.toBeNull();
++      await expect(store().reopenTab(file, 'Big5')).resolves.toBeNull();
++      expect(readMock).not.toHaveBeenCalled();
++
++      gate.resolve({ status: 'saved', stamp: '1:2' });
++      await saving;
++    });
++
++    it('re-reads a clean file with the encoding, replaces query and file info and returns the content', async () => {
++      const id = putFileTab('f1', { stamp: 'old' }, 'old text');
++      readMock.mockResolvedValue(
++        readOut({ content: 'new text', encoding: 'Big5', bom: true, eol: 'lf', stamp: 'new' })
++      );
++
++      await expect(store().reopenTab(id, 'Big5')).resolves.toBe('new text');
++
++      expect(confirmMock).not.toHaveBeenCalled();
++      expect(readMock).toHaveBeenCalledWith({ path: A, encoding: 'Big5' });
++      expect(store().queryByTab[id]).toBe('new text');
++      expect(store().tabList[id].file).toEqual({
++        path: A,
++        encoding: 'Big5',
++        bom: true,
++        eol: 'lf',
++        stamp: 'new',
++        dirty: false,
++      });
++    });
++
++    it('maps an unknown eol to crlf and warns when the content is malformed', async () => {
++      const id = putFileTab('f1');
++      readMock.mockResolvedValue(readOut({ eol: 'cr', malformed: true, encoding: 'GBK' }));
++
++      await store().reopenTab(id, 'GBK');
++
++      expect(store().tabList[id].file?.eol).toBe('crlf');
++      expect(toastMock).toHaveBeenCalledWith(expect.stringContaining('GBK'));
++    });
++
++    it('asks C000016 for a dirty file and does not read when declined', async () => {
++      const id = putFileTab('f1', { dirty: true });
++      confirmMock.mockResolvedValue(false as never);
++
++      await expect(store().reopenTab(id, 'EUC-JP')).resolves.toBeNull();
++
++      expect(confirmMock).toHaveBeenCalledWith({
++        type: 'warning',
++        confirmCode: 'C000016',
++        params: { name: 'a.sql', encoding: 'EUC-JP' },
++      });
++      expect(readMock).not.toHaveBeenCalled();
++    });
++
++    it('reads after the user agrees to discard changes and clears dirty', async () => {
++      const id = putFileTab('f1', { dirty: true });
++      confirmMock.mockResolvedValue(true as never);
++      readMock.mockResolvedValue(readOut({ content: 'disk' }));
++
++      await expect(store().reopenTab(id, 'EUC-JP')).resolves.toBe('disk');
++
++      expect(store().tabList[id].file?.dirty).toBe(false);
++      expect(store().queryByTab[id]).toBe('disk');
++    });
++
++    it('keeps everything when the read fails (null)', async () => {
++      const id = putFileTab('f1', {}, 'keep');
++      readMock.mockResolvedValue(null as never);
++
++      await expect(store().reopenTab(id, 'GBK')).resolves.toBeNull();
++
++      expect(store().queryByTab[id]).toBe('keep');
++      expect(store().tabList[id].file?.encoding).toBe('UTF-8');
++    });
++
++    it('returns null when the tab was closed while reading', async () => {
++      const closed = putFileTab('f1');
++      store().addTab();
++      readMock.mockImplementation((async () => {
++        store().closeTab(closed);
++        return readOut({ content: 'late' });
++      }) as never);
++
++      await expect(store().reopenTab(closed, 'GBK')).resolves.toBeNull();
++
++      expect(store().tabList[closed]).toBeUndefined();
++    });
++
++    it('returns null when the tab switched to another file while reading', async () => {
++      const switched = putFileTab('f2');
++      readMock.mockImplementation((async () => {
++        useSqlTabStore.setState(s => {
++          s.tabList[switched].file = fileOf({ path: B });
++        });
++        return readOut({ content: 'late' });
++      }) as never);
++
++      await expect(store().reopenTab(switched, 'GBK')).resolves.toBeNull();
++
++      expect(store().queryByTab[switched]).toBe('SELECT 1');
++    });
++
++    it('blocks a save while reading and releases the tab afterwards', async () => {
++      const id = putFileTab('f1');
++      const gate = deferred<unknown>();
++      readMock.mockReturnValueOnce(gate.promise as never);
++
++      const pending = store().reopenTab(id, 'GBK');
++      await expect(store().saveTab(id, 'save')).resolves.toBe(false);
++      gate.resolve(readOut());
++      await pending;
++
++      saveMock.mockResolvedValue({ status: 'saved', stamp: '1:3' } as never);
++      await expect(store().saveTab(id, 'save')).resolves.toBe(true);
++    });
++  });
++
++  describe('checkMissingFiles', () => {
++    it('does not call IPC when no tab has a file', async () => {
++      await store().checkMissingFiles();
++
++      expect(statMock).not.toHaveBeenCalled();
++      expect(toastMock).not.toHaveBeenCalled();
++    });
++
++    it('lists at most 5 names then an ellipsis when 7 files are missing', async () => {
++      const paths = Array.from({ length: 7 }, (_, i) => `C:\\d\\f${i + 1}.sql`);
++      paths.forEach((path, i) => putFileTab(`f${i}`, { path }));
++      statMock.mockResolvedValue({ files: paths.map(path => ({ path, exists: false })) } as never);
++
++      await store().checkMissingFiles();
++
++      expect(callIPCMock).toHaveBeenCalledWith(StatSqlFiles, [{ paths }], { showMessage: false });
++      expect(toastMock).toHaveBeenCalledWith(
++        '7 file(s) no longer exist. Their tabs keep the last content: f1.sql, f2.sql, f3.sql, f4.sql, f5.sql, …'
++      );
++    });
++
++    it('lists every name without an ellipsis for 2 missing files and ignores existing ones', async () => {
++      putFileTab('f1', { path: 'C:\\d\\x.sql' });
++      putFileTab('f2', { path: 'C:\\d\\y.sql' });
++      putFileTab('f3', { path: 'C:\\d\\z.sql' });
++      statMock.mockResolvedValue({
++        files: [
++          { path: 'C:\\d\\x.sql', exists: false },
++          { path: 'C:\\d\\y.sql', exists: true },
++          { path: 'C:\\d\\z.sql', exists: false },
++        ],
++      } as never);
++
++      await store().checkMissingFiles();
++
++      expect(toastMock).toHaveBeenCalledWith(
++        '2 file(s) no longer exist. Their tabs keep the last content: x.sql, z.sql'
++      );
++    });
++
++    it('keeps the tabs and stays silent when all files exist', async () => {
++      const id = putFileTab('f1');
++      statMock.mockResolvedValue({ files: [{ path: A, exists: true }] } as never);
++
++      await store().checkMissingFiles();
++
++      expect(toastMock).not.toHaveBeenCalled();
++      expect(store().tabList[id].file?.path).toBe(A);
++    });
++
++    it('stays silent when the IPC call fails (null)', async () => {
++      putFileTab('f1');
++      statMock.mockResolvedValue(null as never);
++
++      await store().checkMissingFiles();
++
++      expect(toastMock).not.toHaveBeenCalled();
++    });
++  });
++
++  describe('closeTab with unsaved content', () => {
++    it('asks for a draft with text using the default name, and keeps the tab until answered', async () => {
++      const gate = deferred<string>();
++      choiceMock.mockReturnValue(gate.promise as never);
++      const id = putDraft('d1', 'SELECT 1');
++
++      store().closeTab(id);
++
++      expect(choiceMock).toHaveBeenCalledWith({
++        message: 'Do you want to save the changes to New query before closing?',
++        primaryLabel: 'Save',
++        secondaryLabel: "Don't save",
++      });
++      expect(ids()).toContain(id);
++      expect(closeDbCalls()).toHaveLength(0);
++
++      gate.resolve('cancel');
++      await vi.waitFor(() => expect(choiceMock).toHaveBeenCalledTimes(1));
++      expect(ids()).toContain(id);
++    });
++
++    it('uses the file name for a dirty file tab', async () => {
++      choiceMock.mockResolvedValue('cancel' as never);
++      const id = putFileTab('f1', { dirty: true });
++
++      store().closeTab(id);
++
++      expect(choiceMock).toHaveBeenCalledWith(
++        expect.objectContaining({ message: 'Do you want to save the changes to a.sql before closing?' })
++      );
++      await vi.waitFor(() => expect(choiceMock).toHaveBeenCalled());
++      expect(ids()).toContain(id);
++      expect(closeDbCalls()).toHaveLength(0);
++    });
++
++    it('closes a clean file tab at once without asking', () => {
++      store().addTab();
++      const id = putFileTab('f1', { dirty: false }, 'text on disk');
++
++      store().closeTab(id);
++
++      expect(choiceMock).not.toHaveBeenCalled();
++      expect(ids()).not.toContain(id);
++    });
++
++    it('primary on a file tab saves in place, then closes and tells the backend once', async () => {
++      store().addTab();
++      const id = putFileTab('f1', { dirty: true, stamp: 's' });
++      choiceMock.mockResolvedValue('primary' as never);
++      saveMock.mockResolvedValue({ status: 'saved', stamp: 't' } as never);
++
++      store().closeTab(id);
++      await vi.waitFor(() => expect(ids()).not.toContain(id));
++
++      expect(saveMock).toHaveBeenCalledWith(expect.objectContaining({ path: A, expectedStamp: 's', force: false }));
++      expect(chooseSaveMock).not.toHaveBeenCalled();
++      expect(closeDbCalls()).toEqual([[CloseDbTab, [{ tabId: id }]]]);
++    });
++
++    it('primary on a draft goes through Save as and closes once it is saved', async () => {
++      store().addTab();
++      const id = putDraft('d1', 'SELECT 1');
++      choiceMock.mockResolvedValue('primary' as never);
++      chooseSaveMock.mockResolvedValue(B as never);
++      saveMock.mockResolvedValue({ status: 'saved', stamp: 't' } as never);
++
++      store().closeTab(id);
++      await vi.waitFor(() => expect(ids()).not.toContain(id));
++
++      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql' });
++    });
++
++    it('primary keeps the tab when the save is cancelled or fails', async () => {
++      store().addTab();
++      const id = putDraft('d1', 'SELECT 1');
++      choiceMock.mockResolvedValue('primary' as never);
++      chooseSaveMock.mockResolvedValue(null as never);
++
++      store().closeTab(id);
++      await vi.waitFor(() => expect(chooseSaveMock).toHaveBeenCalled());
++      await Promise.resolve();
++
++      expect(ids()).toContain(id);
++      expect(closeDbCalls()).toHaveLength(0);
++    });
++
++    it('primary does nothing more when the tab vanished while the modal was open', async () => {
++      const keep = store().activeTab;
++      const id = putDraft('d1', 'SELECT 1');
++      choiceMock.mockImplementation((async () => {
++        useSqlTabStore.setState(s => {
++          delete s.tabList[id];
++          delete s.queryByTab[id];
++          s.activeTab = keep;
++        });
++        return 'primary';
++      }) as never);
++
++      store().closeTab(id);
++      await vi.waitFor(() => expect(choiceMock).toHaveBeenCalled());
++      await Promise.resolve();
++
++      expect(saveMock).not.toHaveBeenCalled();
++      expect(chooseSaveMock).not.toHaveBeenCalled();
++    });
++
++    it('secondary discards: closes the tab and tells the backend once', async () => {
++      const first = store().activeTab;
++      const id = putDraft('d1', 'SELECT 1');
++      choiceMock.mockResolvedValue('secondary' as never);
++
++      store().closeTab(id);
++      await vi.waitFor(() => expect(ids()).not.toContain(id));
++
++      expect(closeDbCalls()).toEqual([[CloseDbTab, [{ tabId: id }]]]);
++      expect(store().activeTab).toBe(first);
++      expect(saveMock).not.toHaveBeenCalled();
++    });
++  });
++
++  describe('closeTab regression (old behaviour)', () => {
++    it.each([[''], ['  \n']])('closes an empty or whitespace draft (%j) synchronously without asking', query => {
++      const first = store().activeTab;
++      const id = putDraft('d1', query);
++
++      store().closeTab(id);
++
++      expect(ids()).toEqual([first]);
++      expect(store().activeTab).toBe(first);
++      expect(choiceMock).not.toHaveBeenCalled();
++      expect(confirmMock).not.toHaveBeenCalled();
++      expect(closeDbCalls()).toEqual([[CloseDbTab, [{ tabId: id }]]]);
++    });
++
++    it('a dirty table tab still asks C000012 and never opens the file choice modal', async () => {
++      store().openTableTab('p1', null, 'main', 'users');
++      const table = store().activeTab;
++      setTableDirty(table, true);
++      confirmMock.mockResolvedValueOnce(false as never).mockResolvedValueOnce(true as never);
++
++      store().closeTab(table);
++      await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
++      expect(confirmMock).toHaveBeenCalledWith({ type: 'warning', confirmCode: 'C000012', params: { table: 'users' } });
++      expect(ids()).toContain(table);
++
++      store().closeTab(table);
++      await vi.waitFor(() => expect(ids()).not.toContain(table));
++      expect(choiceMock).not.toHaveBeenCalled();
++      setTableDirty(table, false);
++    });
++
++    it('a clean table tab closes synchronously without modals', () => {
++      store().openTableTab('p1', null, 'main', 'users');
++      const table = store().activeTab;
++
++      store().closeTab(table);
++
++      expect(ids()).not.toContain(table);
++      expect(choiceMock).not.toHaveBeenCalled();
++      expect(confirmMock).not.toHaveBeenCalled();
++    });
++
++    it('never closes the last tab, whatever it contains, and ignores unknown ids', () => {
++      const only = ids()[0];
++      store().setQuery(only, 'SELECT 1');
++      store().closeTab(only);
++      store().closeTab('nope');
++      expect(ids()).toEqual([only]);
++
++      store().reset();
++      const file = ids()[0];
++      useSqlTabStore.setState(s => {
++        s.tabList[file].file = fileOf({ dirty: true });
++      });
++      store().closeTab(file);
++      store().closeTab('nope');
++
++      expect(ids()).toEqual([file]);
++      expect(choiceMock).not.toHaveBeenCalled();
++      expect(callIPCMock).not.toHaveBeenCalled();
++    });
++
++    it('closeProfileTables never asks and keeps SQL draft and file tabs with their content', () => {
++      const draft = putDraft('d1', 'SELECT 1');
++      useSqlTabStore.setState(s => {
++        s.tabList[draft].profileId = 'p1';
++      });
++      const file = putFileTab('f1', { dirty: true }, 'dirty text');
++      store().openTableTab('p1', 'a', 'public', 't1');
++      store().openTableTab('p1', 'b', 'public', 't2');
++      const [tableA, tableB] = ids().slice(-2);
++
++      store().closeProfileTables('p1', 'a');
++      expect(ids()).not.toContain(tableA);
++      expect(ids()).toContain(tableB);
++
++      store().closeProfileTables('p1');
++      expect(ids()).not.toContain(tableB);
++      expect(store().queryByTab[draft]).toBe('SELECT 1');
++      expect(store().queryByTab[file]).toBe('dirty text');
++      expect(store().tabList[file].file).toEqual(fileOf({ dirty: true }));
++      expect(choiceMock).not.toHaveBeenCalled();
++      expect(confirmMock).not.toHaveBeenCalled();
++      expect(closeDbCalls().map(([, args]) => (args as { tabId: string }[])[0].tabId)).toEqual([tableA, tableB]);
++    });
++
++    it('closeProfileTables keeps the file tab when only table tabs remain besides it', () => {
++      const keepFile = putFileTab('f1', { dirty: true });
++      store().openTableTab('p1', null, 'public', 't1');
++      const before = ids().filter(id => !store().tabList[id].table);
++
++      store().closeProfileTables('p1');
++
++      expect(ids().filter(id => !store().tabList[id].table)).toEqual(before);
++      expect(ids()).toContain(keepFile);
++    });
++
++    it('clearProfile detaches the profile and keeps file and query', () => {
++      const id = putFileTab('f1', { dirty: true }, 'text');
++      useSqlTabStore.setState(s => {
++        s.tabList[id].profileId = 'p1';
++        s.tabList[id].database = 'db';
++      });
++
++      store().clearProfile('p1');
++
++      expect(store().tabList[id]).toEqual({ profileId: null, database: null, file: fileOf({ dirty: true }) });
++      expect(store().queryByTab[id]).toBe('text');
++    });
++
++    it('closing several tabs in a row: empty one at once, then the modals in order, then the last tab stays', async () => {
++      const a = store().activeTab;
++      const b = putDraft('B', 'SELECT 1');
++      const c = putFileTab('C', { dirty: true });
++      const d = putDraft('D', '');
++      choiceMock.mockResolvedValue('secondary' as never);
++
++      store().closeTab(a);
++      expect(ids()).toEqual([b, c, d]);
++
++      store().closeTab(b);
++      store().closeTab(c);
++      await vi.waitFor(() => expect(ids()).toEqual([d]));
++
++      expect(choiceMock).toHaveBeenCalledTimes(2);
++      expect(choiceMock.mock.calls[0][0]?.message).toContain('New query');
++      expect(choiceMock.mock.calls[1][0]?.message).toContain('a.sql');
++
++      store().closeTab(d);
++      expect(ids()).toEqual([d]);
++    });
++  });
++
++  describe('serializeTabs and restoreTabs', () => {
++    it('round-trips the file info of a tab', () => {
++      const id = putFileTab('f1', { encoding: 'GBK', bom: true, eol: 'lf', stamp: 'x:y', dirty: true }, 'q');
++
++      const saved = store().serializeTabs();
++      expect(saved.tabs.find(t => t.id === id)).toEqual({
++        id,
++        profileId: null,
++        query: 'q',
++        file: { path: A, encoding: 'GBK', bom: true, eol: 'lf', stamp: 'x:y', dirty: true },
++      });
++
++      store().reset();
++      store().restoreTabs({ sqlTabs: saved.tabs, activeSqlTab: saved.activeTab } as never);
++      expect(store().tabList[id].file).toEqual({
++        path: A,
++        encoding: 'GBK',
++        bom: true,
++        eol: 'lf',
++        stamp: 'x:y',
++        dirty: true,
++      });
++    });
++
++    it('normalises missing or odd file fields on restore', () => {
++      store().restoreTabs({
++        sqlTabs: [
++          { id: 'a', profileId: null, query: '', file: { path: A, encoding: '', eol: 'cr' } },
++          { id: 'b', profileId: null, query: '', file: { path: '', encoding: 'GBK' } },
++        ],
++        activeSqlTab: 'a',
++      } as never);
++
++      expect(store().tabList.a.file).toEqual({
++        path: A,
++        encoding: 'UTF-8',
++        bom: false,
++        eol: 'crlf',
++        stamp: '',
++        dirty: false,
++      });
++      expect(store().tabList.b).toEqual({ profileId: null, database: null });
++    });
++
++    it('old workspace without file: tabs equal {profileId, database}, no file key, id duplicates are not restored', () => {
++      store().restoreTabs({
++        sqlTabs: [
++          { id: 'a', profileId: 'p1', database: 'db', query: 'q1' },
++          { id: 'b', profileId: null, query: 'q2' },
++          { id: 'old', profileId: 'p1', query: '', table: { schema: 's', name: 'n' } },
++        ],
++        activeSqlTab: 'b',
++      } as never);
++
++      expect(store().tabList).toEqual({
++        a: { profileId: 'p1', database: 'db' },
++        b: { profileId: null, database: null },
++      });
++      expect(store().activeTab).toBe('b');
++      expect(JSON.stringify(store().serializeTabs())).not.toContain('"file"');
++
++      const before = store().tabList;
++      store().restoreTabs({ sqlTabs: [{ id: 'x' }, { id: 'x' }] } as never);
++      expect(store().tabList).toBe(before);
++    });
++  });
++
++  describe('reset', () => {
++    it('clears the busy flags so a restored tab with the same id can be saved', async () => {
++      const id = putFileTab('f1');
++      saveMock.mockReturnValueOnce(new Promise(() => {}) as never);
++      void store().saveTab(id, 'save');
++      expect(saveMock).toHaveBeenCalledTimes(1);
++
++      store().reset();
++      store().restoreTabs({ sqlTabs: [{ id, profileId: null, query: '', file: fileOf() }], activeSqlTab: id } as never);
++      saveMock.mockResolvedValue({ status: 'saved', stamp: 'n' } as never);
++
++      await expect(store().saveTab(id, 'saveAs')).resolves.toBe(false);
++      expect(chooseSaveMock).toHaveBeenCalledTimes(1);
++    });
++
++    it('clears the dialog guard so the open dialog can be started again', async () => {
++      chooseFilesMock.mockReturnValueOnce(new Promise(() => {}) as never);
++      void store().openFilesDialog();
++      expect(chooseFilesMock).toHaveBeenCalledTimes(1);
++
++      store().reset();
++      chooseFilesMock.mockResolvedValue(null as never);
++      await store().openFilesDialog();
++
++      expect(chooseFilesMock).toHaveBeenCalledTimes(2);
++      expect(ids()).toHaveLength(1);
++    });
++  });
++});
+diff --git a/frontend/src/test/pages/sql/utils/sqlFile.test.ts b/frontend/src/test/pages/sql/utils/sqlFile.test.ts
+new file mode 100644
+index 0000000..48653e5
+--- /dev/null
++++ b/frontend/src/test/pages/sql/utils/sqlFile.test.ts
+@@ -0,0 +1,84 @@
++import { describe, expect, it } from 'vitest';
++import {
++  DEFAULT_FILE_NAME,
++  fileNameOf,
++  isTabUnsaved,
++  MAX_LISTED_FILES,
++  MAX_SQL_TABS,
++  normalizePath,
++  REOPEN_ENCODINGS,
++  type SqlTabFile,
++} from '@/pages/sql/utils/sqlFile';
++
++const file = (dirty: boolean): SqlTabFile => ({
++  path: 'C:\\a.sql',
++  encoding: 'UTF-8',
++  bom: false,
++  eol: 'crlf',
++  stamp: '1:2',
++  dirty,
++});
++
++describe('sqlFile constants', () => {
++  it('exposes the agreed limits and default name', () => {
++    expect(DEFAULT_FILE_NAME).toBe('query.sql');
++    expect(MAX_SQL_TABS).toBe(100);
++    expect(MAX_LISTED_FILES).toBe(5);
++  });
++
++  it('lists the 9 reopen encodings in order', () => {
++    expect([...REOPEN_ENCODINGS]).toEqual([
++      'UTF-8',
++      'UTF-16LE',
++      'UTF-16BE',
++      'Shift_JIS',
++      'EUC-JP',
++      'GBK',
++      'Big5',
++      'windows-1252',
++      'windows-1258',
++    ]);
++  });
++});
++
++describe('normalizePath', () => {
++  it.each([
++    ['C:/A/b.SQL', 'c:\\a\\b.sql'],
++    ['C:\\A\\b.sql', 'c:\\a\\b.sql'],
++    ['', ''],
++  ])('%j -> %j', (input, expected) => {
++    expect(normalizePath(input)).toBe(expected);
++  });
++
++  it('treats paths that differ only by case and slash kind as equal', () => {
++    expect(normalizePath('C:/Dir/A.sql')).toBe(normalizePath('c:\\dir\\a.SQL'));
++  });
++});
++
++describe('fileNameOf', () => {
++  it.each([
++    ['C:\\dir\\a.sql', 'a.sql'],
++    ['C:/dir/a.sql', 'a.sql'],
++    ['C:\\dir/mixed\\b.sql', 'b.sql'],
++    ['plain.sql', 'plain.sql'],
++    ['C:\\dir\\', ''],
++  ])('%j -> %j', (input, expected) => {
++    expect(fileNameOf(input)).toBe(expected);
++  });
++});
++
++describe('isTabUnsaved', () => {
++  it.each([
++    ['unknown tab', undefined, 'SELECT 1', false],
++    ['table tab with a query', { table: { schema: 's', name: 'n' } }, 'SELECT 1', false],
++    ['table tab with a dirty file', { table: {}, file: file(true) }, 'x', false],
++    ['file tab dirty', { file: file(true) }, '', true],
++    ['file tab clean with text', { file: file(false) }, 'SELECT 1', false],
++    ['draft empty', {}, '', false],
++    ['draft whitespace only', {}, '  \n\t', false],
++    ['draft with text', {}, ' x', true],
++    ['draft without query', {}, undefined, false],
++  ])('%s -> %s', (_name, tab, query, expected) => {
++    expect(isTabUnsaved(tab as never, query)).toBe(expected);
++  });
++});
+diff --git a/internal/modules/db/events.go b/internal/modules/db/events.go
+new file mode 100644
+index 0000000..c33adf9
+--- /dev/null
++++ b/internal/modules/db/events.go
+@@ -0,0 +1,18 @@
++package db
++
++import (
++	"S3Browser/models"
++
++	"github.com/wailsapp/wails/v3/pkg/application"
++)
++
++// Tên sự kiện gửi đến frontend, theo định dạng domain:kebab-name.
++const (
++	// Phát khi thả file vào cửa sổ ở chế độ SQL; payload là SqlFilesDroppedOutput.
++	EventSqlFilesDropped = "db:sql-files-dropped"
++)
++
++// Phải gọi RegisterEvent trực tiếp từ init để bộ sinh binding tạo kiểu payload TypeScript cho frontend.
++func init() {
++	application.RegisterEvent[models.SqlFilesDroppedOutput](EventSqlFilesDropped)
++}
+diff --git a/internal/modules/db/submodule_sql_file_mng.go b/internal/modules/db/submodule_sql_file_mng.go
+new file mode 100644
+index 0000000..f7aa71c
+--- /dev/null
++++ b/internal/modules/db/submodule_sql_file_mng.go
+@@ -0,0 +1,220 @@
++package db
++
++import (
++	"S3Browser/internal/pkg/cnst"
++	"S3Browser/internal/pkg/utils"
++	"S3Browser/models"
++	"context"
++	"errors"
++	"log/slog"
++	"path/filepath"
++	"slices"
++	"strings"
++
++	"github.com/wailsapp/wails/v3/pkg/application"
++)
++
++// Mã lỗi của s3b_file.dll.
++const (
++	codeFileNotFound = "fileNotFound"
++	codeAccessDenied = "accessDenied"
++	codeFileTooLarge = "fileTooLarge"
++)
++
++// dropKindSql là data-drop-kind của vùng nhận file .sql ở chế độ SQL.
++const dropKindSql = "sql"
++
++// submoduleSqlFileMng mở, lưu file .sql qua s3b_file.dll và nhận file thả vào cửa sổ.
++type submoduleSqlFileMng struct {
++	logger *slog.Logger
++	app    *application.App
++	native *submoduleNativeMng
++}
++
++func newSubmoduleSqlFileMng(
++	app *application.App,
++	logger *slog.Logger,
++	native *submoduleNativeMng,
++) *submoduleSqlFileMng {
++	return &submoduleSqlFileMng{logger: logger.With("submodules", "sql_file"), app: app, native: native}
++}
++
++// sqlDropContext là phần context sự kiện cửa sổ Wails được dùng cho thao tác thả file.
++type sqlDropContext interface {
++	DropTargetDetails() *application.DropTargetDetails
++	DroppedFiles() []string
++}
++
++// chooseFiles mở hộp thoại chọn nhiều file .sql; hộp thoại chặn cho đến khi đóng nên không đặt timeout.
++func (m *submoduleSqlFileMng) chooseFiles() models.Output[[]string] {
++	output := models.NewOutput[[]string]()
++
++	dialog := m.app.Dialog.OpenFile().CanChooseFiles(true).CanChooseDirectories(false)
++	dialog.AddFilter("SQL files", "*.sql")
++	if window := m.app.Window.Current(); window != nil {
++		dialog.AttachToWindow(window)
++	}
++
++	paths, err := dialog.PromptForMultipleSelection()
++	if utils.IsDialogCancelled(err) {
++		return output
++	}
++	if err != nil {
++		m.logger.Error("choose sql files error", "error", err)
++		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE013, err.Error()))
++	}
++
++	sortPaths(paths)
++	output.Body = paths
++	return output
++}
++
++// chooseSavePath mở hộp thoại lưu file .sql; Body rỗng nếu người dùng hủy.
++func (m *submoduleSqlFileMng) chooseSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
++	output := models.NewOutput[string]()
++
++	dialog := m.app.Dialog.SaveFile().SetFilename(input.FileName)
++	dialog.AddFilter("SQL files", "*.sql")
++	if window := m.app.Window.Current(); window != nil {
++		dialog.AttachToWindow(window)
++	}
++
++	path, err := dialog.PromptForSingleSelection()
++	if utils.IsDialogCancelled(err) {
++		return output
++	}
++	if err != nil {
++		m.logger.Error("choose sql save path error", "error", err)
++		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE013, err.Error()))
++	}
++	if path != "" && filepath.Ext(path) == "" {
++		path += ".sql"
++	}
++
++	output.Body = path
++	return output
++}
++
++// readFile đọc file bằng s3b_file.dll và chuyển nguyên JSON kết quả, không giải mã lại nội dung file.
++func (m *submoduleSqlFileMng) readFile(input models.ReadSqlFileInput) models.Output[models.ReadSqlFileOutput] {
++	output := models.NewOutput[models.ReadSqlFileOutput]()
++
++	raw, err := callNativeRaw(context.Background(), m.native, "readFile", input)
++	if err != nil {
++		return fileFail(m.logger, output, err, input.Path)
++	}
++
++	output.Body = models.ReadSqlFileOutput{}.WithRaw(raw)
++	return output
++}
++
++// saveFile ghi file; conflict và unmappable là kết quả hợp lệ (Result=true), frontend xử lý theo Status.
++func (m *submoduleSqlFileMng) saveFile(input models.SaveSqlFileInput) models.Output[models.SaveSqlFileOutput] {
++	output := models.NewOutput[models.SaveSqlFileOutput]()
++
++	res, err := callNative[models.SaveSqlFileOutput](context.Background(), m.native, "writeFile", input)
++	if err != nil {
++		return fileFail(m.logger, output, err, input.Path)
++	}
++
++	output.Body = res
++	return output
++}
++
++// statFiles kiểm tra mọi đường dẫn trong một lời gọi; không có đường dẫn thì không nạp DLL.
++func (m *submoduleSqlFileMng) statFiles(input models.StatSqlFilesInput) models.Output[models.StatSqlFilesOutput] {
++	output := models.NewOutput[models.StatSqlFilesOutput]()
++	if len(input.Paths) == 0 {
++		output.Body = models.StatSqlFilesOutput{Files: []models.SqlFileStat{}}
++		return output
++	}
++
++	res, err := callNative[models.StatSqlFilesOutput](context.Background(), m.native, "statFiles", input)
++	if err != nil {
++		return fileFail(m.logger, output, err, "")
++	}
++
++	output.Body = res
++	return output
++}
++
++// fileFail kết thúc lời gọi s3b_file.dll thất bại: ánh xạ mã lỗi native sang DBE018-DBE022.
++func fileFail[T any](logger *slog.Logger, output models.Output[T], err error, path string) models.Output[T] {
++	logger.Error("sql file call failed", "error", err)
++
++	var load *loadError
++	var native *nativeError
++	if errors.As(err, &load) {
++		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE022, err.Error()))
++	}
++
++	name := ""
++	if path != "" {
++		name = filepath.Base(path)
++	}
++	params := map[string]any{"name": name}
++	if !errors.As(err, &native) {
++		return output.ThrowError(models.NewParamsMessage(cnst.MessageTypeError, cnst.Db, DBE021, err.Error(), params))
++	}
++
++	code := DBE021
++	switch native.Code {
++	case codeFileNotFound:
++		code = DBE018
++	case codeAccessDenied:
++		code = DBE019
++	case codeFileTooLarge:
++		code = DBE020
++	}
++	return output.ThrowError(models.NewParamsMessage(cnst.MessageTypeError, cnst.Db, code, native.Message, params))
++}
++
++// sortPaths sắp đường dẫn theo tên file không phân biệt hoa thường rồi theo đường dẫn để danh sách luôn ổn định.
++func sortPaths(paths []string) {
++	slices.SortFunc(paths, func(a, b string) int {
++		byName := strings.Compare(strings.ToLower(filepath.Base(a)), strings.ToLower(filepath.Base(b)))
++		if byName != 0 {
++			return byName
++		}
++		return strings.Compare(a, b)
++	})
++}
++
++// buildSqlFilesDropped giữ các đường dẫn đuôi .sql và đếm phần còn lại; không đọc đĩa.
++func buildSqlFilesDropped(dropped []string) models.SqlFilesDroppedOutput {
++	out := models.SqlFilesDroppedOutput{Paths: []string{}}
++	for _, p := range dropped {
++		if strings.EqualFold(filepath.Ext(p), ".sql") {
++			out.Paths = append(out.Paths, p)
++		} else {
++			out.Skipped++
++		}
++	}
++	sortPaths(out.Paths)
++	return out
++}
++
++// dropOutput trả về payload nếu vùng nhận là vùng SQL và có ít nhất một mục được thả.
++func (m *submoduleSqlFileMng) dropOutput(ctx sqlDropContext) (models.SqlFilesDroppedOutput, bool) {
++	target := ctx.DropTargetDetails()
++	if target == nil || target.Attributes["data-drop-kind"] != dropKindSql {
++		return models.SqlFilesDroppedOutput{}, false
++	}
++	out := buildSqlFilesDropped(ctx.DroppedFiles())
++	if len(out.Paths) == 0 && out.Skipped == 0 {
++		return models.SqlFilesDroppedOutput{}, false
++	}
++	return out, true
++}
++
++// handleFilesDropped phát EventSqlFilesDropped khi file được thả vào vùng SQL; bỏ qua vùng khác.
++func (m *submoduleSqlFileMng) handleFilesDropped(event *application.WindowEvent) {
++	// Context là nil nếu sự kiện không xuất phát từ thao tác thả file thật.
++	ctx := event.Context()
++	if ctx == nil {
++		return
++	}
++	if out, ok := m.dropOutput(ctx); ok {
++		m.app.Event.Emit(EventSqlFilesDropped, out)
++	}
++}
+diff --git a/models/db/sql_file_input.go b/models/db/sql_file_input.go
+new file mode 100644
+index 0000000..5aab3b9
+--- /dev/null
++++ b/models/db/sql_file_input.go
+@@ -0,0 +1,28 @@
++package db
++
++// ChooseSqlSavePathInput là đầu vào của hộp thoại lưu file .sql.
++type ChooseSqlSavePathInput struct {
++	FileName string `json:"fileName"` // tên file mặc định
++}
++
++// ReadSqlFileInput là đầu vào đọc một file .sql.
++type ReadSqlFileInput struct {
++	Path     string `json:"path"`               // đường dẫn file
++	Encoding string `json:"encoding,omitempty"` // rỗng = tự dò encoding
++}
++
++// SaveSqlFileInput là đầu vào ghi một file .sql.
++type SaveSqlFileInput struct {
++	Path          string `json:"path"`                    // đường dẫn file
++	Content       string `json:"content"`                 // nội dung, xuống dòng là \n
++	Encoding      string `json:"encoding"`                // encoding khi ghi
++	Bom           bool   `json:"bom"`                     // ghi BOM ở đầu file
++	Eol           string `json:"eol"`                     // kiểu xuống dòng: lf | crlf
++	ExpectedStamp string `json:"expectedStamp,omitempty"` // stamp lúc mở/lưu gần nhất, để phát hiện file bị đổi
++	Force         bool   `json:"force"`                   // bỏ qua kiểm tra stamp
++}
++
++// StatSqlFilesInput là đầu vào kiểm tra file còn tồn tại.
++type StatSqlFilesInput struct {
++	Paths []string `json:"paths"` // các đường dẫn cần kiểm tra
++}
+diff --git a/models/db/sql_file_output.go b/models/db/sql_file_output.go
+new file mode 100644
+index 0000000..e97de64
+--- /dev/null
++++ b/models/db/sql_file_output.go
+@@ -0,0 +1,47 @@
++package db
++
++import "encoding/json"
++
++// ReadSqlFileOutput là nội dung file .sql đã giải mã.
++type ReadSqlFileOutput struct {
++	Content   string `json:"content"`   // nội dung đã bỏ BOM, xuống dòng là \n
++	Encoding  string `json:"encoding"`  // encoding đã dùng
++	Bom       bool   `json:"bom"`       // file có BOM
++	Eol       string `json:"eol"`       // kiểu xuống dòng của file: lf | crlf
++	Malformed bool   `json:"malformed"` // có byte không hợp lệ (đã thay bằng U+FFFD)
++	Stamp     string `json:"stamp"`     // chuỗi mờ của thư viện native, dùng lại khi lưu
++
++	raw json.RawMessage // JSON của toàn bộ kết quả khi chuyển nguyên byte của thư viện native
++}
++
++// WithRaw trả về o được marshal thành JSON thô do thư viện native gửi, không giải mã lại nội dung file lớn.
++func (o ReadSqlFileOutput) WithRaw(raw json.RawMessage) ReadSqlFileOutput {
++	o.raw = raw
++	return o
++}
++
++// SaveSqlFileOutput là kết quả ghi file: saved, conflict hoặc unmappable.
++type SaveSqlFileOutput struct {
++	Status string `json:"status"`           // saved | conflict | unmappable
++	Stamp  string `json:"stamp,omitempty"`  // stamp mới (saved)
++	Reason string `json:"reason,omitempty"` // modified | deleted (conflict)
++	Char   string `json:"char,omitempty"`   // ký tự không mã hoá được (unmappable)
++	Line   int    `json:"line,omitempty"`   // dòng của ký tự đó (unmappable)
++}
++
++// SqlFileStat cho biết một đường dẫn có còn là file hay không.
++type SqlFileStat struct {
++	Path   string `json:"path"`
++	Exists bool   `json:"exists"`
++}
++
++// StatSqlFilesOutput là kết quả kiểm tra, cùng thứ tự đường dẫn đầu vào.
++type StatSqlFilesOutput struct {
++	Files []SqlFileStat `json:"files"`
++}
++
++// SqlFilesDroppedOutput là payload của sự kiện thả file .sql.
++type SqlFilesDroppedOutput struct {
++	Paths   []string `json:"paths"`   // file .sql đã sắp theo tên
++	Skipped int      `json:"skipped"` // số mục không phải .sql
++}
+diff --git a/models/db/sql_file_output_json.go b/models/db/sql_file_output_json.go
+new file mode 100644
+index 0000000..24ea3fd
+--- /dev/null
++++ b/models/db/sql_file_output_json.go
+@@ -0,0 +1,16 @@
++//go:build !wailsgen
++
++package db
++
++import "encoding/json"
++
++// readSqlFileOutputPlain không có phương thức nên marshal nó không gọi lại MarshalJSON (xem query_output_json.go).
++type readSqlFileOutputPlain ReadSqlFileOutput
++
++// MarshalJSON trả về JSON được chuyển tiếp hoặc các trường có kiểu nếu không có JSON đó.
++func (o ReadSqlFileOutput) MarshalJSON() ([]byte, error) {
++	if o.raw != nil {
++		return o.raw, nil
++	}
++	return json.Marshal(readSqlFileOutputPlain(o))
++}
