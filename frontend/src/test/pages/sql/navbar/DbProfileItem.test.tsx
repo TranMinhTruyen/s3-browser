@@ -2,6 +2,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { Profiler } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DbProfileItem, { CARD_HEIGHT } from '@/pages/sql/navbar/DbProfileItem';
+import treeClasses from '@/pages/sql/navbar/DbTreeRow.module.css';
 import { type DbProfile, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { pgProfile } from '@/test/_helpers/dbProfiles';
@@ -33,7 +34,8 @@ const status = () => card().querySelectorAll<HTMLElement>('.mantine-Card-section
 describe('DbProfileItem', () => {
   beforeEach(() => {
     scheme.value = 'light';
-    useDbProfileStore.setState({ dbProfiles: {} });
+    useDbProfileStore.setState({ dbProfiles: {}, busy: {} });
+    onConnect.mockClear();
     useDbTreeStore.getState().reset();
     onToggleTree.mockClear();
   });
@@ -47,6 +49,14 @@ describe('DbProfileItem', () => {
     expect(screen.getByText('My PG')).toBeInTheDocument();
     expect(screen.getByText('db.local:5433/app')).toBeInTheDocument();
     expect(screen.getByText('PostgreSQL')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['an empty', ''],
+    ['a missing', undefined],
+  ])('shows the postgres login database for %s database of a PostgreSQL profile', (_n, database) => {
+    renderItem({ config: { host: 'db.local', port: 5433, database, username: 'u', sslMode: 'prefer' } });
+    expect(screen.getByText('db.local:5433/postgres')).toBeInTheDocument();
   });
 
   it('shows the file path and the SQLite badge for SQLite', () => {
@@ -71,6 +81,41 @@ describe('DbProfileItem', () => {
     renderItem();
     fireEvent.doubleClick(card());
     expect(onConnect).toHaveBeenCalledWith('p1');
+  });
+
+  describe('busy', () => {
+    const loader = () => status().querySelector('.mantine-Loader-root');
+
+    it('shows a loader instead of the status icon and blocks double click while busy', () => {
+      useDbProfileStore.setState({ busy: { p1: true } });
+      renderItem();
+      expect(loader()).not.toBeNull();
+      expect(status().querySelector('svg')).toBeNull();
+      fireEvent.doubleClick(card());
+      expect(onConnect).not.toHaveBeenCalled();
+    });
+
+    it('shows the icon and no loader when not busy', () => {
+      renderItem();
+      expect(loader()).toBeNull();
+      expect(status().querySelector('svg')).not.toBeNull();
+    });
+
+    it('follows the store: loader appears then goes away, and double click works again', () => {
+      renderItem();
+      act(() => useDbProfileStore.setState({ busy: { p1: true } }));
+      expect(loader()).not.toBeNull();
+      act(() => useDbProfileStore.setState({ busy: {} }));
+      expect(loader()).toBeNull();
+      fireEvent.doubleClick(card());
+      expect(onConnect).toHaveBeenCalledWith('p1');
+    });
+
+    it('ignores the busy flag of another profile', () => {
+      useDbProfileStore.setState({ busy: { p2: true } });
+      renderItem();
+      expect(loader()).toBeNull();
+    });
   });
 
   describe('re-render (D31e)', () => {
@@ -149,6 +194,19 @@ describe('DbProfileItem', () => {
 
       act(() => useDbTreeStore.setState({ opened: {} }));
       expect(screen.getByRole('button', { name: 'Show objects' })).toBeInTheDocument();
+    });
+
+    it('rotates the chevron only while the tree is open', () => {
+      renderItem({ isConnected: true });
+      const icon = () => screen.getByRole('button').querySelector('svg.lucide-chevron-right')!;
+      expect(icon()).toHaveClass(treeClasses.chevronIcon);
+      expect(icon()).not.toHaveClass(treeClasses.chevronOpen);
+
+      act(() => useDbTreeStore.setState({ opened: { p1: true } }));
+      expect(icon()).toHaveClass(treeClasses.chevronIcon, treeClasses.chevronOpen);
+
+      act(() => useDbTreeStore.setState({ opened: {} }));
+      expect(icon()).not.toHaveClass(treeClasses.chevronOpen);
     });
 
     it('asks the parent to toggle the tree of this profile, and does not connect', () => {

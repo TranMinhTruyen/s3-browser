@@ -8,92 +8,23 @@
 //! `conn_id` (snake_case của Rust) thành `connId` trong JSON.
 
 use serde::{Deserialize, Serialize};
-use serde_json::value::RawValue;
+
+// Phần dùng chung với `s3b_file.dll` nằm ở crate `s3b_ffi`; đổi tên lại để đường dẫn cũ không đổi.
+pub use s3b_ffi::{
+    ApiError as DbError, ApiResult as DbResult, INTERNAL, INVALID_REQUEST, Request, error_response,
+    ok_response,
+};
 
 // Mã lỗi ổn định trả cho Go; Go map sang message `DBE<NNN>`.
-pub const INVALID_REQUEST: &str = "invalidRequest";
 pub const OPEN_FAILED: &str = "openFailed";
 pub const NOT_A_DATABASE: &str = "notADatabase";
 pub const CONN_NOT_FOUND: &str = "connNotFound";
 pub const CURSOR_NOT_FOUND: &str = "cursorNotFound";
 pub const SQL_ERROR: &str = "sqlError";
 pub const TABLE_NOT_FOUND: &str = "tableNotFound";
-pub const INTERNAL: &str = "internal";
 pub const CANCELLED: &str = "cancelled";
 
-/// Lỗi nghiệp vụ: `message` chỉ là chi tiết kỹ thuật, không chứa dữ liệu truy vấn.
-/// `derive` tự thêm các khả năng: in debug, nhân bản (`Clone`), so sánh bằng (`PartialEq`).
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct DbError {
-    /// Một trong các hằng mã lỗi ở trên (`&'static str`: chuỗi cố định có sẵn trong chương trình).
-    pub code: &'static str,
-    /// Chi tiết kỹ thuật cho log/hiển thị.
-    pub message: String,
-}
-
-impl DbError {
-    /// Tạo lỗi từ mã và thông báo. `impl Into<String>` cho phép truyền cả `&str` lẫn `String`.
-    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-        }
-    }
-
-    /// Lỗi nội bộ (`internal`): bug hoặc trạng thái không mong đợi, không phải lỗi người dùng.
-    pub fn internal(message: impl Into<String>) -> Self {
-        Self::new(INTERNAL, message)
-    }
-}
-
-/// Kết quả của thao tác DB: `Ok(T)` hoặc `Err(DbError)`.
-pub type DbResult<T> = Result<T, DbError>;
-
-/// Request từ Go: `{"id":..,"method":"..","params":{..}}`.
-/// `'a` là lifetime: `params` *mượn* một lát của buffer JSON gốc (không copy) nên `Request`
-/// không được sống lâu hơn buffer đó; compiler kiểm điều này lúc build.
-#[derive(Deserialize)]
-pub struct Request<'a> {
-    /// Id request, dùng cho `s3b_cancel`.
-    pub id: u64,
-    /// Tên method để `dispatch` chọn handler.
-    pub method: String,
-    /// JSON thô của params, chỉ parse khi biết method cần kiểu nào. `Option` vì có thể vắng.
-    #[serde(borrow)]
-    pub params: Option<&'a RawValue>,
-}
-
-/// Tạo response `{"ok":true,"result":...}` ghi thẳng vào một buffer.
-/// `T: Serialize` nhận mọi kiểu ghi được ra JSON; `&T` là mượn, không lấy quyền sở hữu.
-pub fn ok_response<T: Serialize>(result: &T) -> Vec<u8> {
-    let mut out = Vec::with_capacity(256);
-    out.extend_from_slice(br#"{"ok":true,"result":"#);
-    if serde_json::to_writer(&mut out, result).is_err() {
-        return error_response(&DbError::internal("serialize response"));
-    }
-    out.push(b'}');
-    out
-}
-
-/// Tạo response `{"ok":false,"error":{code,message}}`.
-pub fn error_response(err: &DbError) -> Vec<u8> {
-    /// Khung response lỗi; chỉ dùng trong hàm này nên khai báo ngay trong thân hàm.
-    #[derive(Serialize)]
-    struct Body<'a> {
-        ok: bool,
-        error: &'a DbError,
-    }
-    serde_json::to_vec(&Body {
-        ok: false,
-        error: err,
-    })
-    // Serialize hai chuỗi không thể lỗi; có chuỗi cố định để không phải unwrap.
-    .unwrap_or_else(|_| {
-        br#"{"ok":false,"error":{"code":"internal","message":"serialize error"}}"#.to_vec()
-    })
-}
-
-// ---- Params ----
+// ---- Tham số ----
 
 /// Chế độ TLS của `open` cho driver mạng (theo `sslmode` của libpq); SQLite bỏ qua.
 /// `kebab-case` biến `VerifyCa` thành `"verify-ca"` trong JSON; giá trị lạ làm parse lỗi
@@ -211,7 +142,7 @@ pub struct TableRowsParams {
     pub max_page_bytes: usize,
 }
 
-// ---- Result ----
+// ---- Kết quả ----
 
 /// Kết quả `open`: id connection để dùng cho các request sau.
 #[derive(Serialize)]
@@ -308,6 +239,12 @@ pub struct SchemaNode {
     pub views: Vec<String>,
     pub indexes: Vec<NamedOn>,
     pub triggers: Vec<NamedOn>,
+}
+
+/// Kết quả `listDatabases`: tên các database của server (đã sắp theo tên).
+#[derive(Serialize)]
+pub struct ListDatabasesResult {
+    pub databases: Vec<String>,
 }
 
 /// Kết quả `schemaTree`.

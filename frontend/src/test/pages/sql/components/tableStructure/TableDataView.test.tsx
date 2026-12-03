@@ -11,9 +11,9 @@ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
 vi.mock('@/pages/sql/hooks/useTableRows', () => ({ useTableRows: vi.fn() }));
-// The edit prop the view gave the grid last, so tests can act as the grid.
+// Prop edit gần nhất view truyền cho grid để test có thể mô phỏng thao tác của grid.
 const grid = vi.hoisted(() => ({ edit: undefined as unknown as GridEdit, fit: vi.fn() }));
-// jsdom has no layout, so the virtualized grid is replaced by a stub that shows what it was given.
+// jsdom không có layout nên thay grid ảo bằng stub hiển thị dữ liệu được truyền vào.
 vi.mock('@/components/display/dataGrid/DataGrid', () => ({
   default: function MockDataGrid(props: {
     columns: string[];
@@ -68,8 +68,8 @@ const state = (extra: Partial<ReturnType<typeof useTableRows>> = {}) =>
     ...extra,
   });
 
-const renderView = () =>
-  renderWithProviders(<TableDataView tabId="t1" provider="sqlite" profileId="p1" schema="main" table="users" />);
+const renderView = (database: string | null = null) =>
+  renderWithProviders(<TableDataView tabId="t1" profileId="p1" database={database} schema="main" table="users" />);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -79,7 +79,12 @@ beforeEach(() => {
 describe('TableDataView', () => {
   it('loads the rows of the table of its tab', () => {
     renderView();
-    expect(useRowsMock).toHaveBeenCalledWith('t1', 'sqlite', 'p1', 'main', 'users');
+    expect(useRowsMock).toHaveBeenCalledWith('t1', 'p1', null, 'main', 'users');
+  });
+
+  it('passes the database of the tab to the rows hook', () => {
+    renderView('sales');
+    expect(useRowsMock).toHaveBeenCalledWith('t1', 'p1', 'sales', 'main', 'users');
   });
 
   it('shows a spinner and no grid while the first page loads', () => {
@@ -251,7 +256,7 @@ describe('TableDataView', () => {
       const { rerender } = renderView();
       fireEvent.click(button('Add row'));
       state({ resetKey: 'k2' });
-      rerender(<TableDataView tabId="t1" provider="sqlite" profileId="p1" schema="main" table="orders" />);
+      rerender(<TableDataView tabId="t1" profileId="p1" database={null} schema="main" table="orders" />);
       expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
       expect(isTableDirty('t1')).toBe(false);
     });

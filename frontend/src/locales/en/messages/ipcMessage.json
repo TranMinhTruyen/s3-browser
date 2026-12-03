@@ -108,7 +108,14 @@
     "DBE012": "Cannot load database profiles.",
     "DBE013": "Cannot open the file dialog.",
     "DBE014": "Profile [{name}] is not connected.",
-    "DBE015": "The operation timed out after {timeout}."
+    "DBE015": "The operation timed out after {timeout}.",
+    "DBE016": "Cannot connect to database [{database}] on {host}:{port}.",
+    "DBE017": "Database [{database}] is not open.",
+    "DBE018": "File [{name}] does not exist.",
+    "DBE019": "Access to file [{name}] was denied.",
+    "DBE020": "File [{name}] is larger than 10 MB and cannot be opened.",
+    "DBE021": "Cannot read or write file [{name}].",
+    "DBE022": "The file engine (s3b_file.dll) could not be loaded."
   },
   "master": {
     "MTE001": "Error while loading master data."

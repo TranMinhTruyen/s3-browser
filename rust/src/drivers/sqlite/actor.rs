@@ -15,12 +15,13 @@
 
 use super::{raw, schema, split};
 use crate::drivers::common::{
-    Cursor, Limits, Page, PageBuilder, RegistryGuard, affected_statement, cancelled,
+    Cursor, Limits, Page, PageBuilder, Peeked, RegistryGuard, affected_statement, cancelled,
     cursor_not_found, hold, rows_statement, statement_error,
 };
 use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CANCELLED, DbError, DbResult, ExecuteResult, SQL_ERROR, StatementResult, TABLE_NOT_FOUND,
+    CANCELLED, DbError, DbResult, ExecuteResult, INVALID_REQUEST, SQL_ERROR, StatementResult,
+    TABLE_NOT_FOUND,
 };
 use crate::registry::{self, CancelSignal};
 use sqlx::sqlite::SqliteConnection;
@@ -36,6 +37,8 @@ use tokio::sync::mpsc;
 struct Held<'c> {
     cursor_id: u64,
     stmt: raw::Stmt<'c>,
+    /// Dòng (hoặc lỗi) đã đọc trước khi trang đầy, dùng làm đầu trang sau.
+    peeked: Option<Peeked>,
 }
 
 /// `Held` là cursor của SQLite: mỗi trang đọc bằng `read_page` (đồng bộ, `block_in_place`).
@@ -45,7 +48,7 @@ impl Cursor for Held<'_> {
     }
 
     async fn next_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
-        read_page(&mut self.stmt, limits, cancel.flag())
+        read_page(&mut self.stmt, &mut self.peeked, limits, cancel.flag())
     }
 }
 
@@ -143,6 +146,14 @@ pub async fn run(id: u64, mut conn: SqliteConnection, mut rx: mpsc::Receiver<Cmd
                     .send(res.map_err(|e| e.into_db(job.cancel.flag())));
                 reg.set_running(id, 0);
             }
+            // Không bao giờ tới đây: `drivers::request` đã chặn; chỉ để `match` đủ biến thể.
+            Cmd::ListDatabases(job) => {
+                let _ = job.reply.send(Err(DbError::new(
+                    INVALID_REQUEST,
+                    "method not supported by driver",
+                )));
+                reg.set_running(id, 0);
+            }
         }
     }
     // Kênh đóng mà không có lệnh Close (registry bị gỡ): vẫn đóng connection cho sạch.
@@ -187,22 +198,36 @@ pub fn map_sqlx(e: sqlx::Error, cancel: &AtomicBool) -> DbError {
 /// Hàm đồng bộ (không `async`): `sqlite3_step` chặn thread cho tới khi có dòng, có thể rất lâu với
 /// câu nặng. `block_in_place` báo cho tokio chuyển các task khác sang thread khác trong lúc đó để
 /// không làm đói runtime (chỉ dùng được trên runtime multi-thread, đúng cái `runtime.rs` tạo).
-fn read_page(stmt: &mut raw::Stmt<'_>, limits: Limits, cancel: &AtomicBool) -> DbResult<Page> {
+fn read_page(
+    stmt: &mut raw::Stmt<'_>,
+    peeked: &mut Option<Peeked>,
+    limits: Limits,
+    cancel: &AtomicBool,
+) -> DbResult<Page> {
     tokio::task::block_in_place(|| {
-        let mut page = PageBuilder::new(limits);
-        while !page.is_full() {
+        let mut page = PageBuilder::resume(limits, peeked.take())?;
+        // Đọc cả khi trang đã đầy: dòng thừa đó là dòng đọc trước, cho biết kết quả đã hết chưa.
+        loop {
             if cancel.load(Ordering::SeqCst) {
                 return Err(cancelled());
             }
             match page.read(|| stmt.next_row()) {
                 Ok(None) => return Ok(page.finish(true)),
+                Ok(Some(cells)) if page.is_full() => {
+                    *peeked = Some(Ok(cells));
+                    return Ok(page.finish(false));
+                }
                 Ok(Some(cells)) => page.push(cells),
                 // Huỷ bằng `sqlite3_interrupt` làm SQLite trả lỗi `interrupted`; nhận ra qua cờ `cancel`.
                 Err(_) if cancel.load(Ordering::SeqCst) => return Err(cancelled()),
+                // Trang đã đầy thì trả trang trước, lỗi báo ở lần fetch sau.
+                Err(msg) if page.is_full() => {
+                    *peeked = Some(Err(DbError::new(SQL_ERROR, msg)));
+                    return Ok(page.finish(false));
+                }
                 Err(msg) => return Err(DbError::new(SQL_ERROR, msg)),
             }
         }
-        Ok(page.finish(false))
     })
 }
 
@@ -279,7 +304,7 @@ async fn execute<'c>(
         if !is_last {
             // Q3: chỉ câu cuối giữ cursor; câu trước chỉ lấy trang đầu rồi bỏ phần còn lại.
             let page = match open_cursor(conn, &text, cursor_id).await {
-                Ok(mut held) => read_page(&mut held.stmt, limits, cancel),
+                Ok(mut held) => read_page(&mut held.stmt, &mut held.peeked, limits, cancel),
                 Err(e) => Err(e),
             };
             match page {
@@ -304,7 +329,7 @@ async fn execute<'c>(
                 return (Ok(out), None);
             }
         };
-        return match read_page(&mut held.stmt, limits, cancel) {
+        return match read_page(&mut held.stmt, &mut held.peeked, limits, cancel) {
             Ok(page) => {
                 let done = page.done;
                 let cursor = (!done).then_some(cursor_id);
@@ -336,7 +361,11 @@ async fn open_cursor<'c>(
     // `prepare` nhận handle theo giá trị: khoá được cất vào `Stmt` và sống cùng câu.
     let stmt =
         raw::Stmt::prepare(handle, sql.as_bytes()).map_err(|msg| DbError::new(SQL_ERROR, msg))?;
-    Ok(Held { cursor_id, stmt })
+    Ok(Held {
+        cursor_id,
+        stmt,
+        peeked: None,
+    })
 }
 
 /// Chạy câu không trả cột. `sqlx` báo `rows_affected` của câu DML gần nhất kể cả khi câu này là

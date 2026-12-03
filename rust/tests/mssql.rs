@@ -55,7 +55,7 @@ fn first_row(c: &Conn, sql: &str) -> Value {
 }
 
 mssql! {
-    // ---- open ----
+    // ---- mở ----
 
     fn open_runs_a_query_and_close_makes_the_connection_unknown(s: &Server) {
         let r = s.open("disable");
@@ -138,7 +138,7 @@ mssql! {
         assert!(took < Duration::from_secs(15), "{took:?}");
     }
 
-    // ---- execute ----
+    // ---- thực thi ----
 
     fn select_returns_columns_rows_and_done(s: &Server) {
         let c = s.conn();
@@ -392,19 +392,70 @@ mssql! {
         assert_eq!(c.first("SELECT 1"), "1");
     }
 
-    fn exact_page_size_result_gives_a_cursor_then_an_empty_done_page(s: &Server) {
+    fn exact_page_size_result_is_done_in_the_first_page(s: &Server) {
         let c = s.conn();
-        // Trang vừa đầy thì chưa biết hết dòng, trang kế rỗng và `done`.
+        // Trang vừa đầy: cursor đọc trước 1 dòng, thấy hết nên báo `done` ngay, không giữ cursor.
         let r = c.exec_page(&series_ms(10), 10, MAX_BYTES);
         let x = st(&r, 0);
         assert_eq!(x["rows"].as_array().unwrap().len(), 10);
+        assert_eq!(x["done"], true, "{x}");
+        assert!(x["cursorId"].is_null(), "{x}");
+        assert_eq!(c.first("SELECT 1"), "1");
+    }
+
+    fn page_size_plus_one_row_puts_the_peeked_row_first_on_page_two(s: &Server) {
+        let c = s.conn();
+        let r = c.exec_page(&series_ms(11), 10, MAX_BYTES);
+        let x = st(&r, 0);
+        assert_eq!(x["rows"].as_array().unwrap().len(), 10);
+        assert_eq!(x["rows"][9], json!(["10", "row 10"]));
         assert_eq!(x["done"], false, "{x}");
         let cursor = x["cursorId"].as_u64().unwrap();
         let f = c.fetch_page(cursor, 10, MAX_BYTES);
-        assert_eq!(ok(&f)["rows"], json!([]));
+        assert_eq!(ok(&f)["rows"], json!([["11", "row 11"]]));
         assert_eq!(ok(&f)["done"], true);
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
         assert_eq!(c.first("SELECT 1"), "1");
+    }
+
+    fn fetching_a_multiple_of_page_size_has_no_empty_trailing_page(s: &Server) {
+        let c = s.conn();
+        let r = c.exec_page(&series_ms(1000), 100, MAX_BYTES);
+        let x = st(&r, 0);
+        let cursor = x["cursorId"].as_u64().unwrap();
+        let mut pages = vec![x["rows"].as_array().unwrap().clone()];
+        let mut done = x["done"] == true;
+        while !done {
+            let f = c.fetch_page(cursor, 100, MAX_BYTES);
+            pages.push(ok(&f)["rows"].as_array().unwrap().clone());
+            done = ok(&f)["done"] == true;
+        }
+        assert_eq!(pages.len(), 10);
+        assert!(pages.iter().all(|p| p.len() == 100), "không có trang rỗng thừa");
+        let ids: Vec<String> = pages.iter().flatten().map(|r| r[0].as_str().unwrap().to_owned()).collect();
+        assert_eq!(ids, (1..=1000).map(|n| n.to_string()).collect::<Vec<_>>());
+    }
+
+    fn peeked_row_counts_its_bytes_on_the_next_page(s: &Server) {
+        let c = s.conn();
+        // Mỗi dòng đúng 10 byte, ngưỡng 20: 2 dòng/trang; dòng đọc trước phải được tính ở trang sau.
+        let sql = format!("select right(concat('0000000000', x), 10) from ({}) q", series_ms(5));
+        let r = c.exec_page(&sql, 100, 20);
+        let x = st(&r, 0);
+        let mut sizes = vec![x["rows"].as_array().unwrap().len()];
+        let mut all: Vec<String> = x["rows"].as_array().unwrap().iter().map(|r| r[0].as_str().unwrap().to_owned()).collect();
+        let cursor = x["cursorId"].as_u64().unwrap();
+        loop {
+            let f = c.fetch_page(cursor, 100, 20);
+            let p = ok(&f);
+            sizes.push(p["rows"].as_array().unwrap().len());
+            all.extend(p["rows"].as_array().unwrap().iter().map(|r| r[0].as_str().unwrap().to_owned()));
+            if p["done"] == true {
+                break;
+            }
+        }
+        assert_eq!(sizes, [2, 2, 1]);
+        assert_eq!(all, ["0000000001", "0000000002", "0000000003", "0000000004", "0000000005"]);
     }
 
     fn page_size_larger_than_the_result_is_done(s: &Server) {
@@ -442,12 +493,9 @@ mssql! {
         let x = st(&r, 0);
         assert_eq!(x["rows"].as_array().unwrap().len(), 1);
         assert_eq!(x["rows"][0][0].as_str().unwrap().len(), 100_000);
-        // Trang đầy theo byte nên chưa biết hết dòng; trang kế rỗng và `done` (như trang đầy theo số dòng).
-        assert_eq!(x["done"], false);
-        let cursor = x["cursorId"].as_u64().unwrap();
-        let f = c.fetch_page(cursor, 10, 100);
-        assert_eq!(ok(&f)["rows"], json!([]));
-        assert_eq!(ok(&f)["done"], true);
+        // Trang đầy theo byte nhưng đọc trước thấy hết dòng nên `done`, không giữ cursor.
+        assert_eq!(x["done"], true);
+        assert!(x["cursorId"].is_null());
     }
 
     fn non_last_batch_with_more_rows_is_truncated_and_the_last_keeps_the_cursor(s: &Server) {
@@ -1004,7 +1052,7 @@ GO
         assert_ne!(c.link(), old_link);
     }
 
-    // ---- method chỉ SQLite có ----
+    // ---- phương thức chỉ SQLite có ----
 
     fn schema_methods_are_invalid_request_for_sqlserver(s: &Server) {
         let c = s.conn();
@@ -1019,7 +1067,7 @@ GO
         assert_eq!(c.first("SELECT 1"), "1");
     }
 
-    // ---- nhiều connection ----
+    // ---- nhiều kết nối ----
 
     fn connections_are_isolated_from_each_other(s: &Server) {
         let a = s.conn();

@@ -5,7 +5,9 @@
     "refresh": "重新整理",
     "edit": "編輯",
     "export": "匯出",
-    "delete": "刪除"
+    "delete": "刪除",
+    "openDatabase": "開啟資料庫",
+    "closeDatabase": "關閉資料庫"
   },
   "tooltip": {
     "connect": "連線",

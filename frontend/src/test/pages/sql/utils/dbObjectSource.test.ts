@@ -1,28 +1,44 @@
-import { FetchRows, GetSchemaTree, GetTableInfo, OpenTableRows } from '@wails/S3Browser/internal/handlers/dbhandler';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { callIPC } from '@/common/utils/ipcUtils';
 import {
+  FetchRows,
+  GetSchemaTree,
+  GetTableInfo,
+  ListDatabases,
+  OpenTableRows,
+} from '@wails/S3Browser/internal/handlers/dbhandler';
+import { JSONStream } from '@wailsio/runtime';
+import { produce } from 'immer';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
+import {
+  buildDatabaseNodes,
   buildTreeNodes,
+  databaseNodeValue,
+  databaseOfNode,
   fetchTableRows,
   isNodeOf,
+  listDatabases,
   listTableNames,
   loadSchemas,
   loadTableInfo,
   type NodeMeta,
   openTableRows,
+  streamCursorRows,
 } from '@/pages/sql/utils/dbObjectSource';
 
-vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
+vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn(), showOutputMessages: vi.fn() }));
+vi.mock('@wailsio/runtime', () => ({ JSONStream: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   GetSchemaTree: vi.fn(),
   GetTableInfo: vi.fn(),
+  ListDatabases: vi.fn(),
   OpenTableRows: vi.fn(),
   FetchRows: vi.fn(),
 }));
 
 const callIPCMock = vi.mocked(callIPC);
 const signal = new AbortController().signal;
-const ref = { profileId: 'p1', schema: 'public', table: 'users' };
+const ref = { profileId: 'p1', database: null, schema: 'public', table: 'users' };
+const sqliteInput = { profileId: 'p1', schema: 'public', table: 'users' };
 const SEP = '\u001f';
 
 const schema = {
@@ -43,17 +59,105 @@ describe('isNodeOf', () => {
   });
 });
 
+describe('databaseNodeValue / databaseOfNode', () => {
+  it('builds the value of a database node from the profile id and the database name', () => {
+    expect(databaseNodeValue('p1', 'sales')).toBe(`p1${SEP}sales`);
+  });
+
+  it.each([
+    ['a PostgreSQL node', `p1${SEP}sales${SEP}public`, 'sales'],
+    ['the database node itself', `p1${SEP}sales`, 'sales'],
+    ['a SQLite node (empty database part)', `p1${SEP}${SEP}main`, null],
+    ['the profile id alone', 'p1', null],
+    ['a node of another profile', `p2${SEP}sales`, null],
+  ])('gives the database of %s', (_name, value, expected) => {
+    expect(databaseOfNode('p1', value)).toBe(expected);
+  });
+});
+
+describe('buildDatabaseNodes', () => {
+  it('builds one node per database: ready has schemas, loading and closed have no children', () => {
+    const nodes = buildDatabaseNodes('p1', ['app', 'sales', 'hr'], {
+      app: { status: 'ready', schemas: [schema as never] },
+      sales: { status: 'loading', schemas: [] },
+    });
+
+    expect(nodes.map(n => n.label)).toEqual(['app', 'sales', 'hr']);
+    expect(nodes[0].nodeProps).toMatchObject({ kind: 'database', database: 'app', state: 'ready' });
+    expect(nodes[0].children?.[0].nodeProps).toMatchObject({ kind: 'schema', database: 'app', name: 'main' });
+    expect(nodes[1]).toEqual({
+      value: `p1${SEP}sales`,
+      label: 'sales',
+      nodeProps: { kind: 'database', database: 'sales', schema: '', name: 'sales', state: 'loading' },
+    });
+    expect(nodes[2].nodeProps).toMatchObject({ kind: 'database', database: 'hr', state: 'closed' });
+    expect(nodes[2].children).toBeUndefined();
+  });
+
+  it('returns no node for no database', () => {
+    expect(buildDatabaseNodes('p1', [], {})).toEqual([]);
+  });
+
+  it('reuses the node of the same ready entry across calls', () => {
+    const entry = { status: 'ready' as const, schemas: [schema as never] };
+
+    const first = buildDatabaseNodes('p1', ['app'], { app: entry });
+    const second = buildDatabaseNodes('p1', ['app', 'hr'], { app: entry });
+
+    expect(second[0]).toBe(first[0]);
+  });
+
+  it('rebuilds the node when the entry is replaced, even with equal schemas', () => {
+    const first = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
+    const second = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
+
+    expect(second[0]).not.toBe(first[0]);
+    expect(second[0]).toEqual(first[0]);
+  });
+
+  it('builds loading and closed databases fresh each time', () => {
+    const dbs = { sales: { status: 'loading' as const, schemas: [] } };
+
+    const first = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
+    const second = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
+
+    expect(second).toEqual(first);
+    expect(second[0]).not.toBe(first[0]);
+  });
+
+  it('keys the cache by the original of an immer draft', () => {
+    const entry = { status: 'ready' as const, schemas: [schema as never] };
+    const state = { dbs: { app: entry } };
+    const built: ReturnType<typeof buildDatabaseNodes>[] = [];
+
+    produce(state, draft => {
+      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
+    });
+    produce(state, draft => {
+      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
+    });
+
+    expect(built[1][0]).toBe(built[0][0]);
+    expect(buildDatabaseNodes('p1', ['app'], { app: entry })[0]).toBe(built[0][0]);
+  });
+});
+
 describe('buildTreeNodes', () => {
   it('puts the schemas at the top for SQLite, each with four groups', () => {
     const nodes = buildTreeNodes('p1', null, [schema as never]);
 
     expect(nodes).toHaveLength(1);
     expect(nodes[0].value).toBe(`p1${SEP}${SEP}main`);
-    expect(nodes[0].nodeProps).toEqual({ kind: 'schema', schema: 'main', name: 'main' });
+    expect(nodes[0].nodeProps).toEqual({ kind: 'schema', database: null, schema: 'main', name: 'main' });
     const groups = nodes[0].children ?? [];
     expect(groups.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['tables', 'views', 'indexes', 'triggers']);
     expect(groups.map(g => g.children?.map(c => c.label))).toEqual([['a', 'b'], ['v', 'a'], ['idx_a'], ['trg_a']]);
-    expect(groups[0].children?.[0].nodeProps).toEqual({ kind: 'table', schema: 'main', name: 'a' });
+    expect(groups[0].children?.[0].nodeProps).toEqual({
+      kind: 'table',
+      database: null,
+      schema: 'main',
+      name: 'a',
+    });
     expect(groups[1].children?.[0].nodeProps).toMatchObject({ kind: 'view' });
     expect(groups[2].children?.[0].nodeProps).toMatchObject({ kind: 'index' });
     expect(groups[3].children?.[0].nodeProps).toMatchObject({ kind: 'trigger' });
@@ -77,7 +181,7 @@ describe('buildTreeNodes', () => {
     const nodes = buildTreeNodes('p1', 'app', [schema as never]);
 
     expect(nodes).toHaveLength(1);
-    expect(nodes[0].nodeProps).toEqual({ kind: 'database', schema: '', name: 'app' });
+    expect(nodes[0].nodeProps).toEqual({ kind: 'database', database: 'app', schema: '', name: 'app', state: 'ready' });
     expect(nodes[0].children?.[0].nodeProps).toMatchObject({ kind: 'schema', name: 'main' });
     expect(nodes[0].children?.[0].value).toBe(`p1${SEP}app${SEP}main`);
   });
@@ -109,64 +213,72 @@ describe('listTableNames', () => {
 });
 
 describe('loadSchemas', () => {
-  it('reads the mock for PostgreSQL without calling the backend', async () => {
-    const schemas = await loadSchemas('postgres', 'p1', signal, 'scope');
-    expect(schemas?.map(s => s.name)).toEqual(['public', 'sales']);
-    expect(callIPCMock).not.toHaveBeenCalled();
+  it('calls GetSchemaTree for SQLite without a database key', async () => {
+    callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
+    expect(await loadSchemas('p1', null, signal, 'scope')).toEqual([schema]);
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'p1' }], { signal, scope: 'scope' });
   });
 
-  it('calls GetSchemaTree for SQLite with the signal and scope', async () => {
+  it('sends the database for PostgreSQL', async () => {
     callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
-    expect(await loadSchemas('sqlite', 'p1', signal, 'scope')).toEqual([schema]);
-    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'p1' }], { signal, scope: 'scope' });
+    expect(await loadSchemas('p1', 'sales', signal, 'scope')).toEqual([schema]);
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'p1', database: 'sales' }], {
+      signal,
+      scope: 'scope',
+    });
   });
 
   it('returns an empty list when the body has no schemas', async () => {
     callIPCMock.mockResolvedValue({} as never);
-    expect(await loadSchemas('sqlite', 'p1', signal, 'scope')).toEqual([]);
+    expect(await loadSchemas('p1', null, signal, 'scope')).toEqual([]);
   });
 
   it('returns null when the call failed', async () => {
     callIPCMock.mockResolvedValue(null);
-    expect(await loadSchemas('sqlite', 'p1', signal, 'scope')).toBeNull();
+    expect(await loadSchemas('p1', null, signal, 'scope')).toBeNull();
+  });
+});
+
+describe('listDatabases', () => {
+  it('calls ListDatabases with the profile, signal and scope and returns the names', async () => {
+    callIPCMock.mockResolvedValue({ databases: ['app', 'postgres'] } as never);
+    expect(await listDatabases('p1', signal, 'scope')).toEqual(['app', 'postgres']);
+    expect(callIPCMock).toHaveBeenCalledWith(ListDatabases, [{ profileId: 'p1' }], { signal, scope: 'scope' });
+  });
+
+  it('returns an empty list when the body has no databases', async () => {
+    callIPCMock.mockResolvedValue({} as never);
+    expect(await listDatabases('p1', signal, 'scope')).toEqual([]);
+  });
+
+  it('returns null when the call failed', async () => {
+    callIPCMock.mockResolvedValue(null);
+    expect(await listDatabases('p1', signal, 'scope')).toBeNull();
   });
 });
 
 describe('loadTableInfo', () => {
-  it('reads the mock for PostgreSQL', async () => {
-    expect((await loadTableInfo('postgres', ref, signal))?.columns).toHaveLength(4);
-    expect(await loadTableInfo('postgres', { ...ref, table: 'nope' }, signal)).toBeNull();
-    expect(callIPCMock).not.toHaveBeenCalled();
-  });
-
-  it('calls GetTableInfo for SQLite', async () => {
+  it('calls GetTableInfo for SQLite without a database key', async () => {
     const info = { columns: [] };
     callIPCMock.mockResolvedValue(info as never);
-    expect(await loadTableInfo('sqlite', ref, signal)).toBe(info);
-    expect(callIPCMock).toHaveBeenCalledWith(GetTableInfo, [ref], { signal });
+    expect(await loadTableInfo(ref, signal)).toBe(info);
+    expect(callIPCMock).toHaveBeenCalledWith(GetTableInfo, [sqliteInput], { signal });
+  });
+
+  it('sends the database for PostgreSQL', async () => {
+    callIPCMock.mockResolvedValue({ columns: [] } as never);
+    await loadTableInfo({ ...ref, database: 'sales' }, signal);
+    expect(callIPCMock).toHaveBeenCalledWith(GetTableInfo, [{ ...sqliteInput, database: 'sales' }], { signal });
   });
 
   it('returns null when GetTableInfo gives no body', async () => {
     callIPCMock.mockResolvedValue(null);
-    expect(await loadTableInfo('sqlite', ref, signal)).toBeNull();
+    expect(await loadTableInfo(ref, signal)).toBeNull();
   });
 });
 
 describe('openTableRows', () => {
-  it('builds the first page from the mock: a long table keeps a cursor, a short one has none', async () => {
-    const wide = await openTableRows('postgres', 't1', { ...ref, table: 'wide_events' }, signal);
-    expect(wide?.rows).toHaveLength(10_000);
-    expect([wide?.done, wide?.cursorId]).toEqual([false, 0]);
-
-    const users = await openTableRows('postgres', 't1', ref, signal);
-    expect([users?.done, users?.cursorId]).toEqual([true, null]);
-  });
-
-  it('returns null for an unknown mock table', async () => {
-    expect(await openTableRows('postgres', 't1', { ...ref, table: 'nope' }, signal)).toBeNull();
-  });
-
-  it('calls OpenTableRows for SQLite with the tab id and maps the column names', async () => {
+  it('calls OpenTableRows with the tab id and maps the column names', async () => {
     callIPCMock.mockResolvedValue({
       columns: [{ name: 'id', type: 'INTEGER' }],
       rows: [['1']],
@@ -174,52 +286,163 @@ describe('openTableRows', () => {
       cursorId: 7,
     } as never);
 
-    expect(await openTableRows('sqlite', 't1', ref, signal)).toEqual({
+    expect(await openTableRows('t1', ref, signal)).toEqual({
       columns: ['id'],
       rows: [['1']],
       done: false,
       cursorId: 7,
     });
-    expect(callIPCMock).toHaveBeenCalledWith(OpenTableRows, [{ ...ref, tabId: 't1' }], { signal });
+    expect(callIPCMock).toHaveBeenCalledWith(OpenTableRows, [{ ...sqliteInput, tabId: 't1' }], { signal });
+  });
+
+  it('sends the database for PostgreSQL', async () => {
+    callIPCMock.mockResolvedValue({ columns: [], rows: [], done: true, cursorId: null } as never);
+    await openTableRows('t1', { ...ref, database: 'sales' }, signal);
+    expect(callIPCMock).toHaveBeenCalledWith(OpenTableRows, [{ ...sqliteInput, database: 'sales', tabId: 't1' }], {
+      signal,
+    });
   });
 
   it('returns null when OpenTableRows failed', async () => {
     callIPCMock.mockResolvedValue(null);
-    expect(await openTableRows('sqlite', 't1', ref, signal)).toBeNull();
+    expect(await openTableRows('t1', ref, signal)).toBeNull();
   });
 });
 
 describe('fetchTableRows', () => {
-  it('reads the mock from the number of loaded rows', async () => {
-    const page = await fetchTableRows('postgres', 't1', { ...ref, table: 'wide_events' }, 0, 10_000, signal);
-    expect(page?.rows).toHaveLength(10_000);
-    expect(page?.rows[0][0]).toBe('10001');
-    expect(page?.done).toBe(false);
-  });
-
-  it('reads every remaining mock row when asked for all', async () => {
-    const page = await fetchTableRows('postgres', 't1', { ...ref, table: 'wide_events' }, 0, 10_000, signal, true);
-    expect(page?.rows).toHaveLength(15_000);
-    expect(page?.done).toBe(true);
-    expect(callIPCMock).not.toHaveBeenCalled();
-  });
-
-  it('calls FetchRows for SQLite with the cursor', async () => {
+  it('calls FetchRows with the cursor', async () => {
     const page = { rows: [['2']], done: true };
     callIPCMock.mockResolvedValue(page as never);
-    expect(await fetchTableRows('sqlite', 't1', ref, 7, 1, signal)).toBe(page);
+    expect(await fetchTableRows('t1', 7, signal)).toBe(page);
     expect(callIPCMock).toHaveBeenCalledWith(FetchRows, [{ tabId: 't1', cursorId: 7, all: false }], { signal });
   });
 
   it('sends all: true to FetchRows when asked to read every remaining row', async () => {
     const page = { rows: [['2']], done: true };
     callIPCMock.mockResolvedValue(page as never);
-    expect(await fetchTableRows('sqlite', 't1', ref, 7, 1, signal, true)).toBe(page);
+    expect(await fetchTableRows('t1', 7, signal, true)).toBe(page);
     expect(callIPCMock).toHaveBeenCalledWith(FetchRows, [{ tabId: 't1', cursorId: 7, all: true }], { signal });
   });
 
   it('returns null when FetchRows failed', async () => {
     callIPCMock.mockResolvedValue(null);
-    expect(await fetchTableRows('sqlite', 't1', ref, 7, 1, signal)).toBeNull();
+    expect(await fetchTableRows('t1', 7, signal)).toBeNull();
+  });
+});
+
+describe('streamCursorRows', () => {
+  type FakeStream = {
+    send: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
+    onopen?: () => void;
+    onmessage?: (event: { data: unknown }) => void;
+    onclose?: () => void;
+    onerror?: () => void;
+  };
+  let stream: FakeStream;
+  let controller: AbortController;
+  const onPage = vi.fn();
+
+  const start = () => streamCursorRows('t1', 7, controller.signal, onPage);
+  const page = (rows: string[][], done: boolean, result = true) => ({ data: { result, body: { rows, done } } });
+
+  beforeEach(() => {
+    stream = { send: vi.fn(), close: vi.fn() };
+    vi.mocked(JSONStream).mockReturnValue(stream as never);
+    controller = new AbortController();
+  });
+
+  it('opens the db-fetch-rows stream, asks for all rows and resolves true after the last page', async () => {
+    const promise = start();
+    expect(JSONStream).toHaveBeenCalledWith('db-fetch-rows');
+    stream.onopen?.();
+    expect(stream.send).toHaveBeenCalledWith({ tabId: 't1', cursorId: 7, all: true });
+
+    stream.onmessage?.(page([['1']], false));
+    stream.onmessage?.(page([['2']], true));
+
+    await expect(promise).resolves.toBe(true);
+    expect(onPage.mock.calls).toEqual([[{ rows: [['1']], done: false }], [{ rows: [['2']], done: true }]]);
+    expect(stream.send).toHaveBeenLastCalledWith({ type: 'ack' });
+    expect(showOutputMessages).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a failed output', { data: { result: false, body: null } }],
+    ['an output without body', { data: { result: true, body: null } }],
+  ])('closes and resolves false on %s', async (_n, message) => {
+    const promise = start();
+    stream.onmessage?.(message);
+    await expect(promise).resolves.toBe(false);
+    expect(stream.close).toHaveBeenCalled();
+    expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an Error', new Error('bad page'), 'bad page'],
+    ['a non-Error', 'oops', 'oops'],
+  ])('rejects when onPage throws %s', async (_n, thrown, message) => {
+    onPage.mockImplementation(() => {
+      throw thrown;
+    });
+    const promise = start();
+    stream.onmessage?.(page([['1']], false));
+    await expect(promise).rejects.toThrow(message);
+    expect(stream.close).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an Error', new Error('ack failed'), 'ack failed'],
+    ['a non-Error', 'nope', 'nope'],
+  ])('rejects when the ack throws %s', async (_n, thrown, message) => {
+    stream.send.mockImplementation(() => {
+      throw thrown;
+    });
+    const promise = start();
+    stream.onmessage?.(page([['1']], true));
+    await expect(promise).rejects.toThrow(message);
+    expect(stream.close).toHaveBeenCalled();
+  });
+
+  it('rejects when the stream closes before the last page, and when it errors', async () => {
+    const closed = start();
+    stream.onclose?.();
+    await expect(closed).rejects.toThrow('closed before all rows arrived');
+
+    const failed = start();
+    stream.onerror?.();
+    await expect(failed).rejects.toThrow('Rows stream failed');
+  });
+
+  it('ignores a close after it already finished', async () => {
+    const promise = start();
+    stream.onmessage?.(page([['1']], true));
+    await expect(promise).resolves.toBe(true);
+    stream.onclose?.();
+    stream.onerror?.();
+  });
+
+  it('resolves false and closes when aborted while streaming', async () => {
+    const promise = start();
+    controller.abort();
+    await expect(promise).resolves.toBe(false);
+    expect(stream.close).toHaveBeenCalled();
+  });
+
+  it('does not send anything when the stream opens or closes after an abort', async () => {
+    const promise = start();
+    controller.abort();
+    await expect(promise).resolves.toBe(false);
+
+    stream.onopen?.();
+    stream.onclose?.();
+
+    expect(stream.send).not.toHaveBeenCalled();
+  });
+
+  it('resolves false at once when the signal is already aborted', async () => {
+    controller.abort();
+    await expect(start()).resolves.toBe(false);
+    expect(stream.close).toHaveBeenCalled();
   });
 });

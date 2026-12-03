@@ -1,0 +1,8 @@
+/* Chấm tròn "chưa lưu": làm tròn theo bội 2 px để đều ở mọi cỡ giao diện và DPI. */
+.unsaved {
+  flex-shrink: 0;
+  width: round(nearest, 0.5rem, 2px);
+  height: round(nearest, 0.5rem, 2px);
+  border-radius: 50%;
+  background-color: var(--mantine-color-orange-6);
+}

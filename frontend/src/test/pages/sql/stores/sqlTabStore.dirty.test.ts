@@ -14,9 +14,9 @@ const ids = () => Object.keys(store().tabList);
 const confirmMock = vi.mocked(ConfirmModal.show);
 const callIPCMock = vi.mocked(callIPC);
 
-/** A table tab with uncommitted changes, plus the first SQL tab. */
+/** Một tab bảng có thay đổi chưa lưu, cùng với tab SQL đầu tiên. */
 const openDirty = () => {
-  store().openTableTab('p1', 'main', 'users');
+  store().openTableTab('p1', null, 'main', 'users');
   const tab = store().activeTab as string;
   setTableDirty(tab, true);
   return tab;
@@ -94,7 +94,7 @@ describe('sqlTabStore closeTab with uncommitted row changes', () => {
 
   it('closes a clean tab at once without asking (as before)', () => {
     const [sql] = ids();
-    store().openTableTab('p1', 'main', 'clean');
+    store().openTableTab('p1', null, 'main', 'clean');
     const tab = store().activeTab as string;
 
     store().closeTab(tab);

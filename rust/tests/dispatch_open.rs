@@ -34,7 +34,7 @@ fn message(resp: &Value) -> &str {
     resp["error"]["message"].as_str().unwrap()
 }
 
-// ---- open: driver lạ / thiếu host / chưa cài ----
+// ---- mở: trình điều khiển lạ / thiếu host / chưa cài ----
 
 #[test]
 fn unknown_driver_names_are_invalid_request() {
@@ -197,6 +197,7 @@ fn missing_required_field_names_the_field_with_line_and_column() {
     for method in [
         "close",
         "schemaTree",
+        "listDatabases",
         "execute",
         "fetch",
         "tableInfo",
@@ -395,7 +396,7 @@ fn bad_port_values_are_invalid_request() {
     }
 }
 
-// ---- open SQLite: JSON cũ vẫn chạy, field mạng bị bỏ qua ----
+// ---- mở SQLite: JSON cũ vẫn chạy, các trường mạng bị bỏ qua ----
 
 #[test]
 fn old_sqlite_open_json_still_opens_and_runs() {
@@ -479,7 +480,7 @@ fn bench_timing_fields_follow_the_feature_flag() {
     }
 }
 
-// ---- actor giả của một driver mạng ----
+// ---- actor giả lập của một trình điều khiển mạng ----
 
 /// `Interrupt` giả: đếm số lần bị gọi và đánh thức actor đang chờ (như `sqlite3_interrupt`
 /// làm câu SQL đang chạy dừng lại).
@@ -597,8 +598,9 @@ fn table_params(conn: u64) -> Value {
 }
 
 #[test]
-fn schema_methods_are_rejected_on_non_sqlite_drivers_without_reaching_the_actor() {
-    for driver in NETWORK_DRIVERS {
+fn schema_methods_are_rejected_on_unsupported_drivers_without_reaching_the_actor() {
+    // PostgreSQL nay hỗ trợ cây/thông tin/dòng table nên không nằm trong vòng lặp này.
+    for driver in NETWORK_DRIVERS.into_iter().filter(|d| *d != "postgres") {
         let stub = Stub::new(driver, Behavior::Reply);
         for (method, params) in [
             ("schemaTree", json!({"connId": stub.conn})),
@@ -607,6 +609,7 @@ fn schema_methods_are_rejected_on_non_sqlite_drivers_without_reaching_the_actor(
                 json!({"connId": stub.conn, "schema": "public", "table": "t"}),
             ),
             ("tableRows", table_params(stub.conn)),
+            ("listDatabases", json!({"connId": stub.conn})),
         ] {
             let r = call(method, params);
             assert_eq!(err_code(&r), "invalidRequest", "{driver} {method}");
@@ -618,6 +621,33 @@ fn schema_methods_are_rejected_on_non_sqlite_drivers_without_reaching_the_actor(
         }
         ok(&stub.close());
     }
+}
+
+#[test]
+fn list_databases_is_rejected_on_sqlite_without_reaching_the_actor() {
+    let stub = Stub::new("sqlite", Behavior::Reply);
+    let r = call("listDatabases", json!({"connId": stub.conn}));
+    assert_eq!(err_code(&r), "invalidRequest");
+    assert_eq!(message(&r), "method not supported by driver");
+    ok(&stub.close());
+}
+
+#[test]
+fn schema_methods_and_list_databases_reach_the_actor_for_the_postgres_driver() {
+    let stub = Stub::new("postgres", Behavior::Reply);
+    let r = call("schemaTree", json!({"connId": stub.conn}));
+    assert_eq!(ok(&r)["schemas"], json!([]));
+    // Stub từ chối các lệnh còn lại bằng `cancelled`: chứng tỏ lệnh đã tới actor.
+    let r = call(
+        "tableInfo",
+        json!({"connId": stub.conn, "schema": "public", "table": "t"}),
+    );
+    assert_eq!(err_code(&r), "cancelled");
+    let r = call("tableRows", table_params(stub.conn));
+    assert_eq!(err_code(&r), "cancelled");
+    let r = call("listDatabases", json!({"connId": stub.conn}));
+    assert_eq!(err_code(&r), "cancelled");
+    ok(&stub.close());
 }
 
 #[test]
@@ -653,6 +683,8 @@ fn execute_and_fetch_are_allowed_on_non_sqlite_drivers() {
 fn schema_methods_on_unknown_connection_are_conn_not_found() {
     let r = call("schemaTree", json!({"connId": u64::MAX}));
     assert_eq!(err_code(&r), "connNotFound");
+    let r = call("listDatabases", json!({"connId": u64::MAX}));
+    assert_eq!(err_code(&r), "connNotFound");
     let r = call(
         "tableInfo",
         json!({"connId": u64::MAX, "schema": "s", "table": "t"}),
@@ -660,7 +692,7 @@ fn schema_methods_on_unknown_connection_are_conn_not_found() {
     assert_eq!(err_code(&r), "connNotFound");
 }
 
-// ---- hợp đồng huỷ qua FFI với driver mạng giả ----
+// ---- hợp đồng hủy qua FFI với trình điều khiển mạng giả ----
 
 #[test]
 fn cancel_of_a_running_request_returns_cancelled_and_interrupts_once() {

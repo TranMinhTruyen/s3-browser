@@ -12,6 +12,7 @@ fn held(stale: &StaleFlag) -> Held<'static> {
         eof: false,
         next_meta: None,
         pending_error: None,
+        peeked: None,
         first_row_at: None,
         stale: stale.clone(),
         lost: StaleFlag::default(),

@@ -15,12 +15,15 @@
       "password": "密碼（選填）",
       "sslMode": "SSL 模式",
       "filePath": "資料庫檔案路徑",
-      "readOnly": "以唯讀方式開啟"
+      "readOnly": "以唯讀方式開啟",
+      "caFile": "CA 憑證檔案"
     },
     "description": {
       "readOnly": "所有變更都會被拒絕，因此檔案不會被修改。",
       "disconnectToEdit": "請先中斷連線，再修改檔案路徑、唯讀模式和資料庫類型。",
-      "keepPassword": "留空則保留已儲存的密碼。"
+      "keepPassword": "留空則保留已儲存的密碼。",
+      "database": "用於登入的資料庫，連線時會自動開啟。留空則使用 postgres。",
+      "caFile": "留空則使用 Windows 憑證存放區。"
     },
     "sslMode": {
       "disable": "停用",

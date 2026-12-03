@@ -5,17 +5,34 @@
 Mọi thay đổi đáng chú ý của dự án được ghi trong file này.
 Định dạng dựa theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Chưa phát hành]
+## [1.1.0-beta.20] - 2026-12-02
 
 ### Thêm mới
 
 - Tab **Dữ liệu** của bảng giờ sửa được ngay trên lưới: sửa ô (hoặc **Đặt NULL**), **Thêm dòng**, **Xoá dòng** / khôi phục dòng, và **Rollback** để bỏ mọi thay đổi đang chờ. Dòng đã sửa, dòng mới và dòng sẽ xoá được đánh dấu, ô đếm số dòng đã thay đổi cho biết số lượng. Chưa lưu được xuống cơ sở dữ liệu (**Commit** chưa hỗ trợ nên nút bị khoá). Đóng tab bảng, ngắt kết nối hay xoá hồ sơ khi còn thay đổi chưa lưu sẽ hỏi xác nhận.
 - **Vừa dữ liệu**, **Sao chép** và **Sao chép kèm tên cột** trong lưới Dữ liệu và lưới kết quả SQL.
 - **Lấy toàn bộ dữ liệu** ở tab Dữ liệu đọc hết các dòng còn lại trong một lần; bỏ tick để dừng. Nhãn **Số dòng đã tải** cho biết số dòng đã tải, nút **Làm mới** tải lại trang đầu (và bỏ tick Lấy toàn bộ dữ liệu).
+- Hồ sơ **PostgreSQL** giờ kết nối thật: máy chủ, cổng, cơ sở dữ liệu đăng nhập (không bắt buộc, để trống là `postgres`), người dùng và chế độ TLS kèm tệp CA tuỳ chọn. Cây đối tượng, cấu trúc bảng và dữ liệu lấy từ máy chủ; bỏ dữ liệu mẫu.
+- Cây của hồ sơ PostgreSQL liệt kê mọi cơ sở dữ liệu trên máy chủ (ẩn template và cơ sở dữ liệu không cho kết nối). Nhấp đúp hoặc **Mở cơ sở dữ liệu** mở cơ sở dữ liệu bằng kết nối riêng và tải các schema; **Đóng cơ sở dữ liệu** đóng lại. Lỗi khi mở một cơ sở dữ liệu không ngắt kết nối cả hồ sơ.
+- Thanh công cụ tab SQL có ô chọn cơ sở dữ liệu. Tab SQL và tab bảng chạy trên cơ sở dữ liệu của tab, và workspace ghi nhớ lựa chọn này.
+- **Mở**, **Lưu** và **Lưu thành** tệp `.sql` trong tab SQL (**Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S**). Mỗi tệp mở trong một tab riêng mang tên tệp; tệp lớn hơn 10 MB bị từ chối, tệp đã mở thì chỉ chuyển tới tab đó. Ở chế độ SQL, thả tệp `.sql` vào bất kỳ đâu trong cửa sổ cũng mở được; tệp khác bị bỏ qua.
+- Encoding của tệp được tự dò (UTF-8 có hoặc không BOM, UTF-16, Shift_JIS, EUC-JP, GBK, Big5, windows-1252, windows-1258) và hiện trên tab. **Mở lại với encoding** và **Lưu với encoding** đổi encoding, lựa chọn được nhớ theo từng tệp. Ký tự không lưu được trong encoding của tệp không bao giờ bị bỏ: ứng dụng gợi ý lưu thành tệp mới UTF-8.
+- Tab có thay đổi chưa lưu ra tệp được đánh dấu, đóng tab sẽ hỏi **Lưu** / **Không lưu** / Huỷ. Khi lưu, ứng dụng kiểm tra tệp có bị chương trình khác sửa hay xoá không và hỏi trước khi ghi đè. Tệp đã mở được nhớ cùng workspace; nếu lúc khởi động tệp không còn, tab giữ nội dung cuối.
+
+### Thay đổi
+
+- Bộ cài và bản portable có thêm `s3b_file.dll`, thư viện native đọc và ghi tệp `.sql`.
+
+### Sửa lỗi
+
+- Secret key, mật khẩu cơ sở dữ liệu và các giá trị khác gửi xuống backend từng bị ghi ra console và `app.log`. Tham số và kết quả của lời gọi không còn được ghi log.
+- Mở hai bảng cùng lúc có thể làm một bảng bị huỷ với thông báo "request cancelled".
 
 ### Vấn đề đã biết
 
 - Chưa lưu được thay đổi của bảng (nút Commit bị khoá).
+- MySQL, MariaDB, SQL Server, MongoDB và Redis chưa được nối với giao diện.
+- Các bản dịch mới (tiếng Việt, Nhật, Trung giản thể và phồn thể, Nga, Đức) chưa được người bản ngữ duyệt.
 
 ## [1.1.0-beta.19] - 2026-11-22
 

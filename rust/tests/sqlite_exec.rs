@@ -1,4 +1,4 @@
-//! N2: driver SQLite (open/close/execute/fetch/cancel).
+//! N2: trình điều khiển SQLite (mở/đóng/thực thi/lấy dữ liệu/hủy).
 
 mod common;
 
@@ -12,7 +12,7 @@ fn rows(st: &Value) -> &Vec<Value> {
     st["rows"].as_array().unwrap()
 }
 
-// ---------- open / close ----------
+// ---------- mở / đóng ----------
 
 #[test]
 fn open_existing_temp_file() {
@@ -107,7 +107,7 @@ fn close_with_open_cursor() {
     assert_eq!(err_code(&exec(c, "SELECT 1")), "connNotFound");
 }
 
-// ---------- paging ----------
+// ---------- phân trang ----------
 
 #[test]
 fn select_1201_rows_pages() {
@@ -139,16 +139,13 @@ fn select_1201_rows_pages() {
 }
 
 #[test]
-fn page_exactly_full_then_empty_done() {
+fn page_exactly_full_is_done_without_cursor() {
     let db = Db::new();
     let r = db.exec(&series(500));
     let st = &statements(&r)[0];
     assert_eq!(rows(st).len(), 500);
-    assert_eq!(st["done"], false);
-    let cur = st["cursorId"].as_u64().unwrap();
-    let f = fetch(db.conn, cur);
-    assert_eq!(ok(&f)["rows"], json!([]));
-    assert_eq!(ok(&f)["done"], true);
+    assert_eq!(st["done"], true);
+    assert!(st.get("cursorId").is_none());
 }
 
 #[test]
@@ -170,7 +167,7 @@ fn page_size_zero_behaves_as_one() {
     assert_eq!(rows(&statements(&r)[0]).len(), 1);
 }
 
-// ---------- affected / DDL / multi ----------
+// ---------- số hàng bị ảnh hưởng / DDL / nhiều câu ----------
 
 #[test]
 fn rows_affected_and_ddl() {

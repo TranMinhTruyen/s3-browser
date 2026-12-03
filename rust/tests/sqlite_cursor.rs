@@ -116,8 +116,8 @@ fn pages_are_contiguous_and_complete() {
             break;
         }
     }
-    // 2500 dòng = 5 trang đầy; trang thứ 6 rỗng + done (hợp đồng cũ).
-    assert_eq!(pages, 6);
+    // 2500 dòng = 5 trang đầy; trang cuối đầy báo done nhờ đọc trước, không còn trang rỗng.
+    assert_eq!(pages, 5);
     let expect: Vec<String> = (1..=2500).map(|n: u32| n.to_string()).collect();
     assert_eq!(all, expect);
 }
@@ -183,6 +183,74 @@ fn error_in_non_last_select_stops_following_statements() {
     assert_eq!(st.len(), 2);
     assert_eq!(st[0]["kind"], "rows");
     assert_eq!(st[1]["error"]["code"], "sqlError");
+}
+
+#[test]
+fn page_size_plus_one_row_puts_the_peeked_row_first_on_page_two() {
+    let db = Db::new();
+    let r = exec_page(db.conn, &series(6), 5, MAX_BYTES);
+    let st = &statements(&r)[0];
+    assert_eq!(rows(st).len(), 5);
+    assert_eq!(rows(st)[4], json!(["5"]));
+    assert_eq!(st["done"], false);
+    let cur = st["cursorId"].as_u64().unwrap();
+    let f = fetch_page(db.conn, cur, 5, MAX_BYTES);
+    assert_eq!(ok(&f)["rows"], json!([["6"]]));
+    assert_eq!(ok(&f)["done"], true);
+    assert_eq!(err_code(&fetch(db.conn, cur)), "cursorNotFound");
+}
+
+#[test]
+fn fetching_a_multiple_of_page_size_has_no_empty_trailing_page() {
+    let db = Db::new();
+    let r = exec_page(db.conn, &series(1000), 100, MAX_BYTES);
+    let st = &statements(&r)[0];
+    let cur = st["cursorId"].as_u64().unwrap();
+    let mut pages: Vec<Vec<Value>> = vec![rows(st).clone()];
+    let mut done = st["done"] == true;
+    while !done {
+        let f = fetch_page(db.conn, cur, 100, MAX_BYTES);
+        pages.push(ok(&f)["rows"].as_array().unwrap().clone());
+        done = ok(&f)["done"] == true;
+    }
+    assert_eq!(pages.len(), 10);
+    assert!(pages.iter().all(|p| p.len() == 100));
+    let all: Vec<String> = pages
+        .iter()
+        .flatten()
+        .map(|r| r[0].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(all, (1..=1000).map(|n| n.to_string()).collect::<Vec<_>>());
+}
+
+#[test]
+fn peeked_row_counts_its_bytes_on_the_next_page() {
+    let db = Db::new();
+    // Mỗi dòng đúng 10 byte, ngưỡng 20: 2 dòng/trang, dòng đọc trước tính ở trang sau.
+    let sql = format!("SELECT printf('%010d', x) FROM ({})", series(5));
+    let r = exec_page(db.conn, &sql, PAGE, 20);
+    let st = &statements(&r)[0];
+    let cur = st["cursorId"].as_u64().unwrap();
+    let mut sizes = vec![rows(st).len()];
+    loop {
+        let f = fetch_page(db.conn, cur, PAGE, 20);
+        sizes.push(ok(&f)["rows"].as_array().unwrap().len());
+        if ok(&f)["done"] == true {
+            break;
+        }
+    }
+    assert_eq!(sizes, [2, 2, 1]);
+}
+
+#[test]
+fn error_on_the_peeked_row_is_deferred_to_the_next_fetch() {
+    let db = Db::new();
+    // pageSize 1: dòng 1 đầy trang, lỗi overflow ở dòng 2 gặp lúc đọc trước nên chưa báo.
+    let r = exec_page(db.conn, OVERFLOW_AT_ROW_2, 1, MAX_BYTES);
+    let st = &statements(&r)[0];
+    assert!(st.get("error").is_none(), "{st}");
+    assert_eq!(rows(st), &vec![json!(["1"])]);
+    assert_eq!(st["done"], false);
 }
 
 #[test]
@@ -289,7 +357,7 @@ fn pragma_with_and_without_columns() {
     assert_eq!(st[1]["rows"], json!([["5"]]));
 }
 
-// ---------- cursor / hold ----------
+// ---------- cursor / giữ ----------
 
 #[test]
 fn wrong_cursor_id_does_not_disturb_sequence() {
@@ -365,7 +433,7 @@ fn cancel_during_fetch_drops_cursor() {
     assert_eq!(rows(&statements(&db.exec("SELECT 8"))[0])[0], json!(["8"]));
 }
 
-// ---------- đóng connection khi còn cursor ----------
+// ---------- đóng kết nối khi còn cursor ----------
 
 #[test]
 fn close_with_open_cursor_releases_file_and_reopens() {
@@ -462,7 +530,7 @@ fn json_contract_field_names() {
     };
     let with_timing = |base: &[&'static str]| set(&[base, timing].concat());
 
-    // rows + cursor
+    // các hàng + cursor
     let r = db.exec(&series(600));
     let st = &statements(&r)[0];
     assert_eq!(
@@ -481,7 +549,7 @@ fn json_contract_field_names() {
     assert_eq!(keys(&st["columns"][0]), set(&["name", "type"]));
     let cur = st["cursorId"].as_u64().unwrap();
 
-    // fetch
+    // lấy dữ liệu
     let f = fetch(db.conn, cur);
     assert_eq!(keys(ok(&f)), set(&["rows", "done"]));
 
@@ -516,7 +584,7 @@ fn json_contract_field_names() {
         ])
     );
 
-    // affected
+    // số hàng bị ảnh hưởng
     let r = db.exec("INSERT INTO t VALUES(1)");
     assert_eq!(
         keys(&statements(&r)[0]),
@@ -683,8 +751,8 @@ fn max_page_bytes_counts_utf8_bytes_of_every_column_and_skips_null() {
     let db = Db::new();
     // Mỗi dòng: 'é' (2 byte) + 12345 (5 byte) + NULL (0) = 7 byte; dừng khi tổng >= ngưỡng.
     let sql = format!("SELECT 'é', 12345, NULL FROM ({})", series(10));
-    // Ngưỡng 70 bằng đúng tổng 10 dòng: trang dừng ngay khi chạm ngưỡng nên chưa thấy hết dòng
-    // (done = false); chỉ ngưỡng 71 mới đọc tiếp tới lúc `step` báo hết.
+    // Ngưỡng 70 bằng đúng tổng 10 dòng: trang chạm ngưỡng ở dòng cuối, đọc trước thấy hết
+    // dòng nên done = true (như ngưỡng 71).
     for (max_bytes, expect, done) in [
         (0, 1, false),
         (1, 1, false),
@@ -692,7 +760,7 @@ fn max_page_bytes_counts_utf8_bytes_of_every_column_and_skips_null() {
         (8, 2, false),
         (14, 2, false),
         (15, 3, false),
-        (70, 10, false),
+        (70, 10, true),
         (71, 10, true),
     ] {
         let r = exec_page(db.conn, &sql, PAGE, max_bytes);
@@ -831,7 +899,7 @@ fn runtime_error_in_later_page_drops_page_and_cursor() {
     assert_eq!(rows(&statements(&db.exec("SELECT 9"))[0])[0], json!(["9"]));
 }
 
-// ---------- bổ sung: nhiều câu, câu không trả dòng, connection chỉ đọc ----------
+// ---------- bổ sung: nhiều câu, câu không trả dòng, kết nối chỉ đọc ----------
 
 #[test]
 fn mixed_statements_in_one_script() {
@@ -1003,7 +1071,7 @@ fn cancelled_fetch_does_not_affect_next_request_on_same_connection() {
     );
 }
 
-// ---------- huỷ đua với lúc request vừa xong (B1) ----------
+// ---------- hủy đua với lúc yêu cầu vừa xong (B1) ----------
 
 /// Gọi `method` trong khi thread khác spam `s3b_cancel(id)` cho tới khi gọi xong, để `cancel` có
 /// cơ hội rơi vào mọi pha của request (xếp hàng, đang đọc, vừa đọc xong, vừa trả lời).

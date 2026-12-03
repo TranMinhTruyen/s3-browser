@@ -1,4 +1,9 @@
-import { GetSchemaTree } from '@wails/S3Browser/internal/handlers/dbhandler';
+import {
+  CloseDatabase,
+  GetSchemaTree,
+  ListDatabases,
+  OpenDatabase,
+} from '@wails/S3Browser/internal/handlers/dbhandler';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
@@ -6,7 +11,12 @@ import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
-vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({ GetSchemaTree: vi.fn() }));
+vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
+  GetSchemaTree: vi.fn(),
+  ListDatabases: vi.fn(),
+  OpenDatabase: vi.fn(),
+  CloseDatabase: vi.fn(),
+}));
 
 const callIPCMock = vi.mocked(callIPC);
 const tree = () => useDbTreeStore.getState();
@@ -15,7 +25,7 @@ const SEP = '\u001f';
 const mainSchema = { name: 'main', tables: ['users'], views: ['v1'], indexes: [], triggers: [] };
 const TOP = `s1${SEP}${SEP}main`;
 
-/** A GetSchemaTree call that settles when the test says so. */
+/** Lời gọi GetSchemaTree chỉ hoàn tất khi kiểm thử cho phép. */
 const deferred = () => {
   let resolve!: (value: unknown) => void;
   let signal!: AbortSignal;
@@ -61,7 +71,7 @@ describe('openProfile', () => {
     const pending = tree().openProfile('s1');
 
     expect(tree().opened.s1).toBe(true);
-    expect(tree().trees.s1).toEqual({ status: 'loading', nodes: [], tableNames: [] });
+    expect(tree().trees.s1).toEqual({ status: 'loading', nodes: [], tableNames: [], databases: [], dbs: {} });
 
     call.resolve({ schemas: [mainSchema] });
     await pending;
@@ -76,24 +86,6 @@ describe('openProfile', () => {
     expect(tree().expanded[TOP]).toBe(true);
   });
 
-  it('puts a database node on top for PostgreSQL (mock data, no backend call)', async () => {
-    await tree().openProfile('pg');
-
-    const nodes = tree().trees.pg?.nodes ?? [];
-    expect(nodes.map(n => n.label)).toEqual(['app']);
-    expect(nodes[0].children?.map(n => n.label)).toEqual(['public', 'sales']);
-    expect(tree().expanded[nodes[0].value]).toBe(true);
-    expect(callIPCMock).not.toHaveBeenCalled();
-  });
-
-  it('uses an empty database name when the PostgreSQL profile has none', async () => {
-    useDbProfileStore.setState({
-      dbProfiles: toProfileMap(pgProfile('pg', { isConnected: true, config: {} as never })),
-    });
-    await tree().openProfile('pg');
-    expect(tree().trees.pg?.nodes.map(n => n.label)).toEqual(['']);
-  });
-
   it('does not load again when the tree is ready, even after closing and opening', async () => {
     await tree().openProfile('s1');
     tree().closeProfile('s1');
@@ -106,7 +98,7 @@ describe('openProfile', () => {
   it('keeps a failed load as an error with no nodes, and retries it on the next open', async () => {
     callIPCMock.mockResolvedValueOnce(null);
     await tree().openProfile('s1');
-    expect(tree().trees.s1).toEqual({ status: 'error', nodes: [], tableNames: [] });
+    expect(tree().trees.s1).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
 
     await tree().openProfile('s1');
     expect(callIPCMock).toHaveBeenCalledTimes(2);
@@ -246,5 +238,460 @@ describe('reset', () => {
 
     expect(invalidateLoads).toHaveBeenCalledWith('dbTree');
     expect(tree()).toMatchObject({ opened: {}, trees: {}, expanded: {}, selected: null });
+  });
+});
+
+describe('PostgreSQL tree', () => {
+  const schemaOf = (table: string) => ({ name: 'public', tables: [table], views: [], indexes: [], triggers: [] });
+  const PG_APP = `pg${SEP}app`;
+  const PG_SALES = `pg${SEP}sales`;
+
+  type Options = { signal?: AbortSignal; showMessage?: boolean };
+  type Handler = (database: string, options: Options) => unknown;
+  type Handlers = Partial<Record<'list' | 'open' | 'close' | 'schema', Handler>>;
+
+  /** Gắn handler cho từng binding PostgreSQL; mặc định mọi lời gọi thành công. */
+  const route = (handlers: Handlers = {}) => {
+    const table: [unknown, Handler | undefined, unknown][] = [
+      [ListDatabases, handlers.list, { databases: ['sales', 'app'] }],
+      [OpenDatabase, handlers.open, true],
+      [CloseDatabase, handlers.close, true],
+      [GetSchemaTree, handlers.schema, { schemas: [schemaOf('orders')] }],
+    ];
+    callIPCMock.mockImplementation(((binding: unknown, args: { database?: string }[], options: Options) => {
+      const [, handler, fallback] = table.find(([fn]) => fn === binding) ?? [];
+      return Promise.resolve(handler ? handler(args[0]?.database ?? '', options) : fallback);
+    }) as never);
+  };
+  /** Chặn lời gọi của `sales` cho tới khi `release` được gọi; database khác đi thẳng. */
+  const hold = (fallback: unknown) => {
+    const held: { release: (value: unknown) => void; signal?: AbortSignal } = { release: () => {} };
+    const handler: Handler = (database, options) => {
+      if (database !== 'sales') return fallback;
+      held.signal = options.signal;
+      return new Promise(resolve => {
+        held.release = resolve;
+      });
+    };
+    return { held, handler };
+  };
+  const callsOf = (binding: unknown, database?: string) =>
+    callIPCMock.mock.calls.filter(
+      ([fn, args]) =>
+        fn === binding && (database === undefined || (args as { database?: string }[])[0]?.database === database)
+    );
+  const nodeState = (label: string) =>
+    (tree().trees.pg?.nodes.find(n => n.label === label)?.nodeProps as { state: string } | undefined)?.state;
+  const openPg = async () => {
+    await tree().openProfile('pg');
+    await vi.waitFor(() => expect(tree().trees.pg?.dbs.app?.status).toBe('ready'));
+  };
+
+  it('lists the databases, then opens the login database and loads its schemas', async () => {
+    route();
+    await openPg();
+
+    expect(callIPCMock).toHaveBeenCalledWith(ListDatabases, [{ profileId: 'pg' }], {
+      signal: expect.any(AbortSignal),
+      scope: 'dbTree/load/pg',
+    });
+    expect(callIPCMock).toHaveBeenCalledWith(OpenDatabase, [{ profileId: 'pg', database: 'app' }], {
+      signal: expect.any(AbortSignal),
+      scope: `dbTree/load/${PG_APP}`,
+    });
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'pg', database: 'app' }], {
+      signal: expect.any(AbortSignal),
+      scope: `dbTree/load/${PG_APP}`,
+    });
+    expect(tree().trees.pg?.status).toBe('ready');
+    expect(tree().trees.pg?.databases).toEqual(['app', 'sales']);
+    expect(tree().trees.pg?.nodes.map(n => n.label)).toEqual(['app', 'sales']);
+    expect(nodeState('app')).toBe('ready');
+    expect(nodeState('sales')).toBe('closed');
+    expect(tree().trees.pg?.nodes[1].children).toBeUndefined();
+    expect(tree().trees.pg?.dbs.app?.tableNames).toEqual(['orders']);
+    expect(tree().expanded[PG_APP]).toBe(true);
+    expect(callsOf(OpenDatabase)).toHaveLength(1);
+  });
+
+  it('shows the login database even when the server list does not contain it', async () => {
+    route({ list: () => ({ databases: ['sales'] }) });
+    await openPg();
+    expect(tree().trees.pg?.databases).toEqual(['app', 'sales']);
+  });
+
+  it('falls back to the postgres database when the profile has none, and to an empty list', async () => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(pgProfile('pg', { isConnected: true, config: {} as never })),
+    });
+    route({ list: () => ({}) });
+    await tree().openProfile('pg');
+    await vi.waitFor(() => expect(tree().trees.pg?.dbs.postgres?.status).toBe('ready'));
+    expect(tree().trees.pg?.databases).toEqual(['postgres']);
+  });
+
+  it('shows an error without nodes when ListDatabases fails, and retries on the next open', async () => {
+    route({ list: () => null });
+    await tree().openProfile('pg');
+    expect(tree().trees.pg).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
+    expect(callsOf(OpenDatabase)).toHaveLength(0);
+
+    route();
+    await openPg();
+    expect(tree().trees.pg?.status).toBe('ready');
+  });
+
+  it('ignores the listing when the profile was dropped while loading', async () => {
+    const { held, handler } = hold(null);
+    route({ list: (_d, o) => handler('sales', o) });
+    const pending = tree().openProfile('pg');
+    tree().dropProfile('pg');
+    held.release({ databases: ['app'] });
+    await pending;
+
+    expect(held.signal?.aborted).toBe(true);
+    expect(tree().trees.pg).toBeUndefined();
+    expect(callsOf(OpenDatabase)).toHaveLength(0);
+  });
+
+  it('writes nothing when the tree was removed before the listing came back', async () => {
+    const { held, handler } = hold(null);
+    route({ list: (_d, o) => handler('sales', o) });
+    const pending = tree().openProfile('pg');
+    useDbTreeStore.setState({ trees: {} });
+    held.release({ databases: ['app'] });
+    await pending;
+
+    expect(tree().trees.pg).toBeUndefined();
+  });
+
+  describe('openDatabase', () => {
+    it('opens a closed database: loading first, then ready with its schemas expanded', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler });
+      await openPg();
+
+      const pending = tree().openDatabase('pg', 'sales');
+      expect(nodeState('sales')).toBe('loading');
+      held.release(true);
+
+      expect(await pending).toBe(true);
+      expect(nodeState('sales')).toBe('ready');
+      expect(tree().expanded[PG_SALES]).toBe(true);
+      expect(callIPCMock).toHaveBeenCalledWith(OpenDatabase, [{ profileId: 'pg', database: 'sales' }], {
+        signal: expect.any(AbortSignal),
+        scope: `dbTree/load/${PG_SALES}`,
+      });
+    });
+
+    it('does not call the backend twice while a database is loading or after it is ready', async () => {
+      route();
+      await openPg();
+      const first = tree().openDatabase('pg', 'sales');
+      expect(await tree().openDatabase('pg', 'sales')).toBe(false);
+      expect(await first).toBe(true);
+      expect(await tree().openDatabase('pg', 'sales')).toBe(true);
+      expect(callsOf(OpenDatabase, 'sales')).toHaveLength(1);
+    });
+
+    it.each([
+      ['an unknown profile', 'nope'],
+      ['a disconnected profile', 'off'],
+      ['a profile without a tree yet', 'pg'],
+    ])('resolves false for %s without calling the backend', async (_n, id) => {
+      expect(await tree().openDatabase(id, 'sales')).toBe(false);
+      expect(callIPCMock).not.toHaveBeenCalled();
+    });
+
+    it('returns the database to closed when OpenDatabase fails', async () => {
+      route({ open: database => (database === 'sales' ? null : true) });
+      await openPg();
+
+      expect(await tree().openDatabase('pg', 'sales')).toBe(false);
+
+      expect(nodeState('sales')).toBe('closed');
+      expect(tree().trees.pg?.dbs.sales).toBeUndefined();
+      expect(callsOf(GetSchemaTree, 'sales')).toHaveLength(0);
+    });
+
+    it('closes the database in the backend, silently, when its schemas fail to load', async () => {
+      route({ schema: database => (database === 'sales' ? null : { schemas: [] }) });
+      await openPg();
+
+      expect(await tree().openDatabase('pg', 'sales')).toBe(false);
+
+      expect(callIPCMock).toHaveBeenCalledWith(CloseDatabase, [{ profileId: 'pg', database: 'sales' }], {
+        showMessage: false,
+      });
+      expect(nodeState('sales')).toBe('closed');
+    });
+
+    it('ignores the result when the database load was aborted by a drop', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler });
+      await openPg();
+
+      const pending = tree().openDatabase('pg', 'sales');
+      tree().dropProfile('pg');
+      held.release(true);
+
+      expect(await pending).toBe(false);
+      expect(tree().trees.pg).toBeUndefined();
+      expect(callsOf(GetSchemaTree, 'sales')).toHaveLength(0);
+    });
+
+    it('ignores the schemas when the load was aborted by a reset', async () => {
+      const { held, handler } = hold({ schemas: [] });
+      route({ schema: handler });
+      await openPg();
+
+      const pending = tree().openDatabase('pg', 'sales');
+      await vi.waitFor(() => expect(held.signal).toBeDefined());
+      tree().reset();
+      held.release({ schemas: [schemaOf('x')] });
+
+      expect(await pending).toBe(false);
+      expect(tree().trees).toEqual({});
+    });
+
+    it('drops the schemas of a database whose tree was removed meanwhile', async () => {
+      const { held, handler } = hold({ schemas: [] });
+      route({ schema: handler });
+      await openPg();
+
+      const pending = tree().openDatabase('pg', 'sales');
+      await vi.waitFor(() => expect(held.signal).toBeDefined());
+      useDbTreeStore.setState({ trees: {} });
+      held.release({ schemas: [schemaOf('x')] });
+
+      expect(await pending).toBe(true);
+      expect(tree().trees).toEqual({});
+    });
+
+    it('writes nothing when the tree was removed before OpenDatabase came back with a failure', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler });
+      await openPg();
+
+      const pending = tree().openDatabase('pg', 'sales');
+      useDbTreeStore.setState({ trees: {} });
+      held.release(null);
+
+      expect(await pending).toBe(false);
+      expect(tree().trees).toEqual({});
+    });
+
+    it('writes nothing when the tree was removed while opening', async () => {
+      route();
+      await openPg();
+      const state = useDbTreeStore.setState;
+      const pending = tree().openDatabase('pg', 'sales');
+      state({ trees: {} });
+      await pending;
+      expect(tree().trees).toEqual({});
+    });
+  });
+
+  describe('closeDatabase', () => {
+    it('keeps the node reference of another ready database when this one changes state', async () => {
+      route();
+      await openPg();
+      const appNode = () => tree().trees.pg?.nodes.find(n => n.label === 'app');
+      const before = appNode();
+
+      await tree().openDatabase('pg', 'sales');
+      expect(appNode()).toBe(before);
+
+      await tree().closeDatabase('pg', 'sales');
+      expect(appNode()).toBe(before);
+      expect(nodeState('sales')).toBe('closed');
+    });
+
+    it('empties the database node and forgets its expanded and selected nodes', async () => {
+      route();
+      await openPg();
+      const schemaValue = `${PG_APP}${SEP}public`;
+      tree().toggleNode(schemaValue);
+      tree().selectNode(`${schemaValue}${SEP}tables`);
+
+      expect(await tree().closeDatabase('pg', 'app')).toBe(true);
+
+      expect(callIPCMock).toHaveBeenCalledWith(CloseDatabase, [{ profileId: 'pg', database: 'app' }]);
+      expect(nodeState('app')).toBe('closed');
+      expect(tree().trees.pg?.nodes[0].children).toBeUndefined();
+      expect(tree().trees.pg?.dbs.app).toBeUndefined();
+      expect(tree().expanded[PG_APP]).toBeUndefined();
+      expect(tree().expanded[schemaValue]).toBeUndefined();
+      expect(tree().selected).toBeNull();
+    });
+
+    it('also clears the selection when it is the database node, and keeps another database selection', async () => {
+      route();
+      await openPg();
+      tree().selectNode(PG_APP);
+      await tree().closeDatabase('pg', 'app');
+      expect(tree().selected).toBeNull();
+
+      tree().selectNode(PG_SALES);
+      await tree().closeDatabase('pg', 'app');
+      expect(tree().selected).toBe(PG_SALES);
+    });
+
+    it('keeps everything when CloseDatabase fails', async () => {
+      route();
+      await openPg();
+      route({ close: () => null });
+
+      expect(await tree().closeDatabase('pg', 'app')).toBe(false);
+
+      expect(nodeState('app')).toBe('ready');
+      expect(tree().expanded[PG_APP]).toBe(true);
+    });
+
+    it('aborts the load of a database that is still opening', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler });
+      await openPg();
+      void tree().openDatabase('pg', 'sales');
+      await vi.waitFor(() => expect(held.signal).toBeDefined());
+
+      expect(await tree().closeDatabase('pg', 'sales')).toBe(true);
+
+      expect(held.signal?.aborted).toBe(true);
+      expect(nodeState('sales')).toBe('closed');
+    });
+
+    it('drops the entry of a database still loading when CloseDatabase fails, so it returns to closed', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler, close: () => null });
+      await openPg();
+      void tree().openDatabase('pg', 'sales');
+      await vi.waitFor(() => expect(tree().trees.pg?.dbs.sales?.status).toBe('loading'));
+      expect(nodeState('sales')).toBe('loading');
+
+      expect(await tree().closeDatabase('pg', 'sales')).toBe(false);
+
+      expect(held.signal?.aborted).toBe(true);
+      expect(tree().trees.pg?.dbs.sales).toBeUndefined();
+      expect(nodeState('sales')).toBe('closed');
+      expect(nodeState('app')).toBe('ready');
+      held.release(null);
+    });
+
+    it('changes nothing when CloseDatabase fails for a ready database', async () => {
+      route();
+      await openPg();
+      await tree().openDatabase('pg', 'sales');
+      const before = tree().trees.pg;
+      route({ close: () => null });
+
+      expect(await tree().closeDatabase('pg', 'sales')).toBe(false);
+
+      expect(tree().trees.pg).toBe(before);
+      expect(nodeState('sales')).toBe('ready');
+    });
+
+    it.each([
+      ['a database without an entry', 'pg', 'hr'],
+      ['a profile without a tree', 'nope', 'sales'],
+    ])('does not fail or change the tree when CloseDatabase fails for %s', async (_n, id, database) => {
+      route();
+      await openPg();
+      route({ close: () => null });
+      const before = tree().trees;
+
+      expect(await tree().closeDatabase(id, database)).toBe(false);
+
+      expect(tree().trees).toEqual(before);
+      expect(tree().trees.nope).toBeUndefined();
+    });
+  });
+
+  describe('refreshProfile', () => {
+    it('keeps the open databases and reloads their schemas without opening them again', async () => {
+      route();
+      await openPg();
+      await tree().openDatabase('pg', 'sales');
+      callIPCMock.mockClear();
+      route({ schema: () => ({ schemas: [schemaOf('fresh')] }), list: () => ({ databases: ['app', 'sales', 'hr'] }) });
+
+      const pending = tree().refreshProfile('pg');
+      expect(tree().trees.pg?.status).toBe('loading');
+      expect(tree().trees.pg?.databases).toEqual(['app', 'sales']);
+      await pending;
+
+      expect(tree().trees.pg?.status).toBe('ready');
+      expect(tree().trees.pg?.databases).toEqual(['app', 'hr', 'sales']);
+      expect(nodeState('hr')).toBe('closed');
+      expect(tree().trees.pg?.dbs.app?.tableNames).toEqual(['fresh']);
+      expect(tree().trees.pg?.dbs.sales?.tableNames).toEqual(['fresh']);
+      expect(callsOf(OpenDatabase)).toHaveLength(0);
+      expect(callsOf(GetSchemaTree)).toHaveLength(2);
+    });
+
+    it('does not reopen the login database the user closed', async () => {
+      route();
+      await openPg();
+      await tree().closeDatabase('pg', 'app');
+      callIPCMock.mockClear();
+
+      await tree().refreshProfile('pg');
+
+      expect(callsOf(OpenDatabase)).toHaveLength(0);
+      expect(nodeState('app')).toBe('closed');
+    });
+
+    it('shows an error when the listing fails, keeping the open databases', async () => {
+      route();
+      await openPg();
+      route({ list: () => null });
+
+      await tree().refreshProfile('pg');
+
+      expect(tree().trees.pg?.status).toBe('error');
+      expect(tree().trees.pg?.nodes).toEqual([]);
+      expect(tree().trees.pg?.dbs.app?.status).toBe('ready');
+    });
+  });
+
+  describe('dropProfile and reset', () => {
+    it('dropProfile aborts the load of a database; a late result does not write the state', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler });
+      await openPg();
+      const pending = tree().openDatabase('pg', 'sales');
+
+      tree().dropProfile('pg');
+      expect(held.signal?.aborted).toBe(true);
+      held.release(true);
+      await pending;
+
+      expect(tree().trees.pg).toBeUndefined();
+      expect(tree().expanded[PG_SALES]).toBeUndefined();
+    });
+
+    it('reset aborts the database loads too', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler });
+      await openPg();
+      void tree().openDatabase('pg', 'sales');
+      await vi.waitFor(() => expect(held.signal).toBeDefined());
+
+      tree().reset();
+
+      expect(held.signal?.aborted).toBe(true);
+    });
+
+    it('dropProfile leaves the loads of another profile alone', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler });
+      await openPg();
+      void tree().openDatabase('pg', 'sales');
+      await vi.waitFor(() => expect(held.signal).toBeDefined());
+
+      tree().dropProfile('s1');
+
+      expect(held.signal?.aborted).toBe(false);
+    });
   });
 });

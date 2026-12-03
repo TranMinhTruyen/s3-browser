@@ -1,6 +1,6 @@
 import { Center, Code, Loader, Paper, Tabs, Text } from '@mantine/core';
 import type { TableInfoOutput } from '@wails/S3Browser/models';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DataGrid from '@/components/display/dataGrid/DataGrid';
 import TableDataView from '@/pages/sql/components/tableStructure/TableDataView';
@@ -15,9 +15,9 @@ type GridTab = (typeof GRID_TABS)[number];
 
 type Grid = { headers: string[]; rows: (string | null)[][] };
 
-type InfoState = { loading: boolean; info: TableInfoOutput | null };
+const EMPTY_TABS: ReadonlySet<string> = new Set();
 
-/** Spinner while the structure loads, an error text when it could not be loaded, else `children`. */
+/** Hiện spinner khi đang tải cấu trúc, văn bản lỗi nếu tải thất bại, hoặc `children` khi thành công. */
 function InfoPanel({ loading, loaded, children }: { loading: boolean; loaded: boolean; children: React.ReactNode }) {
   const { t } = useTranslation('tableStructure');
   if (loading) {
@@ -42,26 +42,56 @@ type TableStructureDetailProps = {
 };
 
 /**
- * Content of a TableStructure tab: Data, Column, Index, Constraint, FK and Source of one table.
- * Hidden panels stay mounted (display: none), so the loaded rows and the scroll position survive switching.
+ * Nội dung tab TableStructure: Data, Column, Index, Constraint, FK và Source của một bảng.
+ * Cấu trúc bảng chỉ được tải (một lần, dùng chung cho 5 tab) khi người dùng chọn tab khác Data lần đầu;
+ * đổi bảng/profile thì bỏ kết quả cũ và tải lại nếu đang xem tab cấu trúc.
+ * Panel chưa từng mở thì không render; đã mở thì giữ mounted (display: none) để giữ vị trí cuộn khi chuyển tab.
  */
 function TableStructureDetail({ tabId }: TableStructureDetailProps) {
   const { t } = useTranslation('tableStructure');
   const profileId = useSqlTabStore(s => s.tabList[tabId]?.profileId);
   const schema = useSqlTabStore(s => s.tabList[tabId]?.table?.schema);
   const table = useSqlTabStore(s => s.tabList[tabId]?.table?.name);
+  const database = useSqlTabStore(s => s.tabList[tabId]?.database ?? null);
   const provider = useDbProfileStore(s => (profileId ? s.dbProfiles[profileId]?.provider : undefined));
-  const [{ loading, info }, setState] = useState<InfoState>({ loading: true, info: null });
+  // Kết quả và các tab đã mở gắn với `tableKey`: đổi bảng/profile thì tự coi là cũ, không cần reset bằng effect.
+  const tableKey = `${profileId}|${database}|${schema}|${table}|${provider}`;
+  const [result, setResult] = useState<{ key: string; info: TableInfoOutput | null } | null>(null);
+  const [active, setActive] = useState('data');
+  const [visitedState, setVisitedState] = useState<{ key: string; tabs: ReadonlySet<string> }>({
+    key: '',
+    tabs: new Set(),
+  });
+  const visited = visitedState.key === tableKey ? visitedState.tabs : EMPTY_TABS;
+  // Tab đang chọn luôn được tính là đã mở.
+  const isOpened = useCallback((key: string) => key === active || visited.has(key), [active, visited]);
+  const infoRequested = active !== 'data' || visited.size > 0;
+  const loading = result?.key !== tableKey;
+  const info = loading ? null : result.info;
+
+  const onChangeTab = useCallback(
+    (value: string | null) => {
+      if (!value || value === active) return;
+      if (active !== 'data') {
+        setVisitedState(prev => ({
+          key: tableKey,
+          tabs: new Set(prev.key === tableKey ? prev.tabs : EMPTY_TABS).add(active),
+        }));
+      }
+      setActive(value);
+    },
+    [active, tableKey]
+  );
 
   useEffect(() => {
-    if (!profileId || schema === undefined || table === undefined || !provider) return;
+    if (!infoRequested || !loading || !profileId || schema === undefined || table === undefined || !provider) return;
     const controller = new AbortController();
     void (async () => {
-      const result = await loadTableInfo(provider, { profileId, schema, table }, controller.signal);
-      if (!controller.signal.aborted) setState({ loading: false, info: result });
+      const loaded = await loadTableInfo({ profileId, database, schema, table }, controller.signal);
+      if (!controller.signal.aborted) setResult({ key: tableKey, info: loaded });
     })();
     return () => controller.abort();
-  }, [profileId, schema, table, provider]);
+  }, [infoRequested, loading, profileId, database, schema, table, provider, tableKey]);
 
   const yes = t('yes');
   const no = t('no');
@@ -94,7 +124,8 @@ function TableStructureDetail({ tabId }: TableStructureDetailProps) {
     <Paper withBorder h="100%" display="flex" style={{ flexDirection: 'column', overflow: 'hidden' }}>
       {/* display-none, not Activity: Activity tears down the effects of a hidden panel, so Data would reload from page 1. */}
       <Tabs
-        defaultValue="data"
+        value={active}
+        onChange={onChangeTab}
         keepMountedMode="display-none"
         h="100%"
         display="flex"
@@ -109,28 +140,32 @@ function TableStructureDetail({ tabId }: TableStructureDetailProps) {
         </Tabs.List>
 
         <Tabs.Panel value="data" flex={1} style={{ minHeight: 0 }}>
-          <TableDataView tabId={tabId} provider={provider} profileId={profileId} schema={schema} table={table} />
+          <TableDataView tabId={tabId} profileId={profileId} database={database} schema={schema} table={table} />
         </Tabs.Panel>
         {GRID_TABS.map(key => (
           <Tabs.Panel key={key} value={key} flex={1} style={{ minHeight: 0 }}>
-            <InfoPanel loading={loading} loaded={!!grids}>
-              {grids && (
-                <DataGrid
-                  columns={grids[key].headers}
-                  rows={grids[key].rows}
-                  nullText={t('nullValue')}
-                  copyLabels={copyLabels}
-                />
-              )}
-            </InfoPanel>
+            {isOpened(key) && (
+              <InfoPanel loading={loading} loaded={!!grids}>
+                {grids && (
+                  <DataGrid
+                    columns={grids[key].headers}
+                    rows={grids[key].rows}
+                    nullText={t('nullValue')}
+                    copyLabels={copyLabels}
+                  />
+                )}
+              </InfoPanel>
+            )}
           </Tabs.Panel>
         ))}
         <Tabs.Panel value="source" flex={1} style={{ minHeight: 0 }}>
-          <InfoPanel loading={loading} loaded={!!info}>
-            <Code block m="0.5rem" style={{ height: 'calc(100% - 1rem)', overflow: 'auto' }}>
-              {info?.ddl ?? t('noSource')}
-            </Code>
-          </InfoPanel>
+          {isOpened('source') && (
+            <InfoPanel loading={loading} loaded={!!info}>
+              <Code block m="0.5rem" style={{ height: 'calc(100% - 1rem)', overflow: 'auto' }}>
+                {info?.ddl ?? t('noSource')}
+              </Code>
+            </InfoPanel>
+          )}
         </Tabs.Panel>
       </Tabs>
     </Paper>

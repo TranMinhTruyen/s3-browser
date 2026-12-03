@@ -15,12 +15,15 @@
       "password": "パスワード（任意）",
       "sslMode": "SSL モード",
       "filePath": "データベースファイルのパス",
-      "readOnly": "読み取り専用で開く"
+      "readOnly": "読み取り専用で開く",
+      "caFile": "CA 証明書ファイル"
     },
     "description": {
       "readOnly": "変更は拒否されるため、ファイルは変更されません。",
       "disconnectToEdit": "ファイルパス、読み取り専用、データベースの種類を編集するには、接続を切断してください。",
-      "keepPassword": "空のままにすると保存済みのパスワードを保持します。"
+      "keepPassword": "空のままにすると保存済みのパスワードを保持します。",
+      "database": "サインインに使用するデータベースで、接続時に開かれます。空のままにすると postgres を使用します。",
+      "caFile": "空のままにすると Windows の証明書ストアを使用します。"
     },
     "sslMode": {
       "disable": "無効",

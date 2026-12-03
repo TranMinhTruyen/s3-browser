@@ -18,3 +18,9 @@ pub mod protocol;
 pub mod registry;
 /// Tokio runtime dùng chung.
 pub mod runtime;
+
+/// Bộ cấp phát toàn cục: mimalloc nhanh hơn heap mặc định của Windows với rất nhiều lần cấp phát
+/// nhỏ (mỗi ô kết quả là một `String`). Bench PostgreSQL 10.000 dòng: `s3b_call` nhanh hơn ~1–4 ms.
+/// Bộ nhớ trả cho Go cũng do Rust giải phóng qua `s3b_free` nên vẫn đúng cặp cấp phát/giải phóng.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;

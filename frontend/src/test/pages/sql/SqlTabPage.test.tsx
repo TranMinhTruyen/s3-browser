@@ -127,7 +127,7 @@ describe('SqlTabPage', () => {
     renderWithProviders(<SqlTabPage />);
     const [sql] = tabIds();
 
-    act(() => useSqlTabStore.getState().openTableTab('p1', 'main', 'users'));
+    act(() => useSqlTabStore.getState().openTableTab('p1', null, 'main', 'users'));
     const table = active();
 
     expect(screen.getByTestId(`table-${table}`)).toBeInTheDocument();

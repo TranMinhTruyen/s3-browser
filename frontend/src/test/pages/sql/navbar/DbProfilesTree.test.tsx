@@ -1,6 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DeleteDbProfileById, DisconnectDb, GetSchemaTree } from '@wails/S3Browser/internal/handlers/dbhandler';
+import {
+  DeleteDbProfileById,
+  DisconnectDb,
+  GetSchemaTree,
+  ListDatabases,
+  OpenDatabase,
+} from '@wails/S3Browser/internal/handlers/dbhandler';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type UiSizeKey } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
@@ -13,7 +19,7 @@ import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
-// jsdom has no layout, so render every row. Sizes come from `estimateSize(index)` like the real virtualizer.
+// jsdom không có layout nên render mọi hàng. Kích thước lấy từ `estimateSize(index)` như virtualizer thật.
 const virtual = vi.hoisted(() => ({ sizes: [] as number[] }));
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: (options: {
@@ -43,6 +49,9 @@ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   DisconnectDb: vi.fn(),
   GetAllDbProfile: vi.fn(),
   GetSchemaTree: vi.fn(),
+  ListDatabases: vi.fn(),
+  OpenDatabase: vi.fn(),
+  CloseDatabase: vi.fn(),
   CloseDbTab: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn() } }));
@@ -60,7 +69,7 @@ const schema = {
   triggers: [{ name: 'trg_users', table: 'users' }],
 };
 
-/** What GetSchemaTree answers; the other bindings succeed. */
+/** Kết quả GetSchemaTree; các binding khác đều thành công. */
 const answer = { schemas: [schema] as unknown };
 const schemaCalls = () => callIPCMock.mock.calls.filter(c => c[0] === GetSchemaTree);
 
@@ -150,16 +159,29 @@ describe('DbProfiles object tree', () => {
     await waitFor(() => expect(screen.getAllByText('main')).toHaveLength(2));
   });
 
-  it('shows the database, then the schemas, for a PostgreSQL profile (mock)', async () => {
-    setProfiles(pgProfile('pg', { name: 'My PG', isConnected: true }));
+  it('lists every database of a PostgreSQL profile and opens the login one with its schemas', async () => {
+    setProfiles(
+      pgProfile('pg', {
+        name: 'My PG',
+        isConnected: true,
+        config: { host: 'h', port: 1, database: 'app', username: 'u', sslMode: 'prefer' },
+      })
+    );
+    callIPCMock.mockImplementation((async (binding: unknown) =>
+      binding === ListDatabases
+        ? { databases: ['sales', 'app'] }
+        : binding === GetSchemaTree
+          ? { schemas: [schema] }
+          : true) as never);
     renderWithProviders(<DbProfiles />);
 
     fireEvent.click(chevron('My PG'));
 
-    expect(await screen.findByText('postgres')).toBeInTheDocument();
-    expect(screen.getByText('public')).toBeInTheDocument();
+    expect(await screen.findByText('main')).toBeInTheDocument();
+    expect(screen.getByText('app')).toBeInTheDocument();
     expect(screen.getByText('sales')).toBeInTheDocument();
-    expect(schemaCalls()).toHaveLength(0);
+    expect(callIPCMock.mock.calls.some(c => c[0] === OpenDatabase)).toBe(true);
+    expect(schemaCalls()[0][1]).toEqual([{ profileId: 'pg', database: 'app' }]);
   });
 
   it('shows a line when the objects could not be loaded, and retries when opened again', async () => {
@@ -211,7 +233,11 @@ describe('DbProfiles object tree', () => {
 
       fireEvent.doubleClick(row('users'));
       const tab = useSqlTabStore.getState().activeTab;
-      expect(tabs()[tab]).toEqual({ profileId: 's1', table: { schema: 'main', name: 'users' } });
+      expect(tabs()[tab]).toEqual({
+        profileId: 's1',
+        database: null,
+        table: { schema: 'main', name: 'users' },
+      });
 
       fireEvent.doubleClick(row('orders'));
       fireEvent.doubleClick(row('users'));
@@ -259,7 +285,7 @@ describe('DbProfiles object tree', () => {
       renderWithProviders(<DbProfiles />);
       fireEvent.click(chevron('Local SQLite'));
       await screen.findByText('Tables');
-      act(() => useSqlTabStore.getState().openTableTab('s1', 'main', 'users'));
+      act(() => useSqlTabStore.getState().openTableTab('s1', null, 'main', 'users'));
       const tableTab = useSqlTabStore.getState().activeTab;
 
       const items = await openMenu('Local SQLite');
@@ -277,7 +303,7 @@ describe('DbProfiles object tree', () => {
       renderWithProviders(<DbProfiles />);
       fireEvent.click(chevron('Local SQLite'));
       await screen.findByText('Tables');
-      act(() => useSqlTabStore.getState().openTableTab('s1', 'main', 'users'));
+      act(() => useSqlTabStore.getState().openTableTab('s1', null, 'main', 'users'));
       const tableTab = useSqlTabStore.getState().activeTab;
       callIPCMock.mockImplementation((async () => null) as never);
 
@@ -295,7 +321,7 @@ describe('DbProfiles object tree', () => {
       await screen.findByText('Tables');
       const sqlTab = Object.keys(tabs())[0];
       useSqlTabStore.getState().setTabProfile(sqlTab, 's1');
-      act(() => useSqlTabStore.getState().openTableTab('s1', 'main', 'users'));
+      act(() => useSqlTabStore.getState().openTableTab('s1', null, 'main', 'users'));
       const tableTab = useSqlTabStore.getState().activeTab;
 
       const items = await openMenu('Local SQLite');
@@ -395,10 +421,10 @@ describe('DbProfiles object tree', () => {
         return id;
       };
       const addTableTab = () => {
-        act(() => useSqlTabStore.getState().openTableTab('s1', 'main', 'users'));
+        act(() => useSqlTabStore.getState().openTableTab('s1', null, 'main', 'users'));
         return useSqlTabStore.getState().activeTab;
       };
-      /** The SQL tab shows `s1`, a second tab of `s1` exists, the first tab is selected and the tree is closed. */
+      /** Tab SQL hiển thị `s1`, đã có tab thứ hai của `s1`, tab đầu đang được chọn và cây đã đóng. */
       const closedTreeWithTwoTabs = async (second: () => string) => {
         renderWithProviders(<DbProfiles />);
         const first = Object.keys(tabs())[0];
@@ -471,12 +497,12 @@ describe('DbProfiles object tree', () => {
 
   describe('row heights at each interface size', () => {
     it.each([
-      ['small', 60, 25, 67],
-      ['medium', 68, 28, 76],
-      ['large', 77, 32, 86],
+      ['small', 60, 7, 25, 67],
+      ['medium', 68, 8, 28, 76],
+      ['large', 77, 9, 32, 86],
     ] as const)(
-      'rounds card, node and status rows to whole px at the %s size',
-      async (size: UiSizeKey, first, node, second) => {
+      'rounds card, spacer, node and status rows to whole px at the %s size',
+      async (size: UiSizeKey, first, spacer, node, second) => {
         useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size } });
         setProfiles(connectedSqlite(), connectedSqlite('s2', 'Second SQLite'));
         let finish: (v: unknown) => void = () => {};
@@ -485,18 +511,21 @@ describe('DbProfiles object tree', () => {
 
         fireEvent.click(chevron('Local SQLite'));
         await screen.findByText('Loading objects…');
-        expect(virtual.sizes).toEqual([first, node, second]);
+        expect(virtual.sizes).toEqual([first, spacer, node, spacer, second]);
 
         await act(async () => finish({ schemas: [schema] }));
 
-        // main, Tables, Views, Indexes, Triggers
-        expect(virtual.sizes).toEqual([first, node, node, node, node, node, second]);
+        // mục chính, Bảng, View, Chỉ mục, Trigger nằm giữa hai khoảng đệm
+        expect(virtual.sizes).toEqual([first, spacer, node, node, node, node, node, spacer, second]);
         expect(virtual.sizes.every(Number.isInteger)).toBe(true);
         const second2 = screen.getByText('Second SQLite').closest<HTMLElement>('.mantine-Card-root')!.parentElement!;
-        expect(second2).toHaveStyle({ height: `${second}px`, transform: `translateY(${first + 5 * node}px)` });
+        expect(second2).toHaveStyle({
+          height: `${second}px`,
+          transform: `translateY(${first + 2 * spacer + 5 * node}px)`,
+        });
         expect(row('Tables').parentElement).toHaveStyle({
           height: `${node}px`,
-          transform: `translateY(${first + node}px)`,
+          transform: `translateY(${first + spacer + node}px)`,
         });
       }
     );

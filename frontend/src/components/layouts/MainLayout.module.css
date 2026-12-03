@@ -1,0 +1,12 @@
+/* Runtime Wails thêm file-drop-target-active khi file được kéo qua vùng thả; lớp phủ cố định phủ cả cửa sổ,
+   nằm trên header AppShell (z-index 100) và dưới modal (200). */
+.sqlDrop:global(.file-drop-target-active)::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  pointer-events: none;
+  outline: 2px dashed var(--mantine-color-indigo-light-color);
+  outline-offset: -4px;
+  background-color: var(--mantine-color-indigo-light);
+}

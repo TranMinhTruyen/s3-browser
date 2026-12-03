@@ -33,17 +33,85 @@ fn first_col(page: &Page) -> Vec<&str> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn full_page_then_empty_done() {
+async fn full_page_is_done_thanks_to_the_peeked_row() {
     let mut conn = mem().await;
     let cancel = AtomicBool::new(false);
     let mut held = open_cursor(&mut conn, &series(5), 7).await.ok().unwrap();
     assert_eq!(held.cursor_id, 7);
-    let p = read_page(&mut held.stmt, limits(5, BIG), &cancel).unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(5, BIG), &cancel).unwrap();
+    assert_eq!(first_col(&p), ["1", "2", "3", "4", "5"]);
+    assert!(p.done);
+    assert!(held.peeked.is_none());
+}
+
+/// Dòng thứ `pageSize + 1` được đọc trước, giữ trong `peeked` và là dòng đầu trang sau.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn page_size_plus_one_keeps_the_peeked_row_for_the_next_page() {
+    let mut conn = mem().await;
+    let cancel = AtomicBool::new(false);
+    let mut held = open_cursor(&mut conn, &series(6), 1).await.ok().unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(5, BIG), &cancel).unwrap();
     assert_eq!(first_col(&p), ["1", "2", "3", "4", "5"]);
     assert!(!p.done);
-    let p = read_page(&mut held.stmt, limits(5, BIG), &cancel).unwrap();
-    assert!(p.rows.is_empty());
+    assert!(matches!(&held.peeked, Some(Ok(r)) if r[0].as_deref() == Some("6")));
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(5, BIG), &cancel).unwrap();
+    assert_eq!(first_col(&p), ["6"]);
     assert!(p.done);
+    assert!(held.peeked.is_none());
+}
+
+/// Dòng đọc trước tính byte của trang sau: 3 dòng 10 byte, ngưỡng 20 -> 2 dòng rồi 1 dòng.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn peeked_row_counts_towards_the_next_pages_byte_limit() {
+    let mut conn = mem().await;
+    let cancel = AtomicBool::new(false);
+    let sql = "SELECT 'abcdefghi' || x FROM (SELECT 1 AS x UNION ALL SELECT 2 UNION ALL SELECT 3                UNION ALL SELECT 4 UNION ALL SELECT 5)";
+    let mut held = open_cursor(&mut conn, sql, 1).await.ok().unwrap();
+    let mut sizes = Vec::new();
+    loop {
+        let p = read_page(&mut held.stmt, &mut held.peeked, limits(100, 20), &cancel).unwrap();
+        sizes.push(p.rows.len());
+        if p.done {
+            break;
+        }
+    }
+    assert_eq!(sizes, [2, 2, 1]);
+}
+
+/// Lỗi ở dòng đọc trước: trang đã đầy vẫn tới tay, lỗi báo ở lần đọc sau (và chỉ một lần).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn error_while_peeking_is_deferred_to_the_next_read() {
+    let mut conn = mem().await;
+    let cancel = AtomicBool::new(false);
+    let mut held = open_cursor(&mut conn, OVERFLOW_AT_ROW_2, 1)
+        .await
+        .ok()
+        .unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(1, BIG), &cancel).unwrap();
+    assert_eq!(first_col(&p), ["1"]);
+    assert!(!p.done);
+    assert!(matches!(&held.peeked, Some(Err(_))));
+    let e = read_page(&mut held.stmt, &mut held.peeked, limits(1, BIG), &cancel)
+        .err()
+        .unwrap();
+    assert_eq!(e.code, SQL_ERROR);
+    assert!(e.message.contains("integer overflow"), "{}", e.message);
+    assert!(held.peeked.is_none());
+}
+
+/// Cờ huỷ bật khi cursor đang giữ dòng đọc trước: lần đọc sau trả `cancelled`, không trả trang.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancel_with_a_peeked_row_returns_cancelled() {
+    let mut conn = mem().await;
+    let cancel = AtomicBool::new(false);
+    let mut held = open_cursor(&mut conn, &series(10), 1).await.ok().unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(3, BIG), &cancel).unwrap();
+    assert_eq!(p.rows.len(), 3);
+    cancel.store(true, Ordering::SeqCst);
+    let e = read_page(&mut held.stmt, &mut held.peeked, limits(3, BIG), &cancel)
+        .err()
+        .unwrap();
+    assert_eq!(e.code, CANCELLED);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -51,10 +119,10 @@ async fn partial_last_page_is_done() {
     let mut conn = mem().await;
     let cancel = AtomicBool::new(false);
     let mut held = open_cursor(&mut conn, &series(5), 1).await.ok().unwrap();
-    let p = read_page(&mut held.stmt, limits(3, BIG), &cancel).unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(3, BIG), &cancel).unwrap();
     assert_eq!(first_col(&p), ["1", "2", "3"]);
     assert!(!p.done);
-    let p = read_page(&mut held.stmt, limits(3, BIG), &cancel).unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(3, BIG), &cancel).unwrap();
     assert_eq!(first_col(&p), ["4", "5"]);
     assert!(p.done);
 }
@@ -69,7 +137,13 @@ async fn max_bytes_stops_early_but_keeps_one_row() {
     // (ngưỡng, số dòng mong đợi): dừng khi tổng byte >= ngưỡng, luôn >= 1 dòng.
     for (max_bytes, expect) in [(0, 1), (1, 1), (10, 1), (11, 2), (20, 2), (21, 3), (BIG, 5)] {
         let mut held = open_cursor(&mut conn, sql, 1).await.ok().unwrap();
-        let p = read_page(&mut held.stmt, limits(100, max_bytes), &cancel).unwrap();
+        let p = read_page(
+            &mut held.stmt,
+            &mut held.peeked,
+            limits(100, max_bytes),
+            &cancel,
+        )
+        .unwrap();
         assert_eq!(p.rows.len(), expect, "max_bytes={max_bytes}");
         assert_eq!(p.done, expect == 5, "max_bytes={max_bytes}");
     }
@@ -82,7 +156,7 @@ async fn null_cells_cost_no_bytes() {
     let cancel = AtomicBool::new(false);
     let sql = "SELECT NULL FROM (SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3)";
     let mut held = open_cursor(&mut conn, sql, 1).await.ok().unwrap();
-    let p = read_page(&mut held.stmt, limits(100, 1), &cancel).unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(100, 1), &cancel).unwrap();
     assert_eq!(p.rows.len(), 3);
     assert!(p.done);
 }
@@ -92,7 +166,7 @@ async fn page_size_zero_is_one_row() {
     let mut conn = mem().await;
     let cancel = AtomicBool::new(false);
     let mut held = open_cursor(&mut conn, &series(3), 1).await.ok().unwrap();
-    let p = read_page(&mut held.stmt, limits(0, BIG), &cancel).unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(0, BIG), &cancel).unwrap();
     assert_eq!(first_col(&p), ["1"]);
     assert!(!p.done);
 }
@@ -103,12 +177,12 @@ async fn cancel_flag_set_before_read() {
     let mut conn = mem().await;
     let cancel = AtomicBool::new(true);
     let mut held = open_cursor(&mut conn, &series(3), 1).await.ok().unwrap();
-    let e = read_page(&mut held.stmt, limits(10, BIG), &cancel)
+    let e = read_page(&mut held.stmt, &mut held.peeked, limits(10, BIG), &cancel)
         .err()
         .unwrap();
     assert_eq!(e.code, CANCELLED);
     cancel.store(false, Ordering::SeqCst);
-    let p = read_page(&mut held.stmt, limits(10, BIG), &cancel).unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(10, BIG), &cancel).unwrap();
     assert_eq!(first_col(&p), ["1", "2", "3"]);
 }
 
@@ -120,9 +194,14 @@ async fn cancel_mid_page_between_rows() {
     let mut held = open_cursor(&mut conn, INFINITE_ROWS, 1).await.ok().unwrap();
     let flag = cancel.clone();
     let t = std::thread::spawn(move || flag.store(true, Ordering::SeqCst));
-    let e = read_page(&mut held.stmt, limits(usize::MAX, usize::MAX), &cancel)
-        .err()
-        .unwrap();
+    let e = read_page(
+        &mut held.stmt,
+        &mut held.peeked,
+        limits(usize::MAX, usize::MAX),
+        &cancel,
+    )
+    .err()
+    .unwrap();
     t.join().unwrap();
     assert_eq!(e.code, CANCELLED);
 }
@@ -164,7 +243,7 @@ async fn interrupt_infinite_step(set_flag: bool) -> DbError {
             std::thread::yield_now();
         }
     });
-    let res = read_page(&mut held.stmt, limits(10, BIG), &cancel);
+    let res = read_page(&mut held.stmt, &mut held.peeked, limits(10, BIG), &cancel);
     stop.store(true, Ordering::SeqCst);
     t.join().unwrap();
     res.err().unwrap()
@@ -179,7 +258,7 @@ async fn error_mid_page_is_sql_error() {
         .await
         .ok()
         .unwrap();
-    let e = read_page(&mut held.stmt, limits(10, BIG), &cancel)
+    let e = read_page(&mut held.stmt, &mut held.peeked, limits(10, BIG), &cancel)
         .err()
         .unwrap();
     assert_eq!(e.code, SQL_ERROR);
@@ -211,7 +290,7 @@ async fn open_cursor_bad_sql_is_sql_error() {
     );
 }
 
-// ---------- execute ----------
+// ---------- thực thi ----------
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn execute_only_last_statement_keeps_cursor() {
@@ -489,7 +568,7 @@ async fn drop_cursor_if_cancelled_flag_off_keeps_result_and_cursor() {
     assert_eq!(st[0].rows.as_ref().unwrap().len(), 2);
     let mut held = held.unwrap();
     assert_eq!(held.cursor_id, 3);
-    let p = read_page(&mut held.stmt, limits(10, BIG), &cancel).unwrap();
+    let p = read_page(&mut held.stmt, &mut held.peeked, limits(10, BIG), &cancel).unwrap();
     assert_eq!(first_col(&p), ["3", "4", "5"]);
     assert!(p.done);
 }

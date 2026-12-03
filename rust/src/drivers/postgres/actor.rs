@@ -1,6 +1,9 @@
 //! Actor của một connection PostgreSQL: nhận lệnh tuần tự, chạy từng câu SQL, giữ cursor (stream
 //! dòng của câu cuối còn dữ liệu) giữa các lệnh `fetch`.
 //!
+//! Ngoài chạy SQL, actor còn đọc catalog (`schema`): danh sách database, cây đối tượng, cấu trúc
+//! và dòng của table theo tên.
+//!
 //! Vị trí trong luồng: `postgres::open` spawn `run` cho mỗi connection; `drivers::request` gửi
 //! `Cmd` qua kênh `mpsc`; `run` chạy lệnh rồi trả kết quả qua kênh `oneshot` trong `Job`. Chỉ
 //! actor này chạm vào `Client` nên không cần khoá (giống `sqlite::actor`).
@@ -20,30 +23,31 @@
 //! - `now_or_never`: poll một future đúng một lần; có kết quả sẵn thì lấy, chưa thì bỏ (đường
 //!   nhanh khi dòng đã nằm sẵn trong buffer, tránh tốn công đăng ký chờ).
 
+use super::schema;
 use super::value::{Decoder, cell, decoder_for};
-use super::{error_text, send_cancel};
-use crate::drivers::Cmd;
+use super::{CancelGate, CancelTarget, error_text};
 use crate::drivers::common::{
-    Cursor, Limits, Page, PageBuilder, RegistryGuard, affected_statement, cancelled,
+    Cursor, Limits, Page, PageBuilder, Peeked, RegistryGuard, affected_statement, cancelled,
     cursor_not_found, first_words, hold, is_cancel_safe, millis_between, rows_statement,
     statement_error, track_tx,
 };
 use crate::drivers::split_sql::{Dialect, split};
+use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CANCELLED, Column, DbError, DbResult, ExecuteResult, INTERNAL, INVALID_REQUEST, SQL_ERROR,
-    StatementResult,
+    CANCELLED, Column, DbError, DbResult, ExecuteResult, INTERNAL, SQL_ERROR, StatementResult,
+    TABLE_NOT_FOUND, TableRowsParams,
 };
 use crate::registry::{self, CancelSignal};
 use futures_util::{FutureExt, Stream, StreamExt};
-use rustls::ClientConfig;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{FromSql, Type};
-use tokio_postgres::{CancelToken, Client, Row, RowStream, SimpleQueryMessage, SimpleQueryStream};
+use tokio_postgres::{Client, Row, RowStream, SimpleQueryMessage, SimpleQueryStream};
 
 /// Đợi connection task tự thoát tối đa bao lâu khi đóng, quá hạn thì dừng cưỡng bức.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -56,21 +60,22 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 /// Connection đang mở cùng những gì cần để huỷ câu đang chạy.
 pub struct Session {
     client: Client,
-    token: CancelToken,
-    /// Cấu hình TLS nếu connection này đang dùng TLS (yêu cầu huỷ phải dùng cùng kiểu).
-    tls: Option<Arc<ClientConfig>>,
+    /// Nơi gửi `CancelRequest` (token, địa chỉ server, TLS) của connection này.
+    cancel: CancelTarget,
     /// Người dùng đang trong transaction tự mở (`BEGIN`...): huỷ một câu trong đó làm cả
     /// transaction hỏng, nên khi bỏ cursor chỉ đọc bỏ chứ không huỷ.
     in_tx: bool,
+    /// Các yêu cầu huỷ `PgInterrupt` đã gửi đi; actor chờ chúng xong trước lệnh kế tiếp.
+    gate: Arc<CancelGate>,
 }
 
 impl Session {
-    pub fn new(client: Client, token: CancelToken, tls: Option<Arc<ClientConfig>>) -> Self {
+    pub fn new(client: Client, cancel: CancelTarget, gate: Arc<CancelGate>) -> Self {
         Self {
             client,
-            token,
-            tls,
+            cancel,
             in_tx: false,
+            gate,
         }
     }
 }
@@ -95,10 +100,11 @@ struct Held {
     cancel_safe: bool,
     /// Stream đã đọc hết hoặc đã lỗi từ phía server: không còn gì để đọc bỏ.
     finished: bool,
+    /// Dòng (hoặc lỗi) đã đọc trước khi trang đầy, dùng làm đầu trang sau.
+    peeked: Option<Peeked>,
     /// Lúc nhận được phản hồi đầu tiên của stream (dòng đầu hoặc kết thúc), cho `firstRowMs`.
     first_row_at: Option<Instant>,
-    token: CancelToken,
-    tls: Option<Arc<ClientConfig>>,
+    cancel: CancelTarget,
 }
 
 /// Lý do `next_item` không trả được phần tử.
@@ -120,7 +126,7 @@ fn db_error(e: &tokio_postgres::Error, cancel: &CancelSignal) -> DbError {
 }
 
 /// Chờ `fut` nhưng thôi ngay khi request bị huỷ (trả `cancelled`).
-async fn or_cancel<T>(
+pub(super) async fn or_cancel<T>(
     cancel: &CancelSignal,
     fut: impl Future<Output = Result<T, tokio_postgres::Error>>,
 ) -> DbResult<T> {
@@ -129,6 +135,33 @@ async fn or_cancel<T>(
         biased;
         () = cancel.cancelled() => Err(cancelled()),
         r = fut => r.map_err(|e| db_error(&e, cancel)),
+    }
+}
+
+/// Như `or_cancel` cho truy vấn chỉ đọc: gặp SQLSTATE 57014 (`query_canceled`) mà request này
+/// chưa bị huỷ thì đó là `CancelRequest` của request trước tới muộn (PostgreSQL xử lý huỷ theo
+/// backend chứ không theo câu lệnh), nên chạy lại đúng 1 lần. Không dùng cho SQL người dùng.
+///
+/// Lưu ý: 57014 cũng là lỗi của `statement_timeout`, nên truy vấn hết hạn có thể bị chạy lại và
+/// thời gian chờ gấp đôi. Chấp nhận vì không phân biệt được hai trường hợp (thông báo của server
+/// phụ thuộc `lc_messages`, không so theo chuỗi được).
+pub(super) async fn or_cancel_retry<T, Fut>(
+    cancel: &CancelSignal,
+    mut make: impl FnMut() -> Fut,
+) -> DbResult<T>
+where
+    Fut: Future<Output = Result<T, tokio_postgres::Error>>,
+{
+    let first = tokio::select! {
+        biased;
+        () = cancel.cancelled() => return Err(cancelled()),
+        r = make() => r,
+    };
+    match first {
+        Err(e) if e.code() == Some(&SqlState::QUERY_CANCELED) && !cancel.is_cancelled() => {
+            or_cancel(cancel, make()).await
+        }
+        r => r.map_err(|e| db_error(&e, cancel)),
     }
 }
 
@@ -230,15 +263,20 @@ impl Cursor for Held {
     }
 
     async fn next_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
-        let mut page = PageBuilder::new(limits);
+        let mut page = PageBuilder::resume(limits, self.peeked.take())?;
         let mut done = self.finished;
-        while !done && !page.is_full() {
+        // Đọc cả khi trang đã đầy: dòng thừa đó là dòng đọc trước, cho biết stream đã hết chưa.
+        while !done {
             if cancel.is_cancelled() {
                 return Err(cancelled());
             }
             let row = read_row(&mut self.source, cancel, &mut page).await;
             self.first_row_at.get_or_insert_with(Instant::now);
             match row {
+                Ok(Some(cells)) if page.is_full() => {
+                    self.peeked = Some(Ok(cells));
+                    break;
+                }
                 Ok(Some(cells)) => page.push(cells),
                 Ok(None) => {
                     self.finished = true;
@@ -249,6 +287,11 @@ impl Cursor for Held {
                     // Lỗi giải mã phía ta (`internal`) thì stream còn dữ liệu, để `abandon` đọc
                     // bỏ; lỗi của server thì câu đã kết thúc.
                     self.finished = e.code != INTERNAL;
+                    // Trang đã đầy thì trả trang trước, lỗi báo ở lần fetch sau.
+                    if page.is_full() && e.code != CANCELLED {
+                        self.peeked = Some(Err(e));
+                        break;
+                    }
                     return Err(e);
                 }
             }
@@ -266,8 +309,7 @@ impl Cursor for Held {
         }
         let Held {
             source,
-            token,
-            tls,
+            cancel: target,
             cancel_safe,
             ..
         } = &mut self;
@@ -284,15 +326,10 @@ impl Cursor for Held {
             {
                 return;
             }
-            send_cancel(token, tls.as_ref()).await;
+            target.send().await;
         }
         let _ = tokio::time::timeout(DRAIN_TIMEOUT, drain).await;
     }
-}
-
-/// Lỗi cho `method` chỉ SQLite hỗ trợ (cây đối tượng, thông tin table).
-fn unsupported() -> DbError {
-    DbError::new(INVALID_REQUEST, "method not supported by driver")
 }
 
 /// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
@@ -337,6 +374,20 @@ pub async fn run(
                 continue;
             }
         }
+        // `CancelRequest` chạy trên connection riêng nên có thể tới server SAU khi câu bị huỷ đã
+        // xong và huỷ nhầm câu của lệnh này. Chờ các yêu cầu huỷ đã gửi xong rồi mới chạy lệnh
+        // (server xử lý tuần tự nên lệnh sau xếp hàng sau câu bị huỷ). Phản hồi `cancelled` của
+        // request cũ đã trả từ trước, nên chỉ lệnh kế tiếp phải đợi. Đặt sau `set_running` để
+        // mọi `interrupt` của request trước chắc chắn đã đăng ký vào `gate`.
+        // Request bị huỷ khi đang chờ thì thôi chờ: lệnh bên dưới sẽ trả `cancelled` ngay
+        // (`or_cancel` kiểm huỷ trước), và `s3b_cancel`/Close không phải đợi tới `CANCEL_TIMEOUT`.
+        if let Some((_, cancel)) = cmd.request() {
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => {}
+                () = session.gate.settle() => {}
+            }
+        }
         match cmd {
             Cmd::Close(_) => {}
             Cmd::Execute(job) => {
@@ -348,6 +399,7 @@ pub async fn run(
                     limits,
                     &job.cancel,
                     next_cursor,
+                    false,
                 )
                 .await;
                 // Gỡ `running` TRƯỚC khi trả lời: từ đây `cancel` không gửi yêu cầu huỷ nữa.
@@ -367,16 +419,31 @@ pub async fn run(
                 reg.set_running(id, 0);
             }
             Cmd::TableRows(job) => {
-                let _ = job.reply.send(Err(unsupported()));
+                next_cursor += 1;
+                let (res, held) = table_rows(&mut session, &job, next_cursor).await;
                 reg.set_running(id, 0);
+                let (res, held) = drop_if_cancelled(res, held, &job.cancel).await;
+                let _ = job.reply.send(res);
+                if let Some(held) = held {
+                    pending = hold(id, held, &mut rx).await;
+                }
             }
             Cmd::SchemaTree(job) => {
-                let _ = job.reply.send(Err(unsupported()));
+                let res = schema::schema_tree(&session.client, &job.cancel).await;
                 reg.set_running(id, 0);
+                let _ = job.reply.send(res);
             }
             Cmd::TableInfo(job) => {
-                let _ = job.reply.send(Err(unsupported()));
+                let p = &job.params;
+                let res =
+                    schema::table_info(&session.client, &job.cancel, &p.schema, &p.table).await;
                 reg.set_running(id, 0);
+                let _ = job.reply.send(res);
+            }
+            Cmd::ListDatabases(job) => {
+                let res = schema::list_databases(&session.client, &job.cancel).await;
+                reg.set_running(id, 0);
+                let _ = job.reply.send(res);
             }
         }
     }
@@ -394,6 +461,42 @@ async fn shutdown(session: Session, mut conn_task: JoinHandle<()>) {
     {
         conn_task.abort();
     }
+}
+
+/// `SELECT * FROM <schema>.<table>` dùng chung đường đọc dòng và cursor với `execute`.
+/// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không chèn được SQL.
+async fn table_rows(
+    session: &mut Session,
+    job: &Job<TableRowsParams, StatementResult>,
+    cursor_id: u64,
+) -> (DbResult<StatementResult>, Option<Held>) {
+    let p = &job.params;
+    match schema::find_relation(&session.client, &job.cancel, &p.schema, &p.table).await {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            return (
+                Err(DbError::new(TABLE_NOT_FOUND, "table does not exist")),
+                None,
+            );
+        }
+        Err(e) => return (Err(e), None),
+    }
+    let sql = format!(
+        "SELECT * FROM {}.{}",
+        schema::quote_ident(&p.schema),
+        schema::quote_ident(&p.table)
+    );
+    let limits = Limits::new(p.page_size, p.max_page_bytes);
+    let (res, held) = execute(session, &sql, limits, &job.cancel, cursor_id, true).await;
+    // Lấy câu đầu tiên; lỗi của câu đó thành lỗi cả request.
+    let first = res.and_then(|statements| match statements.into_iter().next() {
+        Some(s) => match s.error {
+            Some(err) => Err(err),
+            None => Ok(s),
+        },
+        None => Err(DbError::internal("no statement result")),
+    });
+    (first, held)
 }
 
 /// Xử lý race giữa `s3b_cancel` và lúc request vừa đọc xong trang: yêu cầu huỷ đã gửi đi sẽ
@@ -425,12 +528,15 @@ fn no_params() -> impl ExactSizeIterator<Item = &'static (dyn tokio_postgres::ty
 ///
 /// Mỗi câu `prepare` ngay trước khi chạy để thấy thay đổi schema của câu trước; kiểu cột từ đó
 /// quyết định đọc nhị phân hay simple query. Lỗi cấp request (`Err`) chỉ dành cho huỷ.
+/// `retry_read`: câu là truy vấn đọc do ta tự sinh (`tableRows`) nên `prepare` được thử lại
+/// khi dính huỷ muộn (xem `or_cancel_retry`); SQL người dùng không bao giờ thử lại.
 async fn execute(
     session: &mut Session,
     sql: &str,
     limits: Limits,
     cancel: &CancelSignal,
     cursor_id: u64,
+    retry_read: bool,
 ) -> (DbResult<Vec<StatementResult>>, Option<Held>) {
     let ranges = split(Dialect::Postgres, sql);
     let last = ranges.len().saturating_sub(1);
@@ -453,7 +559,12 @@ async fn execute(
             ));
             return (Ok(out), None);
         }
-        let stmt = match or_cancel(cancel, session.client.prepare(text)).await {
+        let prepared = if retry_read {
+            or_cancel_retry(cancel, || session.client.prepare(text)).await
+        } else {
+            or_cancel(cancel, session.client.prepare(text)).await
+        };
+        let stmt = match prepared {
             Ok(stmt) => stmt,
             Err(e) if e.code == CANCELLED => return (Err(e), None),
             Err(e) => {
@@ -524,9 +635,9 @@ async fn execute(
             source,
             cancel_safe,
             finished: false,
+            peeked: None,
             first_row_at: None,
-            token: session.token.clone(),
-            tls: session.tls.clone(),
+            cancel: session.cancel.clone(),
         };
 
         match held.next_page(limits, cancel).await {

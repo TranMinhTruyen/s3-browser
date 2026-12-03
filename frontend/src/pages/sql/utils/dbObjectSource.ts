@@ -1,30 +1,57 @@
 import type { TreeNodeData } from '@mantine/core';
-import { FetchRows, GetSchemaTree, GetTableInfo, OpenTableRows } from '@wails/S3Browser/internal/handlers/dbhandler';
-import type { SchemaTreeOutput, TableInfoOutput } from '@wails/S3Browser/models';
-import { callIPC } from '@/common/utils/ipcUtils';
-import { getMockRows, getMockSchemas, getMockTableInfo } from '@/pages/sql/mock/dbObjectMock';
-import type { Provider } from '@/pages/sql/stores/dbProfileStore';
+import {
+  FetchRows,
+  GetSchemaTree,
+  GetTableInfo,
+  ListDatabases,
+  OpenTableRows,
+} from '@wails/S3Browser/internal/handlers/dbhandler';
+import type { FetchRowsOutput, SchemaTreeOutput, TableInfoOutput } from '@wails/S3Browser/models';
+import type { Output } from '@wails/S3Browser/models/common';
+import { JSONStream } from '@wailsio/runtime';
+import { isDraft, original } from 'immer';
+import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 
 /*
- * Where the object tree, table structure and table rows come from: SQLite asks the backend, PostgreSQL still
- * reads the mock. Each function resolves null when the call failed or was aborted (the backend already toasted).
+ * Nguồn lấy cây đối tượng, cấu trúc bảng và các hàng từ backend.
+ * Mỗi hàm trả về null nếu lời gọi thất bại hoặc bị hủy (backend đã hiển thị toast).
  */
 
-type DbSchema = SchemaTreeOutput['schemas'][number];
+export type DbSchema = SchemaTreeOutput['schemas'][number];
 
 export type NodeKind = 'database' | 'schema' | 'group' | 'table' | 'view' | 'index' | 'trigger';
 type GroupKind = 'tables' | 'views' | 'indexes' | 'triggers';
 
-/** What a tree node is. `name` is the object name (the group id for a group). Kept in `nodeProps` of the node. */
-export type NodeMeta = { kind: NodeKind; schema: string; name: string; group?: GroupKind };
+/** Trạng thái của node database (PostgreSQL): chưa mở, đang mở, hoặc đã mở và có schema. */
+type DbNodeState = 'closed' | 'loading' | 'ready';
+
+/**
+ * Kiểu dữ liệu của một node trong cây. `name` là tên đối tượng (hoặc id nhóm nếu là nhóm), lưu trong `nodeProps`.
+ * `database` là database chứa node (null với SQLite); `state` chỉ có ở node database.
+ */
+export type NodeMeta = {
+  kind: NodeKind;
+  database: string | null;
+  schema: string;
+  name: string;
+  group?: GroupKind;
+  state?: DbNodeState;
+};
 
 const SEP = '\u001f';
 
-/** Node value, unique across profiles: the profile id followed by the path of the node. */
+/** Giá trị node, duy nhất giữa các profile: id profile nối với đường dẫn của node. */
 const nodeValue = (profileId: string, ...path: string[]) => [profileId, ...path].join(SEP);
 
-/** True when the node value belongs to the tree of the profile. */
+/** Giá trị của node database. */
+export const databaseNodeValue = (profileId: string, database: string) => nodeValue(profileId, database);
+
+/** Trả về true nếu giá trị node thuộc cây của profile đó. */
 export const isNodeOf = (profileId: string, value: string) => value.startsWith(`${profileId}${SEP}`);
+
+/** Database chứa node (phần đường dẫn thứ hai); null nếu node không thuộc profile hoặc không nằm trong database. */
+export const databaseOfNode = (profileId: string, value: string): string | null =>
+  (isNodeOf(profileId, value) ? value.split(SEP)[1] : '') || null;
 
 const leaf = (profileId: string, path: string[], meta: NodeMeta): TreeNodeData => ({
   value: nodeValue(profileId, ...path),
@@ -32,19 +59,19 @@ const leaf = (profileId: string, path: string[], meta: NodeMeta): TreeNodeData =
   nodeProps: meta,
 });
 
-const schemaNode = (profileId: string, root: string, schema: DbSchema): TreeNodeData => {
+const schemaNode = (profileId: string, database: string | null, schema: DbSchema): TreeNodeData => {
   const { name } = schema;
-  const path = [root, name];
+  const path = [database ?? '', name];
   const group = (id: GroupKind, kind: NodeKind, names: string[]): TreeNodeData => ({
     value: nodeValue(profileId, ...path, id),
     label: id,
-    nodeProps: { kind: 'group', schema: name, name: id, group: id } satisfies NodeMeta,
-    children: names.map(item => leaf(profileId, [...path, id, item], { kind, schema: name, name: item })),
+    nodeProps: { kind: 'group', database, schema: name, name: id, group: id } satisfies NodeMeta,
+    children: names.map(item => leaf(profileId, [...path, id, item], { kind, database, schema: name, name: item })),
   });
   return {
     value: nodeValue(profileId, ...path),
     label: name,
-    nodeProps: { kind: 'schema', schema: name, name } satisfies NodeMeta,
+    nodeProps: { kind: 'schema', database, schema: name, name } satisfies NodeMeta,
     children: [
       group('tables', 'table', schema.tables ?? []),
       group('views', 'view', schema.views ?? []),
@@ -62,85 +89,192 @@ const schemaNode = (profileId: string, root: string, schema: DbSchema): TreeNode
   };
 };
 
-/** Tree of a profile: schemas at the top (SQLite `main`), or one database node over them (PostgreSQL). */
+/** Cây của profile: schema ở cấp trên cùng (SQLite `main`), hoặc một node database phía trên chúng (PostgreSQL). */
 export const buildTreeNodes = (profileId: string, database: string | null, schemas: DbSchema[]): TreeNodeData[] => {
-  const nodes = schemas.map(schema => schemaNode(profileId, database ?? '', schema));
+  const nodes = schemas.map(schema => schemaNode(profileId, database, schema));
   if (database === null) return nodes;
   return [
     {
-      value: nodeValue(profileId, database),
+      value: databaseNodeValue(profileId, database),
       label: database,
-      nodeProps: { kind: 'database', schema: '', name: database } satisfies NodeMeta,
+      nodeProps: { kind: 'database', database, schema: '', name: database, state: 'ready' } satisfies NodeMeta,
       children: nodes,
     },
   ];
 };
 
-/** Names of the tables and views, for SQL autocomplete. */
+/** Các database đã mở trên cây, theo tên: đang tải hoặc đã có schema. */
+type OpenDatabases = Partial<Record<string, { status: 'loading' | 'ready'; schemas: DbSchema[] }>>;
+
+/**
+ * Node đã dựng của database `ready`, theo entry trong store. Node chỉ phụ thuộc profile, tên database và schemas của
+ * entry (cố định theo entry), nên entry không đổi thì dùng lại node, không dựng lại theo tổng số object.
+ */
+const readyNodes = new WeakMap<object, TreeNodeData>();
+
+/** Cây PostgreSQL: mọi database trên server; database đã mở có schema, database chưa mở hoặc đang mở không có con. */
+export const buildDatabaseNodes = (profileId: string, databases: string[], dbs: OpenDatabases): TreeNodeData[] =>
+  databases.map(database => {
+    const entry = dbs[database];
+    if (entry?.status === 'ready') {
+      // Trong `set` của immer entry là draft (proxy mới mỗi lần): khoá cache theo bản gốc; entry mới gán là object thường.
+      const key = isDraft(entry) ? original(entry) : entry;
+      let node = key && readyNodes.get(key);
+      if (!node) {
+        node = buildTreeNodes(profileId, database, entry.schemas)[0];
+        if (key) readyNodes.set(key, node);
+      }
+      return node;
+    }
+    return {
+      value: databaseNodeValue(profileId, database),
+      label: database,
+      nodeProps: {
+        kind: 'database',
+        database,
+        schema: '',
+        name: database,
+        state: entry ? 'loading' : 'closed',
+      } satisfies NodeMeta,
+    };
+  });
+
+/** Tên các bảng và view để gợi ý SQL tự động. */
 export const listTableNames = (schemas: DbSchema[]): string[] => [
   ...new Set(schemas.flatMap(schema => [...(schema.tables ?? []), ...(schema.views ?? [])])),
 ];
 
-/** Schemas of a connected profile. */
+/** Chỉ gửi `database` khi có (PostgreSQL) để lời gọi của SQLite giữ nguyên. */
+const withDatabase = (database: string | null) => (database === null ? {} : { database });
+
+/** Các schema của profile đã kết nối, trong `database` (null với SQLite). */
 export const loadSchemas = async (
-  provider: Provider,
   profileId: string,
+  database: string | null,
   signal: AbortSignal,
   scope: string
 ): Promise<DbSchema[] | null> => {
-  if (provider !== 'sqlite') return getMockSchemas();
-  const output = await callIPC(GetSchemaTree, [{ profileId }], { signal, scope });
+  const output = await callIPC(GetSchemaTree, [{ profileId, ...withDatabase(database) }], { signal, scope });
   return output ? (output.schemas ?? []) : null;
 };
 
-export type TableRef = { profileId: string; schema: string; table: string };
-
-/** Columns, indexes, constraints, foreign keys and DDL of a table. */
-export const loadTableInfo = async (
-  provider: Provider,
-  ref: TableRef,
-  signal: AbortSignal
-): Promise<TableInfoOutput | null> => {
-  if (provider !== 'sqlite') return getMockTableInfo(ref.schema, ref.table);
-  return (await callIPC(GetTableInfo, [ref], { signal })) ?? null;
+/** Các database trên server của profile PostgreSQL đã kết nối. */
+export const listDatabases = async (
+  profileId: string,
+  signal: AbortSignal,
+  scope: string
+): Promise<string[] | null> => {
+  const output = await callIPC(ListDatabases, [{ profileId }], { signal, scope });
+  return output ? (output.databases ?? []) : null;
 };
 
-/** A page of rows. It can hold fewer rows than the page size and still not be the last one. */
+export type TableRef = { profileId: string; database: string | null; schema: string; table: string };
+
+const toInput = ({ profileId, database, schema, table }: TableRef) => ({
+  profileId,
+  schema,
+  table,
+  ...withDatabase(database),
+});
+
+/** Cột, chỉ mục, ràng buộc, khóa ngoại và DDL của một bảng. */
+export const loadTableInfo = async (ref: TableRef, signal: AbortSignal): Promise<TableInfoOutput | null> =>
+  (await callIPC(GetTableInfo, [toInput(ref)], { signal })) ?? null;
+
+/** Một trang dữ liệu. Trang có thể ít hàng hơn kích thước trang mà vẫn chưa phải trang cuối. */
 export type RowPage = { rows: (string | null)[][]; done: boolean };
 
-/** First page of a table; `cursorId` is null once everything was read. */
+/** Stream every remaining page from an open row cursor. */
+export const streamCursorRows = (
+  tabId: string,
+  cursorId: number,
+  signal: AbortSignal,
+  onPage: (page: RowPage) => void
+): Promise<boolean> => {
+  const stream = JSONStream('db-fetch-rows');
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+
+    const finish = (completed: boolean, error?: Error) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      if (error) reject(error);
+      else resolve(completed);
+    };
+
+    const onAbort = () => {
+      stream.close();
+      finish(false);
+    };
+
+    stream.onopen = () => {
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      stream.send({ tabId, cursorId, all: true });
+    };
+
+    stream.onmessage = event => {
+      const output = event.data as Output<FetchRowsOutput>;
+      showOutputMessages(output);
+      if (!output.result || !output.body) {
+        stream.close();
+        finish(false);
+        return;
+      }
+
+      try {
+        onPage(output.body);
+      } catch (error) {
+        stream.close();
+        finish(false, error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+
+      if (output.body.done) {
+        try {
+          stream.send({ type: 'ack' });
+        } catch (error) {
+          stream.close();
+          finish(false, error instanceof Error ? error : new Error(String(error)));
+          return;
+        }
+        finish(true);
+      }
+    };
+
+    stream.onclose = () => {
+      if (signal.aborted) finish(false);
+      else if (!settled) finish(false, new Error('Rows stream closed before all rows arrived'));
+    };
+
+    stream.onerror = () => {
+      finish(false, new Error('Rows stream failed'));
+    };
+
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) onAbort();
+  });
+};
+
+/** Trang đầu của bảng; `cursorId` là null khi đã đọc hết dữ liệu. */
 export type TableRows = RowPage & { columns: string[]; cursorId: number | null };
 
-/** The first page of the rows of a table, on the connection of tab `tabId`. */
-export const openTableRows = async (
-  provider: Provider,
-  tabId: string,
-  ref: TableRef,
-  signal: AbortSignal
-): Promise<TableRows | null> => {
-  if (provider !== 'sqlite') {
-    const page = getMockRows(ref.schema, ref.table, 0);
-    return page && { ...page, cursorId: page.done ? null : 0 };
-  }
-  const result = await callIPC(OpenTableRows, [{ ...ref, tabId }], { signal });
+/** Trang đầu các hàng của bảng, trên kết nối của tab `tabId`. */
+export const openTableRows = async (tabId: string, ref: TableRef, signal: AbortSignal): Promise<TableRows | null> => {
+  const result = await callIPC(OpenTableRows, [{ ...toInput(ref), tabId }], { signal });
   if (!result) return null;
   const { columns, rows, done, cursorId } = result;
   return { columns: columns.map(column => column.name), rows, done, cursorId };
 };
 
-/**
- * The next page after `loaded` rows; the mock has no cursor, so it works from the row count. `all` reads every
- * remaining row in one call.
- */
+/** Trang kế tiếp của con trỏ; `all` đọc toàn bộ số hàng còn lại trong một lần gọi. */
 export const fetchTableRows = async (
-  provider: Provider,
   tabId: string,
-  ref: TableRef,
   cursorId: number,
-  loaded: number,
   signal: AbortSignal,
   all = false
-): Promise<RowPage | null> => {
-  if (provider !== 'sqlite') return getMockRows(ref.schema, ref.table, loaded, all);
-  return (await callIPC(FetchRows, [{ tabId, cursorId, all }], { signal })) ?? null;
-};
+): Promise<RowPage | null> => (await callIPC(FetchRows, [{ tabId, cursorId, all }], { signal })) ?? null;

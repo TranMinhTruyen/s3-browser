@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 import {
   type DbProfile,
+  loginDatabase,
   PROVIDER_LABEL_KEY,
   selectProfileNames,
   useDbProfileStore,
@@ -32,7 +33,7 @@ const store = () => useDbProfileStore.getState();
 const profile = (id: string, extra: Partial<DbProfile> = {}): DbProfile => pgProfile(id, extra);
 const sqlite = (id: string, extra: Partial<DbProfile> = {}): DbProfile => sqliteProfile(id, extra);
 
-/** Puts profiles in the store the way a backend load does. */
+/** Đưa hồ sơ vào store theo cách backend tải dữ liệu. */
 const seed = (...profiles: DbProfile[]) =>
   useDbProfileStore.setState({ dbProfiles: Object.fromEntries(profiles.map(p => [p.id, p])) });
 
@@ -102,6 +103,23 @@ describe('dbProfileStore', () => {
     vi.mocked(invalidateLoads).mockClear();
     store().reset();
     expect(invalidateLoads).toHaveBeenCalledWith('dbProfile');
+  });
+
+  it('starts with no busy profile', () => {
+    expect(store().busy).toEqual({});
+  });
+
+  it('reset clears the busy marks', () => {
+    useDbProfileStore.setState({ busy: { a: true } });
+    store().reset();
+    expect(store().busy).toEqual({});
+  });
+
+  it('deleteDbProfile clears the busy mark of that profile only', () => {
+    seed(profile('a'), profile('b'));
+    useDbProfileStore.setState({ busy: { a: true, b: true } });
+    store().deleteDbProfile('a');
+    expect(store().busy).toEqual({ b: true });
   });
 
   it('reset empties the profiles', () => {
@@ -280,13 +298,23 @@ describe('dbProfileStore', () => {
       expect(store().dbProfiles.s1?.isConnected).toBe(false);
     });
 
-    it('only flips the flag of a PostgreSQL profile (fake), without calling the backend', async () => {
+    it('connects a PostgreSQL profile in the backend too, and sets the flag', async () => {
       seed(profile('pg-1'));
+      callIPCMock.mockResolvedValue(true as never);
 
       expect(await store().connectDbProfile('pg-1')).toBe(true);
 
-      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'pg-1' }]);
       expect(store().dbProfiles['pg-1']?.isConnected).toBe(true);
+    });
+
+    it('keeps the flag of a PostgreSQL profile when the connect fails', async () => {
+      seed(profile('pg-1'));
+      callIPCMock.mockResolvedValue(null);
+
+      expect(await store().connectDbProfile('pg-1')).toBe(false);
+
+      expect(store().dbProfiles['pg-1']?.isConnected).toBe(false);
     });
 
     it.each([
@@ -314,9 +342,75 @@ describe('dbProfileStore', () => {
       callIPCMock.mockResolvedValue(true as never);
       expect(await store().disconnectDbProfile('s1')).toBe(true); // the busy mark was released
     });
+
+    it('marks the profile busy while connecting and clears it after success', async () => {
+      seed(sqlite('s1'));
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+
+      const pending = store().connectDbProfile('s1');
+      expect(store().busy).toEqual({ s1: true });
+      release(true);
+      await pending;
+
+      expect(store().busy).toEqual({});
+    });
+
+    it('clears the busy mark when the backend returns null', async () => {
+      seed(sqlite('s1'));
+      callIPCMock.mockResolvedValue(null);
+      await store().connectDbProfile('s1');
+      expect(store().busy).toEqual({});
+    });
+
+    it('clears the busy mark when the IPC call throws, and rethrows', async () => {
+      seed(sqlite('s1'));
+      callIPCMock.mockRejectedValue(new Error('boom'));
+      await expect(store().connectDbProfile('s1')).rejects.toThrow('boom');
+      expect(store().busy).toEqual({});
+    });
+
+    it('a second connect in the same tick returns false and calls the IPC once', async () => {
+      seed(sqlite('s1'));
+      callIPCMock.mockResolvedValue(true as never);
+
+      const [first, second] = await Promise.all([store().connectDbProfile('s1'), store().connectDbProfile('s1')]);
+
+      expect(first).toBe(true);
+      expect(second).toBe(false);
+      expect(callIPCMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not block other profiles while one is busy', async () => {
+      seed(sqlite('s1'), sqlite('s2'));
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValueOnce(new Promise(resolve => (release = resolve)) as never);
+      const first = store().connectDbProfile('s1');
+      callIPCMock.mockResolvedValueOnce(true as never);
+
+      expect(await store().connectDbProfile('s2')).toBe(true);
+      expect(store().busy).toEqual({ s1: true });
+      release(true);
+      await first;
+    });
   });
 
   describe('disconnectDbProfile', () => {
+    it('marks the profile busy while disconnecting and clears it afterwards', async () => {
+      seed(sqlite('s1', { isConnected: true }));
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+
+      const pending = store().disconnectDbProfile('s1');
+      expect(store().busy).toEqual({ s1: true });
+      expect(await store().disconnectDbProfile('s1')).toBe(false);
+      release(true);
+      await pending;
+
+      expect(store().busy).toEqual({});
+      expect(callIPCMock).toHaveBeenCalledTimes(1);
+    });
+
     it('disconnects a SQLite profile in the backend and clears the flag', async () => {
       seed(sqlite('s1', { isConnected: true }));
       callIPCMock.mockResolvedValue(true as never);
@@ -336,13 +430,23 @@ describe('dbProfileStore', () => {
       expect(store().dbProfiles.s1?.isConnected).toBe(true);
     });
 
-    it('only clears the flag of a PostgreSQL profile (fake), without calling the backend', async () => {
+    it('disconnects a PostgreSQL profile in the backend too, and clears the flag', async () => {
       seed(profile('pg-1', { isConnected: true }));
+      callIPCMock.mockResolvedValue(true as never);
 
       expect(await store().disconnectDbProfile('pg-1')).toBe(true);
 
-      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(callIPCMock).toHaveBeenCalledWith(DisconnectDb, [{ profileId: 'pg-1' }]);
       expect(store().dbProfiles['pg-1']?.isConnected).toBe(false);
+    });
+
+    it('keeps the flag of a PostgreSQL profile when the disconnect fails', async () => {
+      seed(profile('pg-1', { isConnected: true }));
+      callIPCMock.mockResolvedValue(null);
+
+      expect(await store().disconnectDbProfile('pg-1')).toBe(false);
+
+      expect(store().dbProfiles['pg-1']?.isConnected).toBe(true);
     });
 
     it.each([
@@ -353,6 +457,17 @@ describe('dbProfileStore', () => {
       expect(await store().disconnectDbProfile(key)).toBe(false);
       expect(callIPCMock).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('loginDatabase', () => {
+  it.each([
+    ['the configured database', 'app', 'app'],
+    ['postgres when the database is empty', '', 'postgres'],
+    ['postgres when the database is missing', undefined, 'postgres'],
+  ])('gives %s', (_n, database, expected) => {
+    const base = pgProfile('pg-1');
+    expect(loginDatabase({ ...base, config: { ...base.config, database } })).toBe(expected);
   });
 });
 

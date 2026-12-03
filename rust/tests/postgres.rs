@@ -24,7 +24,7 @@ fn message_of(statement: &Value) -> &str {
     statement["error"]["message"].as_str().unwrap_or("")
 }
 
-// ---- open ----
+// ---- mở ----
 
 #[test]
 fn open_runs_a_query_and_close_makes_the_connection_unknown() {
@@ -76,6 +76,31 @@ fn wrong_password_is_open_failed_and_never_leaks_any_password() {
     assert_eq!(err_code(&r), "openFailed");
     assert!(!r.to_string().contains(&wrong), "{r}");
     assert!(!pg.password_leaks_in(&r), "response chứa mật khẩu thật");
+}
+
+#[test]
+fn wrong_password_message_is_the_same_for_localhost_and_ip() {
+    let Some(pg) = server("wrong_password_localhost_vs_ip") else {
+        return;
+    };
+    let wrong = pg.wrong_password();
+    let open = |host: &str| {
+        call(
+            "open",
+            pg.params_with("disable", json!({"password": wrong, "host": host})),
+        )
+    };
+    let by_name = open("localhost");
+    let by_ip = open("127.0.0.1");
+    for r in [&by_name, &by_ip] {
+        assert_eq!(err_code(r), "openFailed", "{r}");
+        assert!(!r.to_string().contains(&wrong), "{r}");
+        assert!(!pg.password_leaks_in(r), "response chứa mật khẩu thật");
+    }
+    assert_eq!(
+        by_name["error"]["message"], by_ip["error"]["message"],
+        "lỗi phải là của địa chỉ đầu, không phụ thuộc localhost ra ::1 hay 127.0.0.1"
+    );
 }
 
 #[test]
@@ -157,7 +182,7 @@ fn connect_timeout_gives_open_failed_within_about_ten_seconds() {
     assert!(took < Duration::from_secs(15), "{took:?}");
 }
 
-// ---- execute ----
+// ---- thực thi ----
 
 #[test]
 fn select_returns_columns_rows_and_done() {
@@ -216,7 +241,7 @@ fn dml_and_ddl_report_rows_affected() {
     assert_eq!(st(&r, 0)["rowsAffected"], 5);
     let r = c.exec("update t_aff set a = a + 1 where a <= 2");
     assert_eq!(st(&r, 0)["rowsAffected"], 2);
-    // Sau update: 2, 3, 3, 4, 5.
+    // Sau UPDATE: 2, 3, 3, 4, 5.
     let r = c.exec("delete from t_aff where a > 3");
     assert_eq!(st(&r, 0)["rowsAffected"], 2);
     let r = c.exec("delete from t_aff where false");
@@ -405,21 +430,193 @@ fn paging_fetches_every_row_exactly_once() {
 }
 
 #[test]
-fn exact_page_size_result_gives_a_cursor_then_an_empty_done_page() {
+fn exact_page_size_result_is_done_in_the_first_page() {
     let Some(pg) = server("exact_page_size") else {
         return;
     };
     let c = pg.conn();
-    // Giống SQLite: trang vừa đầy thì chưa biết hết dòng, trang kế rỗng và `done`.
+    // Trang vừa đầy: cursor đọc trước 1 dòng, thấy hết nên báo `done` ngay, không giữ cursor.
     let r = c.exec_page(&series_pg(10), 10, MAX_BYTES);
     let s = st(&r, 0);
     assert_eq!(s["rows"].as_array().unwrap().len(), 10);
+    assert_eq!(s["done"], true, "{s}");
+    assert!(s.get("cursorId").is_none(), "{s}");
+}
+
+#[test]
+fn page_size_plus_one_row_puts_the_peeked_row_first_on_page_two() {
+    let Some(pg) = server("peek_plus_one") else {
+        return;
+    };
+    let c = pg.conn();
+    let r = c.exec_page(&series_pg(11), 10, MAX_BYTES);
+    let s = st(&r, 0);
+    assert_eq!(s["rows"].as_array().unwrap().len(), 10);
+    assert_eq!(s["rows"][9], json!(["10", "row 10"]));
     assert_eq!(s["done"], false, "{s}");
     let cursor = s["cursorId"].as_u64().unwrap();
     let f = c.fetch_page(cursor, 10, MAX_BYTES);
-    assert_eq!(ok(&f)["rows"], json!([]));
+    assert_eq!(ok(&f)["rows"], json!([["11", "row 11"]]));
     assert_eq!(ok(&f)["done"], true);
     assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
+    assert_eq!(c.first("select 1"), "1");
+}
+
+#[test]
+fn fetching_a_multiple_of_page_size_has_no_empty_trailing_page() {
+    let Some(pg) = server("peek_multiple") else {
+        return;
+    };
+    let c = pg.conn();
+    let r = c.exec_page(&series_pg(1000), 100, MAX_BYTES);
+    let s = st(&r, 0);
+    let cursor = s["cursorId"].as_u64().unwrap();
+    let mut pages = vec![s["rows"].as_array().unwrap().clone()];
+    let mut done = s["done"] == true;
+    while !done {
+        let f = c.fetch_page(cursor, 100, MAX_BYTES);
+        pages.push(ok(&f)["rows"].as_array().unwrap().clone());
+        done = ok(&f)["done"] == true;
+    }
+    assert_eq!(pages.len(), 10);
+    assert!(
+        pages.iter().all(|p| p.len() == 100),
+        "không có trang rỗng thừa"
+    );
+    let ids: Vec<String> = pages
+        .iter()
+        .flatten()
+        .map(|r| r[0].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids, (1..=1000).map(|n| n.to_string()).collect::<Vec<_>>());
+}
+
+#[test]
+fn peeked_row_counts_its_bytes_on_the_next_page() {
+    let Some(pg) = server("peek_bytes") else {
+        return;
+    };
+    let c = pg.conn();
+    // Mỗi dòng đúng 10 byte, ngưỡng 20: 2 dòng/trang; dòng đọc trước phải được tính ở trang sau.
+    let sql = "select lpad(x::text, 10, '0') from generate_series(1,5) x";
+    let r = c.exec_page(sql, 100, 20);
+    let s = st(&r, 0);
+    let mut sizes = vec![s["rows"].as_array().unwrap().len()];
+    let mut all: Vec<String> = s["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r[0].as_str().unwrap().to_owned())
+        .collect();
+    let cursor = s["cursorId"].as_u64().unwrap();
+    loop {
+        let f = c.fetch_page(cursor, 100, 20);
+        let p = ok(&f);
+        sizes.push(p["rows"].as_array().unwrap().len());
+        all.extend(
+            p["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r[0].as_str().unwrap().to_owned()),
+        );
+        if p["done"] == true {
+            break;
+        }
+    }
+    assert_eq!(sizes, [2, 2, 1]);
+    assert_eq!(
+        all,
+        [
+            "0000000001",
+            "0000000002",
+            "0000000003",
+            "0000000004",
+            "0000000005"
+        ]
+    );
+}
+
+#[test]
+fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred() {
+    let Some(pg) = server("cancel_peek") else {
+        return;
+    };
+    let c = pg.conn();
+    let m = marker("peek");
+    // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 3 s ở server. Huỷ lúc đó phải ra
+    // `cancelled` ngay, không được hoãn lỗi huỷ để trả trang 1.
+    // Lưu ý (T3): test chỉ kiểm hồi quy kết quả cuối (`cancelled`, nhanh, connection còn dùng được),
+    // KHÔNG khoá nhánh `e.code != CANCELLED` của B1: lỗi huỷ khó tới đúng lúc `is_full()` một cách
+    // tất định (race). Ở Postgres lần chờ đi qua `Fail::Cancelled` (`select biased`) nên huỷ ra
+    // `cancelled` dù lỗi có được phân loại hoãn hay không.
+    for sql in [
+        format!(
+            "select x, case when x = 2 then pg_sleep(3) end, '{m}' from generate_series(1,2) x; select 1"
+        ),
+        format!(
+            "select x, case when x = 2 then (select 1 from pg_sleep(3)) end, '{m}' from generate_series(1,2) x; select 1"
+        ),
+    ] {
+        let monitor = pg.conn();
+        let id = next_id();
+        let t = std::thread::spawn({
+            let conn = c.id;
+            move || {
+                call_with_id(
+                    id,
+                    "execute",
+                    json!({"connId": conn, "sql": sql, "pageSize": 1, "maxPageBytes": MAX_BYTES}),
+                )
+            }
+        });
+        wait_until_active(&monitor, &m);
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        assert_eq!(
+            c.first("select 1"),
+            "1",
+            "connection phải dùng được sau khi huỷ"
+        );
+    }
+}
+
+#[test]
+fn error_on_a_later_page_is_reported_by_the_fetch_that_hits_it() {
+    let Some(pg) = server("peek_error") else {
+        return;
+    };
+    let c = pg.conn();
+    // Lỗi chia cho 0 ở dòng 701: dòng 1..700 (7 trang x 100) đọc bình thường, trang 7 đầy nên
+    // dòng 701 là dòng đọc trước, lỗi bị hoãn tới lần fetch kế tiếp.
+    let r = c.exec_page(
+        "select 10/(x-701) from generate_series(1,1000) x",
+        100,
+        MAX_BYTES,
+    );
+    let s = st(&r, 0);
+    assert_eq!(s["rows"].as_array().unwrap().len(), 100);
+    assert_eq!(s["done"], false, "{s}");
+    let cursor = s["cursorId"].as_u64().unwrap();
+    for n in 2..=7 {
+        let f = c.fetch_page(cursor, 100, MAX_BYTES);
+        assert_eq!(ok(&f)["rows"].as_array().unwrap().len(), 100, "trang {n}");
+        assert_eq!(ok(&f)["done"], false, "trang {n}");
+    }
+    let f = c.fetch_page(cursor, 100, MAX_BYTES);
+    assert_eq!(err_code(&f), "sqlError", "{f}");
+    assert!(
+        f["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("division by zero"),
+        "{f}"
+    );
+    assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
+    assert_eq!(c.first("select 1"), "1");
 }
 
 #[test]
@@ -613,10 +810,16 @@ fn assert_cancelled_quickly_and_usable(pg: &Server, c: &Conn, sql: &str, marker:
     let r = t.join().unwrap();
     assert_eq!(err_code(&r), "cancelled", "{r}");
     assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+    // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo tới khi câu xong (~30s): phải bấm giờ cả bước này.
     assert_eq!(
         c.first("select 1"),
         "1",
         "connection phải dùng được sau khi huỷ"
+    );
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "lệnh sau huỷ bị treo: {:?}",
+        t0.elapsed()
     );
 }
 
@@ -712,12 +915,19 @@ fn cancel_inside_a_transaction_aborts_it_but_rollback_recovers() {
     let id = next_id();
     let t = c.exec_in_thread(id, &format!("select 1 as x, '{m}' as m from pg_sleep(30)"));
     wait_until_active(&monitor, &m);
+    let t0 = Instant::now();
     cancel(id);
     assert_eq!(err_code(&t.join().unwrap()), "cancelled");
     // Server đánh dấu transaction là aborted: `rollback` phải chạy được rồi mọi thứ bình thường.
     let r = c.exec("rollback");
     assert_eq!(st(&r, 0)["kind"], "affected", "{r}");
     assert_eq!(c.first("select 1"), "1");
+    // Huỷ bị mất thì `rollback` treo tới khi câu 30s xong.
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "lệnh sau huỷ bị treo: {:?}",
+        t0.elapsed()
+    );
 }
 
 // ---- bỏ cursor ----
@@ -986,7 +1196,7 @@ fn duplicate_column_names_and_unnamed_columns_are_kept() {
     assert_eq!(st(&r, 0)["rows"], json!([["1", "2", "3"]]));
 }
 
-// ---- nhiều connection ----
+// ---- nhiều kết nối ----
 
 #[test]
 fn connections_are_isolated_from_each_other() {
@@ -1023,5 +1233,74 @@ fn many_connections_can_run_concurrently() {
         .collect();
     for (i, h) in handles.into_iter().enumerate() {
         assert_eq!(h.join().unwrap(), i.to_string());
+    }
+}
+
+// ---- host dạng tên (`localhost`): không chờ ~2 s của `::1` ----
+
+/// Mở connection tới `localhost` với TLS `mode`; trả connection và thời gian `open`.
+fn open_localhost(pg: &Server, mode: &str) -> (Conn, Duration) {
+    let t0 = Instant::now();
+    let r = call("open", pg.params_with(mode, json!({"host": "localhost"})));
+    let took = t0.elapsed();
+    let c = Conn {
+        id: ok(&r)["connId"].as_u64().unwrap(),
+    };
+    (c, took)
+}
+
+#[test]
+fn open_localhost_is_fast_in_disable_and_prefer() {
+    let Some(pg) = server("open_localhost_fast") else {
+        return;
+    };
+    for mode in ["disable", "prefer"] {
+        let (c, took) = open_localhost(&pg, mode);
+        assert!(took < Duration::from_millis(1500), "{mode}: {took:?}");
+        assert_eq!(c.first("select 1"), "1", "{mode}");
+    }
+}
+
+#[test]
+fn open_localhost_with_wrong_password_fails_fast_in_disable_and_prefer() {
+    let Some(pg) = server("open_localhost_wrong_password_fast") else {
+        return;
+    };
+    let wrong = pg.wrong_password();
+    for mode in ["disable", "prefer"] {
+        let t0 = Instant::now();
+        let r = call(
+            "open",
+            pg.params_with(mode, json!({"host": "localhost", "password": wrong})),
+        );
+        let took = t0.elapsed();
+        assert_eq!(err_code(&r), "openFailed", "{mode}: {r}");
+        assert!(took < Duration::from_millis(1500), "{mode}: {took:?}");
+        assert!(!r.to_string().contains(&wrong), "{mode}: {r}");
+    }
+}
+
+#[test]
+fn cancel_on_a_localhost_connection_leaves_the_next_command_fast() {
+    let Some(pg) = server("cancel_localhost") else {
+        return;
+    };
+    let monitor = pg.conn();
+    for mode in ["disable", "verify-full"] {
+        let (c, _) = open_localhost(&pg, mode);
+        let m = marker("cl");
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("select '{m}' as m from pg_sleep(30)"));
+        wait_until_active(&monitor, &m);
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        assert_eq!(err_code(&r), "cancelled", "{mode}: {r}");
+        assert_eq!(c.first("select 1"), "1", "{mode}");
+        assert!(
+            t0.elapsed() < Duration::from_millis(1500),
+            "{mode}: {:?}",
+            t0.elapsed()
+        );
     }
 }

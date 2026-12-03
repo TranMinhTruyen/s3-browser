@@ -61,6 +61,11 @@ pub struct Phases {
     pub convert: std::time::Duration,
 }
 
+/// Kết quả đọc trước một dòng sau khi trang đã đầy, cursor giữ lại cho trang sau: `Ok(dòng)` là
+/// dòng đầu trang sau, `Err` là lỗi server gặp khi đọc trước (hoãn để trang đã đọc vẫn tới tay
+/// người dùng). Đọc trước để biết stream đã hết hay chưa, nhờ đó trang cuối luôn báo `done`.
+pub type Peeked = DbResult<Vec<Option<String>>>;
+
 /// Gom dòng thành một `Page` theo giới hạn: dừng khi đủ `page_size` dòng hoặc tổng byte chuỗi
 /// chạm `max_bytes`, nhưng luôn lấy ít nhất một dòng (dù dòng đó vượt `max_bytes`) để `fetch`
 /// luôn tiến triển. NULL không tính byte.
@@ -82,6 +87,23 @@ impl PageBuilder {
             #[cfg(feature = "bench-timing")]
             phases: Phases::default(),
         }
+    }
+
+    /// Trang rỗng, đưa sẵn dòng đọc trước của trang trước (xem `Peeked`) vào đầu trang; dòng đó
+    /// tính vào giới hạn dòng/byte như dòng thường. `Err` là lỗi đã hoãn từ lần đọc trước.
+    pub fn resume(limits: Limits, peeked: Option<Peeked>) -> DbResult<Self> {
+        let mut page = Self::new(limits);
+        match peeked {
+            Some(Ok(row)) => page.push(row),
+            Some(Err(e)) => return Err(e),
+            None => {}
+        }
+        Ok(page)
+    }
+
+    /// Trang chưa có dòng nào.
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
     }
 
     /// Đã đủ dòng hoặc đủ byte chưa (luôn `false` khi chưa có dòng nào).
@@ -446,7 +468,7 @@ pub fn track_tx(in_tx: &mut bool, sql: &str) {
     let first = words.next().unwrap_or("");
     let is = |kw: &str| first.eq_ignore_ascii_case(kw);
     if is("begin") || is("start") {
-        // `BEGIN TRY`/`BEGIN CATCH` (T-SQL) và `BEGIN NOT ATOMIC` (MariaDB) mở khối lệnh, không mở transaction.
+        // `BEGIN TRY`/`BEGIN CATCH` (T-SQL) và `BEGIN NOT ATOMIC` (MariaDB) mở khối lệnh, không mở giao dịch.
         let second = words.next().unwrap_or("");
         let block = ["try", "catch", "not", "atomic"]
             .iter()

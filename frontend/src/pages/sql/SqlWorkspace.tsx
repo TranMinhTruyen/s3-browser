@@ -1,19 +1,55 @@
-import { Splitter } from '@mantine/core';
-import { useEffect } from 'react';
+import { Center, Loader, Splitter } from '@mantine/core';
+import { Events } from '@wailsio/runtime';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { useSqlTabPersistence } from '@/pages/sql/hooks/useSqlTabPersistence';
 import SqlNavbar from '@/pages/sql/navbar/SqlNavbar';
 import SqlTabPage from '@/pages/sql/SqlTabPage';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
+import { normalizeSqlTabProfiles, restoreSqlTabsFromDisk, saveSqlTabState } from '@/pages/sql/utils/sqlTabPersistence';
 
 /**
- * SQL mode body: navbar (profiles) + tab page, same split ratio and padding as S3 mode.
- * Loads the saved database profiles on mount.
+ * Nội dung chế độ SQL: thanh điều hướng (profile) và trang tab, dùng cùng tỷ lệ chia và padding như chế độ S3.
+ * Tải các profile database đã lưu khi mount.
  */
 function SqlWorkspace() {
   const loadDbProfiles = useDbProfileStore(s => s.loadDbProfiles);
+  const { t } = useTranslation('sqlTab');
+  const [tabsReady, setTabsReady] = useState(false);
+
+  useSqlTabPersistence(tabsReady);
 
   useEffect(() => {
-    void loadDbProfiles();
+    let cancelled = false;
+    void (async () => {
+      const [profilesLoaded, tabsLoaded] = await Promise.all([loadDbProfiles(), restoreSqlTabsFromDisk()]);
+      if (cancelled) return;
+      if (
+        profilesLoaded &&
+        normalizeSqlTabProfiles(Object.keys(useDbProfileStore.getState().dbProfiles)) &&
+        tabsLoaded
+      ) {
+        void saveSqlTabState(useSqlTabStore.getState().serializeTabs());
+      }
+      if (tabsLoaded) void useSqlTabStore.getState().checkMissingFiles();
+      setTabsReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [loadDbProfiles]);
+
+  // Thả file .sql lên cửa sổ ở chế độ SQL: mở mỗi file trong một tab. Đăng ký sau khi workspace đã khôi phục.
+  useEffect(() => {
+    if (!tabsReady) return;
+    return Events.On('db:sql-files-dropped', e => {
+      const { paths, skipped } = e.data;
+      if (skipped > 0) toast.warning(t('toast.skippedFiles', { count: skipped }));
+      if (paths.length > 0) void useSqlTabStore.getState().openFiles(paths);
+    });
+  }, [tabsReady, t]);
 
   return (
     <Splitter h="100%">
@@ -21,7 +57,13 @@ function SqlWorkspace() {
         <SqlNavbar />
       </Splitter.Pane>
       <Splitter.Pane defaultSize="85%" min="50%" p="0.25rem">
-        <SqlTabPage />
+        {tabsReady ? (
+          <SqlTabPage />
+        ) : (
+          <Center h="100%">
+            <Loader />
+          </Center>
+        )}
       </Splitter.Pane>
     </Splitter>
   );

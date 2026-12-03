@@ -11,45 +11,12 @@ use crate::protocol::{
     Request, TableParams, TableRowsParams, error_response, ok_response,
 };
 use crate::runtime;
-use serde::de::DeserializeOwned;
+use s3b_ffi::parse_params;
+// Unit test cũ (`rust/tests/unit/dispatch.rs`) gọi `missing_field` qua `use super::*`.
+#[cfg(test)]
+use s3b_ffi::missing_field;
+#[cfg(test)]
 use serde_json::value::RawValue;
-
-/// Parse `params` JSON thành kiểu `T` mà method cần.
-/// `T: DeserializeOwned` (generic có ràng buộc, giống interface của Go): `T` tự sở hữu dữ liệu,
-/// không mượn từ chuỗi JSON gốc. Dấu `?` nghĩa là: nếu `Err` thì thoát hàm và trả lỗi đó ngay
-/// (thay cho `if err != nil { return err }` của Go).
-fn parse_params<T: DeserializeOwned>(raw: Option<&RawValue>) -> DbResult<T> {
-    let raw = raw.ok_or_else(|| DbError::new(INVALID_REQUEST, "missing params"))?;
-    // Chỉ nêu loại lỗi, không chép `{e}`: thông báo của serde lặp lại giá trị sai kiểu, có thể
-    // làm lộ `password` của `OpenParams`.
-    serde_json::from_str(raw.get()).map_err(|e| {
-        let field = missing_field(&e.to_string())
-            .map(|f| format!(": {f}"))
-            .unwrap_or_default();
-        DbError::new(
-            INVALID_REQUEST,
-            format!(
-                "invalid params ({:?}{field}) at line {} column {}",
-                e.classify(),
-                e.line(),
-                e.column()
-            ),
-        )
-    })
-}
-
-/// Lấy `missing field `x`` / `unknown field `x`` từ thông báo serde. Chỉ nhận đúng hai dạng này
-/// (chỉ chứa tên field của schema, không chứa giá trị người dùng); dạng khác trả `None`.
-fn missing_field(msg: &str) -> Option<&str> {
-    let rest = msg
-        .strip_prefix("missing field `")
-        .or_else(|| msg.strip_prefix("unknown field `"))?;
-    // Tên field nằm tới dấu backtick kế tiếp; ký tự lạ thì bỏ để không lọt giá trị tuỳ ý.
-    let name = &rest[..rest.find('`')?];
-    name.chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_')
-        .then_some(name)
-}
 
 /// Gọi đúng handler theo `req.method`. `async fn` trả về một future: chỉ chạy khi được `.await`
 /// (tokio lập lịch, tương tự goroutine). `&Request<'_>` mượn request, không copy.
@@ -80,6 +47,11 @@ async fn route(req: &Request<'_>) -> DbResult<Vec<u8>> {
         "schemaTree" => {
             let p: ConnParams = parse_params(raw)?;
             let r = drivers::request(id, p.conn_id, (), Cmd::SchemaTree).await?;
+            Ok(ok_response(&r))
+        }
+        "listDatabases" => {
+            let p: ConnParams = parse_params(raw)?;
+            let r = drivers::request(id, p.conn_id, (), Cmd::ListDatabases).await?;
             Ok(ok_response(&r))
         }
         "tableInfo" => {

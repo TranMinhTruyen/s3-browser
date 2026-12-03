@@ -1,0 +1,17 @@
+[package]
+name = "s3b_file"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "s3b_file"
+# cdylib cho Go load; rlib để cargo test gọi được code của crate
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chardetng = "0.1"
+encoding_rs = "0.8"
+s3b_ffi = { path = "../s3b_ffi" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154" }

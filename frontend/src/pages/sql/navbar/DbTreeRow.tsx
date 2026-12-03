@@ -1,27 +1,16 @@
 import type { FlattenedTreeNodeData } from '@mantine/core';
 import { Loader, Text } from '@mantine/core';
-import {
-  ChevronDown,
-  ChevronRight,
-  Database,
-  Eye,
-  Folder,
-  Layers,
-  ListTree,
-  type LucideIcon,
-  Table2,
-  Zap,
-} from 'lucide-react';
+import { ChevronRight, Database, Eye, Folder, Layers, ListTree, type LucideIcon, Table2, Zap } from 'lucide-react';
 import { type MouseEvent, memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import TruncatedText from '@/components/display/TruncatedText';
 import classes from '@/pages/sql/navbar/DbTreeRow.module.css';
 import type { NodeKind, NodeMeta } from '@/pages/sql/utils/dbObjectSource';
 
-/** Node height, px at the medium interface size; the list multiplies it by the interface scale. */
+/** Chiều cao node theo px ở cỡ giao diện trung bình; danh sách nhân giá trị này với tỷ lệ giao diện. */
 export const NODE_HEIGHT = 28;
 
-/** Indent of one tree level and of the first one, in rem (the node rows sit under the profile card). */
+/** Độ thụt lề theo rem cho mỗi cấp cây và cấp đầu tiên (các hàng node nằm dưới thẻ profile). */
 const INDENT = 1;
 const BASE_INDENT = 0.5;
 
@@ -39,18 +28,24 @@ type DbTreeRowProps = {
   profileKey: string;
   flat: FlattenedTreeNodeData;
   selected: boolean;
-  // The three handlers must be stable (owned by the parent) so memo skips unchanged rows.
+  // Ba handler phải ổn định (do component cha quản lý) để memo bỏ qua các hàng không đổi.
   onToggle: (value: string) => void;
   onSelect: (value: string) => void;
-  onOpenTable: (profileKey: string, schema: string, name: string) => void;
+  onOpenTable: (profileKey: string, database: string | null, schema: string, name: string) => void;
+  onOpenDatabase: (profileKey: string, database: string) => void;
 };
 
-/** One node of an object tree: indent, chevron, icon and name. Click selects; double click opens a table. */
-function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable }: DbTreeRowProps) {
+/**
+ * Một node của cây đối tượng: độ thụt lề, chevron, biểu tượng và tên. Click chọn; click đúp mở bảng hoặc mở database.
+ * Database chưa mở có biểu tượng xám, đang mở có vòng tải thay chevron.
+ */
+function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable, onOpenDatabase }: DbTreeRowProps) {
   const { t } = useTranslation('sqlNavbar');
   const { node, level, hasChildren, expanded } = flat;
   const meta = node.nodeProps as NodeMeta;
-  const { Icon, color } = KIND_ICON[meta.kind];
+  const isDatabase = meta.kind === 'database';
+  const { Icon, color: kindColor } = KIND_ICON[meta.kind];
+  const color = isDatabase && meta.state !== 'ready' ? 'var(--mantine-color-dimmed)' : kindColor;
 
   const onClickRow = useCallback(() => onSelect(node.value), [onSelect, node.value]);
 
@@ -62,22 +57,30 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
     [onToggle, node.value]
   );
 
-  // A table opens its tab; a node with children folds/unfolds; a view, index or trigger does nothing.
+  // Bảng mở tab; database chưa mở thì mở (đang mở thì bỏ qua); node có node con đóng/mở; view, index, trigger không làm gì.
   const onDoubleClickRow = useCallback(() => {
-    if (meta.kind === 'table') onOpenTable(profileKey, meta.schema, meta.name);
-    else if (hasChildren) onToggle(node.value);
-  }, [meta, profileKey, hasChildren, onOpenTable, onToggle, node.value]);
+    if (meta.kind === 'table') onOpenTable(profileKey, meta.database, meta.schema, meta.name);
+    else if (isDatabase && meta.state !== 'ready') {
+      if (meta.state === 'closed') onOpenDatabase(profileKey, meta.name);
+    } else if (hasChildren) onToggle(node.value);
+  }, [meta, isDatabase, profileKey, hasChildren, onOpenTable, onOpenDatabase, onToggle, node.value]);
 
   return (
     <div
       className={classes.row}
       data-selected={selected || undefined}
+      data-profile-key={isDatabase ? profileKey : undefined}
+      data-database={isDatabase ? meta.name : undefined}
       style={{ paddingLeft: `${BASE_INDENT + (level - 1) * INDENT}rem` }}
       onClick={onClickRow}
       onDoubleClick={onDoubleClickRow}
     >
       <span className={classes.chevron} onClick={hasChildren ? onClickChevron : undefined}>
-        {hasChildren ? expanded ? <ChevronDown size="1rem" /> : <ChevronRight size="1rem" /> : null}
+        {meta.state === 'loading' ? (
+          <Loader size="0.75rem" />
+        ) : hasChildren ? (
+          <ChevronRight size="1rem" className={`${classes.chevronIcon} ${expanded ? classes.chevronOpen : ''}`} />
+        ) : null}
       </span>
       <Icon size="1rem" color={color} className={classes.icon} />
       <TruncatedText size="sm">{meta.kind === 'group' ? t(`tree.${meta.name}`) : meta.name}</TruncatedText>
@@ -93,7 +96,7 @@ type DbTreeStatusRowProps = {
   status: 'loading' | 'error' | 'empty';
 };
 
-/** The line under a profile card while its tree loads, failed to load, or has no objects. */
+/** Dòng dưới thẻ profile khi cây đang tải, tải thất bại hoặc không có đối tượng. */
 export const DbTreeStatusRow = memo(function DbTreeStatusRow({ status }: DbTreeStatusRowProps) {
   const { t } = useTranslation('sqlNavbar');
   return (

@@ -4,11 +4,13 @@ import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import type { DbProfile, Provider, SslMode } from '@/pages/sql/stores/dbProfileStore';
 
 export const SSL_MODES: SslMode[] = ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'];
+/** Chế độ TLS cần file CA: chỉ ở các chế độ này backend dùng `caFile`. */
+export const CA_FILE_MODES: SslMode[] = ['verify-ca', 'verify-full'];
 const DEFAULT_PG_PORT = 5432;
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
 
-/** Form values; `port` is a string while the user is typing in the NumberInput. */
+/** Giá trị form; `port` là chuỗi trong lúc người dùng nhập vào NumberInput. */
 export type DbProfileForm = {
   name: string;
   color: string;
@@ -19,6 +21,7 @@ export type DbProfileForm = {
   username: string;
   password: string;
   sslMode: SslMode;
+  caFile: string;
   filePath: string;
   readOnly: boolean;
 };
@@ -27,8 +30,8 @@ const text = z.string().trim();
 const required = text.nonempty('V000001');
 
 /**
- * Validation of the profile form. `isNameTaken` tells whether another profile already uses the name;
- * only the fields of the selected DB type are checked.
+ * Kiểm tra dữ liệu của form profile. `isNameTaken` cho biết profile khác đã dùng tên này chưa;
+ * chỉ kiểm tra các trường thuộc loại DB đang chọn.
  */
 export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
   z
@@ -42,6 +45,7 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
       username: text,
       password: z.string(),
       sslMode: z.enum(SSL_MODES),
+      caFile: text,
       filePath: text,
       readOnly: z.boolean(),
     })
@@ -56,7 +60,6 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
         return;
       }
       if (!value.host) fail('host', 'V000001');
-      if (!value.database) fail('database', 'V000001');
       if (!value.username) fail('username', 'V000001');
 
       const port = value.port === '' ? Number.NaN : Number(value.port);
@@ -66,7 +69,7 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
       }
     });
 
-/** Empty form with the given default profile name. */
+/** Form trống với tên profile mặc định đã cho. */
 export const getDefaultDbProfileForm = (name: string): DbProfileForm => ({
   name,
   color: DEFAULT_PROFILE_COLOR,
@@ -77,11 +80,12 @@ export const getDefaultDbProfileForm = (name: string): DbProfileForm => ({
   username: '',
   password: '',
   sslMode: 'prefer',
+  caFile: '',
   filePath: '',
   readOnly: false,
 });
 
-/** Form values of a saved profile; the password is never loaded, so the field starts empty. */
+/** Giá trị form của profile đã lưu; mật khẩu không bao giờ được tải nên trường này luôn bắt đầu trống. */
 export const toFormValues = (profile: DbProfile): DbProfileForm => {
   const { config } = profile;
   return {
@@ -94,12 +98,13 @@ export const toFormValues = (profile: DbProfile): DbProfileForm => {
     username: config.username ?? '',
     password: '',
     sslMode: (config.sslMode as SslMode | undefined) ?? 'prefer',
+    caFile: config.caFile ?? '',
     filePath: config.filePath ?? '',
     readOnly: config.readOnly ?? false,
   };
 };
 
-/** Backend input: only the config fields of the selected provider are sent. `id` is set when editing. */
+/** Dữ liệu gửi backend: chỉ gửi các trường cấu hình của provider đang chọn. `id` được đặt khi chỉnh sửa. */
 export const toDbProfileInput = (values: DbProfileForm, id?: string): DbProfileInput => {
   const base = { id, name: values.name.trim(), color: values.color, provider: values.provider };
   return values.provider === 'sqlite'
@@ -112,6 +117,7 @@ export const toDbProfileInput = (values: DbProfileForm, id?: string): DbProfileI
           database: values.database.trim(),
           username: values.username.trim(),
           sslMode: values.sslMode,
+          caFile: CA_FILE_MODES.includes(values.sslMode) ? values.caFile.trim() : '',
         },
         secret: values.password,
       };

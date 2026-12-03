@@ -1,15 +1,21 @@
 {
   "title": {
-    "defaultTabName": "New query"
+    "defaultTabName": "New query",
+    "unsaved": "Unsaved changes"
   },
   "tooltip": {
     "connect": "Connect",
     "execute": "Run SQL",
-    "cancel": "Cancel execution"
+    "cancel": "Cancel execution",
+    "openFile": "Open SQL file (Ctrl+O)",
+    "saveFile": "Save (Ctrl+S)",
+    "saveMenu": "More save options"
   },
   "search": {
     "placeholderProfile": "Search profile",
-    "emptyProfile": "No profiles found"
+    "emptyProfile": "No profiles found",
+    "placeholderDatabase": "Search database",
+    "emptyDatabase": "No databases found"
   },
   "result": {
     "title": "Result {{n}}",
@@ -32,7 +38,11 @@
     "emptySql": "There is no SQL to run.",
     "formatAll": "SQL formatted.",
     "formatSelection": "Selection formatted.",
-    "formatError": "Cannot format SQL: {{message}}"
+    "formatError": "Cannot format SQL: {{message}}",
+    "skippedFiles": "{{count}} dropped item(s) were skipped because they are not .sql files.",
+    "tooManyTabs": "At most {{max}} SQL tabs can be open. {{count}} file(s) were not opened.",
+    "malformed": "{{name}} contains bytes that are not valid {{encoding}}. If the text looks wrong, use Reopen with encoding.",
+    "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}"
   },
   "find": {
     "title": "Find and replace",
@@ -49,5 +59,24 @@
     "matchWholeWord": "Match whole word",
     "useRegex": "Use regular expression",
     "invalidRegex": "Invalid regular expression"
+  },
+  "menu": {
+    "saveAs": "Save as (Ctrl+Shift+S)"
+  },
+  "encoding": {
+    "reopenWith": "Reopen with encoding",
+    "saveWith": "Save with encoding",
+    "withBom": "{{encoding}} with BOM",
+    "ariaLabel": "Encoding: {{encoding}}"
+  },
+  "fileChoice": {
+    "closeMessage": "Do you want to save the changes to {{name}} before closing?",
+    "modifiedMessage": "{{name}} was changed by another program after it was opened or last saved. Overwrite it?",
+    "deletedMessage": "{{name}} was deleted or moved after it was opened or last saved. Save it to the same path again?",
+    "save": "Save",
+    "dontSave": "Don't save",
+    "overwrite": "Overwrite",
+    "saveHere": "Save to same path",
+    "saveAs": "Save as"
   }
 }

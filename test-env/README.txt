@@ -1,8 +1,9 @@
 S3Browser - môi trường test dùng chung (dựng ở sprint-11), dựng bằng Docker Compose
 =====================================================================================
 
-Thư mục này dựng sẵn MinIO + LDAP, Floci (AWS giả lập), Keycloak và MinIO bật TLS (OIDC, mTLS) để test
-các phương thức đăng nhập.
+Thư mục này dựng sẵn bằng MỘT file docker-compose.yml: MinIO + LDAP, Floci (AWS giả lập), Keycloak và MinIO bật
+TLS (OIDC, mTLS) để test các phương thức đăng nhập, cùng 6 DB cho chế độ SQL và driver Rust (MySQL, MariaDB,
+PostgreSQL, SQL Server, MongoDB, Redis). Dùng cho cả dev lẫn test.
 Danh sách profile cần tạo trong app và kết quả mong đợi: test-profiles.txt.
 
 Yêu cầu: Docker Desktop (hoặc Docker Engine + compose plugin). Không cần cài AWS CLI hay mc.
@@ -11,25 +12,73 @@ Yêu cầu: Docker Desktop (hoặc Docker Engine + compose plugin). Không cần
 1. Nội dung
 -----------
 
-  docker-compose-minio.yml   MinIO + OpenLDAP + container init (test-profiles.txt mục 1)
-  docker-compose-floci.yml   Floci có bật kiểm tra quyền + container init (test-profiles.txt mục 2)
+  docker-compose.yml         Mọi service (project s3b-test), bảng service ở mục 1a
   ldap/s3browser.ldif        User và group LDAP, nạp khi OpenLDAP khởi động lần đầu
-  scripts/minio-init.sh      Bật LDAP cho MinIO, gắn policy, tạo access key và bucket
-  scripts/floci-init.sh      Tạo IAM user/role/policy, bucket và file profile AWS CLI
-  docker-compose-keycloak.yml    Keycloak (http, localhost) cho OIDC (test-profiles.txt mục 3)
-  docker-compose-minio-tls.yml    MinIO bật TLS + identity_openid + identity_tls (test-profiles.txt mục 3)
+  scripts/test-env.sh        Script duy nhất, theo lệnh con:
+                               up         chạy trên máy: sinh cert nếu chưa có, rồi bật mọi container (mục 1a)
+                               certs      sinh CA, cert server và cert client vào certs/ (chạy trên máy, cần openssl)
+                               seed       chạy trên máy: nạp dữ liệu mẫu (database demo) vào các DB đang chạy (mục 10e)
+                               minio      (container minio-init) bật LDAP cho MinIO, gắn policy, tạo access key, bucket
+                                          (kể cả s3b-mem-10k 10.000 object cho mem-bench)
+                               minio-tls  (container minio-tls-init) tạo bucket s3b-tls cho MinIO TLS
+                               floci      (container floci-init) tạo IAM user/role/policy, bucket, file profile AWS CLI
   keycloak/s3browser-realm.json   Realm s3browser: client public s3browser (PKCE), user mẫu, claim policy
-  scripts/gen-certs.sh            Sinh CA, cert server và cert client vào certs/ (cần openssl)
-  scripts/minio-tls-init.sh       Tạo bucket s3b-tls cho MinIO TLS
-  docker-compose-db.yml           6 DB cho driver Rust: MySQL, MariaDB, PostgreSQL, SQL Server, MongoDB, Redis (mục 10)
   db/db.env                       Cổng, user, mật khẩu test của 6 DB (dùng chung cho compose, test, bench)
   db/mssql.conf                   Bật TLS tuỳ chọn cho SQL Server
-  certs/                          (sinh ra bởi gen-certs.sh) Đã nằm trong .gitignore, không commit.
+  db/seed/                        Dữ liệu mẫu database demo: mysql.sql (MySQL + MariaDB), postgres.sql, mssql.sql,
+                                  mongo.js, redis.txt
+  certs/                          (sinh ra bởi `sh scripts/test-env.sh certs`) Đã nằm trong .gitignore, không commit.
   generated/                 (sinh ra khi chạy Floci) floci-config, floci-credentials.
                              Đã nằm trong .gitignore, không commit.
 
-Các stack độc lập, chạy stack nào cũng được (riêng MinIO TLS cần Keycloak chạy trước, mục 7). Container init chạy một lần rồi dừng;
-script chạy lại nhiều lần cũng không lỗi.
+Container init chạy một lần rồi dừng; script chạy lại nhiều lần cũng không lỗi.
+
+
+1a. Dựng tất cả bằng một lệnh
+----------------------------
+
+Mở terminal trong thư mục này:
+
+  sh scripts/test-env.sh up        # MỘT lệnh (Git Bash, cần openssl): chưa có cert thì sinh, bật mọi service,
+                                   # rồi nạp dữ liệu mẫu database demo vào 6 DB (mục 10e)
+
+  Lệnh trên tương đương ba bước:
+  sh scripts/test-env.sh certs     # một lần: cert cho MinIO TLS, mTLS và 6 DB (mục 7, 10)
+  docker compose up -d --wait      # mọi service; lần đầu kéo ~7 GB image, mất vài phút
+  sh scripts/test-env.sh seed      # dữ liệu mẫu, bỏ qua DB đã có (khoảng 10 giây)
+
+  Lệnh trả về khi mọi server healthy và 3 container init đã chạy xong (service "ready" chờ chúng, log:
+  "S3Browser test environment is ready."). Docker cần >= 2 GB RAM trống cho SQL Server.
+
+  Chỉ bật một phần: ghi tên service, các service nó phụ thuộc tự bật theo.
+    docker compose up -d minio-init                          MinIO + LDAP (mục 2)
+    docker compose up -d floci-init                          Floci (mục 3)
+    docker compose up -d minio-tls-init                      Keycloak + MinIO TLS (mục 7)
+    docker compose up -d --wait mysql postgres               chỉ vài DB (mục 10)
+  Không dùng --wait khi danh sách có container init mà không có "ready": compose coi container đã dừng
+  (kể cả exit 0) là lỗi. Theo dõi init bằng `docker logs -f s3b-test-<tên>-init`.
+
+  Service           Container                 Cổng trên máy
+  ----------------  ------------------------  -----------------------------------------------
+  minio             s3b-test-minio            10010 (S3 API), 10011 (console)
+  openldap          s3b-test-openldap         10389
+  minio-init        s3b-test-minio-init       (chạy một lần)
+  floci             s3b-test-floci            4566
+  floci-init        s3b-test-floci-init       (chạy một lần, ghi generated/)
+  keycloak          s3b-test-keycloak         8180
+  minio-tls         s3b-test-minio-tls        10020 (https S3 API), 10021 (console)
+  minio-tls-init    s3b-test-minio-tls-init   (chạy một lần)
+  mysql             s3b-test-mysql            127.0.0.1:10030
+  mariadb           s3b-test-mariadb          127.0.0.1:10031
+  postgres          s3b-test-postgres         127.0.0.1:10032
+  mssql             s3b-test-mssql            127.0.0.1:10033
+  mongo             s3b-test-mongo            127.0.0.1:10034
+  redis             s3b-test-redis            127.0.0.1:10035, 10036 (TLS)
+  ready             s3b-test-ready            (chờ 3 container init, cho `up --wait`)
+
+  Dừng giữ dữ liệu:   docker compose stop
+  Xoá container, giữ dữ liệu:  docker compose down   (giải phóng RAM; `sh scripts/test-env.sh up` dựng lại)
+  Xoá hết:            docker compose down -v      (xoá thêm generated/ và certs/ nếu muốn làm lại từ đầu)
 
 
 2. Dựng MinIO + LDAP
@@ -37,7 +86,7 @@ script chạy lại nhiều lần cũng không lỗi.
 
 Mở terminal trong thư mục này:
 
-  docker compose -f docker-compose-minio.yml -p s3b-minio-test up -d
+  docker compose up -d minio-init
   docker logs -f s3b-test-minio-init      # chờ dòng "MinIO test environment is ready."
 
   Thành phần       Container            Cổng trên máy
@@ -52,7 +101,7 @@ Mở terminal trong thư mục này:
 3. Dựng Floci
 -------------
 
-  docker compose -f docker-compose-floci.yml -p s3b-floci-test up -d
+  docker compose up -d floci-init
   docker logs -f s3b-test-floci-init      # chờ dòng "Floci test environment is ready."
 
   Endpoint: http://localhost:4566, region ap-southeast-1. Key quản trị: test / test.
@@ -77,11 +126,12 @@ Cổng mặc định có thể đổi bằng biến môi trường khi chạy `u
   MINIO_API_PORT (10010), MINIO_CONSOLE_PORT (10011), LDAP_PORT (10389), FLOCI_PORT (4566),
   KEYCLOAK_PORT (8180), MINIO_TLS_API_PORT (10020), MINIO_TLS_CONSOLE_PORT (10021)
   DB (mục 10): MYSQL_PORT (10030), MARIADB_PORT (10031), POSTGRES_PORT (10032), MSSQL_PORT (10033),
-  MONGO_PORT (10034), REDIS_PORT (10035), REDIS_TLS_PORT (10036) - đặt trong db/db.env.
+  MONGO_PORT (10034), REDIS_PORT (10035), REDIS_TLS_PORT (10036) - đặt trong db/db.env và chạy compose với
+  `--env-file db/db.env` (mặc định trong docker-compose.yml bằng db/db.env, sửa thì sửa cả hai).
   Đổi KEYCLOAK_PORT thì Issuer URL trong app đổi theo (http://localhost:<port>/realms/s3browser).
 
-  PowerShell:  $env:FLOCI_PORT = "24566"; docker compose -f docker-compose-floci.yml -p s3b-floci-test up -d
-  Bash:        FLOCI_PORT=24566 docker compose -f docker-compose-floci.yml -p s3b-floci-test up -d
+  PowerShell:  $env:FLOCI_PORT = "24566"; docker compose up -d floci-init
+  Bash:        FLOCI_PORT=24566 docker compose up -d floci-init
 
 Đổi FLOCI_PORT thì endpoint_url trong generated/floci-config cũng đổi theo. Nhớ dùng cổng
 mới làm Endpoint trong app.
@@ -94,13 +144,12 @@ mới làm Endpoint trong app.
     docker start -a s3b-test-minio-init
     docker start -a s3b-test-floci-init
 
-  Dừng nhưng giữ dữ liệu:
-    docker compose -f docker-compose-minio.yml -p s3b-minio-test stop
-    docker compose -f docker-compose-floci.yml -p s3b-floci-test stop
+  Dừng nhưng giữ dữ liệu (một phần: thêm tên service, ví dụ `docker compose stop minio openldap floci`):
+    docker compose stop
 
-  Xoá hết (container, network, dữ liệu):
-    docker compose -f docker-compose-minio.yml -p s3b-minio-test down -v
-    docker compose -f docker-compose-floci.yml -p s3b-floci-test down -v
+  Xoá hết (container, network, dữ liệu của mọi service):
+    docker compose down -v
+  Chỉ xoá một phần: `docker compose rm -sf floci floci-init` rồi `docker volume rm s3b-test_floci-data`.
   Xoá thêm thư mục generated/ và 2 file ~/.aws/floci-* nếu đã copy. Lần dựng sau Floci sẽ
   sinh access key mới.
 
@@ -108,24 +157,21 @@ mới làm Endpoint trong app.
 7. Dựng MinIO TLS, Keycloak (OIDC) và mTLS
 ------------------------------------------
 
-Chạy trong thư mục này, theo đúng thứ tự.
+Chạy trong thư mục này. Keycloak có healthcheck, MinIO TLS chờ Keycloak healthy rồi mới khởi động.
 
   (a) Sinh chứng chỉ vào certs/ (Git Bash trên Windows, hoặc terminal macOS/Linux, cần openssl):
-        sh scripts/gen-certs.sh
+        sh scripts/test-env.sh certs
       Kết quả: certs/ca.pem (CA tự ký, chọn làm "CA certificate file"), certs/client/client.crt,
       client.key (không mật khẩu, PKCS#8), client-enc.key (PKCS#8 có mật khẩu), client-legacy.key (PEM
       mã hoá kiểu cũ, app phải từ chối). Mật khẩu của hai key mã hoá: ClientKey#2026.
       CN của cert client là "readwrite": MinIO lấy CN làm tên policy.
 
-  (b) Keycloak (chờ vài chục giây đến khi mở được http://localhost:8180/realms/s3browser):
-        docker compose -f docker-compose-keycloak.yml -p s3b-keycloak-test up -d
-
-  (c) MinIO TLS:
-        docker compose -f docker-compose-minio-tls.yml -p s3b-minio-tls-test up -d
+  (b) Keycloak + MinIO TLS (Keycloak tự bật trước, MinIO TLS chờ nó healthy):
+        docker compose up -d minio-tls-init
         docker logs -f s3b-test-minio-tls-init     # chờ "MinIO TLS test environment is ready."
 
-      Nếu MinIO khởi động khi Keycloak chưa sẵn sàng thì nó báo "Unable to initialize OpenID" và chờ:
-      chạy `docker restart s3b-test-minio-tls` sau khi Keycloak đã chạy.
+      Nếu vẫn thấy "Unable to initialize OpenID" (ví dụ Keycloak bị restart riêng): chạy
+      `docker restart s3b-test-minio-tls`.
 
   Thành phần       Container            Địa chỉ trên máy
   ---------------  -------------------  ------------------------------------------
@@ -151,8 +197,8 @@ Chạy trong thư mục này, theo đúng thứ tự.
 8. Dừng và xoá MinIO TLS, Keycloak
 ----------------------------------
 
-    docker compose -f docker-compose-minio-tls.yml -p s3b-minio-tls-test down -v
-    docker compose -f docker-compose-keycloak.yml -p s3b-keycloak-test down -v
+    docker compose rm -sf minio-tls minio-tls-init keycloak
+    docker volume rm s3b-test_minio-tls-data
     rm -rf certs        # PowerShell: Remove-Item -Recurse certs
 
 
@@ -177,17 +223,19 @@ mysql:8.4.13, mariadb:11.4.13, postgres:17.12, mssql/server:2022-CU28-ubuntu-22.
 
   (a) Sinh chứng chỉ (Git Bash, cần openssl). Cert server dùng chung nằm ở certs/db/ (SAN: localhost, 127.0.0.1,
       ::1, tên service), CA là certs/ca.pem:
-        sh scripts/gen-certs.sh
+        sh scripts/test-env.sh certs
       Chạy lại script sinh CA mới và xoá certs/: container đang chạy giữ file cũ, phải tạo lại bằng
       `up -d --wait --force-recreate` (và MinIO TLS cũng vậy nếu đang chạy).
 
   (b) Dựng (chạy trong thư mục này; lần đầu kéo ~6 GB image, mất vài phút):
-        docker compose -f docker-compose-db.yml --env-file db/db.env -p s3b-db-test up -d --wait
-      Chỉ một DB: thêm tên service ở cuối (mysql, mariadb, postgres, mssql, mongo, redis).
+        docker compose --env-file db/db.env up -d --wait mysql mariadb postgres mssql mongo redis
+      Chỉ một DB: chỉ ghi tên service đó. `docker compose up -d --wait` (mục 1a) cũng bật cả 6 DB.
 
   (c) Dừng giữ dữ liệu / xoá hết (named volume):
-        docker compose -f docker-compose-db.yml --env-file db/db.env -p s3b-db-test stop
-        docker compose -f docker-compose-db.yml --env-file db/db.env -p s3b-db-test down -v
+        docker compose stop mysql mariadb postgres mssql mongo redis
+        docker compose rm -sf mysql mariadb postgres mssql mongo redis
+        docker volume rm s3b-test_mysql-data s3b-test_mariadb-data s3b-test_postgres-data s3b-test_mssql-data \
+          s3b-test_mongo-data s3b-test_redis-data
 
   Các cổng DB chỉ mở trên loopback (127.0.0.1), máy khác trong mạng không kết nối được.
 
@@ -225,6 +273,99 @@ mysql:8.4.13, mariadb:11.4.13, postgres:17.12, mssql/server:2022-CU28-ubuntu-22.
       Lưu ý: Docker Desktop (WSL2) có sàn mạng ~24 ms cho 2,5 MB, nên mục tiêu 40 ms chỉ công bằng cho DB cài trực
       tiếp trên máy host; số đo qua Docker dùng để so sánh các driver với nhau và theo dõi hồi quy.
 
+  (e) Dữ liệu mẫu để thử chế độ SQL bằng tay (`sh scripts/test-env.sh seed`, `up` tự chạy):
+      database demo trên MySQL, MariaDB, PostgreSQL, SQL Server, MongoDB; test Rust chỉ dùng database s3b nên
+      không bị ảnh hưởng. Cùng dữ liệu ở mọi DB, sinh tất định:
+        customers 200, products 50 (JSON, nhị phân, NULL), orders 2.000, order_items 4.001 (khoá chính kép,
+        khoá ngoại), events 10.000 (thử phân trang), view v_order_summary. MongoDB: order_items nằm trong
+        orders.items (mảng), không có view.
+      Redis: database 1, key demo:* (string, hash demo:customer:1..100, list, set, zset, stream, 1.000 key
+      demo:item:NNNN, một key có TTL 30 ngày).
+      DB đã có demo thì bỏ qua (giữ thay đổi bạn làm trong app); muốn nạp lại thì xoá database demo rồi chạy seed.
+      Redis không lưu xuống đĩa nên được nạp lại sau mỗi lần khởi động lại container.
+
   Thử tay trong container (ví dụ):
     docker exec -e PGPASSWORD=S3bTest2026 s3b-test-postgres psql "host=localhost user=postgres dbname=s3b sslmode=verify-full sslrootcert=/certs/ca.pem"
     docker exec s3b-test-redis redis-cli -p 6380 --tls --cacert /certs/ca.pem --sni localhost ping
+
+
+11. Đo RAM (mem-bench.ps1)
+--------------------------
+
+Đo Private Working Set của cả cây process (app Go + msedgewebview2.exe), tách Go runtime/heap (probe), DLL Rust,
+WebView2 và JS heap, theo kịch bản a-f và i1-i4 (sprints/sprint-20/plan.md). Kết quả ghi vào mem/report/<ngày>_<giờ>/
+(đã gitignore): summary.md, samples.csv, timings.csv, probe-*.jsonl.
+
+Một lệnh, chạy từ đầu tới cuối (ở gốc repo, cần Docker Desktop đang chạy và không có S3Browser.exe nào đang mở):
+
+  powershell -ExecutionPolicy Bypass -File test-env/mem-bench-all.ps1 -Runs 3
+
+  Script làm lần lượt: kiểm Docker -> bật MinIO (docker compose up -d minio-init, chờ init xong và MinIO
+  healthy) -> lấy khoá admin từ container vào env S3B_BENCH_* của process script (không in, không ghi file;
+  đã đặt sẵn env thì giữ nguyên) -> tạo bucket s3b-mem-10k đủ 10.000 object -> build bản release và bản đo (devtools,
+  kiểm tag) -> mem-bench.ps1 -> dọn prefix a*-g* trong bucket. Lỗi một bước ghi FAIL rồi chạy tiếp bước độc lập;
+  exit code 1 nếu có FAIL. Tham số: -Runs (mặc định 3), -Scenario (a-f, i4, all; mặc định all), -OutDir (mặc định
+  test-env/mem/report/<ngày>_<giờ>), -SkipBuild (dùng bản build sẵn). Chỉ cần đọc <OutDir>/summary.md; cuối lệnh in
+  đường dẫn summary.md, samples.csv, timings.csv và danh sách FAIL. Các bước (a)-(d) dưới đây là cách làm từng bước tay.
+
+Từng bước tay, chạy trong thư mục này:
+
+  (a) Build hai bản (ở gốc repo; tắt app đang chạy trước):
+        go tool wails3 task windows:build
+        go tool wails3 task windows:build EXTRA_TAGS=devtools OUT_DIR=build/bin/bench
+      Bản đầu (build/bin/S3Browser.exe) là bản release thuần; bản sau (build/bin/bench/S3Browser.exe) có tag devtools,
+      cần cho cổng CDP của kịch bản b-f.
+      Cổng CDP do script mở bằng env `S3B_BENCH_CDP_PORT` (chỉ bản đo đọc, qua `Options.Windows.AdditionalBrowserArgs`,
+      file `main_devtools.go`); bản release bỏ qua env này. `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` không dùng được vì
+      Wails xoá nó trong process app.
+      Cách truyền biến KEY=value qua `wails3 task` chưa kiểm chứng; không được thì
+      chạy `task` trực tiếp hoặc đặt biến môi trường EXTRA_TAGS và OUT_DIR.
+  (b) Cài thư viện cho script UI (một lần): `bun install --cwd docs` (playwright đã có trong docs/package.json).
+  (c) Dữ liệu cho b, c, e-s3: container minio-init (`sh scripts/test-env.sh up` hoặc docker compose up -d minio-init)
+      đã tự tạo bucket s3b-mem-10k đủ 10.000 object (bỏ qua nếu đã đủ). Tạo lại bằng tay khi cần:
+        $env:S3B_BENCH_ACCESS_KEY='admin'; $env:S3B_BENCH_SECRET_KEY='<mật khẩu admin của service minio trong docker-compose.yml>'
+        $env:S3B_BENCH_ENDPOINT='http://localhost:10010'      # mặc định
+        .\mem-bench.ps1 -PrepareData
+      tạo bucket s3b-mem-10k với 10.000 object (obj-00001.bin ... obj-10000.bin). Kịch bản d không cần MinIO (SQLite).
+      Secret của MinIO test-env không được chứa dấu cách hay ký tự glob (*, ?, [): script trong container không bọc nháy
+      (PowerShell 5.1 nuốt dấu nháy kép trong đối số lệnh native).
+  (d) Chạy đo (không mở S3Browser khác, không chạy dưới debugger, máy rảnh):
+        .\mem-bench.ps1 -Scenario a -Runs 1 -NoCdp      # chỉ a-release, không cần node/MinIO (cũng là việc CI làm)
+        .\mem-bench.ps1 -Scenario d -Runs 1             # SQLite, không cần Docker
+        .\mem-bench.ps1 -Scenario all -Runs 3           # đủ a-f, i1-i4: khoảng 4,7 giờ
+      Script tự mở app với APPDATA riêng (không đụng dữ liệu thật), thao tác UI qua docs/scripts/mem-ui.mjs, rồi đóng app.
+      Download của kịch bản c cần điền hộp thoại chọn thư mục native bằng UI Automation; lỗi thì c chỉ còn số upload
+      (ghi trong summary.md), phiên vẫn chạy tiếp.
+  (e) App so sánh (A5:SQL Mk-2, Navicat), bán tự động (a, d, e-sql, f; b, c không áp dụng):
+        .\mem-bench.ps1 -ProcessName Navicat -Scenario d    # đang chạy sẵn; hoặc thêm -CompareExe <đường dẫn> để tự mở
+      Script in hướng dẫn từng bước rồi chờ Enter; d dùng cùng file SQLite với S3Browser (-SqliteFile).
+  (g) Đo đối chứng và chẩn đoán (giai đoạn 3, plan "Thiết kế giai đoạn 3"):
+        .\mem-bench.ps1 -Scenario b,d,e,i4,f -Runs 3     # danh sách ngăn bằng dấu phẩy: phiên đối chứng không có c
+        .\mem-bench.ps1 -Scenario g -Runs 3             # Fetch all 100.000 dòng (SQLite), phiên riêng, không nằm trong all
+        .\mem-bench.ps1 -Summarize <OutDir cũ>          # tính lại bảng từ samples.csv/timings.csv, ghi summary-recalc.md
+        .\mem-bench.ps1 -Scenario a -BrowserArgs '--js-flags=--expose-gc' -DisableFeatures 'FeatureA,FeatureB'
+      g: điểm g-pre, g-peak, g-loaded, g-closed và thời gian fetch-all (timings.csv); cần node, không cần MinIO.
+      summary.md có thêm cột total_nogpu (total - gpu), mức GPU L/H từng lượt (ngưỡng 160 MiB), số process theo loại và
+      cột js_heap_total, dom_nodes, dom_documents, js_listeners. Mọi điểm đã có giữ nguyên cách lấy.
+      c ghi thêm c-peak-download-dialog / c-peak-download-transfer (trước/sau lúc UIA bấm OK) và download-series-<run>.csv.
+      restore đo bằng so ảnh màn hình (không CDP): cửa sổ phải ở trên cùng và không bị che trong lúc đo; sai số là chu kỳ
+      chụp ghi trong Ghi chú. Tắt khoá màn hình/screensaver khi đo: máy khoá thì chụp màn hình lỗi, restore ghi FAIL
+      (phiên vẫn chạy tiếp). Có i4 thì cuối phiên (sau f và -Diagnose) script tự thu nhỏ/khôi phục lần nữa và ghi
+      visibilityState không CDP vào Ghi chú; giữa i4@6m và f không còn thu nhỏ cửa sổ nào.
+      -Diagnose (cần f trong -Scenario, không dùng với -NoCdp; mem-bench-all.ps1 cũng nhận): sau mẫu f, cuối phiên, chạy
+      diag-gc (HeapProfiler.collectGarbage, chờ 30 s, điểm f+gc), diag-pressure (Memory.simulatePressureNotification
+      critical, chờ 30 s, f+pressure), diag-reload (Page.reload, chờ 60 s, f+reload), mỗi điểm kèm heap và dom_nodes. Các
+      điểm cộng dồn theo thứ tự đó; summary.md ghi hiệu số renderer, gpu, total_nogpu so với f. Chỉ để chẩn đoán (reload
+      không phải biện pháp), không đổi các mẫu trước f:
+        .\mem-bench.ps1 -Scenario b,d,e,i4,f -Runs 1 -Diagnose
+      -BrowserArgs/-DisableFeatures chỉ có tác dụng ở bản đo (env S3B_BENCH_BROWSER_ARGS, S3B_BENCH_DISABLE_FEATURES do
+      main_devtools.go đọc; bản release bỏ qua). Cờ phải bắt đầu bằng --; nhiều --js-flags= được gộp thành một; không nhận
+      --remote-debugging-*, --user-data-dir*, --disable-features (dùng -DisableFeatures). Script ghi cờ vào summary.md và kiểm
+      cờ có trong CommandLine của browser/renderer/gpu (Ghi chú). Số đo có cờ không so trực tiếp với nền không cờ.
+  (f) Số đo trước/sau tối ưu luôn so cùng cách đo (bản đo + CDP). Sai số build và CDP nằm trong summary.md.
+      Công thức các cột Go (cũng ghi trong summary.md): go_runtime = probe.total - probe.heapReleased; go_private = PrivateBytes
+      của process Go; native_other = go_private - go_runtime (DLL Rust, tokio, native khác; âm = probe lớn hơn PrivateBytes).
+      Các cột còn lại là Private WS từng loại process. Nối CDP rồi ngắt trước mỗi mẫu.
+
+  Probe Go (không phải bước chuẩn bị riêng): đặt S3B_MEMPROBE=<file> khi chạy app thì mỗi 2 giây app ghi một dòng JSON
+  (total, heapObjects, heapReleased, heapStacks, gcGoal, dllLoaded); không đặt thì app không làm gì thêm.

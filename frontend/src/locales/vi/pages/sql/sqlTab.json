@@ -1,15 +1,21 @@
 {
   "title": {
-    "defaultTabName": "Truy vấn mới"
+    "defaultTabName": "Truy vấn mới",
+    "unsaved": "Có thay đổi chưa lưu"
   },
   "tooltip": {
     "connect": "Kết nối",
     "execute": "Chạy SQL",
-    "cancel": "Huỷ thực thi"
+    "cancel": "Huỷ thực thi",
+    "openFile": "Mở file SQL (Ctrl+O)",
+    "saveFile": "Lưu (Ctrl+S)",
+    "saveMenu": "Thêm tuỳ chọn lưu"
   },
   "search": {
     "placeholderProfile": "Tìm profile",
-    "emptyProfile": "Không tìm thấy profile"
+    "emptyProfile": "Không tìm thấy profile",
+    "placeholderDatabase": "Tìm cơ sở dữ liệu",
+    "emptyDatabase": "Không tìm thấy cơ sở dữ liệu"
   },
   "result": {
     "title": "Kết quả {{n}}",
@@ -32,7 +38,11 @@
     "emptySql": "Không có SQL để chạy.",
     "formatAll": "Đã định dạng SQL.",
     "formatSelection": "Đã định dạng phần đã chọn.",
-    "formatError": "Không thể định dạng SQL: {{message}}"
+    "formatError": "Không thể định dạng SQL: {{message}}",
+    "skippedFiles": "Đã bỏ qua {{count}} mục được thả vì không phải file .sql.",
+    "tooManyTabs": "Chỉ mở được tối đa {{max}} tab SQL. {{count}} file chưa được mở.",
+    "malformed": "{{name}} chứa byte không hợp lệ theo {{encoding}}. Nếu chữ hiển thị sai, hãy dùng Mở lại với encoding.",
+    "filesMissing": "{{count}} file không còn tồn tại. Các tab của chúng giữ nội dung cuối cùng: {{names}}"
   },
   "find": {
     "title": "Tìm và thay thế",
@@ -49,5 +59,24 @@
     "matchWholeWord": "Khớp toàn bộ từ",
     "useRegex": "Dùng biểu thức chính quy",
     "invalidRegex": "Biểu thức chính quy không hợp lệ"
+  },
+  "menu": {
+    "saveAs": "Lưu thành (Ctrl+Shift+S)"
+  },
+  "encoding": {
+    "reopenWith": "Mở lại với encoding",
+    "saveWith": "Lưu với encoding",
+    "withBom": "{{encoding}} có BOM",
+    "ariaLabel": "Encoding: {{encoding}}"
+  },
+  "fileChoice": {
+    "closeMessage": "Bạn có muốn lưu các thay đổi của {{name}} trước khi đóng không?",
+    "modifiedMessage": "{{name}} đã bị chương trình khác thay đổi sau khi mở hoặc lưu lần cuối. Ghi đè?",
+    "deletedMessage": "{{name}} đã bị xoá hoặc di chuyển sau khi mở hoặc lưu lần cuối. Lưu lại vào cùng đường dẫn?",
+    "save": "Lưu",
+    "dontSave": "Không lưu",
+    "overwrite": "Ghi đè",
+    "saveHere": "Lưu vào cùng đường dẫn",
+    "saveAs": "Lưu thành"
   }
 }

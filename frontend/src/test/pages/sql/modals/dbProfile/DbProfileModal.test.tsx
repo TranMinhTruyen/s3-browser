@@ -1,5 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ChooseAuthFile } from '@wails/S3Browser/internal/handlers/buckethandler';
 import { ChooseDbFile, CreateDbProfile, UpdateDbProfileById } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,7 @@ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn() } }));
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
+vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ ChooseAuthFile: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   ChooseDbFile: vi.fn(),
   ConnectDb: vi.fn(),
@@ -58,7 +60,7 @@ const sampleSqlite = (extra: Partial<DbProfile> = {}) =>
   sqliteProfile('sqlite-1', { name: 'Sample', config: { filePath: 'C:/data/sample.db', readOnly: false }, ...extra });
 const SEEDED = 2;
 
-/** Puts the profiles in the store, like the backend load does. */
+/** Đưa các profile vào store giống như thao tác tải từ backend. */
 const seed = (...profiles: DbProfile[]) => useDbProfileStore.setState({ dbProfiles: toProfileMap(...profiles) });
 
 const flush = () => act(async () => {});
@@ -85,7 +87,7 @@ const title = (name: string) => screen.queryByRole('heading', { name });
 const saved = () => Object.values(useDbProfileStore.getState().dbProfiles);
 
 async function fillPostgres(user: ReturnType<typeof userEvent.setup>) {
-  // Paste instead of per-key typing: keeps the case well under the 5s timeout when coverage slows the run.
+  // Dán thay vì nhập từng ký tự để test không vượt timeout 5 giây khi chạy chậm do coverage.
   for (const [label, value] of [
     [/^Host/, 'db.local'],
     [/^Database/, 'app'],
@@ -138,7 +140,7 @@ describe('DbProfileModal', () => {
           name: 'Prod DB',
           color: expect.any(String),
           provider: 'postgres',
-          config: { host: 'db.local', port: 5432, database: 'app', username: 'me', sslMode: 'prefer' },
+          config: { host: 'db.local', port: 5432, database: 'app', username: 'me', sslMode: 'prefer', caFile: '' },
           secret: 'pw',
         },
       ]);
@@ -155,16 +157,38 @@ describe('DbProfileModal', () => {
       expect(confirmShowMock).not.toHaveBeenCalled();
     });
 
-    it('shows required errors and does not save when the form is empty', async () => {
+    it('shows required errors (name, host, username; not database) and does not save when the form is empty', async () => {
       const { user } = await open();
       await user.clear(nameInput());
 
       await user.click(screen.getByRole('button', { name: 'Create profile' }));
 
-      expect(await screen.findAllByText(/is required/)).toHaveLength(4);
+      expect(await screen.findAllByText(/is required/)).toHaveLength(3);
       expect(saved()).toHaveLength(SEEDED);
       expect(toast.success).not.toHaveBeenCalled();
       expect(title('Create database profile')).toBeInTheDocument();
+    });
+
+    it('does not require the database, and describes what an empty one means', async () => {
+      callIPCMock.mockResolvedValue(
+        pgOutput({ config: { host: 'db.local', port: 5432, database: '', username: 'me' } }) as never
+      );
+      const { user } = await open();
+      expect(
+        screen.getByText('Database used to sign in; it opens on Connect. Leave empty to use postgres.')
+      ).toBeInTheDocument();
+      expect(field(/^Database/)).not.toBeRequired();
+      await user.click(field(/^Host/));
+      await user.paste('db.local');
+      await user.click(field(/^Username/));
+      await user.paste('me');
+
+      await user.click(screen.getByRole('button', { name: 'Create profile' }));
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalled());
+      expect(callIPCMock.mock.calls[0][1]).toEqual([
+        expect.objectContaining({ config: expect.objectContaining({ database: '' }) }),
+      ]);
     });
 
     it('rejects a port outside 1..65535', async () => {
@@ -204,6 +228,92 @@ describe('DbProfileModal', () => {
       expect(callIPCMock.mock.calls[0][1]).toEqual([
         expect.objectContaining({ config: expect.objectContaining({ host: 'db.local', sslMode: 'require' }) }),
       ]);
+    });
+
+    describe('CA certificate file', () => {
+      const pickSslMode = async (user: ReturnType<typeof userEvent.setup>, option: string) => {
+        await user.click(field(/^SSL mode/));
+        await user.click(await screen.findByRole('option', { name: option, hidden: true }));
+      };
+      const caField = () => screen.queryByLabelText(/^CA certificate file/, { selector: 'input' });
+
+      it.each(['Disable', 'Allow', 'Prefer', 'Require'])('is hidden for the %s SSL mode', async option => {
+        const { user } = await open();
+        await pickSslMode(user, option);
+        expect(caField()).not.toBeInTheDocument();
+      });
+
+      it.each(['Verify CA', 'Verify full'])('is shown for the %s SSL mode, with its description', async option => {
+        const { user } = await open();
+        await pickSslMode(user, option);
+        expect(caField()).toBeInTheDocument();
+        expect(screen.getByText('Leave empty to use the Windows certificate store.')).toBeInTheDocument();
+      });
+
+      it.each([
+        ['a path', 'C:/ca.pem', 'C:/ca.pem'],
+        ['an empty path (dialog canceled)', '', 'C:/old.pem'],
+        ['null (the call failed)', null, 'C:/old.pem'],
+      ])('the choose-file button asks the backend for a CA file; %s', async (_n, picked, expected) => {
+        callIPCMock.mockResolvedValue(picked as never);
+        const { user } = await open();
+        await pickSslMode(user, 'Verify full');
+        await user.type(caField() as HTMLElement, 'C:/old.pem');
+
+        await user.click(screen.getByRole('button', { name: 'Choose file' }));
+
+        await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(ChooseAuthFile, ['ca']));
+        await waitFor(() => expect(caField()).toHaveValue(expected));
+      });
+
+      it('is sent (trimmed) for Verify full', async () => {
+        callIPCMock.mockResolvedValue(pgOutput() as never);
+        const { user } = await open();
+        await fillPostgres(user);
+        await pickSslMode(user, 'Verify full');
+        await user.type(caField() as HTMLElement, ' C:/ca.pem ');
+
+        await user.click(screen.getByRole('button', { name: 'Create profile' }));
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        expect(callIPCMock.mock.calls[0][1]).toEqual([
+          expect.objectContaining({
+            config: expect.objectContaining({ sslMode: 'verify-full', caFile: 'C:/ca.pem' }),
+          }),
+        ]);
+      });
+
+      it('is not sent for Require even when a path was typed before', async () => {
+        callIPCMock.mockResolvedValue(pgOutput() as never);
+        const { user } = await open();
+        await fillPostgres(user);
+        await pickSslMode(user, 'Verify CA');
+        await user.type(caField() as HTMLElement, 'C:/ca.pem');
+        await pickSslMode(user, 'Require');
+
+        await user.click(screen.getByRole('button', { name: 'Create profile' }));
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        expect(callIPCMock.mock.calls[0][1]).toEqual([
+          expect.objectContaining({ config: expect.objectContaining({ sslMode: 'require', caFile: '' }) }),
+        ]);
+      });
+
+      it('prefills the saved CA file when editing a profile with a verifying mode', async () => {
+        const profile = pgProfile('pg-ca', {
+          config: {
+            host: 'h',
+            port: 5432,
+            database: 'app',
+            username: 'u',
+            sslMode: 'verify-ca',
+            caFile: 'C:/saved.pem',
+          },
+        });
+        seed(profile);
+        await open({ profile });
+        expect(caField()).toHaveValue('C:/saved.pem');
+      });
     });
 
     it('labels the DB type control and its options from the translations', async () => {

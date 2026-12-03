@@ -1,15 +1,21 @@
 {
   "title": {
-    "defaultTabName": "新查詢"
+    "defaultTabName": "新查詢",
+    "unsaved": "有未儲存的變更"
   },
   "tooltip": {
     "connect": "連線",
     "execute": "執行 SQL",
-    "cancel": "取消執行"
+    "cancel": "取消執行",
+    "openFile": "開啟 SQL 檔案 (Ctrl+O)",
+    "saveFile": "儲存 (Ctrl+S)",
+    "saveMenu": "更多儲存選項"
   },
   "search": {
     "placeholderProfile": "搜尋設定檔",
-    "emptyProfile": "找不到設定檔"
+    "emptyProfile": "找不到設定檔",
+    "placeholderDatabase": "搜尋資料庫",
+    "emptyDatabase": "找不到資料庫"
   },
   "result": {
     "title": "結果 {{n}}",
@@ -32,7 +38,11 @@
     "emptySql": "沒有可執行的 SQL。",
     "formatAll": "SQL 已格式化。",
     "formatSelection": "所選內容已格式化。",
-    "formatError": "無法格式化 SQL：{{message}}"
+    "formatError": "無法格式化 SQL：{{message}}",
+    "skippedFiles": "已略過 {{count}} 個拖入的項目，因為它們不是 .sql 檔案。",
+    "tooManyTabs": "最多只能開啟 {{max}} 個 SQL 分頁。有 {{count}} 個檔案未開啟。",
+    "malformed": "{{name}} 包含不符合 {{encoding}} 的位元組。如果文字顯示異常，請使用「以編碼重新開啟」。",
+    "filesMissing": "{{count}} 個檔案已不存在。其分頁保留最後的內容：{{names}}"
   },
   "find": {
     "title": "尋找和取代",
@@ -49,5 +59,24 @@
     "matchWholeWord": "全字拼寫須符合",
     "useRegex": "使用規則運算式",
     "invalidRegex": "規則運算式無效"
+  },
+  "menu": {
+    "saveAs": "另存新檔 (Ctrl+Shift+S)"
+  },
+  "encoding": {
+    "reopenWith": "以編碼重新開啟",
+    "saveWith": "以編碼儲存",
+    "withBom": "{{encoding}}（含 BOM）",
+    "ariaLabel": "編碼：{{encoding}}"
+  },
+  "fileChoice": {
+    "closeMessage": "關閉前是否儲存對 {{name}} 的變更？",
+    "modifiedMessage": "{{name}} 在開啟或上次儲存後被其他程式修改。是否覆寫？",
+    "deletedMessage": "{{name}} 在開啟或上次儲存後被刪除或移動。是否再次儲存到相同路徑？",
+    "save": "儲存",
+    "dontSave": "不儲存",
+    "overwrite": "覆寫",
+    "saveHere": "儲存到相同路徑",
+    "saveAs": "另存新檔"
   }
 }

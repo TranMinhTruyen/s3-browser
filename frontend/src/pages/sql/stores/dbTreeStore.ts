@@ -1,71 +1,197 @@
 import type { TreeNodeData } from '@mantine/core';
+import { CloseDatabase, OpenDatabase } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { createAppStore } from '@/common/stores/createStore';
-import { invalidateLoads } from '@/common/utils/ipcUtils';
-import { type DbProfile, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
-import { buildTreeNodes, isNodeOf, listTableNames, loadSchemas } from '@/pages/sql/utils/dbObjectSource';
+import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
+import { type DbProfile, loginDatabase, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import {
+  buildDatabaseNodes,
+  buildTreeNodes,
+  type DbSchema,
+  databaseNodeValue,
+  isNodeOf,
+  listDatabases,
+  listTableNames,
+  loadSchemas,
+} from '@/pages/sql/utils/dbObjectSource';
 
-/** The object tree of one profile. `nodes` is empty until `ready`; `tableNames` feeds SQL autocomplete. */
+/** Một database của profile PostgreSQL đã mở: `loading` trong lúc mở và tải schema, `ready` khi đã có schema. */
+type DbDatabase = { status: 'loading' | 'ready'; schemas: DbSchema[]; tableNames: string[] };
+
+/**
+ * Cây đối tượng của một profile. `nodes` rỗng cho đến khi `ready`; `tableNames` cung cấp dữ liệu gợi ý SQL của SQLite.
+ * PostgreSQL: `databases` là mọi database trên server, `dbs` là các database đã mở (kèm schema và `tableNames` riêng).
+ */
 type DbTree = {
   status: 'loading' | 'ready' | 'error';
   nodes: TreeNodeData[];
   tableNames: string[];
+  databases: string[];
+  dbs: Partial<Record<string, DbDatabase>>;
 };
 
 interface DbTreeState {
-  /** Profiles whose Accordion is open. */
+  /** Các profile đang mở Accordion. */
   opened: Partial<Record<string, true>>;
   trees: Partial<Record<string, DbTree>>;
-  /** Expanded nodes by node value. The top nodes of a tree start expanded. */
+  /** Các node đang mở rộng, được lập chỉ mục theo giá trị node. Node cấp cao nhất mặc định được mở rộng. */
   expanded: Record<string, boolean>;
-  /** The highlighted node (one at a time, across all profiles). */
+  /** Node đang được tô sáng (mỗi lần chỉ có một node trong tất cả profile). */
   selected: string | null;
 }
 
 interface DbTreeAction {
-  /** Opens the Accordion of a connected profile and loads its tree once (an earlier failure is retried). */
+  /** Mở Accordion của profile đã kết nối và tải cây một lần (nếu lần trước thất bại thì thử lại). */
   openProfile: (profileId: string) => Promise<void>;
-  /** Reloads the tree of a connected profile (stops a load in flight); expanded and selected nodes that still exist stay. */
+  /** Tải lại cây của profile đã kết nối (dừng lượt tải đang chạy); giữ các node đang mở rộng/chọn nếu chúng vẫn tồn tại. */
   refreshProfile: (profileId: string) => Promise<void>;
   closeProfile: (profileId: string) => void;
   toggleProfile: (profileId: string) => void;
   toggleNode: (value: string) => void;
   selectNode: (value: string) => void;
-  /** The profile was disconnected or deleted: closes its Accordion, drops its tree and stops its load. */
+  /** Mở một database của profile PostgreSQL và tải schema của nó. Trả về true nếu database đã ở trạng thái sẵn sàng. */
+  openDatabase: (profileId: string, database: string) => Promise<boolean>;
+  /** Đóng database: backend đóng kết nối và con trỏ của nó, cây thu lại. Trả về false nếu backend từ chối. */
+  closeDatabase: (profileId: string, database: string) => Promise<boolean>;
+  /** Profile đã ngắt kết nối hoặc bị xóa: đóng Accordion, bỏ cây đối tượng và dừng lượt tải. */
   dropProfile: (profileId: string) => void;
   reset: () => void;
 }
 
 const SCOPE = 'dbTree';
 
-/** Tree loads in flight, so a drop can stop them. */
+/**
+ * Các lượt tải đang chạy để thao tác xóa có thể dừng chúng. Khóa là id profile (liệt kê cây) hoặc giá trị node database
+ * (mở và tải schema của database đó).
+ */
 const loads = new Map<string, AbortController>();
 
-/** Object trees (Accordion state, loaded nodes, expanded and selected nodes) of the connected database profiles. */
+/** Dừng và bỏ mọi lượt tải của profile. */
+const abortProfileLoads = (profileId: string) => {
+  for (const [key, controller] of loads) {
+    if (key === profileId || isNodeOf(profileId, key)) {
+      controller.abort();
+      loads.delete(key);
+    }
+  }
+};
+
+/** Dựng lại các node của cây PostgreSQL từ danh sách database và các database đã mở. */
+const rebuild = (state: DbTreeState, profileId: string) => {
+  const tree = state.trees[profileId];
+  if (tree) tree.nodes = buildDatabaseNodes(profileId, tree.databases, tree.dbs);
+};
+
+/** Cây đối tượng của các profile database đã kết nối (state Accordion, node đã tải, node mở rộng và node được chọn). */
 export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, get) => {
-  /** Loads the tree of a connected profile into `trees`; a newer load or a drop aborts it. */
+  /** Tải schema của một database đã mở; lỗi thì đóng database lại ở backend. Trả về true nếu tải được. */
+  const loadDbSchemas = async (profileId: string, database: string): Promise<boolean> => {
+    const key = databaseNodeValue(profileId, database);
+    loads.get(key)?.abort();
+    const controller = new AbortController();
+    loads.set(key, controller);
+    const schemas = await loadSchemas(profileId, database, controller.signal, `${SCOPE}/load/${key}`);
+    if (controller.signal.aborted) return false;
+
+    loads.delete(key);
+    if (!schemas) {
+      void callIPC(CloseDatabase, [{ profileId, database }], { showMessage: false });
+      set(
+        state => {
+          delete state.trees[profileId]?.dbs[database];
+          rebuild(state, profileId);
+        },
+        undefined,
+        `${SCOPE}/databaseLoaded`
+      );
+      return false;
+    }
+    set(
+      state => {
+        const tree = state.trees[profileId];
+        if (!tree) return;
+        tree.dbs[database] = { status: 'ready', schemas, tableNames: listTableNames(schemas) };
+        state.expanded[key] ??= true;
+        rebuild(state, profileId);
+      },
+      undefined,
+      `${SCOPE}/databaseLoaded`
+    );
+    return true;
+  };
+
+  /** Tải cây của profile đã kết nối vào `trees`; lượt tải mới hơn hoặc thao tác xóa sẽ hủy lượt tải này. */
   const loadTree = async (profile: DbProfile) => {
     const profileId = profile.id;
     const controller = new AbortController();
     loads.set(profileId, controller);
-    const schemas = await loadSchemas(profile.provider, profileId, controller.signal, `${SCOPE}/load/${profileId}`);
+    const scope = `${SCOPE}/load/${profileId}`;
+
+    if (profile.provider === 'sqlite') {
+      const schemas = await loadSchemas(profileId, null, controller.signal, scope);
+      if (controller.signal.aborted) return;
+
+      loads.delete(profileId);
+      const nodes = schemas ? buildTreeNodes(profileId, null, schemas) : [];
+      set(
+        state => {
+          // Làm mới sẽ giữ trạng thái mở rộng của các node vẫn còn tồn tại.
+          for (const node of nodes) state.expanded[node.value] ??= true;
+          state.trees[profileId] = {
+            status: schemas ? 'ready' : 'error',
+            nodes,
+            tableNames: schemas ? listTableNames(schemas) : [],
+            databases: [],
+            dbs: {},
+          };
+        },
+        undefined,
+        `${SCOPE}/loaded`
+      );
+      return;
+    }
+
+    const names = await listDatabases(profileId, controller.signal, scope);
     if (controller.signal.aborted) return;
 
     loads.delete(profileId);
-    const database = profile.provider === 'sqlite' ? null : (profile.config.database ?? '');
-    const nodes = schemas ? buildTreeNodes(profileId, database, schemas) : [];
+    // Database đăng nhập chỉ tự mở ở lần tải đầu; làm mới không mở lại database người dùng đã đóng.
+    const first = get().trees[profileId]?.databases.length === 0;
+    const loginDb = loginDatabase(profile);
     set(
       state => {
-        // A refresh keeps the expanded state of the nodes that still exist.
-        for (const node of nodes) state.expanded[node.value] ??= true;
-        state.trees[profileId] = {
-          status: schemas ? 'ready' : 'error',
-          nodes,
-          tableNames: schemas ? listTableNames(schemas) : [],
-        };
+        const tree = state.trees[profileId];
+        if (!tree) return;
+        if (names) {
+          tree.status = 'ready';
+          tree.databases = [...new Set([...names, ...Object.keys(tree.dbs), loginDb])].sort();
+          rebuild(state, profileId);
+        } else {
+          tree.status = 'error';
+          tree.nodes = [];
+        }
       },
       undefined,
       `${SCOPE}/loaded`
     );
+    if (!names) return;
+
+    const ready = Object.entries(get().trees[profileId]?.dbs ?? {})
+      .filter(([, db]) => db?.status === 'ready')
+      .map(([database]) => database);
+    if (first) void get().openDatabase(profileId, loginDb);
+    await Promise.all(ready.map(database => loadDbSchemas(profileId, database)));
+  };
+
+  /** Cây đang tải, giữ danh sách database và các database đã mở của lần trước. */
+  const loadingTree = (profileId: string): DbTree => {
+    const previous = get().trees[profileId];
+    return {
+      status: 'loading',
+      nodes: [],
+      tableNames: [],
+      databases: previous?.databases ?? [],
+      dbs: previous?.dbs ?? {},
+    };
   };
 
   return {
@@ -80,10 +206,11 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
 
       const current = get().trees[profileId];
       const needsLoad = !current || current.status === 'error';
+      const loading = needsLoad ? loadingTree(profileId) : null;
       set(
         state => {
           state.opened[profileId] = true;
-          if (needsLoad) state.trees[profileId] = { status: 'loading', nodes: [], tableNames: [] };
+          if (loading) state.trees[profileId] = loading;
         },
         undefined,
         `${SCOPE}/openProfile`
@@ -97,9 +224,10 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
       const profile = useDbProfileStore.getState().getDbProfileById(profileId);
       if (!profile?.isConnected) return;
       loads.get(profileId)?.abort();
+      const loading = loadingTree(profileId);
       set(
         state => {
-          state.trees[profileId] = { status: 'loading', nodes: [], tableNames: [] };
+          state.trees[profileId] = loading;
         },
         undefined,
         `${SCOPE}/refreshProfile`
@@ -136,9 +264,83 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
       set({ selected: value }, undefined, `${SCOPE}/selectNode`);
     },
 
+    openDatabase: async (profileId, database) => {
+      const profile = useDbProfileStore.getState().getDbProfileById(profileId);
+      const tree = get().trees[profileId];
+      if (!profile?.isConnected || !tree || tree.dbs[database]) return tree?.dbs[database]?.status === 'ready';
+
+      const key = databaseNodeValue(profileId, database);
+      const controller = new AbortController();
+      loads.set(key, controller);
+      set(
+        state => {
+          const current = state.trees[profileId];
+          if (!current) return;
+          current.dbs[database] = { status: 'loading', schemas: [], tableNames: [] };
+          rebuild(state, profileId);
+        },
+        undefined,
+        `${SCOPE}/openDatabase`
+      );
+
+      const opened = await callIPC(OpenDatabase, [{ profileId, database }], {
+        signal: controller.signal,
+        scope: `${SCOPE}/load/${key}`,
+      });
+      if (controller.signal.aborted) return false;
+
+      loads.delete(key);
+      if (!opened) {
+        set(
+          state => {
+            delete state.trees[profileId]?.dbs[database];
+            rebuild(state, profileId);
+          },
+          undefined,
+          `${SCOPE}/openDatabase`
+        );
+        return false;
+      }
+      return loadDbSchemas(profileId, database);
+    },
+
+    closeDatabase: async (profileId, database) => {
+      const key = databaseNodeValue(profileId, database);
+      loads.get(key)?.abort();
+      loads.delete(key);
+      if (!(await callIPC(CloseDatabase, [{ profileId, database }]))) {
+        // Lượt mở vừa bị abort nên DB còn `loading` sẽ kẹt mãi: bỏ entry để DB về trạng thái chưa mở.
+        set(
+          state => {
+            const tree = state.trees[profileId];
+            if (tree?.dbs[database]?.status !== 'loading') return;
+            delete tree.dbs[database];
+            rebuild(state, profileId);
+          },
+          undefined,
+          `${SCOPE}/closeDatabase`
+        );
+        return false;
+      }
+
+      set(
+        state => {
+          delete state.trees[profileId]?.dbs[database];
+          delete state.expanded[key];
+          for (const value of Object.keys(state.expanded)) {
+            if (isNodeOf(key, value)) delete state.expanded[value];
+          }
+          if (state.selected === key || (state.selected && isNodeOf(key, state.selected))) state.selected = null;
+          rebuild(state, profileId);
+        },
+        undefined,
+        `${SCOPE}/closeDatabase`
+      );
+      return true;
+    },
+
     dropProfile: profileId => {
-      loads.get(profileId)?.abort();
-      loads.delete(profileId);
+      abortProfileLoads(profileId);
       set(
         state => {
           delete state.opened[profileId];

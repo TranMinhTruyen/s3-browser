@@ -5,17 +5,34 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
-## [Unveröffentlicht]
+## [1.1.0-beta.20] - 2026-12-02
 
 ### Hinzugefügt
 
 - Der Tab **Daten** einer Tabelle lässt sich jetzt direkt bearbeiten: Zellen ändern (oder **Auf NULL setzen**), **Zeile hinzufügen**, **Zeile löschen** / Zeile wiederherstellen und mit **Rollback** alle ausstehenden Änderungen verwerfen. Geänderte, neue und zu löschende Zeilen werden markiert, ein Zähler zeigt die Anzahl der geänderten Zeilen. Speichern in der Datenbank (**Commit**) wird noch nicht unterstützt, die Schaltfläche ist deaktiviert. Beim Schließen eines Tabellen-Tabs sowie beim Trennen oder Löschen eines Profils mit ungespeicherten Änderungen wird eine Bestätigung angefordert.
 - **Spalten an Daten anpassen**, **Kopieren** und **Mit Spaltennamen kopieren** im Datenraster und in den SQL-Ergebnisrastern.
 - **Alle Daten abrufen** im Tab Daten liest alle restlichen Zeilen auf einmal; Häkchen entfernen bricht ab. **Geladene Zeilen** zeigt die Anzahl der geladenen Zeilen, **Neu laden** lädt die erste Seite neu (und entfernt das Häkchen bei Alle Daten abrufen).
+- **PostgreSQL**-Profile verbinden sich jetzt wirklich: Host, Port, eine optionale Anmeldedatenbank (leer bedeutet `postgres`), Benutzer und TLS-Modus mit optionaler CA-Datei. Objektbaum, Tabellenstruktur und Daten kommen vom Server; die Beispieldaten sind entfernt.
+- Der Baum eines PostgreSQL-Profils zeigt alle Datenbanken des Servers (Vorlagen und Datenbanken ohne Verbindungserlaubnis sind ausgeblendet). Doppelklick oder **Datenbank öffnen** öffnet eine Datenbank mit eigener Verbindung und lädt ihre Schemas; **Datenbank schließen** schließt sie wieder. Ein Fehler beim Öffnen einer Datenbank trennt nicht das ganze Profil.
+- Die Symbolleiste des SQL-Tabs hat eine Datenbankauswahl. SQL-Tabs und Tabellen-Tabs laufen auf der Datenbank des Tabs, und der Arbeitsbereich merkt sie sich.
+- **Öffnen**, **Speichern** und **Speichern unter** für `.sql`-Dateien in SQL-Tabs (**Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S**). Jede Datei öffnet sich in einem eigenen Tab mit dem Dateinamen; Dateien über 10 MB werden abgelehnt, und bei einer bereits geöffneten Datei wird zu deren Tab gewechselt. Im SQL-Modus lassen sich `.sql`-Dateien auch irgendwo ins Fenster ziehen; andere Dateien werden übersprungen.
+- Die Kodierung einer Datei wird erkannt (UTF-8 mit oder ohne BOM, UTF-16, Shift_JIS, EUC-JP, GBK, Big5, windows-1252, windows-1258) und am Tab angezeigt. **Mit Kodierung erneut öffnen** und **Mit Kodierung speichern** ändern sie, die Wahl wird pro Datei gemerkt. Ein Zeichen, das sich in der Kodierung der Datei nicht speichern lässt, geht nie verloren: Die App bietet an, stattdessen eine neue UTF-8-Datei zu speichern.
+- Tabs mit ungespeicherten Dateiänderungen sind markiert, beim Schließen wird **Speichern** / **Nicht speichern** / Abbrechen gefragt. Beim Speichern wird geprüft, ob ein anderes Programm die Datei geändert oder gelöscht hat, und vor dem Überschreiben nachgefragt. Geöffnete Dateien bleiben im Arbeitsbereich; existiert eine Datei beim Start nicht mehr, behält ihr Tab den letzten Inhalt.
+
+### Geändert
+
+- Installer und portable Version enthalten zusätzlich `s3b_file.dll`, die native Bibliothek zum Lesen und Schreiben von `.sql`-Dateien.
+
+### Behoben
+
+- Geheime Schlüssel, Datenbankpasswörter und andere an das Backend übergebene Werte wurden in die Konsole und in `app.log` geschrieben. Argumente und Ergebnisse von Aufrufen werden nicht mehr protokolliert.
+- Wurden zwei Tabellen gleichzeitig geöffnet, konnte eine davon mit der Meldung „request cancelled“ abgebrochen werden.
 
 ### Bekannte Probleme
 
 - Tabellenänderungen können noch nicht gespeichert werden (Commit ist deaktiviert).
+- MySQL, MariaDB, SQL Server, MongoDB und Redis sind noch nicht an die Oberfläche angebunden.
+- Die neuen Übersetzungen (Vietnamesisch, Japanisch, vereinfachtes und traditionelles Chinesisch, Russisch, Deutsch) wurden noch nicht von Muttersprachlern geprüft.
 
 ## [1.1.0-beta.19] - 2026-11-22
 

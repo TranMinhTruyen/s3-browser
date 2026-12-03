@@ -5,7 +5,9 @@
     "refresh": "Neu laden",
     "edit": "Bearbeiten",
     "export": "Exportieren",
-    "delete": "Löschen"
+    "delete": "Löschen",
+    "openDatabase": "Datenbank öffnen",
+    "closeDatabase": "Datenbank schließen"
   },
   "tooltip": {
     "connect": "Verbinden",

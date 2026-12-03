@@ -123,7 +123,7 @@ describe('SqlEditor', () => {
     });
   });
 
-  // Runs the keymap directly (no DOM listener), so the bindings stay covered while the DOM-level tests below fail.
+  // Chạy trực tiếp keymap (không qua listener DOM) để vẫn kiểm tra các phím tắt khi test DOM bên dưới thất bại.
   describe('keymap bindings', () => {
     it.each([
       ['Ctrl-E', 'e', 'onExecute'],
@@ -158,8 +158,8 @@ describe('SqlEditor', () => {
     });
   });
 
-  // Real DOM keydown on the editor. The React capture handler (onKeyDownCapture) calls preventDefault first, and
-  // CodeMirror ignores events that are already default-prevented, so these currently fail (reported as a bug).
+  // Gửi keydown thật vào DOM của editor. Handler capture của React (onKeyDownCapture) gọi preventDefault trước,
+  // CodeMirror bỏ qua event đã bị preventDefault nên hiện các test này thất bại (đã ghi nhận là lỗi).
   describe('shortcuts through the DOM', () => {
     it.each([
       ['Ctrl-E runs onExecute', 'e', 'onExecute'],
@@ -335,6 +335,52 @@ describe('SqlEditor', () => {
       rerender(null, {});
       expect(() => view.dispatch({ changes: { from: 0, insert: 'b' } })).not.toThrow();
       expect(second).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('file drop (Wails opens the file as a new tab)', () => {
+    const drop = (view: EditorView, dataTransfer?: object) => {
+      const event = createEvent.drop(view.contentDOM, { bubbles: true, cancelable: true });
+      if (dataTransfer) Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+      fireEvent(view.contentDOM, event);
+      return event;
+    };
+
+    it('ignores a dropped file in the document but lets the event reach document listeners', () => {
+      const onDocChange = vi.fn();
+      const { viewRef } = mount(null, { onDocChange });
+      const view = viewRef.current as EditorView;
+      view.dispatch({ changes: { from: 0, insert: 'select 1' } });
+      onDocChange.mockClear();
+      const onDocument = vi.fn();
+      document.addEventListener('drop', onDocument);
+
+      const file = new File(['drop table t;'], 'test.sql', { type: 'text/plain' });
+      const event = drop(view, { types: ['Files'], files: [file], getData: () => '' });
+      document.removeEventListener('drop', onDocument);
+
+      expect(view.state.doc.toString()).toBe('select 1');
+      expect(onDocChange).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+      expect(onDocument).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not claim a drop without Files, so the built-in CodeMirror handler still runs', () => {
+      const { viewRef } = mount();
+      const view = viewRef.current as EditorView;
+      const readAsText = vi.spyOn(FileReader.prototype, 'readAsText').mockImplementation(() => {});
+      const file = new File(['x'], 'a.txt', { type: 'text/plain' });
+
+      drop(view, { types: ['text/plain'], files: [file], getData: () => 'x' });
+
+      expect(readAsText).toHaveBeenCalledTimes(1);
+      readAsText.mockRestore();
+    });
+
+    it('does not fail when the drop has no dataTransfer', () => {
+      const { viewRef } = mount();
+      const view = viewRef.current as EditorView;
+      expect(() => drop(view)).not.toThrow();
     });
   });
 

@@ -5,7 +5,9 @@
     "refresh": "刷新",
     "edit": "编辑",
     "export": "导出",
-    "delete": "删除"
+    "delete": "删除",
+    "openDatabase": "打开数据库",
+    "closeDatabase": "关闭数据库"
   },
   "tooltip": {
     "connect": "连接",

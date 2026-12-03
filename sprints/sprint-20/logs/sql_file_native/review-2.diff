@@ -1,0 +1,2251 @@
+diff --git a/build/Taskfile.yml b/build/Taskfile.yml
+index c8acf95..c445228 100644
+--- a/build/Taskfile.yml
++++ b/build/Taskfile.yml
+@@ -169,7 +169,7 @@ tasks:
+ 
+ 
+   build:dll:
+-    summary: Builds the Rust native DB library (s3b_db.dll) and copies it next to the exe
++    summary: Builds the Rust native libraries (s3b_db.dll, s3b_file.dll) and copies them next to the exe
+     run: once
+     sources:
+       - rust/Cargo.toml
+@@ -177,8 +177,11 @@ tasks:
+       - rust/rust-toolchain.toml
+       - rust/.cargo/config.toml
+       - rust/src/**/*.rs
++      - rust/crates/**/Cargo.toml
++      - rust/crates/**/*.rs
+     generates:
+       - rust/target/x86_64-pc-windows-msvc/release/s3b_db.dll
++      - rust/target/x86_64-pc-windows-msvc/release/s3b_file.dll
+     preconditions:
+       - sh: cargo --version
+         msg: "cargo not found. Install Rust via https://rustup.rs"
+@@ -186,17 +189,19 @@ tasks:
+       - cd rust && cargo build --release --target x86_64-pc-windows-msvc
+ 
+   copy:dll:
+-    summary: Copies s3b_db.dll into OUT_DIR (default BIN_DIR)
++    summary: Copies s3b_db.dll and s3b_file.dll into OUT_DIR (default BIN_DIR)
+     internal: true
+     deps:
+       - task: build:dll
+     # Bỏ qua khi DLL không đổi: ứng dụng đang chạy giữ khóa bản sao nên không thể ghi đè.
+     sources:
+       - rust/target/x86_64-pc-windows-msvc/release/s3b_db.dll
++      - rust/target/x86_64-pc-windows-msvc/release/s3b_file.dll
+     generates:
+       - '{{.OUT_DIR | default .BIN_DIR}}/s3b_db.dll'
++      - '{{.OUT_DIR | default .BIN_DIR}}/s3b_file.dll'
+     cmds:
+-      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force '{{.OUT_DIR | default .BIN_DIR}}' | Out-Null; try { Copy-Item -Force 'rust/target/x86_64-pc-windows-msvc/release/s3b_db.dll' '{{.OUT_DIR | default .BIN_DIR}}/s3b_db.dll' -ErrorAction Stop } catch { Write-Error 's3b_db.dll is in use. Stop the running app, then build again.'; exit 1 }"
++      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force '{{.OUT_DIR | default .BIN_DIR}}' | Out-Null; try { Copy-Item -Force 'rust/target/x86_64-pc-windows-msvc/release/s3b_db.dll' '{{.OUT_DIR | default .BIN_DIR}}/s3b_db.dll' -ErrorAction Stop; Copy-Item -Force 'rust/target/x86_64-pc-windows-msvc/release/s3b_file.dll' '{{.OUT_DIR | default .BIN_DIR}}/s3b_file.dll' -ErrorAction Stop } catch { Write-Error 's3b_db.dll or s3b_file.dll is in use. Stop the running app, then build again.'; exit 1 }"
+         platforms: [windows]
+ 
+   generate:bindings:
+diff --git a/build/windows/Taskfile.yml b/build/windows/Taskfile.yml
+index 875072b..2b3e004 100644
+--- a/build/windows/Taskfile.yml
++++ b/build/windows/Taskfile.yml
+@@ -179,9 +179,9 @@ tasks:
+       - go tool wails3 generate webview2bootstrapper -dir "{{.ROOT_DIR}}/build/windows/nsis"
+       - |
+         {{if eq OS "windows"}}
+-        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}\{{.BIN_DIR}}\{{.APP_NAME}}.exe" -DARG_DB_DLL="{{.ROOT_DIR}}\{{.BIN_DIR}}\s3b_db.dll" project.nsi
++        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}\{{.BIN_DIR}}\{{.APP_NAME}}.exe" -DARG_DB_DLL="{{.ROOT_DIR}}\{{.BIN_DIR}}\s3b_db.dll" -DARG_FILE_DLL="{{.ROOT_DIR}}\{{.BIN_DIR}}\s3b_file.dll" project.nsi
+         {{else}}
+-        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" -DARG_DB_DLL="{{.ROOT_DIR}}/{{.BIN_DIR}}/s3b_db.dll" project.nsi
++        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" -DARG_DB_DLL="{{.ROOT_DIR}}/{{.BIN_DIR}}/s3b_db.dll" -DARG_FILE_DLL="{{.ROOT_DIR}}/{{.BIN_DIR}}/s3b_file.dll" project.nsi
+         {{end}}
+     vars:
+       ARCH: '{{.ARCH | default ARCH}}'
+diff --git a/build/windows/nsis/project.nsi b/build/windows/nsis/project.nsi
+index e6b988f..224ccc9 100644
+--- a/build/windows/nsis/project.nsi
++++ b/build/windows/nsis/project.nsi
+@@ -125,6 +125,7 @@ Section
+ 
+     !insertmacro wails.files
+     File "${ARG_DB_DLL}"
++    File "${ARG_FILE_DLL}"
+ 
+     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+diff --git a/rust/Cargo.lock b/rust/Cargo.lock
+index d50eb18..b02741b 100644
+--- a/rust/Cargo.lock
++++ b/rust/Cargo.lock
+@@ -267,6 +267,17 @@ dependencies = [
+  "rand_core 0.10.1",
+ ]
+ 
++[[package]]
++name = "chardetng"
++version = "0.1.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "14b8f0b65b7b08ae3c8187e8d77174de20cb6777864c6b832d8ad365999cf1ea"
++dependencies = [
++ "cfg-if",
++ "encoding_rs",
++ "memchr",
++]
++
+ [[package]]
+ name = "cmake"
+ version = "0.1.58"
+@@ -1991,6 +2002,7 @@ dependencies = [
+  "rustls-native-certs",
+  "rustls-pki-types",
+  "ryu",
++ "s3b_ffi",
+  "serde",
+  "serde_json",
+  "sqlparser",
+@@ -2003,6 +2015,25 @@ dependencies = [
+  "tokio-util",
+ ]
+ 
++[[package]]
++name = "s3b_ffi"
++version = "0.1.0"
++dependencies = [
++ "serde",
++ "serde_json",
++]
++
++[[package]]
++name = "s3b_file"
++version = "0.1.0"
++dependencies = [
++ "chardetng",
++ "encoding_rs",
++ "s3b_ffi",
++ "serde",
++ "serde_json",
++]
++
+ [[package]]
+ name = "saturating"
+ version = "0.1.0"
+diff --git a/rust/Cargo.toml b/rust/Cargo.toml
+index 43e2c51..0b08436 100644
+--- a/rust/Cargo.toml
++++ b/rust/Cargo.toml
+@@ -4,6 +4,11 @@ version = "0.1.0"
+ edition = "2024"
+ publish = false
+ 
++[workspace]
++members = ["crates/s3b_ffi", "crates/s3b_file"]
++# Không có default-members thì cargo build/test/clippy ở rust/ chỉ chạy package gốc
++default-members = [".", "crates/s3b_ffi", "crates/s3b_file"]
++
+ [lib]
+ name = "s3b_db"
+ # cdylib cho Go load; rlib để cargo test gọi được code của crate
+@@ -23,6 +28,7 @@ redis = { version = "1.8.2", default-features = false, features = ["tokio-comp"]
+ rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ rustls-native-certs = "0.8"
+ rustls-pki-types = "1"
++s3b_ffi = { path = "crates/s3b_ffi" }
+ ryu = "1.0.23"
+ serde = { version = "1.0.229", features = ["derive"] }
+ serde_json = { version = "1.0.154", features = ["raw_value"] }
+diff --git a/rust/src/dispatch.rs b/rust/src/dispatch.rs
+index ebec357..69bfc7b 100644
+--- a/rust/src/dispatch.rs
++++ b/rust/src/dispatch.rs
+@@ -11,46 +11,13 @@ use crate::protocol::{
+     Request, TableParams, TableRowsParams, error_response, ok_response,
+ };
+ use crate::runtime;
+-use serde::de::DeserializeOwned;
++use s3b_ffi::parse_params;
++// Unit test cũ (`rust/tests/unit/dispatch.rs`) gọi `missing_field` qua `use super::*`.
++#[cfg(test)]
++use s3b_ffi::missing_field;
++#[cfg(test)]
+ use serde_json::value::RawValue;
+ 
+-/// Parse `params` JSON thành kiểu `T` mà method cần.
+-/// `T: DeserializeOwned` (generic có ràng buộc, giống interface của Go): `T` tự sở hữu dữ liệu,
+-/// không mượn từ chuỗi JSON gốc. Dấu `?` nghĩa là: nếu `Err` thì thoát hàm và trả lỗi đó ngay
+-/// (thay cho `if err != nil { return err }` của Go).
+-fn parse_params<T: DeserializeOwned>(raw: Option<&RawValue>) -> DbResult<T> {
+-    let raw = raw.ok_or_else(|| DbError::new(INVALID_REQUEST, "missing params"))?;
+-    // Chỉ nêu loại lỗi, không chép `{e}`: thông báo của serde lặp lại giá trị sai kiểu, có thể
+-    // làm lộ `password` của `OpenParams`.
+-    serde_json::from_str(raw.get()).map_err(|e| {
+-        let field = missing_field(&e.to_string())
+-            .map(|f| format!(": {f}"))
+-            .unwrap_or_default();
+-        DbError::new(
+-            INVALID_REQUEST,
+-            format!(
+-                "invalid params ({:?}{field}) at line {} column {}",
+-                e.classify(),
+-                e.line(),
+-                e.column()
+-            ),
+-        )
+-    })
+-}
+-
+-/// Lấy `missing field `x`` / `unknown field `x`` từ thông báo serde. Chỉ nhận đúng hai dạng này
+-/// (chỉ chứa tên field của schema, không chứa giá trị người dùng); dạng khác trả `None`.
+-fn missing_field(msg: &str) -> Option<&str> {
+-    let rest = msg
+-        .strip_prefix("missing field `")
+-        .or_else(|| msg.strip_prefix("unknown field `"))?;
+-    // Tên field nằm tới dấu backtick kế tiếp; ký tự lạ thì bỏ để không lọt giá trị tuỳ ý.
+-    let name = &rest[..rest.find('`')?];
+-    name.chars()
+-        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+-        .then_some(name)
+-}
+-
+ /// Gọi đúng handler theo `req.method`. `async fn` trả về một future: chỉ chạy khi được `.await`
+ /// (tokio lập lịch, tương tự goroutine). `&Request<'_>` mượn request, không copy.
+ /// Mỗi nhánh dùng `?` để đẩy lỗi nghiệp vụ lên `dispatch`.
+diff --git a/rust/src/ffi.rs b/rust/src/ffi.rs
+index c64f0dc..58e7c84 100644
+--- a/rust/src/ffi.rs
++++ b/rust/src/ffi.rs
+@@ -1,7 +1,8 @@
+ //! 4 hàm C export cho Go. Mọi thân hàm bọc `catch_unwind`: panic không bao giờ đi qua ranh giới C.
+ //!
+-//! Vị trí trong luồng: Go -> `ffi` (file này) -> `dispatch` -> driver. File này chỉ lo ranh giới
+-//! C: kiểm con trỏ, copy dữ liệu, cấp/giải phóng buffer; không có logic nghiệp vụ.
++//! Vị trí trong luồng: Go -> `ffi` (file này) -> `dispatch` -> driver. File này chỉ giữ chữ ký C;
++//! phần chung (kiểm con trỏ, copy dữ liệu, cấp/giải phóng buffer, `catch_unwind`) nằm ở crate
++//! `s3b_ffi`, dùng chung với `s3b_file.dll`.
+ //!
+ //! Khái niệm Rust dùng ở đây:
+ //! - `extern "C"` + `#[unsafe(no_mangle)]`: hàm có ABI C và giữ nguyên tên để Go tìm theo tên.
+@@ -12,17 +13,11 @@
+ 
+ use crate::drivers::tls;
+ use crate::{dispatch, registry, runtime};
++use s3b_ffi::{ERR_PANIC, OK};
+ use std::panic::catch_unwind;
+-use std::{ptr, slice};
+ 
+-/// Mã trả về: 0 là thành công.
+-const OK: i32 = 0;
+-/// Tham số là con trỏ null.
+-const ERR_ARG: i32 = 1;
+ /// Không tạo được runtime.
+ const ERR_INIT: i32 = 2;
+-/// Có panic bên trong hàm.
+-const ERR_PANIC: i32 = -1;
+ 
+ /// Tạo runtime tokio và cài provider mã hoá TLS (một lần). Gọi nhiều lần vô hại. Trả 0 nếu thành công.
+ #[unsafe(no_mangle)]
+@@ -50,27 +45,8 @@ pub unsafe extern "C" fn s3b_call(
+     out_ptr: *mut *mut u8,
+     out_len: *mut usize,
+ ) -> i32 {
+-    // `|| { ... }` là closure (hàm ẩn danh); `return` bên trong chỉ thoát closure, không thoát hàm ngoài.
+-    catch_unwind(|| {
+-        if req_ptr.is_null() || out_ptr.is_null() || out_len.is_null() {
+-            return ERR_ARG;
+-        }
+-        // SAFETY: caller đảm bảo `req_ptr` đọc được `req_len` byte trong suốt lời gọi; ta copy ngay
+-        // nên không giữ con trỏ của Go sau khi hàm trả về.
+-        let req = unsafe { slice::from_raw_parts(req_ptr, req_len) }.to_vec();
+-        // `Box<[u8]>` là mảng byte nằm trên heap có chủ sở hữu duy nhất (ownership).
+-        let out: Box<[u8]> = dispatch::call(req).into_boxed_slice();
+-        let len = out.len();
+-        // `into_raw` bỏ quyền sở hữu: Rust không tự giải phóng nữa, Go giữ tới khi `s3b_free(ptr, len)`.
+-        let ptr = Box::into_raw(out).cast::<u8>();
+-        // SAFETY: `out_ptr` và `out_len` không null và ghi được theo hợp đồng.
+-        unsafe {
+-            *out_ptr = ptr;
+-            *out_len = len;
+-        }
+-        OK
+-    })
+-    .unwrap_or(ERR_PANIC)
++    // SAFETY: caller của `s3b_call` có cùng hợp đồng con trỏ với `s3b_ffi::call`.
++    unsafe { s3b_ffi::call(req_ptr, req_len, out_ptr, out_len, dispatch::call) }
+ }
+ 
+ /// Huỷ request `id` đang chạy; id lạ hoặc đã xong thì bỏ qua.
+@@ -85,11 +61,6 @@ pub extern "C" fn s3b_cancel(id: u64) {
+ /// `ptr`/`len` đúng là cặp `out_ptr`/`out_len` mà `s3b_call` đã trả và chưa được giải phóng.
+ #[unsafe(no_mangle)]
+ pub unsafe extern "C" fn s3b_free(ptr: *mut u8, len: usize) {
+-    if ptr.is_null() {
+-        return;
+-    }
+-    let _ = catch_unwind(|| {
+-        // SAFETY: theo hợp đồng, `ptr` và `len` là của một `Box<[u8]>` do `s3b_call` tạo.
+-        drop(unsafe { Box::from_raw(ptr::slice_from_raw_parts_mut(ptr, len)) });
+-    });
++    // SAFETY: cùng hợp đồng `ptr`/`len` với `s3b_ffi::free`.
++    unsafe { s3b_ffi::free(ptr, len) }
+ }
+diff --git a/rust/src/protocol/mod.rs b/rust/src/protocol/mod.rs
+index 58b5def..8299724 100644
+--- a/rust/src/protocol/mod.rs
++++ b/rust/src/protocol/mod.rs
+@@ -8,91 +8,22 @@
+ //! `conn_id` (snake_case của Rust) thành `connId` trong JSON.
+ 
+ use serde::{Deserialize, Serialize};
+-use serde_json::value::RawValue;
++
++// Phần dùng chung với `s3b_file.dll` nằm ở crate `s3b_ffi`; đổi tên lại để đường dẫn cũ không đổi.
++pub use s3b_ffi::{
++    ApiError as DbError, ApiResult as DbResult, INTERNAL, INVALID_REQUEST, Request, error_response,
++    ok_response,
++};
+ 
+ // Mã lỗi ổn định trả cho Go; Go map sang message `DBE<NNN>`.
+-pub const INVALID_REQUEST: &str = "invalidRequest";
+ pub const OPEN_FAILED: &str = "openFailed";
+ pub const NOT_A_DATABASE: &str = "notADatabase";
+ pub const CONN_NOT_FOUND: &str = "connNotFound";
+ pub const CURSOR_NOT_FOUND: &str = "cursorNotFound";
+ pub const SQL_ERROR: &str = "sqlError";
+ pub const TABLE_NOT_FOUND: &str = "tableNotFound";
+-pub const INTERNAL: &str = "internal";
+ pub const CANCELLED: &str = "cancelled";
+ 
+-/// Lỗi nghiệp vụ: `message` chỉ là chi tiết kỹ thuật, không chứa dữ liệu truy vấn.
+-/// `derive` tự thêm các khả năng: in debug, nhân bản (`Clone`), so sánh bằng (`PartialEq`).
+-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+-pub struct DbError {
+-    /// Một trong các hằng mã lỗi ở trên (`&'static str`: chuỗi cố định có sẵn trong chương trình).
+-    pub code: &'static str,
+-    /// Chi tiết kỹ thuật cho log/hiển thị.
+-    pub message: String,
+-}
+-
+-impl DbError {
+-    /// Tạo lỗi từ mã và thông báo. `impl Into<String>` cho phép truyền cả `&str` lẫn `String`.
+-    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+-        Self {
+-            code,
+-            message: message.into(),
+-        }
+-    }
+-
+-    /// Lỗi nội bộ (`internal`): bug hoặc trạng thái không mong đợi, không phải lỗi người dùng.
+-    pub fn internal(message: impl Into<String>) -> Self {
+-        Self::new(INTERNAL, message)
+-    }
+-}
+-
+-/// Kết quả của thao tác DB: `Ok(T)` hoặc `Err(DbError)`.
+-pub type DbResult<T> = Result<T, DbError>;
+-
+-/// Request từ Go: `{"id":..,"method":"..","params":{..}}`.
+-/// `'a` là lifetime: `params` *mượn* một lát của buffer JSON gốc (không copy) nên `Request`
+-/// không được sống lâu hơn buffer đó; compiler kiểm điều này lúc build.
+-#[derive(Deserialize)]
+-pub struct Request<'a> {
+-    /// Id request, dùng cho `s3b_cancel`.
+-    pub id: u64,
+-    /// Tên method để `dispatch` chọn handler.
+-    pub method: String,
+-    /// JSON thô của params, chỉ parse khi biết method cần kiểu nào. `Option` vì có thể vắng.
+-    #[serde(borrow)]
+-    pub params: Option<&'a RawValue>,
+-}
+-
+-/// Tạo response `{"ok":true,"result":...}` ghi thẳng vào một buffer.
+-/// `T: Serialize` nhận mọi kiểu ghi được ra JSON; `&T` là mượn, không lấy quyền sở hữu.
+-pub fn ok_response<T: Serialize>(result: &T) -> Vec<u8> {
+-    let mut out = Vec::with_capacity(256);
+-    out.extend_from_slice(br#"{"ok":true,"result":"#);
+-    if serde_json::to_writer(&mut out, result).is_err() {
+-        return error_response(&DbError::internal("serialize response"));
+-    }
+-    out.push(b'}');
+-    out
+-}
+-
+-/// Tạo response `{"ok":false,"error":{code,message}}`.
+-pub fn error_response(err: &DbError) -> Vec<u8> {
+-    /// Khung response lỗi; chỉ dùng trong hàm này nên khai báo ngay trong thân hàm.
+-    #[derive(Serialize)]
+-    struct Body<'a> {
+-        ok: bool,
+-        error: &'a DbError,
+-    }
+-    serde_json::to_vec(&Body {
+-        ok: false,
+-        error: err,
+-    })
+-    // Serialize hai chuỗi không thể lỗi; có chuỗi cố định để không phải unwrap.
+-    .unwrap_or_else(|_| {
+-        br#"{"ok":false,"error":{"code":"internal","message":"serialize error"}}"#.to_vec()
+-    })
+-}
+-
+ // ---- Tham số ----
+ 
+ /// Chế độ TLS của `open` cho driver mạng (theo `sslmode` của libpq); SQLite bỏ qua.
+diff --git a/rust/crates/s3b_ffi/Cargo.toml b/rust/crates/s3b_ffi/Cargo.toml
+new file mode 100644
+index 0000000..555f131
+--- /dev/null
++++ b/rust/crates/s3b_ffi/Cargo.toml
+@@ -0,0 +1,12 @@
++[package]
++name = "s3b_ffi"
++version = "0.1.0"
++edition = "2024"
++publish = false
++
++[lib]
++crate-type = ["rlib"]
++
++[dependencies]
++serde = { version = "1.0.229", features = ["derive"] }
++serde_json = { version = "1.0.154", features = ["raw_value"] }
+diff --git a/rust/crates/s3b_ffi/src/lib.rs b/rust/crates/s3b_ffi/src/lib.rs
+new file mode 100644
+index 0000000..867e195
+--- /dev/null
++++ b/rust/crates/s3b_ffi/src/lib.rs
+@@ -0,0 +1,188 @@
++//! Phần FFI dùng chung cho `s3b_db.dll` và `s3b_file.dll`.
++//!
++//! Vị trí trong luồng: hàm C export của từng DLL (`ffi.rs`) -> crate này (`call`/`free`, đóng gói
++//! JSON, parse params) -> `dispatch` của DLL đó. Crate không export hàm C nào (không có
++//! `no_mangle`): mỗi DLL tự giữ export của mình và chuyển vào đây.
++//!
++//! Khái niệm Rust: `fn(Vec<u8>) -> Vec<u8>` là kiểu con trỏ hàm (như `func(...)` của Go), cho phép
++//! mỗi DLL đưa `dispatch::call` riêng vào `call` mà không cần generic hay trait.
++
++use serde::de::DeserializeOwned;
++use serde::{Deserialize, Serialize};
++use serde_json::value::RawValue;
++use std::panic::catch_unwind;
++use std::{ptr, slice};
++
++/// Mã trả về: 0 là thành công.
++pub const OK: i32 = 0;
++/// Tham số là con trỏ null.
++pub const ERR_ARG: i32 = 1;
++/// Có panic bên trong hàm.
++pub const ERR_PANIC: i32 = -1;
++
++// Mã lỗi chung trả cho Go; Go map sang message `DBE<NNN>`.
++pub const INVALID_REQUEST: &str = "invalidRequest";
++pub const INTERNAL: &str = "internal";
++
++/// Lỗi nghiệp vụ: `message` chỉ là chi tiết kỹ thuật, không chứa dữ liệu truy vấn hay nội dung file.
++/// `derive` tự thêm các khả năng: in debug, nhân bản (`Clone`), so sánh bằng (`PartialEq`).
++#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
++pub struct ApiError {
++    /// Mã lỗi ổn định (`&'static str`: chuỗi cố định có sẵn trong chương trình).
++    pub code: &'static str,
++    /// Chi tiết kỹ thuật cho log/hiển thị.
++    pub message: String,
++}
++
++impl ApiError {
++    /// Tạo lỗi từ mã và thông báo. `impl Into<String>` cho phép truyền cả `&str` lẫn `String`.
++    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
++        Self {
++            code,
++            message: message.into(),
++        }
++    }
++
++    /// Lỗi nội bộ (`internal`): bug hoặc trạng thái không mong đợi, không phải lỗi người dùng.
++    pub fn internal(message: impl Into<String>) -> Self {
++        Self::new(INTERNAL, message)
++    }
++}
++
++/// Kết quả của một thao tác: `Ok(T)` hoặc `Err(ApiError)`.
++pub type ApiResult<T> = Result<T, ApiError>;
++
++/// Request từ Go: `{"id":..,"method":"..","params":{..}}`.
++/// `'a` là lifetime: `params` *mượn* một lát của buffer JSON gốc (không copy) nên `Request`
++/// không được sống lâu hơn buffer đó; compiler kiểm điều này lúc build.
++#[derive(Deserialize)]
++pub struct Request<'a> {
++    /// Id request, dùng cho `s3b_cancel`.
++    pub id: u64,
++    /// Tên method để `dispatch` chọn handler.
++    pub method: String,
++    /// JSON thô của params, chỉ parse khi biết method cần kiểu nào. `Option` vì có thể vắng.
++    #[serde(borrow)]
++    pub params: Option<&'a RawValue>,
++}
++
++/// Tạo response `{"ok":true,"result":...}` ghi thẳng vào một buffer.
++/// `T: Serialize` nhận mọi kiểu ghi được ra JSON; `&T` là mượn, không lấy quyền sở hữu.
++pub fn ok_response<T: Serialize>(result: &T) -> Vec<u8> {
++    let mut out = Vec::with_capacity(256);
++    out.extend_from_slice(br#"{"ok":true,"result":"#);
++    if serde_json::to_writer(&mut out, result).is_err() {
++        return error_response(&ApiError::internal("serialize response"));
++    }
++    out.push(b'}');
++    out
++}
++
++/// Tạo response `{"ok":false,"error":{code,message}}`.
++pub fn error_response(err: &ApiError) -> Vec<u8> {
++    /// Khung response lỗi; chỉ dùng trong hàm này nên khai báo ngay trong thân hàm.
++    #[derive(Serialize)]
++    struct Body<'a> {
++        ok: bool,
++        error: &'a ApiError,
++    }
++    serde_json::to_vec(&Body {
++        ok: false,
++        error: err,
++    })
++    // Serialize hai chuỗi không thể lỗi; có chuỗi cố định để không phải unwrap.
++    .unwrap_or_else(|_| {
++        br#"{"ok":false,"error":{"code":"internal","message":"serialize error"}}"#.to_vec()
++    })
++}
++
++/// Parse `params` JSON thành kiểu `T` mà method cần.
++/// `T: DeserializeOwned` (generic có ràng buộc, giống interface của Go): `T` tự sở hữu dữ liệu,
++/// không mượn từ chuỗi JSON gốc. Dấu `?` nghĩa là: nếu `Err` thì thoát hàm và trả lỗi đó ngay
++/// (thay cho `if err != nil { return err }` của Go).
++pub fn parse_params<T: DeserializeOwned>(raw: Option<&RawValue>) -> ApiResult<T> {
++    let raw = raw.ok_or_else(|| ApiError::new(INVALID_REQUEST, "missing params"))?;
++    // Chỉ nêu loại lỗi, không chép `{e}`: thông báo của serde lặp lại giá trị sai kiểu, có thể
++    // làm lộ `password` của `OpenParams`.
++    serde_json::from_str(raw.get()).map_err(|e| {
++        let field = missing_field(&e.to_string())
++            .map(|f| format!(": {f}"))
++            .unwrap_or_default();
++        ApiError::new(
++            INVALID_REQUEST,
++            format!(
++                "invalid params ({:?}{field}) at line {} column {}",
++                e.classify(),
++                e.line(),
++                e.column()
++            ),
++        )
++    })
++}
++
++/// Lấy `missing field `x`` / `unknown field `x`` từ thông báo serde. Chỉ nhận đúng hai dạng này
++/// (chỉ chứa tên field của schema, không chứa giá trị người dùng); dạng khác trả `None`.
++pub fn missing_field(msg: &str) -> Option<&str> {
++    let rest = msg
++        .strip_prefix("missing field `")
++        .or_else(|| msg.strip_prefix("unknown field `"))?;
++    // Tên field nằm tới dấu backtick kế tiếp; ký tự lạ thì bỏ để không lọt giá trị tuỳ ý.
++    let name = &rest[..rest.find('`')?];
++    name.chars()
++        .all(|c| c.is_ascii_alphanumeric() || c == '_')
++        .then_some(name)
++}
++
++/// Thân chung của `s3b_call`: bọc `catch_unwind`, kiểm con trỏ, copy request, gọi `handler`,
++/// trả buffer response cho Go. Trả 0 khi `out` chứa JSON response (cả khi lỗi nghiệp vụ); khác 0
++/// khi tham số là con trỏ null hoặc có panic. Buffer trả về chỉ giải phóng bằng [`free`].
++///
++/// # Safety
++/// `req_ptr` trỏ tới `req_len` byte đọc được; `out_ptr` và `out_len` trỏ tới ô ghi được.
++pub unsafe fn call(
++    req_ptr: *const u8,
++    req_len: usize,
++    out_ptr: *mut *mut u8,
++    out_len: *mut usize,
++    handler: fn(Vec<u8>) -> Vec<u8>,
++) -> i32 {
++    // `|| { ... }` là closure (hàm ẩn danh); `return` bên trong chỉ thoát closure, không thoát hàm ngoài.
++    catch_unwind(|| {
++        if req_ptr.is_null() || out_ptr.is_null() || out_len.is_null() {
++            return ERR_ARG;
++        }
++        // SAFETY: caller đảm bảo `req_ptr` đọc được `req_len` byte trong suốt lời gọi; ta copy ngay
++        // nên không giữ con trỏ của Go sau khi hàm trả về.
++        let req = unsafe { slice::from_raw_parts(req_ptr, req_len) }.to_vec();
++        // `Box<[u8]>` là mảng byte nằm trên heap có chủ sở hữu duy nhất (ownership).
++        let out: Box<[u8]> = handler(req).into_boxed_slice();
++        let len = out.len();
++        // `into_raw` bỏ quyền sở hữu: Rust không tự giải phóng nữa, Go giữ tới khi `s3b_free(ptr, len)`.
++        let ptr = Box::into_raw(out).cast::<u8>();
++        // SAFETY: `out_ptr` và `out_len` không null và ghi được theo hợp đồng.
++        unsafe {
++            *out_ptr = ptr;
++            *out_len = len;
++        }
++        OK
++    })
++    .unwrap_or(ERR_PANIC)
++}
++
++/// Thân chung của `s3b_free`: giải phóng buffer do [`call`] cấp.
++///
++/// # Safety
++/// `ptr`/`len` đúng là cặp `out_ptr`/`out_len` mà `call` đã trả và chưa được giải phóng.
++pub unsafe fn free(ptr: *mut u8, len: usize) {
++    if ptr.is_null() {
++        return;
++    }
++    let _ = catch_unwind(|| {
++        // SAFETY: theo hợp đồng, `ptr` và `len` là của một `Box<[u8]>` do `call` tạo.
++        drop(unsafe { Box::from_raw(ptr::slice_from_raw_parts_mut(ptr, len)) });
++    });
++}
++
++#[cfg(test)]
++#[path = "../tests/unit/lib.rs"]
++mod tests;
+diff --git a/rust/crates/s3b_ffi/tests/unit/lib.rs b/rust/crates/s3b_ffi/tests/unit/lib.rs
+new file mode 100644
+index 0000000..4827395
+--- /dev/null
++++ b/rust/crates/s3b_ffi/tests/unit/lib.rs
+@@ -0,0 +1,176 @@
++//! Unit test của `s3b_ffi`: `call`/`free`, đóng gói response và parse params.
++
++use super::*;
++use serde_json::json;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++fn echo(req: Vec<u8>) -> Vec<u8> {
++    req
++}
++
++fn boom(_: Vec<u8>) -> Vec<u8> {
++    panic!("test panic");
++}
++
++/// Gọi `call` với request cho trước, trả (mã, buffer trả về nếu có) và đã `free`.
++fn run(req: &[u8], handler: fn(Vec<u8>) -> Vec<u8>) -> (i32, Option<Vec<u8>>, *mut u8) {
++    let mut out: *mut u8 = ptr::null_mut();
++    let mut len = 0usize;
++    let rc = unsafe { call(req.as_ptr(), req.len(), &mut out, &mut len, handler) };
++    if out.is_null() {
++        return (rc, None, out);
++    }
++    let data = unsafe { slice::from_raw_parts(out, len) }.to_vec();
++    unsafe { free(out, len) };
++    (rc, Some(data), out)
++}
++
++#[test]
++fn call_echo_returns_ok_and_exact_bytes() {
++    let (rc, data, _) = run(b"hello", echo);
++    assert_eq!(rc, OK);
++    assert_eq!(data.unwrap(), b"hello");
++}
++
++#[test]
++fn call_with_zero_len_passes_empty_vec() {
++    fn assert_empty(req: Vec<u8>) -> Vec<u8> {
++        assert!(req.is_empty());
++        b"x".to_vec()
++    }
++    let mut out: *mut u8 = ptr::null_mut();
++    let mut len = 0usize;
++    let rc = unsafe { call(b"".as_ptr(), 0, &mut out, &mut len, assert_empty) };
++    assert_eq!(rc, OK);
++    assert_eq!(len, 1);
++    unsafe { free(out, len) };
++}
++
++static CALLED: AtomicBool = AtomicBool::new(false);
++fn mark(_: Vec<u8>) -> Vec<u8> {
++    CALLED.store(true, Ordering::SeqCst);
++    Vec::new()
++}
++
++#[test]
++fn call_null_args_return_err_arg_without_calling_handler() {
++    let mut out: *mut u8 = ptr::null_mut();
++    let mut len = 0usize;
++    let req = b"x";
++    unsafe {
++        assert_eq!(call(ptr::null(), 1, &mut out, &mut len, mark), ERR_ARG);
++        assert_eq!(
++            call(req.as_ptr(), 1, ptr::null_mut(), &mut len, mark),
++            ERR_ARG
++        );
++        assert_eq!(
++            call(req.as_ptr(), 1, &mut out, ptr::null_mut(), mark),
++            ERR_ARG
++        );
++    }
++    assert!(!CALLED.load(Ordering::SeqCst));
++    assert!(out.is_null());
++}
++
++#[test]
++fn call_panic_returns_err_panic_and_keeps_out_null() {
++    let (rc, data, out) = run(b"x", boom);
++    assert_eq!(rc, ERR_PANIC);
++    assert!(data.is_none());
++    assert!(out.is_null());
++}
++
++#[test]
++fn free_null_is_noop() {
++    unsafe { free(ptr::null_mut(), 0) };
++}
++
++#[test]
++fn ok_response_wraps_result() {
++    let b = ok_response(&json!({"a": 1}));
++    assert_eq!(b, br#"{"ok":true,"result":{"a":1}}"#);
++}
++
++#[test]
++fn error_response_has_stable_shape() {
++    let b = error_response(&ApiError::new("x", "y"));
++    assert_eq!(b, br#"{"ok":false,"error":{"code":"x","message":"y"}}"#);
++}
++
++#[test]
++fn api_error_internal_uses_internal_code() {
++    let e = ApiError::internal("boom");
++    assert_eq!(e.code, INTERNAL);
++    assert_eq!(e.message, "boom");
++}
++
++#[test]
++fn error_codes_are_the_documented_strings() {
++    assert_eq!(INVALID_REQUEST, "invalidRequest");
++    assert_eq!(INTERNAL, "internal");
++    assert_eq!((OK, ERR_ARG, ERR_PANIC), (0, 1, -1));
++}
++
++#[test]
++fn request_params_are_optional_and_borrowed() {
++    let r: Request = serde_json::from_slice(br#"{"id":7,"method":"m"}"#).unwrap();
++    assert_eq!((r.id, r.method.as_str()), (7, "m"));
++    assert!(r.params.is_none());
++    let r: Request = serde_json::from_slice(br#"{"id":1,"method":"m","params":{"a":2}}"#).unwrap();
++    assert_eq!(r.params.unwrap().get(), r#"{"a":2}"#);
++}
++
++#[derive(Deserialize, Debug)]
++#[serde(deny_unknown_fields)]
++struct P {
++    #[allow(dead_code)]
++    name: String,
++    #[allow(dead_code)]
++    port: u16,
++}
++
++fn raw(s: &str) -> Box<RawValue> {
++    RawValue::from_string(s.to_string()).unwrap()
++}
++
++#[test]
++fn parse_params_none_is_missing_params() {
++    let e = parse_params::<P>(None).unwrap_err();
++    assert_eq!(e.code, INVALID_REQUEST);
++    assert_eq!(e.message, "missing params");
++}
++
++#[test]
++fn parse_params_ok() {
++    let r = raw(r#"{"name":"a","port":5}"#);
++    assert!(parse_params::<P>(Some(&r)).is_ok());
++}
++
++#[test]
++fn parse_params_names_missing_field_with_position() {
++    let r = raw(r#"{"name":"a"}"#);
++    let e = parse_params::<P>(Some(&r)).unwrap_err();
++    assert_eq!(e.code, INVALID_REQUEST);
++    assert!(e.message.contains(": port"), "{}", e.message);
++    assert!(e.message.contains("line 1 column"), "{}", e.message);
++}
++
++#[test]
++fn parse_params_does_not_leak_wrong_typed_secret() {
++    let r = raw(r#"{"name":"a","port":"s3cr3t-pass"}"#);
++    let e = parse_params::<P>(Some(&r)).unwrap_err();
++    assert!(!e.message.contains("s3cr3t"), "{}", e.message);
++}
++
++#[test]
++fn missing_field_forms() {
++    assert_eq!(missing_field("missing field `abc_1`"), Some("abc_1"));
++    assert_eq!(
++        missing_field("unknown field `x`, expected one of"),
++        Some("x")
++    );
++    assert_eq!(missing_field("invalid type: string \"s\""), None);
++    assert_eq!(missing_field("missing field `a b`"), None);
++    assert_eq!(missing_field("missing field `abc"), None);
++    assert_eq!(missing_field("missing field `pass\"word`"), None);
++}
+diff --git a/rust/crates/s3b_file/Cargo.toml b/rust/crates/s3b_file/Cargo.toml
+new file mode 100644
+index 0000000..f6e2e78
+--- /dev/null
++++ b/rust/crates/s3b_file/Cargo.toml
+@@ -0,0 +1,17 @@
++[package]
++name = "s3b_file"
++version = "0.1.0"
++edition = "2024"
++publish = false
++
++[lib]
++name = "s3b_file"
++# cdylib cho Go load; rlib để cargo test gọi được code của crate
++crate-type = ["cdylib", "rlib"]
++
++[dependencies]
++chardetng = "0.1"
++encoding_rs = "0.8"
++s3b_ffi = { path = "../s3b_ffi" }
++serde = { version = "1.0.229", features = ["derive"] }
++serde_json = { version = "1.0.154" }
+diff --git a/rust/crates/s3b_file/src/dispatch.rs b/rust/crates/s3b_file/src/dispatch.rs
+new file mode 100644
+index 0000000..8def550
+--- /dev/null
++++ b/rust/crates/s3b_file/src/dispatch.rs
+@@ -0,0 +1,41 @@
++//! Chọn xử lý theo `method`; mọi kết quả (kể cả lỗi) thành một buffer JSON response.
++//!
++//! Vị trí trong luồng: `ffi::s3b_call` -> `call` (file này) -> `route` -> `file_io`.
++//! Đồng bộ hoàn toàn (không async): mỗi method chỉ đọc/ghi một file nhỏ.
++
++use crate::file_io;
++use crate::protocol::{
++    ApiError, ApiResult, INVALID_REQUEST, ReadFileParams, StatFilesParams, WriteFileParams,
++};
++use s3b_ffi::{Request, error_response, ok_response, parse_params};
++
++/// Gọi đúng handler theo `req.method`. `?` đẩy lỗi nghiệp vụ lên `call`.
++fn route(req: &Request<'_>) -> ApiResult<Vec<u8>> {
++    let raw = req.params;
++    match req.method.as_str() {
++        "readFile" => {
++            let p: ReadFileParams = parse_params(raw)?;
++            Ok(ok_response(&file_io::read_file(p)?))
++        }
++        "writeFile" => {
++            let p: WriteFileParams = parse_params(raw)?;
++            Ok(ok_response(&file_io::write_file(p)?))
++        }
++        "statFiles" => {
++            let p: StatFilesParams = parse_params(raw)?;
++            Ok(ok_response(&file_io::stat_files(p)))
++        }
++        _ => Err(ApiError::new(INVALID_REQUEST, "unknown method")),
++    }
++}
++
++/// Điểm vào của DLL: parse request, chạy `route`, đóng gói response (thành công hoặc lỗi).
++pub fn call(req: Vec<u8>) -> Vec<u8> {
++    match serde_json::from_slice::<Request>(&req) {
++        Ok(r) => route(&r).unwrap_or_else(|e| error_response(&e)),
++        Err(e) => error_response(&ApiError::new(
++            INVALID_REQUEST,
++            format!("invalid request: {e}"),
++        )),
++    }
++}
+diff --git a/rust/crates/s3b_file/src/ffi.rs b/rust/crates/s3b_file/src/ffi.rs
+new file mode 100644
+index 0000000..b1a89e6
+--- /dev/null
++++ b/rust/crates/s3b_file/src/ffi.rs
+@@ -0,0 +1,33 @@
++//! 2 hàm C export cho Go: `s3b_call` và `s3b_free`, cùng chữ ký và mã trả về với `s3b_db.dll`.
++//!
++//! Vị trí trong luồng: Go -> `ffi` (file này) -> `dispatch`. Thân hàm nằm ở `s3b_ffi`
++//! (`catch_unwind`, kiểm con trỏ, cấp/giải phóng buffer); file này chỉ giữ chữ ký C.
++//! `unsafe` kèm `// SAFETY:` nói vì sao đúng; `#[unsafe(no_mangle)]` giữ nguyên tên để Go tìm theo tên.
++
++use crate::dispatch;
++
++/// Xử lý một request JSON và chặn tới khi xong. Trả 0 khi `out` chứa JSON response (cả khi lỗi
++/// nghiệp vụ); 1 khi tham số là con trỏ null; -1 khi panic. Buffer trả về chỉ giải phóng bằng `s3b_free`.
++///
++/// # Safety
++/// `req_ptr` trỏ tới `req_len` byte đọc được; `out_ptr` và `out_len` trỏ tới ô ghi được.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn s3b_call(
++    req_ptr: *const u8,
++    req_len: usize,
++    out_ptr: *mut *mut u8,
++    out_len: *mut usize,
++) -> i32 {
++    // SAFETY: caller của `s3b_call` có cùng hợp đồng con trỏ với `s3b_ffi::call`.
++    unsafe { s3b_ffi::call(req_ptr, req_len, out_ptr, out_len, dispatch::call) }
++}
++
++/// Giải phóng buffer do `s3b_call` cấp.
++///
++/// # Safety
++/// `ptr`/`len` đúng là cặp `out_ptr`/`out_len` mà `s3b_call` đã trả và chưa được giải phóng.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn s3b_free(ptr: *mut u8, len: usize) {
++    // SAFETY: cùng hợp đồng `ptr`/`len` với `s3b_ffi::free`.
++    unsafe { s3b_ffi::free(ptr, len) }
++}
+diff --git a/rust/crates/s3b_file/src/file_io.rs b/rust/crates/s3b_file/src/file_io.rs
+new file mode 100644
+index 0000000..34fc074
+--- /dev/null
++++ b/rust/crates/s3b_file/src/file_io.rs
+@@ -0,0 +1,128 @@
++//! Đọc/ghi file trên đĩa cho `readFile`, `writeFile`, `statFiles`.
++//!
++//! Vị trí trong luồng: `dispatch` -> `file_io` (file này) -> `text` (giải mã/mã hoá).
++//! Lỗi `message` chỉ là mô tả lỗi hệ điều hành, không bao giờ chứa nội dung file.
++
++use crate::protocol::{
++    ACCESS_DENIED, ApiError, ApiResult, ConflictReason, FILE_NOT_FOUND, FILE_TOO_LARGE, FileStat,
++    IO_ERROR, MAX_READ_BYTES, NOT_A_FILE, ReadFileParams, ReadFileResult, StatFilesParams,
++    StatFilesResult, WriteFileParams, WriteFileResult,
++};
++use crate::text::{self, Encoded};
++use std::fs::{self, Metadata};
++use std::io::{ErrorKind, Read};
++use std::time::UNIX_EPOCH;
++
++/// Đổi lỗi I/O thành mã lỗi ổn định.
++fn io_error(e: &std::io::Error) -> ApiError {
++    let code = match e.kind() {
++        ErrorKind::NotFound => FILE_NOT_FOUND,
++        ErrorKind::PermissionDenied => ACCESS_DENIED,
++        _ => IO_ERROR,
++    };
++    ApiError::new(code, e.to_string())
++}
++
++/// Dấu hiệu phiên bản file: `"<mtime nanosecond kể từ UNIX epoch>:<kích thước>"`.
++fn stamp(meta: &Metadata) -> String {
++    let nanos = meta
++        .modified()
++        .ok()
++        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
++        .map_or(0, |d| d.as_nanos());
++    format!("{nanos}:{}", meta.len())
++}
++
++/// Đọc và giải mã file (tối đa 10 MiB).
++pub fn read_file(p: ReadFileParams) -> ApiResult<ReadFileResult> {
++    // Kiểm `metadata` trước `File::open`: Windows mở thư mục bằng `File::open` báo PermissionDenied.
++    let meta = fs::metadata(&p.path).map_err(|e| io_error(&e))?;
++    if !meta.is_file() {
++        return Err(ApiError::new(NOT_A_FILE, "path is not a regular file"));
++    }
++    if meta.len() > MAX_READ_BYTES {
++        return Err(ApiError::new(
++            FILE_TOO_LARGE,
++            format!("file is {} bytes, limit is {MAX_READ_BYTES}", meta.len()),
++        ));
++    }
++    let mut bytes = Vec::with_capacity(meta.len() as usize);
++    // `take` chặn file bị ghi thêm giữa `metadata` và lúc đọc.
++    fs::File::open(&p.path)
++        .and_then(|f| f.take(MAX_READ_BYTES + 1).read_to_end(&mut bytes))
++        .map_err(|e| io_error(&e))?;
++    if bytes.len() as u64 > MAX_READ_BYTES {
++        return Err(ApiError::new(
++            FILE_TOO_LARGE,
++            format!("file is more than {MAX_READ_BYTES} bytes"),
++        ));
++    }
++    let d = text::decode(&bytes, p.encoding.as_deref())?;
++    Ok(ReadFileResult {
++        content: d.content,
++        encoding: d.encoding.name(),
++        bom: d.bom,
++        eol: d.eol,
++        malformed: d.malformed,
++        stamp: stamp(&meta),
++    })
++}
++
++/// Mã hoá rồi ghi file. Không chạm đĩa khi `unmappable` hoặc `conflict`.
++pub fn write_file(p: WriteFileParams) -> ApiResult<WriteFileResult> {
++    let bytes = match text::encode(&p.content, &p.encoding, p.bom, p.eol)? {
++        Encoded::Bytes(b) => b,
++        Encoded::Unmappable { ch, line } => {
++            return Ok(WriteFileResult::Unmappable {
++                char: ch.to_string(),
++                line,
++            });
++        }
++    };
++    let current = fs::metadata(&p.path);
++    if let Ok(meta) = &current
++        && !meta.is_file()
++    {
++        return Err(ApiError::new(NOT_A_FILE, "path is not a regular file"));
++    }
++    if !p.force
++        && let Some(expected) = &p.expected_stamp
++    {
++        match &current {
++            Err(e) if e.kind() == ErrorKind::NotFound => {
++                return Ok(WriteFileResult::Conflict {
++                    reason: ConflictReason::Deleted,
++                });
++            }
++            Ok(meta) if stamp(meta) != *expected => {
++                return Ok(WriteFileResult::Conflict {
++                    reason: ConflictReason::Modified,
++                });
++            }
++            _ => {}
++        }
++    }
++    // Ghi thẳng, không qua file tạm rồi rename (D7).
++    fs::write(&p.path, bytes).map_err(|e| io_error(&e))?;
++    let meta = fs::metadata(&p.path).map_err(|e| io_error(&e))?;
++    Ok(WriteFileResult::Saved {
++        stamp: stamp(&meta),
++    })
++}
++
++/// Cho mỗi đường dẫn biết có phải file thường đang tồn tại không, giữ nguyên thứ tự.
++pub fn stat_files(p: StatFilesParams) -> StatFilesResult {
++    let files = p
++        .paths
++        .into_iter()
++        .map(|path| {
++            let exists = fs::metadata(&path).is_ok_and(|m| m.is_file());
++            FileStat { path, exists }
++        })
++        .collect();
++    StatFilesResult { files }
++}
++
++#[cfg(test)]
++#[path = "../tests/unit/file_io.rs"]
++mod tests;
+diff --git a/rust/crates/s3b_file/src/lib.rs b/rust/crates/s3b_file/src/lib.rs
+new file mode 100644
+index 0000000..0943200
+--- /dev/null
++++ b/rust/crates/s3b_file/src/lib.rs
+@@ -0,0 +1,12 @@
++//! `s3b_file.dll`: đọc/ghi file `.sql` cho Go (dò encoding, đổi xuống dòng, kiểm file bị sửa ngoài).
++//!
++//! Luồng: Go -> `ffi` (hai hàm C) -> `dispatch` (theo `method`) -> `file_io` (đọc/ghi đĩa) và
++//! `text` (giải mã/mã hoá, thuần không I/O). Phần FFI dùng chung nằm ở crate `s3b_ffi`.
++//! Không có runtime, không có `s3b_init`/`s3b_cancel`: mọi lời gọi chạy đồng bộ, file tối đa 10 MB.
++//! Không đặt `#[global_allocator]`: DLL này nhỏ, không cần mimalloc.
++
++pub mod dispatch;
++pub mod ffi;
++pub mod file_io;
++pub mod protocol;
++pub mod text;
+diff --git a/rust/crates/s3b_file/src/protocol.rs b/rust/crates/s3b_file/src/protocol.rs
+new file mode 100644
+index 0000000..f48ca97
+--- /dev/null
++++ b/rust/crates/s3b_file/src/protocol.rs
+@@ -0,0 +1,103 @@
++//! Kiểu JSON trao đổi với Go (field camelCase) và mã lỗi của `s3b_file`.
++//!
++//! Vị trí trong luồng: `dispatch` parse `params` thành các kiểu `*Params` ở đây, `file_io` trả
++//! các kiểu `*Result`. Hợp đồng chi tiết nằm ở plan sprint-20 mục 11.4.1.
++//!
++//! Khái niệm Rust: `#[derive(Deserialize)]`/`#[derive(Serialize)]` (serde) tự sinh code đọc/ghi
++//! JSON, giống `json` tag của Go; `rename_all = "camelCase"` đổi `expected_stamp` thành `expectedStamp`.
++
++use serde::{Deserialize, Serialize};
++
++pub use s3b_ffi::{ApiError, ApiResult, INTERNAL, INVALID_REQUEST};
++
++// Mã lỗi ổn định trả cho Go; Go map sang message `DBE<NNN>`.
++pub const FILE_NOT_FOUND: &str = "fileNotFound";
++pub const ACCESS_DENIED: &str = "accessDenied";
++pub const NOT_A_FILE: &str = "notAFile";
++pub const FILE_TOO_LARGE: &str = "fileTooLarge";
++pub const IO_ERROR: &str = "ioError";
++
++/// Kích thước file tối đa `readFile` chịu đọc (10 MiB).
++pub const MAX_READ_BYTES: u64 = 10 * 1024 * 1024;
++
++/// Kiểu xuống dòng của file: `lf` hoặc `crlf`.
++#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
++#[serde(rename_all = "lowercase")]
++pub enum Eol {
++    Lf,
++    Crlf,
++}
++
++/// Params của `readFile`; `encoding` vắng nghĩa là tự dò.
++#[derive(Deserialize)]
++#[serde(rename_all = "camelCase")]
++pub struct ReadFileParams {
++    pub path: String,
++    #[serde(default)]
++    pub encoding: Option<String>,
++}
++
++/// Kết quả `readFile`: `content` đã bỏ BOM và đổi mọi xuống dòng về `\n`.
++#[derive(Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct ReadFileResult {
++    pub content: String,
++    pub encoding: &'static str,
++    pub bom: bool,
++    pub eol: Eol,
++    /// Có byte không giải mã được (đã thay bằng U+FFFD).
++    pub malformed: bool,
++    /// Chuỗi mờ `"<mtime nanos>:<size>"`; Go/FE chỉ lưu và gửi lại.
++    pub stamp: String,
++}
++
++/// Params của `writeFile`; `expected_stamp` vắng thì không kiểm xung đột, `force` bỏ qua kiểm.
++#[derive(Deserialize)]
++#[serde(rename_all = "camelCase")]
++pub struct WriteFileParams {
++    pub path: String,
++    pub content: String,
++    pub encoding: String,
++    pub bom: bool,
++    pub eol: Eol,
++    #[serde(default)]
++    pub expected_stamp: Option<String>,
++    #[serde(default)]
++    pub force: bool,
++}
++
++/// Lý do xung đột khi ghi.
++#[derive(Serialize, Debug, PartialEq, Eq)]
++#[serde(rename_all = "lowercase")]
++pub enum ConflictReason {
++    Modified,
++    Deleted,
++}
++
++/// Kết quả `writeFile`; `status` là thẻ phân biệt ba dạng.
++#[derive(Serialize, Debug, PartialEq, Eq)]
++#[serde(tag = "status", rename_all = "camelCase")]
++pub enum WriteFileResult {
++    Saved { stamp: String },
++    Conflict { reason: ConflictReason },
++    Unmappable { char: String, line: usize },
++}
++
++/// Params của `statFiles`.
++#[derive(Deserialize)]
++pub struct StatFilesParams {
++    pub paths: Vec<String>,
++}
++
++/// Một phần tử của `statFiles`.
++#[derive(Serialize)]
++pub struct FileStat {
++    pub path: String,
++    pub exists: bool,
++}
++
++/// Kết quả `statFiles`, cùng thứ tự với params.
++#[derive(Serialize)]
++pub struct StatFilesResult {
++    pub files: Vec<FileStat>,
++}
+diff --git a/rust/crates/s3b_file/src/text.rs b/rust/crates/s3b_file/src/text.rs
+new file mode 100644
+index 0000000..7f487e1
+--- /dev/null
++++ b/rust/crates/s3b_file/src/text.rs
+@@ -0,0 +1,206 @@
++//! Dò encoding, giải mã/mã hoá và chuẩn hoá xuống dòng. Thuần tính toán, không I/O.
++//!
++//! Vị trí trong luồng: `file_io` gọi `decode` sau khi đọc file và `encode` trước khi ghi.
++//! Khái niệm Rust: `&'static Encoding` là tham chiếu tới bảng encoding có sẵn trong thư viện
++//! `encoding_rs`, sống suốt chương trình nên không cần giải phóng.
++
++use crate::protocol::{ApiError, ApiResult, Eol, INVALID_REQUEST};
++use encoding_rs::{EncoderResult, Encoding, UTF_8, UTF_16BE, UTF_16LE};
++
++/// Kết quả giải mã.
++pub struct Decoded {
++    pub content: String,
++    pub encoding: &'static Encoding,
++    pub bom: bool,
++    pub eol: Eol,
++    pub malformed: bool,
++}
++
++/// Kết quả mã hoá: bytes sẵn sàng ghi, hoặc ký tự đầu tiên không mã hoá được kèm số dòng (từ 1).
++pub enum Encoded {
++    Bytes(Vec<u8>),
++    Unmappable { ch: char, line: usize },
++}
++
++/// Tra encoding theo nhãn (không phân biệt hoa thường) cho việc **ghi**: nhãn lạ hoặc nhãn trỏ tới
++/// `replacement` (chỉ giải mã được) bị từ chối; UTF-16 được tự mã hoá nên cho qua.
++pub fn encoding_for(label: &str) -> ApiResult<&'static Encoding> {
++    let enc = lookup(label)?;
++    if enc.output_encoding() != enc && enc != UTF_16LE && enc != UTF_16BE {
++        return Err(ApiError::new(INVALID_REQUEST, "encoding cannot be written"));
++    }
++    Ok(enc)
++}
++
++/// Tra encoding theo nhãn cho việc đọc: chỉ nhãn lạ mới lỗi.
++fn lookup(label: &str) -> ApiResult<&'static Encoding> {
++    Encoding::for_label(label.as_bytes())
++        .ok_or_else(|| ApiError::new(INVALID_REQUEST, "unknown encoding"))
++}
++
++/// Byte BOM của encoding (chỉ UTF-8/UTF-16 có), rỗng với encoding khác.
++fn bom_bytes(enc: &'static Encoding) -> &'static [u8] {
++    if enc == UTF_8 {
++        &[0xEF, 0xBB, 0xBF]
++    } else if enc == UTF_16LE {
++        &[0xFF, 0xFE]
++    } else if enc == UTF_16BE {
++        &[0xFE, 0xFF]
++    } else {
++        &[]
++    }
++}
++
++/// Giải mã `bytes`. `label = None`: tự dò (BOM, rồi UTF-8 hợp lệ, rồi `chardetng`); `Some`: dùng
++/// đúng encoding đó. Luôn bỏ BOM nếu có và chuẩn hoá xuống dòng về `\n`.
++pub fn decode(bytes: &[u8], label: Option<&str>) -> ApiResult<Decoded> {
++    let (enc, bom_len) = match label {
++        Some(l) => {
++            let enc = lookup(l)?;
++            // Chỉ bỏ BOM khi đúng BOM của chính encoding được chỉ định.
++            let len = match Encoding::for_bom(bytes) {
++                Some((e, n)) if e == enc => n,
++                _ => 0,
++            };
++            (enc, len)
++        }
++        None => match Encoding::for_bom(bytes) {
++            Some(found) => found,
++            None if std::str::from_utf8(bytes).is_ok() => (UTF_8, 0),
++            None => (detect_encoding(bytes), 0),
++        },
++    };
++    let (text, malformed) = enc.decode_without_bom_handling(&bytes[bom_len..]);
++    let (content, eol) = normalize_eol(&text);
++    Ok(Decoded {
++        content,
++        encoding: enc,
++        bom: bom_len > 0,
++        eol,
++        malformed,
++    })
++}
++
++/// Cửa sổ tối đa đưa vào `chardetng`.
++const DETECT_WINDOW: usize = 1 << 20;
++
++/// Dò encoding bằng `chardetng` trên tối đa `DETECT_WINDOW` byte: dò cả file 10 MB tốn ~500 ms,
++/// 1 MiB đủ để phân biệt. Cửa sổ bắt đầu ở đầu dòng chứa byte non-ASCII (hoặc ESC của
++/// ISO-2022-JP) đầu tiên, để file có phần đầu toàn ASCII vẫn dò theo phần chữ thật.
++fn detect_encoding(bytes: &[u8]) -> &'static Encoding {
++    let first = bytes
++        .iter()
++        .position(|&b| b >= 0x80 || b == 0x1B)
++        .unwrap_or(0);
++    // Lùi tối đa 4096 byte tìm đầu dòng; dòng dài hơn thì bắt đầu ngay tại byte đó.
++    let floor = first.saturating_sub(4096);
++    let start = match bytes[floor..first].iter().rposition(|&b| b == b'\n') {
++        Some(i) => floor + i + 1,
++        None if floor == 0 => 0,
++        None => first,
++    };
++    let end = bytes.len().min(start + DETECT_WINDOW);
++    let mut det = chardetng::EncodingDetector::new();
++    // Cắt giữa ký tự nhiều byte với `last = false` là hợp lệ: `chardetng` nhận dữ liệu theo luồng.
++    det.feed(&bytes[start..end], end == bytes.len());
++    det.guess(None, false)
++}
++
++/// Đổi mọi `\r\n` và `\r` đơn thành `\n` trong một lượt quét. `Eol` lấy theo lần xuống dòng đầu
++/// tiên (`\r\n` -> `Crlf`, còn lại `Lf`); file không có xuống dòng mặc định `Crlf`.
++pub fn normalize_eol(text: &str) -> (String, Eol) {
++    let b = text.as_bytes();
++    let mut out = String::with_capacity(text.len());
++    let mut eol = None;
++    let (mut start, mut i) = (0, 0);
++    while i < b.len() {
++        match b[i] {
++            b'\r' => {
++                // `\r` là ASCII nên `i` luôn nằm ở ranh giới ký tự, cắt chuỗi an toàn.
++                out.push_str(&text[start..i]);
++                out.push('\n');
++                if b.get(i + 1) == Some(&b'\n') {
++                    eol.get_or_insert(Eol::Crlf);
++                    i += 1;
++                } else {
++                    eol.get_or_insert(Eol::Lf);
++                }
++                i += 1;
++                start = i;
++            }
++            b'\n' => {
++                eol.get_or_insert(Eol::Lf);
++                i += 1;
++            }
++            _ => i += 1,
++        }
++    }
++    out.push_str(&text[start..]);
++    (out, eol.unwrap_or(Eol::Crlf))
++}
++
++/// Mã hoá `content` theo `label`: chuẩn hoá xuống dòng, đổi sang `\r\n` nếu `eol = Crlf`, thêm
++/// BOM khi `bom` (chỉ UTF-8/UTF-16). Gặp ký tự không mã hoá được thì trả `Unmappable`.
++pub fn encode(content: &str, label: &str, bom: bool, eol: Eol) -> ApiResult<Encoded> {
++    let enc = encoding_for(label)?;
++    let (normalized, _) = normalize_eol(content);
++    let text = match eol {
++        Eol::Lf => normalized,
++        Eol::Crlf => normalized.replace('\n', "\r\n"),
++    };
++    let prefix = if bom { bom_bytes(enc) } else { &[] };
++
++    if enc == UTF_8 {
++        let mut out = Vec::with_capacity(prefix.len() + text.len());
++        out.extend_from_slice(prefix);
++        out.extend_from_slice(text.as_bytes());
++        return Ok(Encoded::Bytes(out));
++    }
++    if enc == UTF_16LE || enc == UTF_16BE {
++        let mut out = Vec::with_capacity(prefix.len() + text.len() * 2);
++        out.extend_from_slice(prefix);
++        for u in text.encode_utf16() {
++            let pair = if enc == UTF_16LE {
++                u.to_le_bytes()
++            } else {
++                u.to_be_bytes()
++            };
++            out.extend_from_slice(&pair);
++        }
++        return Ok(Encoded::Bytes(out));
++    }
++
++    let mut encoder = enc.new_encoder();
++    let cap = encoder
++        .max_buffer_length_from_utf8_without_replacement(text.len())
++        .unwrap_or(text.len().saturating_mul(4) + 16);
++    let mut out = vec![0u8; cap];
++    let (mut read, mut written) = (0, 0);
++    // Phòng thủ: `cap` là cận trên worst-case nên thường chỉ một lượt; `OutputFull` gần như không xảy ra.
++    loop {
++        let (result, r, w) =
++            encoder.encode_from_utf8_without_replacement(&text[read..], &mut out[written..], true);
++        read += r;
++        written += w;
++        match result {
++            EncoderResult::InputEmpty => break,
++            EncoderResult::OutputFull => out.resize(out.len() * 2 + 16, 0),
++            EncoderResult::Unmappable(ch) => {
++                // `read` đã gồm ký tự lỗi nên ký tự bắt đầu ở `read - len_utf8`.
++                let start = read - ch.len_utf8();
++                let line = text.as_bytes()[..start]
++                    .iter()
++                    .filter(|&&c| c == b'\n')
++                    .count()
++                    + 1;
++                return Ok(Encoded::Unmappable { ch, line });
++            }
++        }
++    }
++    out.truncate(written);
++    Ok(Encoded::Bytes(out))
++}
++
++#[cfg(test)]
++#[path = "../tests/unit/text.rs"]
++mod tests;
+diff --git a/rust/crates/s3b_file/tests/ffi.rs b/rust/crates/s3b_file/tests/ffi.rs
+new file mode 100644
+index 0000000..6f22a79
+--- /dev/null
++++ b/rust/crates/s3b_file/tests/ffi.rs
+@@ -0,0 +1,197 @@
++//! Test qua hai hàm C export `s3b_call`/`s3b_free`: hình dạng JSON của hợp đồng plan §11.4.1.
++
++use s3b_file::ffi::{s3b_call, s3b_free};
++use serde_json::{Value, json};
++use std::path::PathBuf;
++use std::ptr;
++
++/// Gọi `s3b_call` với chuỗi request thô, trả (mã, JSON response) và `s3b_free` buffer.
++fn raw_call(req: &[u8]) -> (i32, Value) {
++    let mut out: *mut u8 = ptr::null_mut();
++    let mut len = 0usize;
++    let rc = unsafe { s3b_call(req.as_ptr(), req.len(), &mut out, &mut len) };
++    if out.is_null() {
++        return (rc, Value::Null);
++    }
++    let v = serde_json::from_slice(unsafe { std::slice::from_raw_parts(out, len) }).unwrap();
++    unsafe { s3b_free(out, len) };
++    (rc, v)
++}
++
++fn call(method: &str, params: Value) -> Value {
++    let req = json!({"id": 1, "method": method, "params": params});
++    let (rc, v) = raw_call(req.to_string().as_bytes());
++    assert_eq!(rc, 0);
++    v
++}
++
++fn keys(v: &Value) -> Vec<String> {
++    let mut k: Vec<String> = v.as_object().unwrap().keys().cloned().collect();
++    k.sort();
++    k
++}
++
++struct Tmp(PathBuf);
++impl Tmp {
++    fn new(tag: &str) -> Self {
++        let d = std::env::temp_dir().join(format!("s3b_file_ffi_{}_{tag}", std::process::id()));
++        std::fs::create_dir_all(&d).unwrap();
++        Tmp(d)
++    }
++    fn p(&self, n: &str) -> String {
++        self.0.join(n).to_string_lossy().into_owned()
++    }
++}
++impl Drop for Tmp {
++    fn drop(&mut self) {
++        let _ = std::fs::remove_dir_all(&self.0);
++    }
++}
++
++#[test]
++fn read_file_has_exactly_six_camel_case_keys() {
++    let t = Tmp::new("read");
++    let p = t.p("a.sql");
++    std::fs::write(&p, b"\xEF\xBB\xBFselect 1;\r\n").unwrap();
++    let v = call("readFile", json!({"path": p}));
++    assert_eq!(v["ok"], true);
++    let r = &v["result"];
++    assert_eq!(
++        keys(r),
++        ["bom", "content", "encoding", "eol", "malformed", "stamp"]
++    );
++    assert_eq!(r["content"], "select 1;\n");
++    assert_eq!(r["encoding"], "UTF-8");
++    assert_eq!(r["bom"], true);
++    assert_eq!(r["eol"], "crlf");
++    assert_eq!(r["malformed"], false);
++    assert!(r["stamp"].as_str().unwrap().contains(':'));
++}
++
++#[test]
++fn write_file_three_status_shapes() {
++    let t = Tmp::new("write");
++    let p = t.p("w.sql");
++    let base = |content: &str, enc: &str, stamp: Value, force: bool| {
++        json!({"path": p, "content": content, "encoding": enc, "bom": false,
++               "eol": "lf", "expectedStamp": stamp, "force": force})
++    };
++
++    let v = call("writeFile", base("a", "UTF-8", Value::Null, false));
++    assert_eq!(v["ok"], true);
++    assert_eq!(v["result"]["status"], "saved");
++    let stamp = v["result"]["stamp"].as_str().unwrap().to_string();
++    assert_eq!(keys(&v["result"]), ["stamp", "status"]);
++
++    std::fs::write(&p, b"changed elsewhere").unwrap();
++    let v = call("writeFile", base("b", "UTF-8", json!(stamp), false));
++    assert_eq!(
++        v["result"],
++        json!({"status": "conflict", "reason": "modified"})
++    );
++
++    std::fs::remove_file(&p).unwrap();
++    let v = call("writeFile", base("b", "UTF-8", json!(stamp), false));
++    assert_eq!(
++        v["result"],
++        json!({"status": "conflict", "reason": "deleted"})
++    );
++
++    let v = call("writeFile", base("x\n😀", "Shift_JIS", Value::Null, false));
++    assert_eq!(
++        v["result"],
++        json!({"status": "unmappable", "char": "😀", "line": 2})
++    );
++    assert!(!std::path::Path::new(&p).exists());
++}
++
++#[test]
++fn write_file_without_optional_fields_is_accepted() {
++    let t = Tmp::new("opt");
++    let p = t.p("o.sql");
++    let v = call(
++        "writeFile",
++        json!({"path": p, "content": "a", "encoding": "UTF-8", "bom": false, "eol": "crlf"}),
++    );
++    assert_eq!(v["result"]["status"], "saved");
++}
++
++#[test]
++fn stat_files_json() {
++    let t = Tmp::new("stat");
++    let p = t.p("s.sql");
++    std::fs::write(&p, b"x").unwrap();
++    let missing = t.p("none.sql");
++    let v = call(
++        "statFiles",
++        json!({"paths": [p, missing, t.0.to_string_lossy()]}),
++    );
++    let files = v["result"]["files"].as_array().unwrap();
++    assert_eq!(files.len(), 3);
++    assert_eq!(keys(&files[0]), ["exists", "path"]);
++    let flags: Vec<bool> = files
++        .iter()
++        .map(|f| f["exists"].as_bool().unwrap())
++        .collect();
++    assert_eq!(flags, [true, false, false]);
++}
++
++#[test]
++fn error_codes_over_ffi() {
++    let t = Tmp::new("err");
++    let v = call("readFile", json!({"path": t.p("nope")}));
++    assert_eq!(v["ok"], false);
++    assert_eq!(v["error"]["code"], "fileNotFound");
++    let v = call("readFile", json!({"path": t.0.to_string_lossy()}));
++    assert_eq!(v["error"]["code"], "notAFile");
++    let v = call("readFile", json!({"path": t.p("x"), "encoding": "foo"}));
++    assert_eq!(v["error"]["code"], "fileNotFound");
++}
++
++#[test]
++fn file_too_large_over_ffi() {
++    let t = Tmp::new("big");
++    let p = t.p("big.sql");
++    std::fs::File::create(&p)
++        .unwrap()
++        .set_len(10 * 1024 * 1024 + 1)
++        .unwrap();
++    let v = call("readFile", json!({"path": p}));
++    assert_eq!(v["error"]["code"], "fileTooLarge");
++}
++
++#[test]
++fn unknown_method_and_missing_params_and_bad_json() {
++    let v = call("nope", json!({}));
++    assert_eq!(v["ok"], false);
++    assert_eq!(v["error"]["code"], "invalidRequest");
++
++    let (rc, v) = raw_call(br#"{"id":1,"method":"readFile"}"#);
++    assert_eq!(rc, 0);
++    assert_eq!(v["error"]["code"], "invalidRequest");
++
++    let (rc, v) = raw_call(br#"{"id":1,"method":"readFile","params":{"path":5}}"#);
++    assert_eq!(rc, 0);
++    assert_eq!(v["error"]["code"], "invalidRequest");
++
++    let (rc, v) = raw_call(b"{not json");
++    assert_eq!(rc, 0);
++    assert_eq!(v["error"]["code"], "invalidRequest");
++    let (rc, v) = raw_call(b"");
++    assert_eq!(rc, 0);
++    assert_eq!(v["error"]["code"], "invalidRequest");
++}
++
++#[test]
++fn null_pointers_return_code_1_and_free_null_is_safe() {
++    let req = b"{}";
++    let mut out: *mut u8 = ptr::null_mut();
++    let mut len = 0usize;
++    unsafe {
++        assert_eq!(s3b_call(ptr::null(), 2, &mut out, &mut len), 1);
++        assert_eq!(s3b_call(req.as_ptr(), 2, ptr::null_mut(), &mut len), 1);
++        assert_eq!(s3b_call(req.as_ptr(), 2, &mut out, ptr::null_mut()), 1);
++        s3b_free(ptr::null_mut(), 0);
++    }
++    assert!(out.is_null());
++}
+diff --git a/rust/crates/s3b_file/tests/perf.rs b/rust/crates/s3b_file/tests/perf.rs
+new file mode 100644
+index 0000000..530ddce
+--- /dev/null
++++ b/rust/crates/s3b_file/tests/perf.rs
+@@ -0,0 +1,51 @@
++//! Đo thời gian `read_file`/`write_file` với file Shift_JIS 10 MB.
++//! Chạy: `cargo test --release -p s3b_file --test perf -- --ignored --nocapture`
++
++use s3b_file::file_io::{read_file, write_file};
++use s3b_file::protocol::{Eol, ReadFileParams, WriteFileParams, WriteFileResult};
++use std::time::Instant;
++
++fn big_text() -> String {
++    let line = "SELECT * FROM 顧客 WHERE 名前 = '山田太郎' -- 東京都渋谷区の顧客を検索します\n";
++    // Kích thước Shift_JIS của một dòng; lặp tới sát 10 MB nhưng dưới giới hạn đọc 10 MiB.
++    let per_line = encoding_rs::SHIFT_JIS.encode(line).0.len();
++    line.repeat((10 * 1024 * 1024 - 4096) / per_line)
++}
++
++#[test]
++#[ignore]
++fn perf_read_and_write_10mb_shift_jis() {
++    let dir = std::env::temp_dir().join(format!("s3b_file_perf_{}", std::process::id()));
++    std::fs::create_dir_all(&dir).unwrap();
++    let path = dir.join("big.sql").to_string_lossy().into_owned();
++    let text = big_text();
++
++    let t = Instant::now();
++    let r = write_file(WriteFileParams {
++        path: path.clone(),
++        content: text.clone(),
++        encoding: "Shift_JIS".into(),
++        bom: false,
++        eol: Eol::Lf,
++        expected_stamp: None,
++        force: false,
++    })
++    .unwrap();
++    eprintln!("writeFile elapsed ms: {}", t.elapsed().as_millis());
++    assert!(matches!(r, WriteFileResult::Saved { .. }));
++    eprintln!("size bytes: {}", std::fs::metadata(&path).unwrap().len());
++
++    let t = Instant::now();
++    let d = read_file(ReadFileParams {
++        path,
++        encoding: None,
++    })
++    .unwrap();
++    eprintln!(
++        "readFile (auto detect) elapsed ms: {}, encoding {}",
++        t.elapsed().as_millis(),
++        d.encoding
++    );
++    assert_eq!(d.encoding, "Shift_JIS");
++    let _ = std::fs::remove_dir_all(&dir);
++}
+diff --git a/rust/crates/s3b_file/tests/unit/file_io.rs b/rust/crates/s3b_file/tests/unit/file_io.rs
+new file mode 100644
+index 0000000..493a4e4
+--- /dev/null
++++ b/rust/crates/s3b_file/tests/unit/file_io.rs
+@@ -0,0 +1,306 @@
++//! Unit test của `file_io`: đọc/ghi/stat trên thư mục tạm riêng mỗi test.
++
++use super::*;
++use crate::protocol::{Eol, INVALID_REQUEST};
++use std::path::PathBuf;
++use std::sync::atomic::{AtomicU32, Ordering};
++
++static SEQ: AtomicU32 = AtomicU32::new(0);
++
++/// Thư mục tạm duy nhất, tự xoá khi `Drop` (kể cả khi assert fail).
++struct Tmp(PathBuf);
++
++impl Tmp {
++    fn new() -> Self {
++        let n = SEQ.fetch_add(1, Ordering::SeqCst);
++        let dir = std::env::temp_dir().join(format!("s3b_file_ut_{}_{n}", std::process::id()));
++        fs::create_dir_all(&dir).unwrap();
++        Tmp(dir)
++    }
++    fn path(&self, name: &str) -> String {
++        self.0.join(name).to_string_lossy().into_owned()
++    }
++}
++
++impl Drop for Tmp {
++    fn drop(&mut self) {
++        // Gỡ cờ chỉ đọc nếu có, rồi xoá.
++        if let Ok(rd) = fs::read_dir(&self.0) {
++            for e in rd.flatten() {
++                if let Ok(m) = e.metadata() {
++                    let mut p = m.permissions();
++                    #[allow(clippy::permissions_set_readonly_false)]
++                    p.set_readonly(false);
++                    let _ = fs::set_permissions(e.path(), p);
++                }
++            }
++        }
++        let _ = fs::remove_dir_all(&self.0);
++    }
++}
++
++fn rd(path: &str) -> ApiResult<ReadFileResult> {
++    read_file(ReadFileParams {
++        path: path.into(),
++        encoding: None,
++    })
++}
++
++fn wr(
++    path: &str,
++    content: &str,
++    expected: Option<&str>,
++    force: bool,
++) -> ApiResult<WriteFileResult> {
++    write_file(WriteFileParams {
++        path: path.into(),
++        content: content.into(),
++        encoding: "UTF-8".into(),
++        bom: false,
++        eol: Eol::Lf,
++        expected_stamp: expected.map(String::from),
++        force,
++    })
++}
++
++fn saved_stamp(r: ApiResult<WriteFileResult>) -> String {
++    match r.unwrap() {
++        WriteFileResult::Saved { stamp } => stamp,
++        other => panic!("không phải Saved: {other:?}"),
++    }
++}
++
++#[test]
++fn read_missing_file_is_file_not_found() {
++    let t = Tmp::new();
++    let e = rd(&t.path("nope.sql")).err().unwrap();
++    assert_eq!(e.code, FILE_NOT_FOUND);
++}
++
++#[test]
++fn read_directory_is_not_a_file() {
++    let t = Tmp::new();
++    let e = rd(&t.0.to_string_lossy()).err().unwrap();
++    assert_eq!(e.code, NOT_A_FILE);
++}
++
++#[test]
++fn read_over_limit_is_file_too_large_and_exact_limit_reads() {
++    let t = Tmp::new();
++    let big = t.path("big.sql");
++    fs::File::create(&big)
++        .unwrap()
++        .set_len(MAX_READ_BYTES + 1)
++        .unwrap();
++    let e = rd(&big).err().unwrap();
++    assert_eq!(e.code, FILE_TOO_LARGE);
++    assert!(e.message.contains("10485761"));
++
++    let ok = t.path("ok.sql");
++    fs::File::create(&ok)
++        .unwrap()
++        .set_len(MAX_READ_BYTES)
++        .unwrap();
++    let r = rd(&ok).unwrap();
++    assert_eq!(r.content.len() as u64, MAX_READ_BYTES);
++}
++
++#[test]
++fn read_returns_decoded_fields() {
++    let t = Tmp::new();
++    let p = t.path("a.sql");
++    fs::write(&p, b"\xEF\xBB\xBFselect 1;\r\nselect 2;").unwrap();
++    let r = rd(&p).unwrap();
++    assert_eq!(r.content, "select 1;\nselect 2;");
++    assert_eq!(
++        (r.encoding, r.bom, r.eol, r.malformed),
++        ("UTF-8", true, Eol::Crlf, false)
++    );
++    assert!(r.stamp.contains(':'));
++}
++
++#[test]
++fn read_with_explicit_bad_label_is_invalid_request() {
++    let t = Tmp::new();
++    let p = t.path("a.sql");
++    fs::write(&p, b"x").unwrap();
++    let e = read_file(ReadFileParams {
++        path: p,
++        encoding: Some("foo".into()),
++    })
++    .err()
++    .unwrap();
++    assert_eq!(e.code, INVALID_REQUEST);
++}
++
++#[test]
++fn write_new_file_saves_and_stamp_changes_with_size() {
++    let t = Tmp::new();
++    let p = t.path("n.sql");
++    let s1 = saved_stamp(wr(&p, "a", None, false));
++    assert_eq!(fs::read(&p).unwrap(), b"a");
++    let s2 = saved_stamp(wr(&p, "abc", Some(&s1), false));
++    assert_ne!(s1, s2);
++    assert_eq!(rd(&p).unwrap().stamp, s2);
++}
++
++#[test]
++fn write_with_stale_stamp_after_external_edit_conflicts_modified() {
++    let t = Tmp::new();
++    let p = t.path("c.sql");
++    let s1 = saved_stamp(wr(&p, "a", None, false));
++    fs::write(&p, b"externally changed").unwrap();
++    let r = wr(&p, "mine", Some(&s1), false).unwrap();
++    assert_eq!(
++        r,
++        WriteFileResult::Conflict {
++            reason: ConflictReason::Modified
++        }
++    );
++    assert_eq!(fs::read(&p).unwrap(), b"externally changed");
++}
++
++#[test]
++fn write_after_delete_conflicts_deleted_and_force_saves() {
++    let t = Tmp::new();
++    let p = t.path("d.sql");
++    let s1 = saved_stamp(wr(&p, "a", None, false));
++    fs::remove_file(&p).unwrap();
++    let r = wr(&p, "mine", Some(&s1), false).unwrap();
++    assert_eq!(
++        r,
++        WriteFileResult::Conflict {
++            reason: ConflictReason::Deleted
++        }
++    );
++    assert!(!std::path::Path::new(&p).exists());
++    saved_stamp(wr(&p, "mine", Some(&s1), true));
++    assert_eq!(fs::read(&p).unwrap(), b"mine");
++}
++
++#[test]
++fn force_saves_despite_modified_stamp() {
++    let t = Tmp::new();
++    let p = t.path("f.sql");
++    let s1 = saved_stamp(wr(&p, "a", None, false));
++    fs::write(&p, b"other").unwrap();
++    saved_stamp(wr(&p, "forced", Some(&s1), true));
++    assert_eq!(fs::read(&p).unwrap(), b"forced");
++}
++
++#[test]
++fn unmappable_does_not_touch_disk() {
++    let t = Tmp::new();
++    let p = t.path("u.sql");
++    fs::write(&p, b"keep").unwrap();
++    let r = write_file(WriteFileParams {
++        path: p.clone(),
++        content: "a\n😀".into(),
++        encoding: "Shift_JIS".into(),
++        bom: false,
++        eol: Eol::Lf,
++        expected_stamp: None,
++        force: false,
++    })
++    .unwrap();
++    assert_eq!(
++        r,
++        WriteFileResult::Unmappable {
++            char: "😀".into(),
++            line: 2
++        }
++    );
++    assert_eq!(fs::read(&p).unwrap(), b"keep");
++}
++
++#[test]
++fn unmappable_wins_even_when_target_is_missing_dir() {
++    let t = Tmp::new();
++    let r = write_file(WriteFileParams {
++        path: t.path("nodir/x.sql"),
++        content: "😀".into(),
++        encoding: "windows-1252".into(),
++        bom: false,
++        eol: Eol::Lf,
++        expected_stamp: None,
++        force: false,
++    })
++    .unwrap();
++    assert!(matches!(r, WriteFileResult::Unmappable { .. }));
++}
++
++#[test]
++fn write_into_missing_parent_is_file_not_found() {
++    let t = Tmp::new();
++    let e = wr(&t.path("nodir/x.sql"), "a", None, false).err().unwrap();
++    assert_eq!(e.code, FILE_NOT_FOUND);
++}
++
++#[test]
++fn write_readonly_file_is_access_denied() {
++    let t = Tmp::new();
++    let p = t.path("ro.sql");
++    fs::write(&p, b"x").unwrap();
++    let mut perm = fs::metadata(&p).unwrap().permissions();
++    perm.set_readonly(true);
++    fs::set_permissions(&p, perm).unwrap();
++    let e = wr(&p, "y", None, false).err().unwrap();
++    assert_eq!(e.code, ACCESS_DENIED);
++    assert_eq!(fs::read(&p).unwrap(), b"x");
++}
++
++#[test]
++fn write_to_directory_path_is_not_a_file() {
++    let t = Tmp::new();
++    let e = wr(&t.0.to_string_lossy(), "a", None, false).err().unwrap();
++    assert_eq!(e.code, NOT_A_FILE);
++}
++
++#[test]
++fn write_without_expected_stamp_overwrites_existing() {
++    let t = Tmp::new();
++    let p = t.path("o.sql");
++    fs::write(&p, b"old").unwrap();
++    saved_stamp(wr(&p, "new", None, false));
++    assert_eq!(fs::read(&p).unwrap(), b"new");
++}
++
++#[test]
++fn write_applies_encoding_bom_and_eol() {
++    let t = Tmp::new();
++    let p = t.path("e.sql");
++    write_file(WriteFileParams {
++        path: p.clone(),
++        content: "a\nb".into(),
++        encoding: "UTF-8".into(),
++        bom: true,
++        eol: Eol::Crlf,
++        expected_stamp: None,
++        force: false,
++    })
++    .unwrap();
++    assert_eq!(fs::read(&p).unwrap(), b"\xEF\xBB\xBFa\r\nb");
++}
++
++#[test]
++fn stat_files_keeps_order_and_dirs_do_not_exist() {
++    let t = Tmp::new();
++    let a = t.path("a.sql");
++    fs::write(&a, b"x").unwrap();
++    let missing = t.path("m.sql");
++    let dir = t.0.to_string_lossy().into_owned();
++    let r = stat_files(StatFilesParams {
++        paths: vec![missing.clone(), a.clone(), dir.clone()],
++    });
++    let got: Vec<(String, bool)> = r.files.into_iter().map(|f| (f.path, f.exists)).collect();
++    assert_eq!(got, vec![(missing, false), (a, true), (dir, false)]);
++}
++
++#[test]
++fn stat_files_empty_list() {
++    assert!(
++        stat_files(StatFilesParams { paths: vec![] })
++            .files
++            .is_empty()
++    );
++}
+diff --git a/rust/crates/s3b_file/tests/unit/text.rs b/rust/crates/s3b_file/tests/unit/text.rs
+new file mode 100644
+index 0000000..6790194
+--- /dev/null
++++ b/rust/crates/s3b_file/tests/unit/text.rs
+@@ -0,0 +1,306 @@
++//! Unit test của `text`: dò encoding, giải mã/mã hoá, BOM, xuống dòng, unmappable.
++
++use super::*;
++use encoding_rs::{BIG5, EUC_JP, GBK, ISO_2022_JP, SHIFT_JIS, WINDOWS_1252, WINDOWS_1258};
++
++/// Lặp mẫu `n` lần (mỗi lần một dòng) để đủ dài cho bộ dò.
++fn repeat(s: &str, n: usize) -> String {
++    let mut out = String::new();
++    for i in 0..n {
++        out.push_str(&format!("{s} {i}\n"));
++    }
++    out
++}
++
++fn enc_bytes(enc: &'static Encoding, s: &str) -> Vec<u8> {
++    let (b, _, bad) = enc.encode(s);
++    assert!(!bad);
++    let v = b.into_owned();
++    assert!(v.len() >= 200);
++    v
++}
++
++fn detect(bytes: &[u8]) -> Decoded {
++    decode(bytes, None).unwrap()
++}
++
++const VI: &str = "Tiếng Việt có dấu: Đường Nguyễn Huệ, thành phố Hồ Chí Minh";
++// windows-1258 không có chữ dựng sẵn như ế, ệ: dùng dạng tổ hợp (chữ cái + dấu rời).
++const VI_1258: &str = "Tiê\u{301}ng Viê\u{323}t co\u{301} da\u{301}u: Đươ\u{300}ng Nguyê\u{303}n";
++const JA: &str = "SELECT * FROM 顧客 WHERE 名前 = '山田太郎' -- 東京都渋谷区の顧客を検索します";
++const ZH_CN: &str = "SELECT * FROM 用户 WHERE 名称 = '张三' -- 查询北京市所有的用户信息和订单";
++const ZH_TW: &str =
++    "SELECT * FROM 使用者 WHERE 名稱 = '陳大文' -- 查詢臺灣地區所有的使用者資訊與訂單";
++const DE_FR: &str =
++    "SELECT * FROM Größe WHERE Straße = 'Müller' -- été à Genève, crème brûlée, façade";
++
++#[test]
++fn detect_utf8_without_bom() {
++    let d = detect(repeat(VI, 5).as_bytes());
++    assert_eq!(d.encoding, UTF_8);
++    assert!(!d.bom && !d.malformed);
++    assert!(d.content.starts_with("Tiếng Việt"));
++}
++
++#[test]
++fn detect_utf8_bom_strips_feff() {
++    let mut b = vec![0xEF, 0xBB, 0xBF];
++    b.extend_from_slice("select 1".as_bytes());
++    let d = detect(&b);
++    assert_eq!(d.encoding, UTF_8);
++    assert!(d.bom);
++    assert_eq!(d.content, "select 1");
++    assert!(!d.content.contains('\u{FEFF}'));
++}
++
++#[test]
++fn detect_utf16_with_bom() {
++    let text = "SELECT 'Việt';\r\n";
++    let Encoded::Bytes(le) = encode(text, "UTF-16LE", true, Eol::Crlf).unwrap() else {
++        panic!()
++    };
++    let d = detect(&le);
++    assert_eq!((d.encoding, d.bom), (UTF_16LE, true));
++    assert_eq!(d.content, "SELECT 'Việt';\n");
++    let Encoded::Bytes(be) = encode(text, "UTF-16BE", true, Eol::Crlf).unwrap() else {
++        panic!()
++    };
++    assert_eq!(&be[..2], &[0xFE, 0xFF]);
++    let d = detect(&be);
++    assert_eq!((d.encoding, d.bom), (UTF_16BE, true));
++    assert_eq!(d.eol, Eol::Crlf);
++}
++
++#[test]
++fn detect_legacy_encodings() {
++    let cases: [(&'static Encoding, String); 5] = [
++        (SHIFT_JIS, repeat(JA, 4)),
++        (EUC_JP, repeat(JA, 4)),
++        (GBK, repeat(ZH_CN, 4)),
++        (BIG5, repeat(ZH_TW, 4)),
++        (WINDOWS_1252, repeat(DE_FR, 4)),
++    ];
++    for (enc, text) in cases {
++        let d = detect(&enc_bytes(enc, &text));
++        assert_eq!(d.encoding, enc, "dò sai cho {}", enc.name());
++        assert!(!d.bom);
++        assert_eq!(d.content, text, "nội dung sai cho {}", enc.name());
++    }
++}
++
++#[test]
++fn windows_1258_decodes_with_label_and_detection_is_informational() {
++    let text = repeat(VI_1258, 8);
++    let bytes = enc_bytes(WINDOWS_1258, &text);
++    let d = decode(&bytes, Some("windows-1258")).unwrap();
++    assert_eq!(d.encoding, WINDOWS_1258);
++    assert_eq!(d.content, text);
++    // Rủi ro 55: bộ dò có thể không ra windows-1258, chỉ in để theo dõi.
++    eprintln!("windows-1258 tự dò ra: {}", detect(&bytes).encoding.name());
++}
++
++#[test]
++fn label_matching_bom_strips_it() {
++    let mut b = vec![0xFF, 0xFE];
++    b.extend("ab".encode_utf16().flat_map(|u| u.to_le_bytes()));
++    let d = decode(&b, Some("utf-16le")).unwrap();
++    assert!(d.bom);
++    assert_eq!(d.content, "ab");
++}
++
++#[test]
++fn label_windows_1252_on_utf8_bom_keeps_mojibake() {
++    let mut b = vec![0xEF, 0xBB, 0xBF];
++    b.extend_from_slice(b"abc");
++    let d = decode(&b, Some("windows-1252")).unwrap();
++    assert!(!d.bom);
++    assert!(d.content.starts_with("ï»¿"));
++}
++
++#[test]
++fn invalid_utf8_with_label_sets_malformed() {
++    let d = decode(&[b'a', 0xFF, 0xFE, b'b'], Some("UTF-8")).unwrap();
++    assert!(d.malformed);
++    assert!(d.content.contains('\u{FFFD}'));
++}
++
++#[test]
++fn unknown_label_on_decode_is_invalid_request() {
++    let e = decode(b"x", Some("foo")).err().unwrap();
++    assert_eq!(e.code, INVALID_REQUEST);
++}
++
++#[test]
++fn decode_empty_is_utf8_crlf_default() {
++    let d = detect(b"");
++    assert_eq!(
++        (d.encoding, d.eol, d.content.as_str()),
++        (UTF_8, Eol::Crlf, "")
++    );
++}
++
++#[test]
++fn normalize_eol_cases() {
++    assert_eq!(normalize_eol("a\r\nb\nc"), ("a\nb\nc".into(), Eol::Crlf));
++    assert_eq!(normalize_eol("a\nb\r\n"), ("a\nb\n".into(), Eol::Lf));
++    assert_eq!(normalize_eol("a\rb"), ("a\nb".into(), Eol::Lf));
++    assert_eq!(normalize_eol("abc"), ("abc".into(), Eol::Crlf));
++    assert_eq!(normalize_eol(""), (String::new(), Eol::Crlf));
++    assert_eq!(normalize_eol("\r\r\n\n"), ("\n\n\n".into(), Eol::Lf));
++    assert_eq!(normalize_eol("é\r\nñ\rü"), ("é\nñ\nü".into(), Eol::Crlf));
++    assert_eq!(normalize_eol("a\r"), ("a\n".into(), Eol::Lf));
++}
++
++fn bytes_of(r: ApiResult<Encoded>) -> Vec<u8> {
++    match r.unwrap() {
++        Encoded::Bytes(b) => b,
++        Encoded::Unmappable { ch, line } => panic!("unmappable {ch} line {line}"),
++    }
++}
++
++#[test]
++fn encode_roundtrip_in_all_nine_encodings() {
++    let cases = [
++        ("UTF-8", "Tiếng Việt\nđường 😀\n"),
++        ("UTF-16LE", "Tiếng Việt\nđường 😀\n"),
++        ("UTF-16BE", "Tiếng Việt\nđường 😀\n"),
++        ("Shift_JIS", "顧客\n名前\n"),
++        ("EUC-JP", "顧客\n名前\n"),
++        ("GBK", "用户\n名称\n"),
++        ("Big5", "使用者\n名稱\n"),
++        ("windows-1252", "Größe\nété\n"),
++        ("windows-1258", "Tiê\u{301}ng\nViê\u{323}t\n"),
++    ];
++    for (label, text) in cases {
++        for eol in [Eol::Lf, Eol::Crlf] {
++            let b = bytes_of(encode(text, label, false, eol));
++            let d = decode(&b, Some(label)).unwrap();
++            assert_eq!(d.content, text, "{label}");
++            assert!(!d.malformed, "{label}");
++            assert_eq!(d.eol, eol, "{label}");
++        }
++    }
++}
++
++#[test]
++fn encode_crlf_does_not_double_cr() {
++    let b = bytes_of(encode("a\r\nb\nc\rd", "UTF-8", false, Eol::Crlf));
++    assert_eq!(b, b"a\r\nb\r\nc\r\nd");
++    let b = bytes_of(encode("a\r\nb", "UTF-8", false, Eol::Lf));
++    assert_eq!(b, b"a\nb");
++}
++
++#[test]
++fn encode_bom_rules() {
++    let b = bytes_of(encode("a", "UTF-16LE", true, Eol::Lf));
++    assert_eq!(b, [0xFF, 0xFE, b'a', 0]);
++    let b = bytes_of(encode("a", "UTF-16BE", true, Eol::Lf));
++    assert_eq!(b, [0xFE, 0xFF, 0, b'a']);
++    let b = bytes_of(encode("a", "UTF-8", true, Eol::Lf));
++    assert_eq!(b, [0xEF, 0xBB, 0xBF, b'a']);
++    let b = bytes_of(encode("abc", "Shift_JIS", true, Eol::Lf));
++    assert_eq!(b, b"abc");
++    let b = bytes_of(encode("é", "windows-1252", true, Eol::Lf));
++    assert_eq!(b, [0xE9]);
++}
++
++#[test]
++fn encode_unmappable_reports_char_and_line() {
++    let r = encode("a\nb\nc😀d", "Shift_JIS", false, Eol::Crlf).unwrap();
++    match r {
++        Encoded::Unmappable { ch, line } => assert_eq!((ch, line), ('😀', 3)),
++        Encoded::Bytes(_) => panic!("phải unmappable"),
++    }
++    let r = encode("日本😀", "windows-1252", false, Eol::Lf).unwrap();
++    assert!(matches!(r, Encoded::Unmappable { ch: '日', line: 1 }));
++}
++
++#[test]
++fn encode_large_input_in_shift_jis() {
++    let text = "あ".repeat(50_000);
++    let b = bytes_of(encode(&text, "Shift_JIS", false, Eol::Lf));
++    assert_eq!(b.len(), 100_000);
++}
++
++#[test]
++fn encode_rejects_unknown_and_decode_only_labels() {
++    for label in ["foo", "replacement", "iso-2022-kr"] {
++        let e = encode("a", label, false, Eol::Lf)
++            .err()
++            .unwrap_or_else(|| panic!("{label} được nhận"));
++        assert_eq!(e.code, INVALID_REQUEST, "{label}");
++    }
++    assert!(encoding_for("utf-16le").is_ok());
++    assert!(encoding_for("UTF-8").is_ok());
++}
++
++// --- Q38: cửa sổ dò 1 MiB ---
++
++const ASCII_LINE: &str = "SELECT 1;
++";
++const OVER_WINDOW: usize = 1_100_000;
++
++fn ascii_lines(len: usize) -> Vec<u8> {
++    ASCII_LINE.as_bytes().repeat(len / ASCII_LINE.len())
++}
++
++/// ISO-2022-JP tự dựng (encoding_rs không mã hoá được): EUC-JP bỏ bit cao, bọc ESC $ B ... ESC ( B.
++fn iso_2022_jp_lines(n: usize) -> Vec<u8> {
++    let (euc, _, bad) = EUC_JP.encode("日本語のテキスト");
++    assert!(!bad);
++    let mut line = b"$B".to_vec();
++    line.extend(euc.iter().map(|b| b & 0x7F));
++    line.extend_from_slice(
++        b"(B
++",
++    );
++    line.repeat(n)
++}
++
++#[test]
++fn detect_window_skips_long_ascii_prefix_to_shift_jis() {
++    let jp = repeat(JA, 4);
++    let mut bytes = ascii_lines(OVER_WINDOW);
++    let tail = enc_bytes(SHIFT_JIS, &jp);
++    bytes.extend_from_slice(&tail);
++    let d = detect(&bytes);
++    assert_eq!(d.encoding, SHIFT_JIS);
++    assert!(d.content.starts_with(
++        "SELECT 1;
++"
++    ));
++    assert!(d.content.ends_with(&jp));
++}
++
++#[test]
++fn detect_window_cut_mid_file_still_decodes_whole_file() {
++    let jp = repeat(JA, 40_000);
++    let bytes = enc_bytes(SHIFT_JIS, &jp);
++    assert!(bytes.len() > 3 << 20);
++    let d = detect(&bytes);
++    assert_eq!(d.encoding, SHIFT_JIS);
++    assert!(!d.malformed);
++    assert_eq!(d.content, jp);
++}
++
++#[test]
++fn detect_window_finds_iso_2022_jp_after_ascii_prefix() {
++    let mut bytes = ascii_lines(OVER_WINDOW);
++    bytes.extend(iso_2022_jp_lines(10));
++    assert!(bytes.len() - OVER_WINDOW >= 200);
++    assert_eq!(detect_encoding(&bytes), ISO_2022_JP);
++}
++
++#[test]
++fn seven_bit_iso_2022_jp_data_decodes_as_utf8() {
++    let mut bytes = ascii_lines(OVER_WINDOW);
++    bytes.extend(iso_2022_jp_lines(10));
++    assert_eq!(detect(&bytes).encoding, UTF_8);
++}
++
++#[test]
++fn detect_window_single_long_ascii_line_looks_back_at_most_4096() {
++    let mut bytes = vec![b'a'; OVER_WINDOW];
++    bytes.extend_from_slice(&enc_bytes(SHIFT_JIS, &repeat(JA, 4)));
++    assert_eq!(detect_encoding(&bytes), SHIFT_JIS);
++}

@@ -22,7 +22,7 @@ fn row(cells: &[Option<&str>]) -> Vec<Option<String>> {
     cells.iter().map(|c| c.map(str::to_owned)).collect()
 }
 
-// ---- Limits ----
+// ---- Giới hạn ----
 
 #[test]
 fn limits_clamp_page_size_to_at_least_one() {
@@ -426,7 +426,7 @@ fn with_bench_timing_add_read_and_add_convert_accumulate_for_network_drivers() {
     assert_eq!(v["convertMs"], 7, "{v}");
 }
 
-// ---- hold với Cursor giả ----
+// ---- giữ với Cursor giả ----
 
 /// Cursor giả: trả lần lượt các kết quả cho trước, đếm số lần `next_page` và `abandon`.
 struct Fake {
@@ -592,7 +592,7 @@ async fn hold_wrong_cursor_id_is_cursor_not_found_and_cursor_stays_usable() {
     assert!(hold(1, cursor, &mut rx).await.is_none());
     assert_eq!(err_code(rw), CURSOR_NOT_FOUND);
     assert!(ok_rows(rr).1);
-    // Fetch sai cursor không chạm vào cursor thật.
+    // Gọi Fetch bằng cursor sai không chạm vào cursor thật.
     assert_eq!(c.calls.load(Ordering::SeqCst), 1);
     assert_eq!(c.abandoned.load(Ordering::SeqCst), 1);
 }
@@ -1198,4 +1198,50 @@ fn mysql_read_statements_cancel_safety() {
     ] {
         assert!(!is_cancel_safe(sql), "{sql}");
     }
+}
+
+// ---- PageBuilder::resume (dòng đọc trước) ----
+
+#[test]
+fn resume_without_peeked_is_an_empty_page() {
+    let b = PageBuilder::resume(Limits::new(3, 100), None).unwrap();
+    assert!(b.is_empty());
+    assert!(!b.is_full());
+}
+
+#[test]
+fn resume_puts_the_peeked_row_first_and_counts_it() {
+    let mut b = PageBuilder::resume(Limits::new(2, 100), Some(Ok(row(&[Some("a")])))).unwrap();
+    assert!(!b.is_empty());
+    assert!(!b.is_full());
+    b.push(row(&[Some("b")]));
+    assert!(b.is_full(), "dòng đọc trước tính vào giới hạn số dòng");
+    let page = b.finish(false);
+    assert_eq!(page.rows, vec![row(&[Some("a")]), row(&[Some("b")])]);
+}
+
+#[test]
+fn resume_counts_the_peeked_row_bytes() {
+    let b = PageBuilder::resume(Limits::new(100, 5), Some(Ok(row(&[Some("abcde")])))).unwrap();
+    assert!(b.is_full(), "dòng đọc trước tính vào giới hạn byte");
+}
+
+#[test]
+fn resume_with_a_deferred_error_returns_it() {
+    let e = PageBuilder::resume(
+        Limits::new(3, 100),
+        Some(Err(DbError::new("sqlError", "boom"))),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(e.code, "sqlError");
+    assert_eq!(e.message, "boom");
+}
+
+#[test]
+fn is_empty_flips_after_the_first_push() {
+    let mut b = PageBuilder::new(Limits::new(3, 100));
+    assert!(b.is_empty());
+    b.push(row(&[None]));
+    assert!(!b.is_empty());
 }

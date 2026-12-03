@@ -17,7 +17,7 @@ describe('sqlTabStore', () => {
   it('starts with one active tab without a profile', () => {
     expect(ids()).toHaveLength(1);
     expect(store().activeTab).toBe(ids()[0]);
-    expect(store().tabList[ids()[0]]).toEqual({ profileId: null });
+    expect(store().tabList[ids()[0]]).toEqual({ profileId: null, database: null });
   });
 
   it('reset invalidates pending loads of its scope', () => {

@@ -76,7 +76,7 @@ describe('SqlTabLabel', () => {
   });
   describe('TableStructure tab', () => {
     const openTable = () => {
-      useSqlTabStore.getState().openTableTab('mock-pg-local', 'public', 'users');
+      useSqlTabStore.getState().openTableTab('mock-pg-local', null, 'public', 'users');
       return useSqlTabStore.getState().activeTab;
     };
 
