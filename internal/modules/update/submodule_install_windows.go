@@ -24,7 +24,8 @@ func installSupported() bool {
 }
 
 // launchInstaller chạy ngầm bộ cài qua ShellExecute để Windows tự hiển thị hộp thoại UAC.
-// /relaunch yêu cầu bộ cài khởi chạy lại ứng dụng; /D (phải là tham số cuối, không có dấu ngoặc kép) giữ nguyên thư mục cài đặt.
+// /relaunch yêu cầu bộ cài khởi chạy lại ứng dụng; /D (phải là tham số cuối, không có dấu ngoặc kép) giữ nguyên thư mục
+// cài đặt.
 func launchInstaller(installer, installDir string) error {
 	verb, err := windows.UTF16PtrFromString("open")
 	if err != nil {

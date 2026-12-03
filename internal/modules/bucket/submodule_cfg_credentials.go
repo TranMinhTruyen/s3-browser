@@ -117,7 +117,8 @@ func staticCredentials(input models.ConnectionProfileInput) credSet {
 
 // profileCredentials dùng hồ sơ AWS CLI (khóa tĩnh, role_arn, credential_process, SSO).
 // SDK tự gia hạn thông tin xác thực role của hồ sơ SSO, nhưng chỉ khi token đăng nhập SSO còn hạn,
-// vì vậy thời hạn hiển thị cho người dùng của sso là thời hạn token đó (ssoTokenExpiry), không phải thời hạn thông tin xác thực role.
+// vì vậy thời hạn hiển thị cho người dùng của sso là thời hạn token đó (ssoTokenExpiry), không phải thời hạn thông tin
+// xác thực role.
 func profileCredentials(ctx context.Context, input models.ConnectionProfileInput) (credSet, error) {
 	awsCfg, err := loadAwsConfig(ctx, input.AuthConfig, true)
 	if err != nil {
@@ -312,8 +313,8 @@ func minioSTSCredentials(
 }
 
 // minioCredSet bọc thông tin xác thực MinIO cho AWS SDK và lấy chúng một lần để phát hiện lỗi STS.
-// expiryWindow là khoảng thời gian trước hạn để gia hạn; refreshable cho biết có thể gia hạn mà không cần người dùng hay không.
-// minio giữ các thông tin bí mật được dùng để tạo nó (mật khẩu, khóa) nhằm tự gia hạn thông tin xác thực.
+// expiryWindow là khoảng thời gian trước hạn để gia hạn; refreshable cho biết có thể gia hạn mà không cần người dùng
+// hay không. minio giữ các thông tin bí mật được dùng để tạo nó (mật khẩu, khóa) nhằm tự gia hạn thông tin xác thực.
 // Giá trị này chỉ được provider trả về tham chiếu; SwapCreds loại bỏ nó khi Reauth và không ghi log.
 func minioCredSet(
 	ctx context.Context,
@@ -366,8 +367,8 @@ func minioOidcCredentials(
 	return minioCredSet(ctx, input, minio, httpClient, endpoint, 0, false)
 }
 
-// minioCertCredentials yêu cầu MinIO STS cấp thông tin xác thực bằng chứng chỉ TLS của client (AssumeRoleWithCertificate).
-// MinIO yêu cầu https; chứng chỉ được gửi qua transport của httpClient.
+// minioCertCredentials yêu cầu MinIO STS cấp thông tin xác thực bằng chứng chỉ TLS của client
+// (AssumeRoleWithCertificate). MinIO yêu cầu https; chứng chỉ được gửi qua transport của httpClient.
 func minioCertCredentials(
 	ctx context.Context,
 	input models.ConnectionProfileInput,
@@ -391,7 +392,8 @@ func minioCertCredentials(
 	return minioCredSet(ctx, input, minio, httpClient, endpoint, credExpiryWindow, true)
 }
 
-// minioProvider chuyển đổi thông tin xác thực MinIO sang định dạng AWS SDK để client S3 và madmin dùng chung một phiên STS.
+// minioProvider chuyển đổi thông tin xác thực MinIO sang định dạng AWS SDK để client S3 và madmin dùng chung một phiên
+// STS.
 type minioProvider struct {
 	creds    *miniocredentials.Credentials
 	client   *http.Client
@@ -439,7 +441,8 @@ func defaultSessionName() string {
 	return name
 }
 
-// mapCredError bọc err trong credError nếu lỗi khớp với một lỗi thông tin xác thực đã biết; nếu không thì trả nguyên lỗi.
+// mapCredError bọc err trong credError nếu lỗi khớp với một lỗi thông tin xác thực đã biết; nếu không thì trả nguyên
+// lỗi.
 func mapCredError(input models.ConnectionProfileInput, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return err

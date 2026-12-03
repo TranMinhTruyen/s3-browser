@@ -163,9 +163,9 @@ func (m *submoduleCfgMng) probe(ctx context.Context, c *global.S3Conn) (models.O
 	return output, nil
 }
 
-// checkAnonymousBuckets gọi HeadBucket song song cho mọi bucket của kết nối ẩn danh rồi trả lỗi tương ứng của từng bucket
-// (nil nếu truy cập được), theo thứ tự trong c.AnonymousBuckets(). Chỉ cập nhật cờ Accessible khi máy chủ phản hồi;
-// nếu lỗi mạng thì giữ nguyên cờ trước đó.
+// checkAnonymousBuckets gọi HeadBucket song song cho mọi bucket của kết nối ẩn danh rồi trả lỗi tương ứng của từng
+// bucket (nil nếu truy cập được), theo thứ tự trong c.AnonymousBuckets(). Chỉ cập nhật cờ Accessible khi máy chủ phản
+// hồi; nếu lỗi mạng thì giữ nguyên cờ trước đó.
 func checkAnonymousBuckets(ctx context.Context, c *global.S3Conn) []error {
 	buckets := c.AnonymousBuckets()
 	errs := make([]error, len(buckets))
@@ -187,9 +187,9 @@ func checkAnonymousBuckets(ctx context.Context, c *global.S3Conn) []error {
 	return errs
 }
 
-// probeAnonymous kiểm tra mọi bucket đã nhập (checkAnonymousBuckets). Chỉ cần một bucket truy cập được là có thể kết nối;
-// mỗi bucket thất bại được báo bằng S3W009. Nếu tất cả đều thất bại thì trả S3E044, trừ khi lỗi không phải phản hồi S3
-// (lỗi mạng, timeout), khi đó báo lỗi kết nối.
+// probeAnonymous kiểm tra mọi bucket đã nhập (checkAnonymousBuckets). Chỉ cần một bucket truy cập được là có thể kết
+// nối; mỗi bucket thất bại được báo bằng S3W009. Nếu tất cả đều thất bại thì trả S3E044, trừ khi lỗi không phải phản
+// hồi S3 (lỗi mạng, timeout), khi đó báo lỗi kết nối.
 func (m *submoduleCfgMng) probeAnonymous(
 	ctx context.Context,
 	c *global.S3Conn,

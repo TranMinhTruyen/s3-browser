@@ -36,7 +36,8 @@ func emptyTabState() models.TabState {
 	}
 }
 
-// validateTabState từ chối trạng thái có quá nhiều tab, id rỗng hoặc trùng lặp, hay tab đang hoạt động không nằm trong danh sách.
+// validateTabState từ chối trạng thái có quá nhiều tab, id rỗng hoặc trùng lặp, hay tab đang hoạt động không nằm trong
+// danh sách.
 func validateTabState(s models.TabState) error {
 	if len(s.Tabs) > maxTabs {
 		return fmt.Errorf("too many tabs: %d (max %d)", len(s.Tabs), maxTabs)

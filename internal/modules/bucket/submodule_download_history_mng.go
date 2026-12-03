@@ -21,8 +21,8 @@ import (
 // submoduleDownloadHistoryMng lưu, liệt kê lịch sử tải xuống trong SQLite và mở file đã tải bằng trình quản lý file.
 //
 // Các truy vấn dùng context.WithTimeout(m.app.Context(), ...), không dùng withCallContext: create và update chạy trong
-// goroutine riêng của downloader, không có context lời gọi Wails; lịch sử vẫn phải được ghi khi người dùng hủy tải xuống.
-// Context ứng dụng là context cha duy nhất nên không cần theo dõi context thứ hai bằng AfterFunc.
+// goroutine riêng của downloader, không có context lời gọi Wails; lịch sử vẫn phải được ghi khi người dùng hủy tải
+// xuống. Context ứng dụng là context cha duy nhất nên không cần theo dõi context thứ hai bằng AfterFunc.
 type submoduleDownloadHistoryMng struct {
 	logger *slog.Logger
 	app    *application.App
@@ -78,7 +78,8 @@ func (m *submoduleDownloadHistoryMng) createDownloadHistory(
 	}, nil
 }
 
-// updateDownloadHistory ghi trạng thái cuối, đường dẫn và kích thước; input.Version là phiên bản trả về từ lần create hoặc update trước.
+// updateDownloadHistory ghi trạng thái cuối, đường dẫn và kích thước; input.Version là phiên bản trả về từ lần create
+// hoặc update trước.
 func (m *submoduleDownloadHistoryMng) updateDownloadHistory(
 	input models.DownloadHistoryItem,
 ) (models.DownloadHistoryItem, error) {
@@ -150,7 +151,8 @@ func (m *submoduleDownloadHistoryMng) getDownloadHistory(
 	return output
 }
 
-// openDownloadDest hiển thị path trong trình quản lý file của hệ điều hành. Thông báo lỗi dùng fileName để người dùng dễ nhận biết.
+// openDownloadDest hiển thị path trong trình quản lý file của hệ điều hành. Thông báo lỗi dùng fileName để người dùng
+// dễ nhận biết.
 func (m *submoduleDownloadHistoryMng) openDownloadDest(fileName, path string) models.Output[any] {
 	output := models.NewOutput[any]()
 

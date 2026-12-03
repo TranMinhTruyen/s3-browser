@@ -47,7 +47,8 @@ func (a *AccessCache) Generation() uint64 {
 	return a.generation
 }
 
-// Get cho biết lần kiểm tra gần nhất có xác nhận quyền truy cập bị từ chối hay không; ok là false nếu chưa có kết quả hoặc đã hết hạn.
+// Get cho biết lần kiểm tra gần nhất có xác nhận quyền truy cập bị từ chối hay không; ok là false nếu chưa có kết quả
+// hoặc đã hết hạn.
 func (a *AccessCache) Get(kind AccessKind, bucket string) (denied, ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -96,7 +97,8 @@ func (a *AccessCache) AccountFresh() bool {
 	return time.Since(a.accountAt) < accessTTL
 }
 
-// MarkAccount ghi nhận MinIO AccountInfo vừa được gọi, bất kể thành công hay thất bại; gen là Generation lấy trước khi gọi.
+// MarkAccount ghi nhận MinIO AccountInfo vừa được gọi, bất kể thành công hay thất bại; gen là Generation lấy trước khi
+// gọi.
 func (a *AccessCache) MarkAccount(gen uint64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

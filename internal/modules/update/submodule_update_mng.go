@@ -48,7 +48,8 @@ const (
 	cleanupDelay     = 30 * time.Second // lets the installer that relaunched the app exit and unlock its exe
 )
 
-// errBusy cho biết đang có thao tác kiểm tra, tải xuống hoặc bộ cài sẵn sàng (hoặc tính năng đang tắt), nên không có gì được thực hiện.
+// errBusy cho biết đang có thao tác kiểm tra, tải xuống hoặc bộ cài sẵn sàng (hoặc tính năng đang tắt), nên không có gì
+// được thực hiện.
 var errBusy = errors.New("update is busy")
 
 // noAssetRe khớp với lỗi provider khi bản phát hành không có bộ cài cho máy này.
@@ -165,7 +166,8 @@ func (m *submoduleUpdateMng) update(change func(st *models.UpdateStateOutput)) {
 	m.emit(st)
 }
 
-// fail đặt trạng thái thành error với mã tương ứng của err. Nếu kiểm tra thất bại, hàm cũng xóa thông tin bản phát hành cũ.
+// fail đặt trạng thái thành error với mã tương ứng của err. Nếu kiểm tra thất bại, hàm cũng xóa thông tin bản phát hành
+// cũ.
 func (m *submoduleUpdateMng) fail(err *updateError, forgetRelease bool) {
 	m.logger.Warn("update failed", "code", err.code, "error", err.err)
 	m.mu.Lock()
@@ -177,7 +179,8 @@ func (m *submoduleUpdateMng) fail(err *updateError, forgetRelease bool) {
 	m.emit(st)
 }
 
-// setErrorLocked đặt trạng thái thành error (mu phải đang được giữ) rồi trả về trạng thái đó. version điền tham số của UPE006.
+// setErrorLocked đặt trạng thái thành error (mu phải đang được giữ) rồi trả về trạng thái đó. version điền tham số của
+// UPE006.
 func (m *submoduleUpdateMng) setErrorLocked(err *updateError) models.UpdateStateOutput {
 	m.st.State, m.st.ErrorCode = stateError, err.code
 	if err.version != "" {
@@ -318,7 +321,8 @@ func (m *submoduleUpdateMng) startDownload() *updateError {
 		m.mu.Unlock()
 		return nil
 	}
-	// Kiểm tra hợp lệ và chuyển sang trạng thái downloading trong cùng một lần giữ khóa để không khởi chạy hai lượt tải cùng lúc.
+	// Kiểm tra hợp lệ và chuyển sang trạng thái downloading trong cùng một lần giữ khóa để không khởi chạy hai lượt tải
+	// cùng lúc.
 	if err := validateRelease(rel); err != nil {
 		m.logger.Warn("update failed", "code", err.code, "error", err.err)
 		st := m.setErrorLocked(err)

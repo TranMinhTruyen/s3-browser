@@ -20,7 +20,8 @@ import (
 )
 
 const (
-	// minExportPasswordLen là độ dài mật khẩu ngắn nhất được chấp nhận để bảo vệ secret khi xuất hồ sơ (tính bằng ký tự).
+	// minExportPasswordLen là độ dài mật khẩu ngắn nhất được chấp nhận để bảo vệ secret khi xuất hồ sơ (tính bằng ký
+	// tự).
 	minExportPasswordLen = 8
 	// maxImportFileSize là kích thước tối đa của file hồ sơ được đọc khi nhập (tính bằng byte).
 	maxImportFileSize = 1 << 20
@@ -373,8 +374,9 @@ func clearMissingPaths(cfg *models.AuthConfig) []string {
 	return cleared
 }
 
-// isUnsafePath cho biết path có thể trỏ đến máy khác hoặc thiết bị hay không. Chỉ đường dẫn tương đối và đường dẫn ổ đĩa
-// thông thường (X:\...) được xem là an toàn: không bao giờ stat đường dẫn UNC (\\host\share, //host/share), \\?\, \\.\ hoặc dạng NT \??\.
+// isUnsafePath cho biết path có thể trỏ đến máy khác hoặc thiết bị hay không. Chỉ đường dẫn tương đối và đường dẫn ổ
+// đĩa thông thường (X:\...) được xem là an toàn: không bao giờ stat đường dẫn UNC (\\host\share, //host/share), \\?\,
+// \\.\ hoặc dạng NT \??\.
 func isUnsafePath(path string) bool {
 	isSep := func(c byte) bool { return c == '\\' || c == '/' }
 	if len(path) >= 2 && isSep(path[0]) && isSep(path[1]) ||

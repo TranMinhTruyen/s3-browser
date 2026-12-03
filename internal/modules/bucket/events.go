@@ -12,8 +12,8 @@ const (
 	EventConnectSaveProfile = "bucket:connect-save-profile"
 	// Phát ngay trước khi thông tin xác thực không thể tự gia hạn hết hạn; payload là CredentialExpiringOutput.
 	EventCredentialExpiring = "bucket:credential-expiring"
-	// Phát mỗi 200 ms khi đang tải xuống và thêm một lần khi một lượt tải kết thúc; payload là DownloadProgressBatchOutput
-	// (tiến độ của mọi lượt tải xuống đang chạy).
+	// Phát mỗi 200 ms khi đang tải xuống và thêm một lần khi một lượt tải kết thúc; payload là
+	// DownloadProgressBatchOutput (tiến độ của mọi lượt tải xuống đang chạy).
 	EventDownloadProgressBatch = "downloader:download-progress-batch"
 	// Phát khi tạo hoặc cập nhật bản ghi lịch sử; payload là DownloadHistoryItem.
 	EventLoadDownloadHistory = "downloader:load-download-history"

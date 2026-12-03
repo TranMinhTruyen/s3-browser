@@ -93,8 +93,8 @@ func normalizePrefix(p string) string {
 	return p
 }
 
-// existingKeys kiểm tra từng mục, tối đa uploadFileConcurrency mục cùng lúc, xem object có key prefix + RelKey đã tồn tại
-// trong bucket hay chưa. Mỗi RelKey riêng biệt chỉ được kiểm tra một lần. Hàm trả về các RelKey (không gồm prefix),
+// existingKeys kiểm tra từng mục, tối đa uploadFileConcurrency mục cùng lúc, xem object có key prefix + RelKey đã tồn
+// tại trong bucket hay chưa. Mỗi RelKey riêng biệt chỉ được kiểm tra một lần. Hàm trả về các RelKey (không gồm prefix),
 // trừ những key nhận phản hồi 404 từ bucket. Key không kiểm tra được sẽ được xem như đã tồn tại, để file được đổi tên
 // thay vì ghi đè dữ liệu.
 func existingKeys(

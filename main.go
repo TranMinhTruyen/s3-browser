@@ -60,8 +60,8 @@ func portableWindowsOptions(appName string) (application.WindowsOptions, error) 
 	}, nil
 }
 
-// backgroundColour là màu nền native của cửa sổ theo giao diện đã lưu để cửa sổ không nháy sai màu trước khi trang hiển thị.
-// "auto" theo giao diện hệ điều hành (osDark, xem osDarkMode).
+// backgroundColour là màu nền native của cửa sổ theo giao diện đã lưu để cửa sổ không nháy sai màu trước khi trang hiển
+// thị. "auto" theo giao diện hệ điều hành (osDark, xem osDarkMode).
 func backgroundColour(theme string, osDark bool) application.RGBA {
 	if theme == "dark" || (theme == "auto" && osDark) {
 		return application.NewRGBA(36, 36, 36, 255)
@@ -116,7 +116,8 @@ func main() {
 
 	app, err := internal.NewApp(mainApp, cfg, appLogger)
 	if err != nil {
-		// Hộp thoại của hệ điều hành chỉ hoạt động sau khi ứng dụng chạy, vì vậy hiển thị lỗi từ ApplicationStarted rồi thoát.
+		// Hộp thoại của hệ điều hành chỉ hoạt động sau khi ứng dụng chạy, vì vậy hiển thị lỗi từ ApplicationStarted rồi
+		// thoát.
 		mainApp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 			mainApp.Dialog.Error().SetTitle(cfg.Name).SetMessage(startupErrorMessage(err)).Show()
 			mainApp.Quit()

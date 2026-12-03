@@ -19,7 +19,8 @@ var (
 	sizes     = []string{"small", "medium", "large"}
 )
 
-// defaultSettings là các giá trị ứng dụng dùng khi chưa lưu cài đặt và là phương án thay thế cho giá trị không xác định.
+// defaultSettings là các giá trị ứng dụng dùng khi chưa lưu cài đặt và là phương án thay thế cho giá trị không xác
+// định.
 func defaultSettings() models.AppSettings {
 	return models.AppSettings{Theme: "light", Font: "nunito", Language: "en", Size: "medium", AutoUpdate: true}
 }

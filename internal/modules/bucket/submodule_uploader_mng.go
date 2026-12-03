@@ -140,12 +140,13 @@ func (m *submoduleUploaderMng) uploadObject(input models.UploadObjInput) models.
 	}
 	defer releaseConn()
 
-	// Thông tin xác thực sắp hết hạn và không thể gia hạn có thể làm gián đoạn lượt truyền: gửi cảnh báo nhưng vẫn tiếp tục.
+	// Thông tin xác thực sắp hết hạn và không thể gia hạn có thể làm gián đoạn lượt truyền: gửi cảnh báo nhưng vẫn tiếp
+	// tục.
 	output.AddMessage(transferExpiryWarning(conn, input.ProfileName)...)
 
 	// Dùng một context cho toàn bộ lời gọi để cancelAllUploads cũng dừng bước kiểm tra key bên dưới
-	// và các file chưa bắt đầu. Đây không phải context của lời gọi Wails: lời gọi này chờ trong lúc người dùng thao tác,
-	// nên chỉ kết thúc khi cancelAllUploads được gọi hoặc ứng dụng tắt.
+	// và các file chưa bắt đầu. Đây không phải context của lời gọi Wails: lời gọi này chờ trong lúc người dùng thao
+	// tác, nên chỉ kết thúc khi cancelAllUploads được gọi hoặc ứng dụng tắt.
 	ctx, cancel := context.WithCancel(m.app.Context())
 	m.setBatchCancel(cancel)
 	defer func() { m.setBatchCancel(nil); cancel() }()
@@ -248,8 +249,8 @@ func (m *submoduleUploaderMng) uploadOne(
 	defer done()
 
 	// Đọc lại thông tin file (groupUploadItems cũng đã làm): mỗi file chỉ tốn một lần gọi nhẹ,
-	// đồng thời tránh phải truyền kích thước qua nhiều chỗ. Kích thước chỉ dùng cho UI (uploadFile đọc lại từ file đang mở);
-	// lỗi stat không làm dừng tại đây vì uploadFile sẽ báo lỗi đó.
+	// đồng thời tránh phải truyền kích thước qua nhiều chỗ. Kích thước chỉ dùng cho UI (uploadFile đọc lại từ file đang
+	// mở); lỗi stat không làm dừng tại đây vì uploadFile sẽ báo lỗi đó.
 	var total int64
 	if info, statErr := os.Stat(item.Path); statErr == nil {
 		total = info.Size()
@@ -301,7 +302,8 @@ func (m *submoduleUploaderMng) setBatchCancel(cancel context.CancelFunc) {
 	m.batchMu.Unlock()
 }
 
-// cancelAllUploads hủy mọi lượt tải lên đang chạy và lời gọi uploadObject (bước kiểm tra key cùng các file chưa bắt đầu).
+// cancelAllUploads hủy mọi lượt tải lên đang chạy và lời gọi uploadObject (bước kiểm tra key cùng các file chưa bắt
+// đầu).
 func (m *submoduleUploaderMng) cancelAllUploads() models.Output[any] {
 	m.batchMu.Lock()
 	if m.batchCancel != nil {

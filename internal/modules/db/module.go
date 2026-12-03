@@ -83,16 +83,19 @@ var (
 )
 
 const (
-	// queryTimeout giới hạn thời gian của một lần gọi ExecuteSql, OpenTableRows hoặc FetchRows; cursor đang mở nhưng nhàn rỗi không bị tính giờ.
+	// queryTimeout giới hạn thời gian của một lần gọi ExecuteSql, OpenTableRows hoặc FetchRows; cursor đang mở nhưng
+	// nhàn rỗi không bị tính giờ.
 	queryTimeout = 5 * time.Minute
 	// metaTimeout giới hạn thời gian mở kết nối và đọc schema.
 	metaTimeout = 30 * time.Second
 
 	// pageSize là số hàng trong trang đầu và mỗi trang FetchRows.
 	pageSize = 10000
-	// maxPageBytes giới hạn lượng văn bản của mỗi trang (luôn có ít nhất một hàng) để trang chứa giá trị lớn không quá nặng.
+	// maxPageBytes giới hạn lượng văn bản của mỗi trang (luôn có ít nhất một hàng) để trang chứa giá trị lớn không quá
+	// nặng.
 	maxPageBytes = 16 << 20
-	// unlimited là giới hạn trang của FetchRows khi bật All; cao hơn nhiều so với mọi bảng thực tế và vẫn nằm trong kiểu usize của Rust.
+	// unlimited là giới hạn trang của FetchRows khi bật All; cao hơn nhiều so với mọi bảng thực tế và vẫn nằm trong
+	// kiểu usize của Rust.
 	unlimited = 1 << 62
 )
 

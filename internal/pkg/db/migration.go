@@ -23,7 +23,8 @@ var schemasFS embed.FS
 
 const (
 	// backupTimeLayout là hậu tố của <db>.bak-<suffix> (UTC để giữ đúng thứ tự khi đổi giờ mùa hè): độ dài cố định
-	// giúp tên file sắp xếp theo thời gian. Giai đoạn 1 ghi giờ địa phương; hai định dạng chỉ khác độ lệch múi giờ nên tên cũ vẫn đứng trước.
+	// giúp tên file sắp xếp theo thời gian. Giai đoạn 1 ghi giờ địa phương; hai định dạng chỉ khác độ lệch múi giờ nên
+	// tên cũ vẫn đứng trước.
 	backupTimeLayout = "20060102-150405.000"
 
 	// backupsToKeep là số file <db>.bak-* được giữ lại sau khi tạo bản sao lưu mới.
@@ -111,7 +112,8 @@ func backupBeforeMigrate(ctx context.Context, sqlDB *sql.DB, version int64) (str
 		return "", fmt.Errorf("locate db file for backup: %w", err)
 	}
 
-	// Thêm mili giây để hai bản sao lưu tạo trong cùng một giây không trùng tên (VACUUM INTO thất bại nếu file đã tồn tại).
+	// Thêm mili giây để hai bản sao lưu tạo trong cùng một giây không trùng tên (VACUUM INTO thất bại nếu file đã tồn
+	// tại).
 	backupPath := dbPath + ".bak-" + time.Now().UTC().Format(backupTimeLayout)
 	if _, err := sqlDB.ExecContext(ctx, "VACUUM INTO ?", backupPath); err != nil {
 		return "", fmt.Errorf("backup db before migrate: %w", err)

@@ -38,7 +38,8 @@ type line struct {
 }
 
 // Start bắt đầu ghi một dòng mỗi 2 giây cho đến khi ctx kết thúc. dllLoaded cho biết thư viện native đã được nạp chưa.
-// Hàm trả về ngay và không làm gì nếu chưa đặt S3B_MEMPROBE; nếu không ghi được file thì chỉ ghi log và ứng dụng vẫn chạy.
+// Hàm trả về ngay và không làm gì nếu chưa đặt S3B_MEMPROBE; nếu không ghi được file thì chỉ ghi log và ứng dụng vẫn
+// chạy.
 func Start(ctx context.Context, logger *slog.Logger, dllLoaded func() bool) {
 	path := os.Getenv(envFile)
 	if path == "" {

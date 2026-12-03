@@ -62,8 +62,9 @@ func SealWithPassword(plain []byte, password string, aad []byte) (PasswordSealed
 	return sealed, nil
 }
 
-// OpenWithPassword thực hiện ngược lại SealWithPassword. Tham số nằm ngoài giới hạn được chấp nhận sẽ trả ErrInvalidSealed
-// trước khi dẫn xuất khóa; xác thực thất bại (mật khẩu sai, dữ liệu hỏng hoặc aad khác) sẽ trả ErrWrongPassword.
+// OpenWithPassword thực hiện ngược lại SealWithPassword. Tham số nằm ngoài giới hạn được chấp nhận sẽ trả
+// ErrInvalidSealed trước khi dẫn xuất khóa; xác thực thất bại (mật khẩu sai, dữ liệu hỏng hoặc aad khác) sẽ trả
+// ErrWrongPassword.
 func OpenWithPassword(s PasswordSealed, password string, aad []byte) ([]byte, error) {
 	if s.KDF != kdfPBKDF2SHA256 || s.Iterations < minKdfIterations || s.Iterations > maxKdfIterations ||
 		len(s.Salt) != passwordSaltSize || len(s.Nonce) != passwordNonceSize {

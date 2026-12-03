@@ -11,7 +11,8 @@ type AppSettings struct {
 	BetaUpdate      bool   `json:"betaUpdate"`
 }
 
-// SettingsOutput chứa cài đặt và thông tin tùy chọn "khởi chạy cùng hệ thống" có dùng được trên bản dựng, hệ điều hành này hay không.
+// SettingsOutput chứa cài đặt và thông tin tùy chọn "khởi chạy cùng hệ thống" có dùng được trên bản dựng, hệ điều hành
+// này hay không.
 type SettingsOutput struct {
 	Settings           AppSettings `json:"settings"`
 	AutostartSupported bool        `json:"autostartSupported"`

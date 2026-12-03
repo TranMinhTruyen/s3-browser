@@ -25,7 +25,8 @@ const (
 var ErrInvalidCiphertext = errors.New("ciphertext invalid")
 
 // KeyManager mã hóa và giải mã thông tin bí mật bằng AES-256-GCM.
-// Khóa được lưu trong keyring của hệ điều hành hoặc trong <thư mục dữ liệu>/key ở chế độ portable nếu máy không có keyring.
+// Khóa được lưu trong keyring của hệ điều hành hoặc trong <thư mục dữ liệu>/key ở chế độ portable nếu máy không có
+// keyring.
 type KeyManager struct {
 	key []byte
 }

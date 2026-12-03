@@ -36,7 +36,8 @@ func newSubmoduleAwsProfilesMng(logger *slog.Logger) *submoduleAwsProfilesMng {
 }
 
 // list trả về hồ sơ trong file cấu hình và file thông tin xác thực, sắp xếp theo tên. Đường dẫn rỗng nghĩa là dùng file
-// mặc định (AWS_CONFIG_FILE / AWS_SHARED_CREDENTIALS_FILE, nếu không có thì dùng ~/.aws/...). File không tồn tại không phải lỗi.
+// mặc định (AWS_CONFIG_FILE / AWS_SHARED_CREDENTIALS_FILE, nếu không có thì dùng ~/.aws/...). File không tồn tại không
+// phải lỗi.
 func (m *submoduleAwsProfilesMng) list(configFile, credentialsFile string) models.Output[[]models.AwsProfileOutput] {
 	output := models.NewOutput[[]models.AwsProfileOutput]()
 

@@ -12,11 +12,12 @@ import (
 
 // CredInfo mô tả thông tin ứng dụng có thể dựa vào đối với thông tin xác thực của kết nối.
 type CredInfo struct {
-	// Refreshable là false khi người dùng phải thao tác trước Expiry (nhập mã MFA mới, chạy `aws sso login`, đăng nhập OIDC),
-	// vì vậy ứng dụng sẽ cảnh báo trước thời điểm đó. Với sso, SDK vẫn tự gia hạn thông tin xác thực của role; Expiry là hạn của token đăng nhập.
+	// Refreshable là false khi người dùng phải thao tác trước Expiry (nhập mã MFA mới, chạy `aws sso login`, đăng nhập
+	// OIDC), vì vậy ứng dụng sẽ cảnh báo trước thời điểm đó. Với sso, SDK vẫn tự gia hạn thông tin xác thực của role;
+	// Expiry là hạn của token đăng nhập.
 	Refreshable bool
-	// Expiry trả về thời điểm thông tin xác thực hết hạn; false nếu chúng không hết hạn hoặc chưa xác định được thời điểm.
-	// Hàm không chặn. Giá trị nil dùng cho kết nối ẩn danh.
+	// Expiry trả về thời điểm thông tin xác thực hết hạn; false nếu chúng không hết hạn hoặc chưa xác định được thời
+	// điểm. Hàm không chặn. Giá trị nil dùng cho kết nối ẩn danh.
 	Expiry func() (time.Time, bool)
 }
 
@@ -86,8 +87,8 @@ func (c *S3Conn) SetAnonymousAccessible(i int, accessible bool) {
 	c.anonymousBuckets[i].Accessible = accessible
 }
 
-// SetExpiryTimer lưu bộ hẹn giờ cảnh báo trước khi thông tin xác thực hết hạn, đồng thời thay thế (và dừng) bộ hẹn giờ cũ.
-// Nếu kết nối đã đóng, bộ hẹn giờ sẽ dừng ngay.
+// SetExpiryTimer lưu bộ hẹn giờ cảnh báo trước khi thông tin xác thực hết hạn, đồng thời thay thế (và dừng) bộ hẹn giờ
+// cũ. Nếu kết nối đã đóng, bộ hẹn giờ sẽ dừng ngay.
 func (c *S3Conn) SetExpiryTimer(t *time.Timer) {
 	c.expiryMu.Lock()
 	defer c.expiryMu.Unlock()

@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	// deleteTimeout giới hạn thời gian của một lần gọi deleteObject hoặc deletePrefix. Mỗi thao tác có thể xóa nhiều key
-	// theo từng lô nên cần nhiều thời gian hơn một yêu cầu đơn lẻ.
+	// deleteTimeout giới hạn thời gian của một lần gọi deleteObject hoặc deletePrefix. Mỗi thao tác có thể xóa nhiều
+	// key theo từng lô nên cần nhiều thời gian hơn một yêu cầu đơn lẻ.
 	deleteTimeout = 30 * time.Minute
 	// deleteBatchSize là giới hạn số key trong một yêu cầu DeleteObjects của S3. Giá trị này cũng là kích thước trang
 	// ListObjectsV2 để giới hạn bộ nhớ và ánh xạ mỗi trang thành một yêu cầu xóa.
@@ -234,7 +234,7 @@ func (m *submoduleObjMng) deletePrefix(
 	var token *string
 
 	for {
-			// Không dùng Delimiter: liệt kê mọi key dưới prefix, kể cả dấu thư mục.
+		// Không dùng Delimiter: liệt kê mọi key dưới prefix, kể cả dấu thư mục.
 		page, err := client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
 			Bucket:            aws.String(input.Bucket),
 			Prefix:            aws.String(input.Prefix),

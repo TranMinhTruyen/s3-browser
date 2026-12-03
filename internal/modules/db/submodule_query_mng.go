@@ -61,7 +61,7 @@ func newSubmoduleQueryMng(
 // streamFetchAll drains a cursor page by page and sends each page over Wails Stream.
 // Closing the frontend stream cancels the active native call through c.Context().
 func (m *submoduleQueryMng) streamFetchAll(c *application.StreamConn) {
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 
 	var input models.FetchRowsInput
 	if err := c.ReceiveJSON(&input); err != nil {
@@ -140,7 +140,8 @@ func (m *submoduleQueryMng) streamFetchAll(c *application.StreamConn) {
 }
 
 // statementErrorKey đánh dấu câu lệnh lỗi trong JSON kết quả. Cell và câu SQL không thể chứa chuỗi này
-// (dấu ngoặc kép được escape), nên kết quả không có chuỗi này nghĩa là không có câu lệnh lỗi; nếu khớp nhầm thì chỉ tốn thêm một lần decode.
+// (dấu ngoặc kép được escape), nên kết quả không có chuỗi này nghĩa là không có câu lệnh lỗi; nếu khớp nhầm thì chỉ tốn
+// thêm một lần decode.
 var statementErrorKey = []byte(`"error":`)
 
 // tabFail kết thúc lời gọi thất bại cần kết nối của tab: hồ sơ chưa kết nối trả DBE014, lỗi khác là lỗi native.

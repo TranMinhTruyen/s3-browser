@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	// uploadPartConcurrency là số part của một file được gửi cùng lúc. Kết hợp với uploadFileConcurrency file đang truyền,
-	// giá trị này giới hạn số yêu cầu đang mở ở mức số file nhân số part.
+	// uploadPartConcurrency là số part của một file được gửi cùng lúc. Kết hợp với uploadFileConcurrency file đang
+	// truyền, giá trị này giới hạn số yêu cầu đang mở ở mức số file nhân số part.
 	uploadPartConcurrency = 4
 	// minUploadPartSize là kích thước part nhỏ nhất. File nhỏ hơn mức này được gửi bằng một yêu cầu PutObject.
 	// S3 yêu cầu mỗi part, trừ part cuối cùng, có kích thước ít nhất 5 MiB.

@@ -243,7 +243,8 @@ var (
 	S3W005 = "S3W005"
 
 	// Chỉ dùng ở frontend.
-	// Đã bỏ qua {count} mục không thể tải lên (không đọc được, là liên kết tượng trưng hoặc không phải file thông thường).
+	// Đã bỏ qua {count} mục không thể tải lên (không đọc được, là liên kết tượng trưng hoặc không phải file thông
+	// thường).
 	S3W006 = "S3W006"
 
 	// Chỉ dùng ở frontend.
@@ -263,7 +264,8 @@ var (
 	// Đã tạo bucket {bucket} nhưng không thể đặt quyền truy cập. Bạn có thể đổi quyền sau trong mục Access permission.
 	S3W011 = "S3W011"
 
-	// Đã tạo bucket {bucket}, nhưng Block Public Access không cho phép policy công khai nên bucket vẫn ở chế độ riêng tư.
+	// Đã tạo bucket {bucket}, nhưng Block Public Access không cho phép policy công khai nên bucket vẫn ở chế độ riêng
+	// tư.
 	S3W012 = "S3W012"
 )
 
@@ -329,9 +331,9 @@ func NewModule(
 }
 
 // Connect kết nối đến endpoint tương thích S3 bằng input đã cho.
-// Nếu isExistingProfile là true, input là hồ sơ đã lưu (người dùng tự nhập secret key): hàm kết nối bằng input.Id và không tạo hồ sơ mới.
-// Nếu là false, input là kết nối mới: hàm tạo hồ sơ từ input; nếu tạo hồ sơ thất bại thì ngắt kết nối.
-// Khi thành công, kết nối được giữ lại để dùng cho các thao tác bucket/object tiếp theo.
+// Nếu isExistingProfile là true, input là hồ sơ đã lưu (người dùng tự nhập secret key): hàm kết nối bằng input.Id và
+// không tạo hồ sơ mới. Nếu là false, input là kết nối mới: hàm tạo hồ sơ từ input; nếu tạo hồ sơ thất bại thì ngắt kết
+// nối. Khi thành công, kết nối được giữ lại để dùng cho các thao tác bucket/object tiếp theo.
 // ctx là context của lời gọi; hủy context sẽ dừng kết nối mà không gửi thông báo.
 func (m *Module) Connect(
 	ctx context.Context,
@@ -342,7 +344,8 @@ func (m *Module) Connect(
 }
 
 // TestConnection kiểm tra thông tin xác thực và endpoint đã cho có hợp lệ không mà không giữ kết nối mở.
-// Có thể dùng để xác thực hồ sơ trước khi lưu. ctx là context của lời gọi; hủy context sẽ dừng kiểm tra mà không gửi thông báo.
+// Có thể dùng để xác thực hồ sơ trước khi lưu. ctx là context của lời gọi; hủy context sẽ dừng kiểm tra mà không gửi
+// thông báo.
 func (m *Module) TestConnection(
 	ctx context.Context,
 	input models.ConnectionProfileInput,
@@ -350,17 +353,18 @@ func (m *Module) TestConnection(
 	return m.submoduleConnMng.testAction(ctx, input)
 }
 
-// ConnectByProfile kết nối bằng hồ sơ đã lưu có connectionId tương ứng, đồng thời lấy cấu hình kết nối từ module profile.
-// ctx là context của lời gọi; hủy context sẽ dừng kết nối mà không gửi thông báo.
+// ConnectByProfile kết nối bằng hồ sơ đã lưu có connectionId tương ứng, đồng thời lấy cấu hình kết nối từ module
+// profile. ctx là context của lời gọi; hủy context sẽ dừng kết nối mà không gửi thông báo.
 func (m *Module) ConnectByProfile(ctx context.Context, connectionId string) models.Output[models.ConnectOutput] {
 	return m.submoduleConnMng.profileConnectAction(ctx, connectionId)
 }
 
-// ReauthConnection gia hạn thông tin xác thực của kết nối đang hoạt động connectionId mà không ngắt kết nối, nên các lượt truyền đang chạy vẫn tiếp tục.
-// Cấu hình và secret đã lưu được lấy từ hồ sơ tương ứng với kết nối; secret không được giữ trong bộ nhớ.
-// input phải chứa các giá trị mà hồ sơ không lưu: mfaCode (assumeRole có MFA), secretKey (assumeRole dùng khóa hoặc minioAssumeRole) và authSecret.ldapPassword (minioLdap).
-// Thiếu giá trị cần thiết sẽ trả S3E046 (tham số name, secret). Với sso, trước tiên chạy aws sso login; kết nối ẩn danh không cần gia hạn.
-// ctx là context của lời gọi.
+// ReauthConnection gia hạn thông tin xác thực của kết nối đang hoạt động connectionId mà không ngắt kết nối, nên các
+// lượt truyền đang chạy vẫn tiếp tục. Cấu hình và secret đã lưu được lấy từ hồ sơ tương ứng với kết nối; secret không
+// được giữ trong bộ nhớ. input phải chứa các giá trị mà hồ sơ không lưu: mfaCode (assumeRole có MFA), secretKey
+// (assumeRole dùng khóa hoặc minioAssumeRole) và authSecret.ldapPassword (minioLdap). Thiếu giá trị cần thiết sẽ trả
+// S3E046 (tham số name, secret). Với sso, trước tiên chạy aws sso login; kết nối ẩn danh không cần gia hạn. ctx là
+// context của lời gọi.
 func (m *Module) ReauthConnection(
 	ctx context.Context,
 	connectionId string,
@@ -369,23 +373,24 @@ func (m *Module) ReauthConnection(
 	return m.submoduleConnMng.reauthAction(ctx, connectionId, input)
 }
 
-// LoginMinioOidc đăng nhập người dùng bằng cấu hình OpenID Connect trong cfg: mở trình duyệt hệ thống, chờ chuyển hướng về
-// 127.0.0.1:cfg.CallbackPort (mặc định 48765 khi giá trị bằng 0), rồi trả về id của phiên giữ token trong bộ nhớ.
-// Truyền id đó làm OidcSessionId cho Connect, TestConnection hoặc ReauthConnection. Phiên kết thúc khi id_token hết hạn,
-// sau 10 phút hoặc ngay khi được dùng để kết nối. Hàm trả S3E039 khi hết thời gian, S3E040 khi cổng đang bận hoặc S3E041 khi đăng nhập lỗi;
-// hủy ctx sẽ dừng đăng nhập mà không gửi thông báo.
+// LoginMinioOidc đăng nhập người dùng bằng cấu hình OpenID Connect trong cfg: mở trình duyệt hệ thống, chờ chuyển hướng
+// về 127.0.0.1:cfg.CallbackPort (mặc định 48765 khi giá trị bằng 0), rồi trả về id của phiên giữ token trong bộ nhớ.
+// Truyền id đó làm OidcSessionId cho Connect, TestConnection hoặc ReauthConnection. Phiên kết thúc khi id_token hết
+// hạn, sau 10 phút hoặc ngay khi được dùng để kết nối. Hàm trả S3E039 khi hết thời gian, S3E040 khi cổng đang bận hoặc
+// S3E041 khi đăng nhập lỗi; hủy ctx sẽ dừng đăng nhập mà không gửi thông báo.
 func (m *Module) LoginMinioOidc(ctx context.Context, cfg models.AuthConfig) models.Output[models.OidcLoginOutput] {
 	return m.submoduleOidcMng.login(ctx, cfg)
 }
 
-// ChooseAuthFile mở hộp thoại hệ thống để chọn file chứng chỉ (kind "cert"), khóa riêng tư ("key") hoặc chứng chỉ CA ("ca"), rồi trả về đường dẫn.
-// Body rỗng nếu người dùng hủy.
+// ChooseAuthFile mở hộp thoại hệ thống để chọn file chứng chỉ (kind "cert"), khóa riêng tư ("key") hoặc chứng chỉ CA
+// ("ca"), rồi trả về đường dẫn. Body rỗng nếu người dùng hủy.
 func (m *Module) ChooseAuthFile(kind string) models.Output[string] {
 	return m.submoduleAuthFilesMng.chooseAuthFile(kind)
 }
 
-// ListAwsProfiles trả về các hồ sơ trong file cấu hình và thông tin xác thực của AWS CLI (đường dẫn rỗng nghĩa là dùng file mặc định).
-// Hàm chỉ phân tích file, không chạy credential_process. File không tồn tại cho kết quả danh sách rỗng; file không đọc được trả S3E045.
+// ListAwsProfiles trả về các hồ sơ trong file cấu hình và thông tin xác thực của AWS CLI (đường dẫn rỗng nghĩa là dùng
+// file mặc định). Hàm chỉ phân tích file, không chạy credential_process. File không tồn tại cho kết quả danh sách rỗng;
+// file không đọc được trả S3E045.
 func (m *Module) ListAwsProfiles(configFile, credentialsFile string) models.Output[[]models.AwsProfileOutput] {
 	return m.submoduleAwsProfilesMng.list(configFile, credentialsFile)
 }
@@ -414,10 +419,10 @@ func (m *Module) GetListBucket(
 	return m.submoduleBucketMng.listBucket(ctx, input)
 }
 
-// CheckBucketAccess trả về cờ Inaccessible / ReadOnly cho input.BucketNames và kiểm tra các bucket chưa có quyền truy cập trong cache.
-// Nếu không thể hoàn tất kiểm tra kịp thời, bucket được trả về với AccessPending.
-// Khi input.WithPolicy được bật, hàm cũng đọc PolicyMode của các bucket chưa có trong cache (ListBucket và SearchBucket chỉ trả về dữ liệu đã cache).
-// ctx là context của lời gọi.
+// CheckBucketAccess trả về cờ Inaccessible / ReadOnly cho input.BucketNames và kiểm tra các bucket chưa có quyền truy
+// cập trong cache. Nếu không thể hoàn tất kiểm tra kịp thời, bucket được trả về với AccessPending.
+// Khi input.WithPolicy được bật, hàm cũng đọc PolicyMode của các bucket chưa có trong cache (ListBucket và SearchBucket
+// chỉ trả về dữ liệu đã cache). ctx là context của lời gọi.
 func (m *Module) CheckBucketAccess(
 	ctx context.Context,
 	input models.CheckBucketAccessInput,
@@ -425,20 +430,22 @@ func (m *Module) CheckBucketAccess(
 	return m.submoduleBucketMng.checkBucketAccess(ctx, input)
 }
 
-// CreateBucket tạo bucket input.Bucket. Với AWS thật, region lấy từ input.Region, sau đó từ hồ sơ, nếu cả hai đều không có thì dùng us-east-1.
-// Yêu cầu được gửi đến region đó; nếu khác us-east-1 thì region được truyền dưới dạng LocationConstraint. MinIO và endpoint tùy chỉnh bỏ qua input.Region.
-// Có thể trả S3E054 (ẩn danh), S3E050 (tên đã dùng), S3E051 (tên không hợp lệ), S3E052 (bị từ chối) hoặc S3E053. Khi thành công, cache quyền truy cập được xóa.
-// input.Mode (private, public hoặc custom kèm input.Policy; rỗng nghĩa là private) đặt quyền truy cập sau khi tạo bucket.
-// Mode không xác định (S3E053) hoặc policy tùy chỉnh không phải JSON (S3E057) sẽ gây lỗi trước khi tạo bucket.
-// Nếu không đặt được quyền, bucket vẫn được giữ và Result vẫn là true kèm một cảnh báo: S3W012 khi Block Public Access từ chối policy công khai,
-// nếu không thì trả S3W011. ctx là context của lời gọi.
+// CreateBucket tạo bucket input.Bucket. Với AWS thật, region lấy từ input.Region, sau đó từ hồ sơ, nếu cả hai đều không
+// có thì dùng us-east-1. Yêu cầu được gửi đến region đó; nếu khác us-east-1 thì region được truyền dưới dạng
+// LocationConstraint. MinIO và endpoint tùy chỉnh bỏ qua input.Region. Có thể trả S3E054 (ẩn danh), S3E050 (tên đã
+// dùng), S3E051 (tên không hợp lệ), S3E052 (bị từ chối) hoặc S3E053. Khi thành công, cache quyền truy cập được xóa.
+// input.Mode (private, public hoặc custom kèm input.Policy; rỗng nghĩa là private) đặt quyền truy cập sau khi tạo
+// bucket. Mode không xác định (S3E053) hoặc policy tùy chỉnh không phải JSON (S3E057) sẽ gây lỗi trước khi tạo bucket.
+// Nếu không đặt được quyền, bucket vẫn được giữ và Result vẫn là true kèm một cảnh báo: S3W012 khi Block Public Access
+// từ chối policy công khai, nếu không thì trả S3W011. ctx là context của lời gọi.
 func (m *Module) CreateBucket(ctx context.Context, input models.CreateBucketInput) models.Output[any] {
 	return m.submoduleBucketEditMng.createBucket(ctx, input)
 }
 
 // GetBucketPolicy trả về chế độ truy cập của bucket (private, public read-only hoặc custom), JSON policy,
-// trạng thái Block Public Access có cấm policy công khai hay không (với AWS thật) và trạng thái tài khoản có bị chặn đổi policy không
-// (MinIO khi có thông tin xác thực). Có thể trả S3E054 (ẩn danh), S3E052 (bị từ chối) hoặc S3E055. ctx là context của lời gọi.
+// trạng thái Block Public Access có cấm policy công khai hay không (với AWS thật) và trạng thái tài khoản có bị chặn
+// đổi policy không (MinIO khi có thông tin xác thực). Có thể trả S3E054 (ẩn danh), S3E052 (bị từ chối) hoặc S3E055. ctx
+// là context của lời gọi.
 func (m *Module) GetBucketPolicy(
 	ctx context.Context,
 	input models.BucketPolicyInput,
@@ -446,9 +453,9 @@ func (m *Module) GetBucketPolicy(
 	return m.submoduleBucketEditMng.getBucketPolicy(ctx, input)
 }
 
-// PutBucketPolicy đặt chế độ truy cập của bucket: private xóa policy, public áp dụng policy công khai chỉ đọc, còn custom dùng input.Policy.
-// Hàm trả về trạng thái đọc lại sau khi lưu. Có thể trả S3E054 (ẩn danh), S3E057 (policy không hợp lệ),
-// S3E058 (Block Public Access), S3E052 (bị từ chối) hoặc S3E056. ctx là context của lời gọi.
+// PutBucketPolicy đặt chế độ truy cập của bucket: private xóa policy, public áp dụng policy công khai chỉ đọc, còn
+// custom dùng input.Policy. Hàm trả về trạng thái đọc lại sau khi lưu. Có thể trả S3E054 (ẩn danh), S3E057 (policy
+// không hợp lệ), S3E058 (Block Public Access), S3E052 (bị từ chối) hoặc S3E056. ctx là context của lời gọi.
 func (m *Module) PutBucketPolicy(
 	ctx context.Context,
 	input models.PutBucketPolicyInput,
@@ -456,8 +463,8 @@ func (m *Module) PutBucketPolicy(
 	return m.submoduleBucketEditMng.putBucketPolicy(ctx, input)
 }
 
-// GetBucketDetail trả về thông tin chỉ đọc của bucket. Mục không đọc được (bị từ chối, không hỗ trợ hoặc hết thời gian) sẽ là nil trong body.
-// Hàm cũng hoạt động với kết nối ẩn danh. Có thể trả S3E006, S3E030 hoặc S3E059.
+// GetBucketDetail trả về thông tin chỉ đọc của bucket. Mục không đọc được (bị từ chối, không hỗ trợ hoặc hết thời gian)
+// sẽ là nil trong body. Hàm cũng hoạt động với kết nối ẩn danh. Có thể trả S3E006, S3E030 hoặc S3E059.
 // ctx là context của lời gọi; hủy context sẽ dừng thao tác mà không gửi thông báo.
 func (m *Module) GetBucketDetail(
 	ctx context.Context,
@@ -466,9 +473,9 @@ func (m *Module) GetBucketDetail(
 	return m.submoduleBucketEditMng.getBucketDetail(ctx, input)
 }
 
-// GetBucketDeleteInfo trả về thông tin hộp thoại xóa cần: bucket có trống không (nil nếu chưa xác định), trạng thái versioning
-// ("Enabled", "Suspended", "Off", rỗng nếu chưa xác định) và Object Lock có bật không. Có thể trả S3E006, S3E030, S3E054 (ẩn danh) hoặc S3E059.
-// ctx là context của lời gọi.
+// GetBucketDeleteInfo trả về thông tin hộp thoại xóa cần: bucket có trống không (nil nếu chưa xác định), trạng thái
+// versioning ("Enabled", "Suspended", "Off", rỗng nếu chưa xác định) và Object Lock có bật không. Có thể trả S3E006,
+// S3E030, S3E054 (ẩn danh) hoặc S3E059. ctx là context của lời gọi.
 func (m *Module) GetBucketDeleteInfo(
 	ctx context.Context,
 	input models.DeleteBucketInput,
@@ -476,13 +483,13 @@ func (m *Module) GetBucketDeleteInfo(
 	return m.submoduleBucketEditMng.getBucketDeleteInfo(ctx, input)
 }
 
-// DeleteBucket xóa mọi object, phiên bản và delete marker trong bucket, sau đó xóa chính bucket. Không thể hoàn tác thao tác này.
-// Nếu bucket không trống và bật Object Lock, hàm từ chối trước khi xóa object nào (S3E063); trường hợp không đọc được Object Lock cũng bị từ chối (S3E060).
-// Hàm dừng ở lô đầu tiên có key xóa thất bại (S3E062, body liệt kê các lỗi) và không xóa bucket.
-// Body thống kê số mục đã xóa kể cả khi Result là false. Các lỗi khác: S3E054 (ẩn danh), S3E052 (bị từ chối), S3E059 (không tìm thấy),
-// S3E061 (có object mới được thêm), S3E064 (còn phiên bản cũ trên máy chủ không thể liệt kê), S3E060 (cũng dùng khi hết thời gian chờ 30 phút).
-// Khi ứng dụng đóng, thao tác dừng mà không gửi thông báo. Cache quyền truy cập được xóa khi thành công.
-// ctx là context của lời gọi.
+// DeleteBucket xóa mọi object, phiên bản và delete marker trong bucket, sau đó xóa chính bucket. Không thể hoàn tác
+// thao tác này. Nếu bucket không trống và bật Object Lock, hàm từ chối trước khi xóa object nào (S3E063); trường hợp
+// không đọc được Object Lock cũng bị từ chối (S3E060). Hàm dừng ở lô đầu tiên có key xóa thất bại (S3E062, body liệt kê
+// các lỗi) và không xóa bucket. Body thống kê số mục đã xóa kể cả khi Result là false. Các lỗi khác: S3E054 (ẩn danh),
+// S3E052 (bị từ chối), S3E059 (không tìm thấy), S3E061 (có object mới được thêm), S3E064 (còn phiên bản cũ trên máy chủ
+// không thể liệt kê), S3E060 (cũng dùng khi hết thời gian chờ 30 phút). Khi ứng dụng đóng, thao tác dừng mà không gửi
+// thông báo. Cache quyền truy cập được xóa khi thành công. ctx là context của lời gọi.
 func (m *Module) DeleteBucket(
 	ctx context.Context,
 	input models.DeleteBucketInput,
@@ -556,8 +563,8 @@ func (m *Module) CancelAllUploads() models.Output[any] {
 	return m.submoduleUploaderMng.cancelAllUploads()
 }
 
-// DeleteObject xóa các object trong input.Objects theo từng lô. Key xóa thất bại sẽ được liệt kê trong body nhưng không làm Result thành false.
-// ctx là context của lời gọi.
+// DeleteObject xóa các object trong input.Objects theo từng lô. Key xóa thất bại sẽ được liệt kê trong body nhưng không
+// làm Result thành false. ctx là context của lời gọi.
 func (m *Module) DeleteObject(
 	ctx context.Context,
 	input models.DeleteObjInput,
@@ -567,8 +574,8 @@ func (m *Module) DeleteObject(
 
 // DeletePrefix xóa mọi object dưới input.Prefix (thư mục, thư mục con và folder marker). Chỉ xóa phiên bản hiện tại.
 // Prefix rỗng hoặc "/" sẽ bị từ chối để tránh xóa toàn bộ bucket.
-// Key xóa thất bại được tính vào kết quả và giữ lại chi tiết (tối đa maxFailureDetails), nhưng không làm Result thành false.
-// ctx là context của lời gọi.
+// Key xóa thất bại được tính vào kết quả và giữ lại chi tiết (tối đa maxFailureDetails), nhưng không làm Result thành
+// false. ctx là context của lời gọi.
 func (m *Module) DeletePrefix(
 	ctx context.Context,
 	input models.DeletePrefixInput,
@@ -597,7 +604,8 @@ func (m *Module) PickFiles(ctx context.Context) models.Output[models.FilesDroppe
 	return m.submoduleUploaderMng.pickFiles(ctx)
 }
 
-// HandleFilesDropped là listener WindowFilesDropped của cửa sổ. Hàm chuyển tiếp các file được thả đến tab frontend nhận thao tác thả.
+// HandleFilesDropped là listener WindowFilesDropped của cửa sổ. Hàm chuyển tiếp các file được thả đến tab frontend nhận
+// thao tác thả.
 func (m *Module) HandleFilesDropped(event *application.WindowEvent) {
 	m.submoduleUploaderMng.handleFilesDropped(event)
 }

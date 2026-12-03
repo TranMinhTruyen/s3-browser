@@ -1,7 +1,7 @@
 //go:build !portable
 
-// Package portable xác định nơi lưu dữ liệu ứng dụng: cạnh exe (bản portable, tag "portable") hoặc trong thư mục cấu hình
-// của người dùng. Hai file có build tag đối lập cung cấp cùng API; file này dùng cho bản dựng mặc định.
+// Package portable xác định nơi lưu dữ liệu ứng dụng: cạnh exe (bản portable, tag "portable") hoặc trong thư mục cấu
+// hình của người dùng. Hai file có build tag đối lập cung cấp cùng API; file này dùng cho bản dựng mặc định.
 package portable
 
 import (
