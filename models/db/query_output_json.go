@@ -5,8 +5,8 @@ package db
 import "encoding/json"
 
 // Bộ sinh binding của Wails chuyển kiểu có phương thức MarshalJSON thành `any`, vì vậy bỏ qua các phương thức này
-// khi chạy với tag wailsgen (go tool wails3 generate bindings -f "-tags=wailsgen" ...). Ứng dụng được build không có tag
-// này và chuyển tiếp nguyên JSON native, đúng như các trường có kiểu mô tả.
+// khi chạy với tag wailsgen (go tool wails3 generate bindings -f "-tags=wailsgen" ...). Ứng dụng được build không có
+// tag này và chuyển tiếp nguyên JSON native, đúng như các trường có kiểu mô tả.
 
 // Các kiểu dữ liệu thuần không có phương thức nên marshal chúng sẽ không gọi lại MarshalJSON.
 type (

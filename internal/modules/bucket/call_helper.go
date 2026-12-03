@@ -10,12 +10,14 @@ import (
 	"time"
 )
 
-// transferExpiryWarn là khoảng thời gian còn lại trước khi hết hạn để cảnh báo khi lượt truyền dùng thông tin xác thực không thể gia hạn.
+// transferExpiryWarn là khoảng thời gian còn lại trước khi hết hạn để cảnh báo khi lượt truyền dùng thông tin xác thực
+// không thể gia hạn.
 const transferExpiryWarn = 15 * time.Minute
 
 // withCallContext tạo context dẫn xuất cho một lời gọi Wails. Context chỉ kết thúc khi frontend hủy lời gọi;
 // Wails tách context này khỏi vòng đời ứng dụng nên hàm cũng dừng theo appCtx (ứng dụng tắt) và, nếu timeout > 0,
-// khi hết timeout để endpoint bị treo không chặn mãi. Cần defer hàm cancel trả về để giải phóng bộ hẹn giờ và watcher appCtx.
+// khi hết timeout để endpoint bị treo không chặn mãi. Cần defer hàm cancel trả về để giải phóng bộ hẹn giờ và watcher
+// appCtx.
 func withCallContext(ctx, appCtx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	var cancel context.CancelFunc
 	if timeout > 0 {

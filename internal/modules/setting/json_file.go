@@ -16,8 +16,8 @@ func dataFilePath(appName, fileName string) (string, error) {
 	return filepath.Join(dir, fileName), nil
 }
 
-// writeJSONAtomic lưu v dưới dạng JSON: flush file tạm trong cùng thư mục xuống đĩa rồi đổi tên file tạm đè lên file đích,
-// nhờ đó sự cố hoặc mất điện không để lại file ghi dở.
+// writeJSONAtomic lưu v dưới dạng JSON: flush file tạm trong cùng thư mục xuống đĩa rồi đổi tên file tạm đè lên file
+// đích, nhờ đó sự cố hoặc mất điện không để lại file ghi dở.
 // Hàm không khóa; bên gọi tuần tự hóa các lần ghi (submoduleSettingMng.mu cho cài đặt, submoduleTabMng.mu cho tab).
 func writeJSONAtomic(path string, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")

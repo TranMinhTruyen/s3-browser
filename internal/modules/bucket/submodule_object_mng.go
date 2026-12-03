@@ -22,7 +22,7 @@ type submoduleObjMng struct {
 	global *global.Module
 }
 
-	// deleteConcurrency giới hạn số thao tác xóa một key chạy đồng thời (phương án dự phòng khi không có DeleteObjects).
+// deleteConcurrency giới hạn số thao tác xóa một key chạy đồng thời (phương án dự phòng khi không có DeleteObjects).
 const deleteConcurrency = 6
 
 // newSubmoduleObjMng tạo submodule object trên kho kết nối dùng chung.
@@ -102,7 +102,8 @@ func (m *submoduleObjMng) listObject(
 		})
 	}
 
-	// Provider tương thích S3 có thể bỏ qua trường tùy chọn nên đọc chúng qua aws.ToX thay vì giải tham chiếu trực tiếp.
+	// Provider tương thích S3 có thể bỏ qua trường tùy chọn nên đọc chúng qua aws.ToX thay vì giải tham chiếu trực
+	// tiếp.
 	for _, o := range objects.Contents {
 		key := aws.ToString(o.Key)
 
@@ -123,8 +124,8 @@ func (m *submoduleObjMng) listObject(
 	return output
 }
 
-// deleteObject xóa input.Objects theo từng lô có kích thước deleteBatchSize. Key đã bị xóa được tính là đã xóa thành công.
-// Key xóa thất bại được liệt kê trong body nhưng không làm Result thành false.
+// deleteObject xóa input.Objects theo từng lô có kích thước deleteBatchSize. Key đã bị xóa được tính là đã xóa thành
+// công. Key xóa thất bại được liệt kê trong body nhưng không làm Result thành false.
 func (m *submoduleObjMng) deleteObject(
 	ctx context.Context,
 	input models.DeleteObjInput,

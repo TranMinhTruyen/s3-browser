@@ -7,9 +7,9 @@ type AnyStore = UseBoundStore<StoreApi<unknown>>;
 
 declare global {
   interface Window {
-/** Registry chỉ dùng khi phát triển, chứa mọi store được tạo qua {@link createAppStore}, lập chỉ mục theo tên store. */
+    /** Registry chỉ dùng khi phát triển, chứa mọi store được tạo qua {@link createAppStore}, lập chỉ mục theo tên store. */
     __stores?: Record<string, AnyStore>;
-/** Ảnh chụp chỉ dùng khi phát triển của mọi store đã đăng ký, lập chỉ mục theo tên store. */
+    /** Ảnh chụp chỉ dùng khi phát triển của mọi store đã đăng ký, lập chỉ mục theo tên store. */
     __storeState?: () => Record<string, unknown>;
   }
 }

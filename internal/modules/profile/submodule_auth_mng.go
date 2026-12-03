@@ -94,7 +94,7 @@ func (m *submoduleAuthMng) prepare(
 	}
 
 	if input.AuthType == cnst.AuthAnonymous {
-			// Client ẩn danh không thể liệt kê bucket nên người dùng phải nhập bucket cần duyệt.
+		// Client ẩn danh không thể liệt kê bucket nên người dùng phải nhập bucket cần duyệt.
 		input.AuthConfig.Buckets = input.AuthConfig.BucketNames()
 		if len(input.AuthConfig.Buckets) == 0 {
 			return authColumns{}, errMessage(PFE009, errors.New("anonymous access needs at least one bucket"))

@@ -57,7 +57,8 @@ type Config struct {
 // luôn được thay bằng "[redacted]": Wails v3.1.0 ghi log mọi lời gọi binding cùng tham số và giá trị trả về
 // (pkg/application/messageprocessor_call.go, "Binding call complete"), cũng như lời gọi runtime cùng tham số
 // (messageprocessor.go, "Runtime call"); các dữ liệu này có thể chứa thông tin bí mật và truy vấn.
-// Khi nâng cấp Wails, hãy tìm trong pkg/application các thuộc tính log mới chứa dữ liệu lời gọi rồi cập nhật danh sách này.
+// Khi nâng cấp Wails, hãy tìm trong pkg/application các thuộc tính log mới chứa dữ liệu lời gọi rồi cập nhật danh sách
+// này.
 func newHandler(w io.Writer, debug bool) slog.Handler {
 	level := slog.LevelInfo
 	if debug {
@@ -75,8 +76,8 @@ func newHandler(w io.Writer, debug bool) slog.Handler {
 	})
 }
 
-// purgeOldLogs xóa app.log và các bản sao lưu (app-<time>.log[.gz]) một lần vì log từ phiên bản cũ có thể chứa thông tin bí mật.
-// Hàm trả lỗi đầu tiên; chỉ giữ marker nếu xóa thành công.
+// purgeOldLogs xóa app.log và các bản sao lưu (app-<time>.log[.gz]) một lần vì log từ phiên bản cũ có thể chứa thông
+// tin bí mật. Hàm trả lỗi đầu tiên; chỉ giữ marker nếu xóa thành công.
 func purgeOldLogs(dir string) error {
 	marker := filepath.Join(dir, redactedMarker)
 	if _, err := os.Stat(marker); err == nil {
@@ -109,8 +110,8 @@ func isAppLog(name string) bool {
 		strings.HasPrefix(name, "app-") && (strings.HasSuffix(name, ".log") || strings.HasSuffix(name, ".log.gz"))
 }
 
-// Setup tạo logger slog mặc định (có thông tin nguồn, chỉ dùng mức debug nếu cfg.Debug) rồi cài đặt bằng slog.SetDefault.
-// Closer trả về sẽ flush và đóng file log; gọi hàm này khi thoát ứng dụng.
+// Setup tạo logger slog mặc định (có thông tin nguồn, chỉ dùng mức debug nếu cfg.Debug) rồi cài đặt bằng
+// slog.SetDefault. Closer trả về sẽ flush và đóng file log; gọi hàm này khi thoát ứng dụng.
 func Setup(cfg Config) (*slog.Logger, io.Closer, error) {
 	dir, err := logDir(cfg.AppName)
 	if err != nil {

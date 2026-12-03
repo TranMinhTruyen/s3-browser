@@ -8,7 +8,8 @@ import (
 )
 
 // adminCreds cung cấp cho madmin thông tin xác thực của kết nối bằng cách đọc SwapCreds ở mỗi yêu cầu,
-// nhờ đó thông tin xác thực được ReauthConnection gia hạn (SwapCreds.Store) áp dụng ngay mà không cần tạo admin client mới.
+// nhờ đó thông tin xác thực được ReauthConnection gia hạn (SwapCreds.Store) áp dụng ngay mà không cần tạo admin client
+// mới.
 type adminCreds struct {
 	creds *global.SwapCreds
 }

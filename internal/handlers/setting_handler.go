@@ -35,7 +35,8 @@ func (h *SettingHandler) SaveSettings(input models.SaveSettingInput) models.Outp
 	return output
 }
 
-// SetLaunchOnStartup chỉ ghi tùy chọn khởi chạy cùng hệ thống (được dùng bởi Apply); đầu ra chứa giá trị thực tế được giữ lại.
+// SetLaunchOnStartup chỉ ghi tùy chọn khởi chạy cùng hệ thống (được dùng bởi Apply); đầu ra chứa giá trị thực tế được
+// giữ lại.
 func (h *SettingHandler) SetLaunchOnStartup(enabled bool) models.Output[models.SettingsOutput] {
 	return h.setting.SetLaunchOnStartup(enabled)
 }

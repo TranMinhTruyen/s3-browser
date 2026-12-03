@@ -134,7 +134,8 @@ type dropWalker struct {
 // walkDropped thêm các file thông thường bên trong dir vào c đến khi duyệt đủ maxWalkEntries mục hoặc c đã đầy.
 // Hàm trả về số mục bị bỏ qua và cho biết có dừng vì chạm giới hạn số mục hay không.
 func walkDropped(dir string, c *dropCollector) (skipped int, capped bool) {
-	// WalkDir nối đường dẫn và chuẩn hóa chúng, vì vậy cần chuẩn hóa dir trước để bảo đảm mọi đường dẫn đều bắt đầu bằng dir.
+	// WalkDir nối đường dẫn và chuẩn hóa chúng, vì vậy cần chuẩn hóa dir trước để bảo đảm mọi đường dẫn đều bắt đầu
+	// bằng dir.
 	dir = filepath.Clean(dir)
 	w := &dropWalker{dir: dir, name: filepath.Base(dir), c: c}
 	_ = filepath.WalkDir(dir, w.visit)

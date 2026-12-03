@@ -1,4 +1,5 @@
-// Package utils chứa các hàm tiện ích nhỏ dùng chung giữa các module: id, báo tiến độ theo lô và mã hóa thông tin bí mật.
+// Package utils chứa các hàm tiện ích nhỏ dùng chung giữa các module: id, báo tiến độ theo lô và mã hóa thông tin bí
+// mật.
 package utils
 
 import (

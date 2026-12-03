@@ -108,7 +108,8 @@ var (
 	errInvalidPolicy = errors.New("invalid policy json")
 )
 
-// validPolicyMode kiểm tra mode và, với custom, xác nhận policy là JSON. Hàm trả nil, errInvalidMode hoặc errInvalidPolicy.
+// validPolicyMode kiểm tra mode và, với custom, xác nhận policy là JSON. Hàm trả nil, errInvalidMode hoặc
+// errInvalidPolicy.
 func validPolicyMode(mode, pol string) error {
 	switch mode {
 	case policyModePrivate, policyModePublic:

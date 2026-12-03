@@ -74,6 +74,7 @@ jobs:
 
       # Bindings bị gitignore: sinh lại (tag wailsgen bắt buộc, xem CLAUDE.md mục 7) để tsc có type.
       # wails3 build cho host (không theo GOOS=windows, tránh exec format error), chạy với GOOS=windows.
+      # CGO_ENABLED=0: bản Linux có cgo cần GTK4/WebKitGTK mà runner không cài; CLI sinh bindings không cần chúng.
       - name: Generate bindings
         working-directory: .
         env:
@@ -81,7 +82,7 @@ jobs:
           GOARCH: amd64
         run: |
           mkdir -p frontend/dist && touch frontend/dist/.keep
-          GOOS= GOARCH= go build -o "$RUNNER_TEMP/wails3" github.com/wailsapp/wails/v3/cmd/wails3
+          GOOS= GOARCH= CGO_ENABLED=0 go build -o "$RUNNER_TEMP/wails3" github.com/wailsapp/wails/v3/cmd/wails3
           "$RUNNER_TEMP/wails3" generate bindings -f "-tags=wailsgen" -clean=true -ts
 
       - name: biome

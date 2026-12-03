@@ -155,9 +155,9 @@ func (m *submoduleBucketMng) checkBucketAccess(
 }
 
 // flagBucketAccess đánh dấu Inaccessible, DeleteDenied (MinIO có thông tin xác thực) và, nếu bật checkWrite, ReadOnly
-// cho các bucket; sau đó cập nhật PolicyMode (xem flagPolicyModes; readPolicy cho biết có đọc policy còn thiếu hay không).
-// Kết nối ẩn danh đã được phép kiểm tra riêng đánh dấu Inaccessible. Khi bật lazy, bucket cần kiểm tra nhưng chưa có
-// kết quả cache sẽ không được thăm dò mà được đánh dấu AccessPending. Hàm trả false nếu frontend hủy lời gọi.
+// cho các bucket; sau đó cập nhật PolicyMode (xem flagPolicyModes; readPolicy cho biết có đọc policy còn thiếu hay
+// không). Kết nối ẩn danh đã được phép kiểm tra riêng đánh dấu Inaccessible. Khi bật lazy, bucket cần kiểm tra nhưng
+// chưa có kết quả cache sẽ không được thăm dò mà được đánh dấu AccessPending. Hàm trả false nếu frontend hủy lời gọi.
 func flagBucketAccess(
 	ctx context.Context,
 	conn *global.S3Conn,
@@ -264,11 +264,13 @@ func loadAccountAccess(ctx context.Context, conn *global.S3Conn) bool {
 		return false
 	}
 	pol, parseErr := policy.ParseConfig(bytes.NewReader(info.Policy))
-	// IsAllowed được đánh giá mà không có điều kiện của yêu cầu, nên chỉ tin kết quả "không được phép" với policy đơn giản.
+	// IsAllowed được đánh giá mà không có điều kiện của yêu cầu, nên chỉ tin kết quả "không được phép" với policy đơn
+	// giản.
 	simple := isSimplePolicy(info.Policy)
 	for _, b := range info.Buckets {
 		conn.Access.Set(global.AccessWrite, b.Name, !b.Access.Write, gen)
-		// Khác với quyền đọc, chỉ tin kết quả "không được phép" khi xóa nếu policy đơn giản; trường hợp khác vẫn xem là "được phép".
+		// Khác với quyền đọc, chỉ tin kết quả "không được phép" khi xóa nếu policy đơn giản; trường hợp khác vẫn xem là
+		// "được phép".
 		canDelete := parseErr != nil || !simple || pol.IsAllowed(policy.Args{
 			Action:          policy.DeleteBucketAction,
 			BucketName:      b.Name,

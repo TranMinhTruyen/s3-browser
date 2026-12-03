@@ -108,6 +108,7 @@ describe('resolveEncoding', () => {
     ['file has a BOM', read({ bom: true }), 'Shift_JIS', 'UTF-8'],
     ['content has a non-ASCII character', read({ content: 'SELECT \u00e9' }), 'Shift_JIS', 'UTF-8'],
     ['content has a character just above 0x7f', read({ content: '\u0080' }), 'Shift_JIS', 'UTF-8'],
+    ['content has NUL and tab control characters (still ASCII)', read({ content: '\u0000\t\u007f' }), 'GBK', 'GBK'],
     ['content ends with 0x7f (still ASCII)', read({ content: 'a\u007f' }), 'Shift_JIS', 'Shift_JIS'],
   ])('%s', (_name, input, remembered, expected) => {
     expect(resolveEncoding(input, remembered)).toBe(expected);

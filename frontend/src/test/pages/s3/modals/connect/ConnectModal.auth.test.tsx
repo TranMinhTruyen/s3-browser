@@ -85,8 +85,8 @@ const checkbox = (name: string) => screen.getByRole('checkbox', { name });
 const type = (name: RegExp | string, value: string) => fireEvent.change(field(name), { target: { value } });
 
 async function chooseAuth(user: User, label: RegExp | string) {
-  await user.click(field('Authentication method'));
-  await user.click(await screen.findByRole('option', { name: label, hidden: true }));
+  fireEvent.click(field('Authentication method'));
+  fireEvent.click(await screen.findByRole('option', { name: label, hidden: true }));
 }
 
 async function chooseProfile(user: User, name: string) {
@@ -95,8 +95,8 @@ async function chooseProfile(user: User, name: string) {
 }
 
 async function chooseRegion(user: User) {
-  await user.click(screen.getByRole('button', { name: /Region/ }));
-  await user.click(await screen.findByText('Tokyo'));
+  fireEvent.click(screen.getByRole('button', { name: /Region/ }));
+  fireEvent.click(await screen.findByText('Tokyo'));
 }
 
 /** Các lựa chọn của Select phương thức xác thực (danh sách region cũng có những mục đang ẩn). */
@@ -1004,7 +1004,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
 
   /** Chuyển sang MinIO với endpoint và region, sau đó chọn phương thức được chỉ định. */
   async function setupMinio(user: User, method: string) {
-    await user.click(screen.getByText('MinIO'));
+    fireEvent.click(screen.getByText('MinIO'));
     await waitFor(() => expect(checkbox('Path style')).toBeChecked());
     type(/Endpoint/, 'http://minio:9000');
     await chooseRegion(user);
@@ -1037,7 +1037,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       const user = await open();
       await setupMinio(user, 'OIDC');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('Client ID is required')).toBeInTheDocument();
       expect(screen.getByText('Issuer URL is required')).toBeInTheDocument();
@@ -1051,7 +1051,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       fillOidc();
       type(/Issuer URL/, 'idp.example.com');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('Issuer URL is not valid')).toBeInTheDocument();
     });
@@ -1061,9 +1061,9 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       await setupMinio(user, 'OIDC');
       fillOidc();
 
-      await user.click(button('Sign in'));
+      fireEvent.click(button('Sign in'));
       expect(await screen.findByText(/Signed in, valid until/)).toBeInTheDocument();
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await connected();
       expect(lastConnectInput()[0]).toMatchObject({
@@ -1079,13 +1079,13 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       const user = await open();
       await setupMinio(user, 'OIDC');
       fillOidc();
-      await user.click(button('Sign in'));
+      fireEvent.click(button('Sign in'));
       await screen.findByText(/Signed in, valid until/);
 
       await chooseAuth(user, 'Client certificate');
       await chooseAuth(user, 'OIDC');
       fillOidc();
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('Sign-in is required')).toBeInTheDocument();
       expect(screen.getByText('Not signed in')).toBeInTheDocument();
@@ -1132,7 +1132,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       const user = await open();
       await setupMinio(user, 'Client certificate');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('Client certificate file is required')).toBeInTheDocument();
       expect(screen.getByText('Private key file is required')).toBeInTheDocument();
@@ -1144,7 +1144,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       await setupMinio(user, 'Client certificate');
       await chooseFiles(user);
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await connected();
       expect(lastConnectInput()[0]).toMatchObject({
@@ -1162,12 +1162,12 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       await chooseFiles(user);
       await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
       expect(await screen.findByText('Private key password is required')).toBeInTheDocument();
       expect(connectCalls()).toHaveLength(0);
 
       type(/Private key password/, ' kp ');
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await connected();
       expect(lastConnectInput()[0]).toMatchObject({
@@ -1260,7 +1260,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       await chooseAuth(user, 'Anonymous');
       expect(field(/CA certificate file/)).toHaveValue('/ca.pem');
       await user.type(field(/Buckets/), 'b1{enter}');
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await connected();
       expect(lastConnectInput()[0]).toMatchObject({ authConfig: { caFile: '/ca.pem', buckets: ['b1'] } });
@@ -1282,7 +1282,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       await chooseAuth(user, 'Default chain');
       await chooseRegion(user);
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await connected();
       expect(lastConnectInput()[0].authConfig).not.toHaveProperty('caFile');

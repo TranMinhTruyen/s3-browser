@@ -159,7 +159,8 @@ func (m *Module) CreateProfile(
 	return m.createProfile(input, false)
 }
 
-// createProfile thực hiện việc lưu hồ sơ như CreateProfile; chỉ thao tác nhập mới bật allowMissingCertKey (xem prepare).
+// createProfile thực hiện việc lưu hồ sơ như CreateProfile; chỉ thao tác nhập mới bật allowMissingCertKey (xem
+// prepare).
 func (m *Module) createProfile(
 	input models.ConnectionProfileInput,
 	allowMissingCertKey bool,

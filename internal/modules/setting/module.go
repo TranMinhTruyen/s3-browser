@@ -1,4 +1,5 @@
-// Package setting lưu tùy chọn của người dùng (giao diện, phông chữ, ngôn ngữ, cỡ UI, khởi chạy cùng hệ thống) trong settings.json.
+// Package setting lưu tùy chọn của người dùng (giao diện, phông chữ, ngôn ngữ, cỡ UI, khởi chạy cùng hệ thống) trong
+// settings.json.
 package setting
 
 import (
@@ -83,8 +84,8 @@ func (m *Module) SaveSettings(input models.SaveSettingInput) models.Output[model
 	return output
 }
 
-// SetLaunchOnStartup chỉ thay đổi tùy chọn khởi chạy cùng hệ thống (registry và file cài đặt), giữ nguyên các giá trị đã lưu khác.
-// Nếu không thể cập nhật registry, hàm trả về giá trị cũ kèm cảnh báo STE003.
+// SetLaunchOnStartup chỉ thay đổi tùy chọn khởi chạy cùng hệ thống (registry và file cài đặt), giữ nguyên các giá trị
+// đã lưu khác. Nếu không thể cập nhật registry, hàm trả về giá trị cũ kèm cảnh báo STE003.
 func (m *Module) SetLaunchOnStartup(enabled bool) models.Output[models.SettingsOutput] {
 	output := models.NewOutput[models.SettingsOutput]()
 
@@ -97,7 +98,8 @@ func (m *Module) SetLaunchOnStartup(enabled bool) models.Output[models.SettingsO
 	return m.SaveSettings(models.SaveSettingInput(current))
 }
 
-// GetTabState trả về các tab đã ghi nhớ. Nếu file không tồn tại, sai định dạng hoặc không hợp lệ, hàm trả về trạng thái rỗng.
+// GetTabState trả về các tab đã ghi nhớ. Nếu file không tồn tại, sai định dạng hoặc không hợp lệ, hàm trả về trạng thái
+// rỗng.
 func (m *Module) GetTabState() models.Output[models.TabState] {
 	output := models.NewOutput[models.TabState]()
 

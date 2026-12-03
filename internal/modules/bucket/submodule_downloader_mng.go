@@ -87,7 +87,8 @@ func (m *submoduleDownloaderMng) downloadObject(input models.DownloadObjInput) m
 	}
 	defer releaseConn()
 
-	// Thông tin xác thực sắp hết hạn và không thể gia hạn có thể làm gián đoạn lượt truyền: gửi cảnh báo nhưng vẫn tiếp tục.
+	// Thông tin xác thực sắp hết hạn và không thể gia hạn có thể làm gián đoạn lượt truyền: gửi cảnh báo nhưng vẫn tiếp
+	// tục.
 	output.AddMessage(transferExpiryWarning(s3Conn, input.ProfileName)...)
 
 	if len(input.Objects) == 0 {
@@ -215,9 +216,9 @@ func (m *submoduleDownloaderMng) cancelAllDownloads() models.Output[any] {
 }
 
 // reserveDest trả về đường dẫn mới dựa trên dest và đánh dấu đường dẫn đang được dùng cho đến khi gọi release.
-// Nếu dest đã được dùng, tên file đổi thành "name(<id>).ext"; id là duy nhất cho từng job nên đường dẫn đó chưa thể bị dùng.
-// Đường dẫn được xem là đang dùng khi một lượt tải đang ghi vào đó hoặc, nếu bật avoidExisting, khi file (hoặc file .part)
-// đã tồn tại trên đĩa.
+// Nếu dest đã được dùng, tên file đổi thành "name(<id>).ext"; id là duy nhất cho từng job nên đường dẫn đó chưa thể bị
+// dùng. Đường dẫn được xem là đang dùng khi một lượt tải đang ghi vào đó hoặc, nếu bật avoidExisting, khi file (hoặc
+// file .part) đã tồn tại trên đĩa.
 func (m *submoduleDownloaderMng) reserveDest(dest, id string, avoidExisting bool) (string, func()) {
 	m.destsMu.Lock()
 	defer m.destsMu.Unlock()

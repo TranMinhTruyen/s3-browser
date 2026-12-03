@@ -26,8 +26,8 @@ const (
 )
 
 // getBucketDetail đọc thông tin chi tiết của input.Bucket (timeout 10 giây). Mỗi mục được đọc riêng; mục nào thất bại
-// (bị từ chối, không hỗ trợ, timeout) sẽ giữ nil. Chỉ lời gọi bị hủy, thông tin xác thực hết hạn hoặc bucket không tồn tại
-// mới làm cả lời gọi thất bại. Cho phép kết nối ẩn danh; mục nào không đọc được sẽ giữ nil.
+// (bị từ chối, không hỗ trợ, timeout) sẽ giữ nil. Chỉ lời gọi bị hủy, thông tin xác thực hết hạn hoặc bucket không tồn
+// tại mới làm cả lời gọi thất bại. Cho phép kết nối ẩn danh; mục nào không đọc được sẽ giữ nil.
 func (m *submoduleBucketEditMng) getBucketDetail(
 	ctx context.Context,
 	input models.BucketDetailInput,
