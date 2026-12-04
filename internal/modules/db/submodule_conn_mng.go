@@ -299,9 +299,18 @@ func (m *submoduleConnMng) closeTab(tabId string) models.Output[bool] {
 	return output
 }
 
-// closeAll đóng mọi kết nối.
+// closeAll đóng mọi kết nối và đánh dấu closed các lần mở đang chạy (tabConnOf, openDatabase) để chúng tự đóng
+// kết nối vừa mở thay vì ghi vào map đã reset.
 func (m *submoduleConnMng) closeAll() {
 	m.mu.Lock()
+	for _, set := range m.opening {
+		for p := range set {
+			p.closed = true
+		}
+	}
+	for p := range m.dbOpening {
+		p.closed = true
+	}
 	ids := make([]uint64, 0, len(m.mains)+len(m.tabs))
 	for _, main := range m.mains {
 		ids = append(ids, main.connId)
@@ -393,6 +402,13 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
 	if len(m.opening[tabId]) == 0 {
 		delete(m.opening, tabId)
 	}
+	if closed {
+		m.mu.Unlock()
+		if err == nil {
+			m.closeConns(connId)
+		}
+		return 0, errTabClosed // tab đã đóng thì báo errTabClosed, kể cả khi lần mở lỗi
+	}
 	if err != nil {
 		m.mu.Unlock()
 		return 0, err
@@ -410,10 +426,6 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
 	}
 	m.mu.Unlock()
 
-	if closed {
-		m.closeConns(connId)
-		return 0, errTabClosed
-	}
 	if !stillConnected {
 		m.closeConns(connId)
 		return 0, errNotConnected

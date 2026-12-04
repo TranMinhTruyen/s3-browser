@@ -122,7 +122,8 @@ func (m *submoduleProfileMng) seal(v string) (sql.NullString, error) {
 }
 
 // prepare kiểm tra input rồi trả JSON cấu hình và secret đã mã hóa để lưu. stored là hàng hiện tại khi cập nhật
-// (nil khi tạo mới): secret để trống sẽ giữ giá trị đã lưu nếu provider không đổi, nếu không thì xóa secret cũ.
+// (nil khi tạo mới): SQLite không lưu secret; với provider mạng,
+// secret để trống sẽ giữ giá trị đã lưu nếu provider không đổi, nếu không thì xóa secret cũ.
 func (m *submoduleProfileMng) prepare(
 	input models.DbProfileInput,
 	stored *sqlc.DbProfile,
@@ -136,6 +137,9 @@ func (m *submoduleProfileMng) prepare(
 		return "", sql.NullString{}, err
 	}
 
+	if input.Provider == providerSqlite {
+		return string(raw), sql.NullString{}, nil // SQLite không có secret
+	}
 	if input.Secret == "" && stored != nil && stored.Provider == input.Provider {
 		return string(raw), stored.Secret, nil
 	}

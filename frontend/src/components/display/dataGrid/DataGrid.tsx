@@ -95,7 +95,7 @@ function DataGrid(props: DataGridProps) {
   const rowVirtualizer = useVirtualizer({
     count: newCount + rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT * scale,
+    estimateSize: () => Math.round(ROW_HEIGHT * scale),
     paddingStart: HEADER_HEIGHT * scale,
     scrollPaddingStart: HEADER_HEIGHT * scale,
     rangeExtractor: extractRows,
@@ -106,7 +106,7 @@ function DataGrid(props: DataGridProps) {
     horizontal: true,
     count: columns.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: i => (widths[i] ?? COLUMN_WIDTH) * scale,
+    estimateSize: i => Math.round((widths[i] ?? COLUMN_WIDTH) * scale),
     paddingStart: INDEX_WIDTH * scale,
     scrollPaddingStart: INDEX_WIDTH * scale,
     rangeExtractor: extractColumns,

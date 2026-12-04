@@ -1,4 +1,4 @@
-import { type FlattenedTreeNodeData, flattenTreeData, Menu, Text } from '@mantine/core';
+import { type FlattenedTreeNodeData, Menu, Text } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { FileDown, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
 import type { MouseEvent } from 'react';
@@ -16,6 +16,7 @@ import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
+import { flattenTreeCached } from '@/pages/sql/utils/flattenTree';
 import { notifyNoBackend } from '@/pages/sql/utils/sqlToast';
 
 // Tạo khoảng cách phía trên mọi thẻ trừ thẻ đầu tiên để danh sách có khoảng trống 8px bằng nhau ở trên và dưới.
@@ -217,7 +218,7 @@ function DbProfiles() {
           const status = tree.status === 'ready' ? 'empty' : tree.status;
           return [card, treeStart, { key: `status:${key}`, type: 'status', profileKey: key, status }, treeEnd];
         }
-        const nodes = flattenTreeData(tree.nodes, expanded);
+        const nodes = flattenTreeCached(tree.nodes, expanded);
         return [
           card,
           treeStart,

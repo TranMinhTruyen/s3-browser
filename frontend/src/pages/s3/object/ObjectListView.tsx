@@ -233,7 +233,7 @@ function ObjectListView(props: ObjectListViewProps) {
   const virtualizer = useVirtualizer({
     count: objectList.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => LIST_ROW_HEIGHT * scale,
+    estimateSize: () => Math.round(LIST_ROW_HEIGHT * scale),
     getItemKey: idx => objectList[idx].key,
     gap: LIST_ROW_GAP * scale,
     overscan: 5,

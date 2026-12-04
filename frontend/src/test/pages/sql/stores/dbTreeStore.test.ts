@@ -95,14 +95,30 @@ describe('openProfile', () => {
     expect(tree().opened.s1).toBe(true);
   });
 
-  it('keeps a failed load as an error with no nodes, and retries it on the next open', async () => {
+  it('keeps a failed load as an error with no nodes, and does not reload it without retryOnError', async () => {
     callIPCMock.mockResolvedValueOnce(null);
     await tree().openProfile('s1');
     expect(tree().trees.s1).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
 
     await tree().openProfile('s1');
+    expect(callIPCMock).toHaveBeenCalledTimes(1);
+    expect(tree().trees.s1?.status).toBe('error');
+    expect(tree().opened.s1).toBe(true);
+  });
+
+  it('reloads a failed tree when retryOnError is true', async () => {
+    callIPCMock.mockResolvedValueOnce(null);
+    await tree().openProfile('s1');
+
+    await tree().openProfile('s1', true);
     expect(callIPCMock).toHaveBeenCalledTimes(2);
     expect(tree().trees.s1?.status).toBe('ready');
+  });
+
+  it('does not reload a ready tree even with retryOnError', async () => {
+    await tree().openProfile('s1');
+    await tree().openProfile('s1', true);
+    expect(callIPCMock).toHaveBeenCalledTimes(1);
   });
 
   it('ignores the result when the profile was dropped while loading', async () => {
@@ -181,6 +197,25 @@ describe('toggles and selection', () => {
 
     tree().toggleProfile('s1');
     expect(tree().opened.s1).toBeUndefined();
+    expect(tree().trees.s1?.status).toBe('ready');
+  });
+
+  it('toggleProfile reloads a failed tree when the user opens it again', async () => {
+    callIPCMock.mockResolvedValueOnce(null);
+    await tree().openProfile('s1');
+    tree().closeProfile('s1');
+    expect(tree().trees.s1?.status).toBe('error');
+
+    tree().toggleProfile('s1');
+    await vi.waitFor(() => expect(tree().trees.s1?.status).toBe('ready'));
+    expect(callIPCMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshProfile reloads a failed tree', async () => {
+    callIPCMock.mockResolvedValueOnce(null);
+    await tree().openProfile('s1');
+    await tree().refreshProfile('s1');
+    expect(callIPCMock).toHaveBeenCalledTimes(2);
     expect(tree().trees.s1?.status).toBe('ready');
   });
 
@@ -330,14 +365,18 @@ describe('PostgreSQL tree', () => {
     expect(tree().trees.pg?.databases).toEqual(['postgres']);
   });
 
-  it('shows an error without nodes when ListDatabases fails, and retries on the next open', async () => {
+  it('shows an error without nodes when ListDatabases fails, and retries only with retryOnError', async () => {
     route({ list: () => null });
     await tree().openProfile('pg');
     expect(tree().trees.pg).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
     expect(callsOf(OpenDatabase)).toHaveLength(0);
 
+    await tree().openProfile('pg');
+    expect(tree().trees.pg?.status).toBe('error');
+
     route();
-    await openPg();
+    await tree().openProfile('pg', true);
+    await vi.waitFor(() => expect(tree().trees.pg?.dbs.app?.status).toBe('ready'));
     expect(tree().trees.pg?.status).toBe('ready');
   });
 
