@@ -123,12 +123,24 @@ describe('SqlTabDetail', () => {
     expect(screen.getByTestId('editor')).toHaveAttribute('data-dialect', dialect);
   });
 
+  it.each([
+    ['mysql', 'mysql'],
+    ['mariadb', 'mariadb'],
+    ['sqlserver', 'mssql'],
+  ] as const)('gives the editor the %s dialect %s', (provider, dialect) => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(pgProfile('net-1', { provider, name: 'Net', config: { host: 'h', port: 1 } })),
+    });
+    renderDetail('net-1');
+    expect(screen.getByTestId('editor')).toHaveAttribute('data-dialect', dialect);
+  });
+
   describe('autocomplete schema', () => {
     const schemaOf = () => (editor.props as { schema: unknown }).schema;
     const setTree = (tableNames: string[]) =>
       act(() =>
         useDbTreeStore.setState({
-          trees: { 'sqlite-1': { status: 'ready', nodes: [], tableNames, databases: [], dbs: {} } },
+          trees: { 'sqlite-1': { status: 'ready', provider: 'sqlite', nodes: [], tableNames, databases: [], dbs: {} } },
         })
       );
 
@@ -165,6 +177,7 @@ describe('SqlTabDetail', () => {
           trees: {
             'mock-pg-local': {
               status: 'ready',
+              provider: 'postgres',
               nodes: [],
               tableNames: ['not-for-pg'],
               databases,
@@ -350,6 +363,7 @@ describe('SqlTabDetail', () => {
         trees: {
           'mock-pg-local': {
             status: 'ready',
+            provider: 'postgres',
             nodes: [],
             tableNames: [],
             databases,
@@ -372,6 +386,20 @@ describe('SqlTabDetail', () => {
 
       renderDetail('sqlite-1');
       expect(pickers()).toHaveLength(1);
+    });
+
+    it.each([
+      ['mysql', 'information_schema'],
+      ['mariadb', 'information_schema'],
+      ['sqlserver', 'master'],
+    ] as const)('is shown for a %s profile with its default login database %s', (provider, database) => {
+      useDbProfileStore.setState({
+        dbProfiles: toProfileMap(pgProfile('net-1', { provider, name: 'Net', config: { host: 'h', port: 1 } })),
+      });
+      renderDetail('net-1');
+
+      expect(pickers()).toHaveLength(2);
+      expect(pickers()[1]).toHaveTextContent(database);
     });
 
     it('is shown for a PostgreSQL profile with the login database selected and as the only option before the list loads', async () => {

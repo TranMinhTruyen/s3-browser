@@ -77,10 +77,15 @@ describe('databaseNodeValue / databaseOfNode', () => {
 
 describe('buildDatabaseNodes', () => {
   it('builds one node per database: ready has schemas, loading and closed have no children', () => {
-    const nodes = buildDatabaseNodes('p1', ['app', 'sales', 'hr'], {
-      app: { status: 'ready', schemas: [schema as never] },
-      sales: { status: 'loading', schemas: [] },
-    });
+    const nodes = buildDatabaseNodes(
+      'p1',
+      ['app', 'sales', 'hr'],
+      {
+        app: { status: 'ready', schemas: [schema as never] },
+        sales: { status: 'loading', schemas: [] },
+      },
+      'postgres'
+    );
 
     expect(nodes.map(n => n.label)).toEqual(['app', 'sales', 'hr']);
     expect(nodes[0].nodeProps).toMatchObject({ kind: 'database', database: 'app', state: 'ready' });
@@ -94,22 +99,45 @@ describe('buildDatabaseNodes', () => {
     expect(nodes[2].children).toBeUndefined();
   });
 
+  it.each([
+    ['mysql', true],
+    ['mariadb', true],
+    ['sqlserver', false],
+    ['postgres', false],
+  ] as const)('builds the ready database of %s %s flat', (provider, flat) => {
+    const nodes = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } }, provider);
+    const children = nodes[0].children ?? [];
+
+    expect(children.some(c => (c.nodeProps as NodeMeta).kind === 'schema')).toBe(!flat);
+    expect(children.some(c => (c.nodeProps as NodeMeta).kind === 'group')).toBe(flat);
+  });
+
   it('returns no node for no database', () => {
-    expect(buildDatabaseNodes('p1', [], {})).toEqual([]);
+    expect(buildDatabaseNodes('p1', [], {}, 'postgres')).toEqual([]);
   });
 
   it('reuses the node of the same ready entry across calls', () => {
     const entry = { status: 'ready' as const, schemas: [schema as never] };
 
-    const first = buildDatabaseNodes('p1', ['app'], { app: entry });
-    const second = buildDatabaseNodes('p1', ['app', 'hr'], { app: entry });
+    const first = buildDatabaseNodes('p1', ['app'], { app: entry }, 'postgres');
+    const second = buildDatabaseNodes('p1', ['app', 'hr'], { app: entry }, 'postgres');
 
     expect(second[0]).toBe(first[0]);
   });
 
   it('rebuilds the node when the entry is replaced, even with equal schemas', () => {
-    const first = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
-    const second = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
+    const first = buildDatabaseNodes(
+      'p1',
+      ['app'],
+      { app: { status: 'ready', schemas: [schema as never] } },
+      'postgres'
+    );
+    const second = buildDatabaseNodes(
+      'p1',
+      ['app'],
+      { app: { status: 'ready', schemas: [schema as never] } },
+      'postgres'
+    );
 
     expect(second[0]).not.toBe(first[0]);
     expect(second[0]).toEqual(first[0]);
@@ -118,8 +146,8 @@ describe('buildDatabaseNodes', () => {
   it('builds loading and closed databases fresh each time', () => {
     const dbs = { sales: { status: 'loading' as const, schemas: [] } };
 
-    const first = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
-    const second = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
+    const first = buildDatabaseNodes('p1', ['sales', 'hr'], dbs, 'postgres');
+    const second = buildDatabaseNodes('p1', ['sales', 'hr'], dbs, 'postgres');
 
     expect(second).toEqual(first);
     expect(second[0]).not.toBe(first[0]);
@@ -131,14 +159,14 @@ describe('buildDatabaseNodes', () => {
     const built: ReturnType<typeof buildDatabaseNodes>[] = [];
 
     produce(state, draft => {
-      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
+      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs, 'postgres'));
     });
     produce(state, draft => {
-      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
+      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs, 'postgres'));
     });
 
     expect(built[1][0]).toBe(built[0][0]);
-    expect(buildDatabaseNodes('p1', ['app'], { app: entry })[0]).toBe(built[0][0]);
+    expect(buildDatabaseNodes('p1', ['app'], { app: entry }, 'postgres')[0]).toBe(built[0][0]);
   });
 });
 
@@ -184,6 +212,26 @@ describe('buildTreeNodes', () => {
     expect(nodes[0].nodeProps).toEqual({ kind: 'database', database: 'app', schema: '', name: 'app', state: 'ready' });
     expect(nodes[0].children?.[0].nodeProps).toMatchObject({ kind: 'schema', name: 'main' });
     expect(nodes[0].children?.[0].value).toBe(`p1${SEP}app${SEP}main`);
+  });
+
+  it('puts the groups straight under the database in flat mode (no schema node)', () => {
+    const nodes = buildTreeNodes('p1', 'app', [schema as never], true);
+
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].nodeProps).toEqual({ kind: 'database', database: 'app', schema: '', name: 'app', state: 'ready' });
+    const groups = nodes[0].children ?? [];
+    expect(groups.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['tables', 'views', 'indexes', 'triggers']);
+    expect(groups.some(g => (g.nodeProps as NodeMeta).kind === 'schema')).toBe(false);
+    expect(groups[0].value).toBe(`p1${SEP}app${SEP}main${SEP}tables`);
+    expect(groups[0].children?.[0].nodeProps).toEqual({ kind: 'table', database: 'app', schema: 'main', name: 'a' });
+  });
+
+  it('gives a flat database with no schema no children', () => {
+    expect(buildTreeNodes('p1', 'app', [], true)[0].children).toEqual([]);
+  });
+
+  it('ignores flat for SQLite (no database)', () => {
+    expect(buildTreeNodes('p1', null, [schema as never], true)[0].nodeProps).toMatchObject({ kind: 'schema' });
   });
 
   it('treats missing lists as empty', () => {

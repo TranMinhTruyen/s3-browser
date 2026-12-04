@@ -71,7 +71,14 @@ describe('openProfile', () => {
     const pending = tree().openProfile('s1');
 
     expect(tree().opened.s1).toBe(true);
-    expect(tree().trees.s1).toEqual({ status: 'loading', nodes: [], tableNames: [], databases: [], dbs: {} });
+    expect(tree().trees.s1).toEqual({
+      status: 'loading',
+      provider: 'sqlite',
+      nodes: [],
+      tableNames: [],
+      databases: [],
+      dbs: {},
+    });
 
     call.resolve({ schemas: [mainSchema] });
     await pending;
@@ -98,7 +105,14 @@ describe('openProfile', () => {
   it('keeps a failed load as an error with no nodes, and does not reload it without retryOnError', async () => {
     callIPCMock.mockResolvedValueOnce(null);
     await tree().openProfile('s1');
-    expect(tree().trees.s1).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
+    expect(tree().trees.s1).toEqual({
+      status: 'error',
+      provider: 'sqlite',
+      nodes: [],
+      tableNames: [],
+      databases: [],
+      dbs: {},
+    });
 
     await tree().openProfile('s1');
     expect(callIPCMock).toHaveBeenCalledTimes(1);
@@ -368,7 +382,14 @@ describe('PostgreSQL tree', () => {
   it('shows an error without nodes when ListDatabases fails, and retries only with retryOnError', async () => {
     route({ list: () => null });
     await tree().openProfile('pg');
-    expect(tree().trees.pg).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
+    expect(tree().trees.pg).toEqual({
+      status: 'error',
+      provider: 'postgres',
+      nodes: [],
+      tableNames: [],
+      databases: [],
+      dbs: {},
+    });
     expect(callsOf(OpenDatabase)).toHaveLength(0);
 
     await tree().openProfile('pg');
@@ -732,5 +753,78 @@ describe('PostgreSQL tree', () => {
 
       expect(held.signal?.aborted).toBe(false);
     });
+  });
+});
+
+describe('MySQL, MariaDB and SQL Server trees', () => {
+  const schemaOf = (name: string) => ({ name, tables: ['orders'], views: [], indexes: [], triggers: [] });
+  const kindsOf = (children: { nodeProps?: unknown }[] | undefined) =>
+    (children ?? []).map(c => (c.nodeProps as { kind: string }).kind);
+
+  const connect = async (provider: 'mysql' | 'mariadb' | 'sqlserver', database: string, schema: string) => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('db', { provider, isConnected: true, config: { host: 'h', port: 1, database, username: 'u' } })
+      ),
+    });
+    callIPCMock.mockImplementation(((binding: unknown) =>
+      Promise.resolve(
+        binding === ListDatabases
+          ? { databases: ['other', 'sales'] }
+          : binding === GetSchemaTree
+            ? { schemas: [schemaOf(schema)] }
+            : true
+      )) as never);
+    await tree().openProfile('db');
+    await vi.waitFor(() => expect(tree().trees.db?.status).toBe('ready'));
+    await vi.waitFor(() => expect(Object.values(tree().trees.db?.dbs ?? {})[0]?.status).toBe('ready'));
+  };
+
+  it.each(['mysql', 'mariadb'] as const)(
+    'keeps the provider on the tree and puts the groups under the database for %s',
+    async provider => {
+      await connect(provider, 'sales', 'sales');
+
+      expect(tree().trees.db?.provider).toBe(provider);
+      const database = tree().trees.db?.nodes.find(n => n.label === 'sales');
+      expect(kindsOf(database?.children)).toEqual(['group', 'group', 'group', 'group']);
+      expect(tree().trees.db?.nodes.find(n => n.label === 'other')?.children).toBeUndefined();
+    }
+  );
+
+  it('opens information_schema when a MySQL profile has no database', async () => {
+    await connect('mysql', '', 'information_schema');
+
+    expect(tree().trees.db?.databases).toEqual(['information_schema', 'other', 'sales']);
+    expect(tree().trees.db?.dbs.information_schema?.status).toBe('ready');
+    expect(callIPCMock).toHaveBeenCalledWith(OpenDatabase, [{ profileId: 'db', database: 'information_schema' }], {
+      signal: expect.any(AbortSignal),
+      scope: `dbTree/load/db${SEP}information_schema`,
+    });
+  });
+
+  it('keeps database -> schema -> groups for SQL Server and opens master when empty', async () => {
+    await connect('sqlserver', '', 'dbo');
+
+    expect(tree().trees.db?.provider).toBe('sqlserver');
+    expect(tree().trees.db?.dbs.master?.status).toBe('ready');
+    const database = tree().trees.db?.nodes.find(n => n.label === 'master');
+    expect(kindsOf(database?.children)).toEqual(['schema']);
+    expect(kindsOf(database?.children?.[0].children)).toEqual(['group', 'group', 'group', 'group']);
+  });
+
+  it('keeps the provider across a refresh', async () => {
+    await connect('mysql', 'sales', 'sales');
+    await tree().refreshProfile('db');
+    await vi.waitFor(() => expect(tree().trees.db?.status).toBe('ready'));
+    await vi.waitFor(() => expect(tree().trees.db?.dbs.sales?.status).toBe('ready'));
+
+    expect(tree().trees.db?.provider).toBe('mysql');
+    expect(kindsOf(tree().trees.db?.nodes.find(n => n.label === 'sales')?.children)).toEqual([
+      'group',
+      'group',
+      'group',
+      'group',
+    ]);
   });
 });

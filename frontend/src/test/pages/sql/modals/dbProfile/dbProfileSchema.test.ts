@@ -4,7 +4,9 @@ import {
   CA_FILE_MODES,
   createDbProfileSchema,
   type DbProfileForm,
+  DEFAULT_PORTS,
   getDefaultDbProfileForm,
+  PROVIDERS,
   SSL_MODES,
   toDbProfileInput,
   toFormValues,
@@ -57,6 +59,16 @@ describe('CA_FILE_MODES', () => {
   });
 });
 
+describe('PROVIDERS / DEFAULT_PORTS', () => {
+  it('lists the providers in display order', () => {
+    expect(PROVIDERS).toEqual(['postgres', 'mysql', 'mariadb', 'sqlserver', 'sqlite']);
+  });
+
+  it('gives each network provider its default port', () => {
+    expect(DEFAULT_PORTS).toEqual({ postgres: 5432, mysql: 3306, mariadb: 3306, sqlserver: 1433 });
+  });
+});
+
 describe('createDbProfileSchema', () => {
   it('accepts a complete PostgreSQL form', () => {
     expect(errors(pg())).toEqual({});
@@ -90,6 +102,18 @@ describe('createDbProfileSchema', () => {
   it('does not require the database for PostgreSQL', () => {
     expect(errors(pg({ database: '' }))).toEqual({});
     expect(errors(pg({ database: '   ' }))).toEqual({});
+  });
+
+  it.each(['mysql', 'mariadb', 'sqlserver'] as const)(
+    'accepts a complete %s form and requires host and username',
+    provider => {
+      expect(errors(pg({ provider }))).toEqual({});
+      expect(errors(pg({ provider, host: ' ', username: '' }))).toEqual({ host: 'V000001', username: 'V000001' });
+    }
+  );
+
+  it('rejects an unknown provider', () => {
+    expect(Object.keys(errors(pg({ provider: 'oracle' as never })))).toContain('provider');
   });
 
   it('requires the file path for SQLite and ignores the PostgreSQL fields', () => {
@@ -144,6 +168,22 @@ describe('toFormValues', () => {
     });
   });
 
+  it.each([
+    ['mysql', 3306],
+    ['mariadb', 3306],
+    ['sqlserver', 1433],
+    ['postgres', 5432],
+  ] as const)('uses the default port of %s when the profile has none', (provider, port) => {
+    expect(toFormValues({ ...saved, provider, config: { host: 'h' } }).port).toBe(port);
+  });
+
+  it('keeps the saved port of a MySQL profile', () => {
+    expect(toFormValues({ ...saved, provider: 'mysql', config: { host: 'h', port: 13306 } })).toMatchObject({
+      provider: 'mysql',
+      port: 13306,
+    });
+  });
+
   it('reads the CA file of the profile', () => {
     expect(toFormValues({ ...saved, config: { ...saved.config, caFile: 'C:/ca.pem' } }).caFile).toBe('C:/ca.pem');
   });
@@ -195,6 +235,27 @@ describe('toDbProfileInput', () => {
       config: { host: 'h', port: 6543, database: 'd', username: 'u', sslMode: 'verify-full', caFile: '' },
       secret: ' pw ',
     });
+  });
+
+  it('sends a MySQL profile through the network branch', () => {
+    const input = toDbProfileInput(
+      pg({ provider: 'mysql', port: 3306, password: 'pw', filePath: 'leftover.db' }),
+      'id4'
+    );
+    expect(input).toEqual({
+      id: 'id4',
+      name: 'Main',
+      color: DEFAULT_PROFILE_COLOR,
+      provider: 'mysql',
+      config: { host: 'localhost', port: 3306, database: 'app', username: 'me', sslMode: 'prefer', caFile: '' },
+      secret: 'pw',
+    });
+  });
+
+  it.each(['mariadb', 'sqlserver'] as const)('keeps the provider %s and sends a secret', provider => {
+    const input = toDbProfileInput(pg({ provider }));
+    expect(input.provider).toBe(provider);
+    expect(input.secret).toBe('');
   });
 
   it.each(['verify-ca', 'verify-full'] as const)('sends the trimmed CA file for %s', sslMode => {

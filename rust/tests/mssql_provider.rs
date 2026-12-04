@@ -102,6 +102,8 @@ fn open_installs_ring_itself_and_never_panics_building_tls() {
             // Ngay sau lần `open` đầu tiên provider mặc định phải là `ring`: so tập nhóm trao đổi
             // khoá (aws-lc-rs có thêm nhóm hậu lượng tử nên khác `ring`).
             let installed = rustls::crypto::CryptoProvider::get_default().expect("open phải cài");
+            // rustls 0.23.48 đánh dấu `ring::default_provider` deprecated (thiếu hậu lượng tử); dự án chủ ý giữ `ring`.
+            #[allow(deprecated)]
             let ring = rustls::crypto::ring::default_provider();
             let names = |p: &rustls::crypto::CryptoProvider| {
                 p.kx_groups

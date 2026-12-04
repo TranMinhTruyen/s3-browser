@@ -25,12 +25,9 @@ var errUnsupported = errors.New("unsupported provider")
 // errDbNotOpen cho biết database chưa được mở trên hồ sơ đã kết nối.
 var errDbNotOpen = errors.New("database is not open")
 
-// defaultPgDatabase là database đăng nhập của postgres khi hồ sơ để trống ô database.
-const defaultPgDatabase = "postgres"
-
 // mainConn là kết nối của hồ sơ đã kết nối, dùng cho cây đối tượng và thông tin bảng. params lưu dữ liệu cần thiết
 // để mở thêm kết nối (tab, database khác) cùng một đích.
-// dbs (chỉ postgres) là các database đang mở trên cây → id kết nối; database đăng nhập dùng chung kết nối chính.
+// dbs (không phải SQLite) là các database đang mở trên cây → id kết nối; database đăng nhập dùng chung kết nối chính.
 // Chỉ đọc và ghi dbs khi đang giữ submoduleConnMng.mu.
 type mainConn struct {
 	connId uint64
@@ -129,13 +126,13 @@ func (m *submoduleConnMng) profileParams(profile sqlc.DbProfile) (openParams, er
 	switch profile.Provider {
 	case providerSqlite:
 		return openParams{Driver: providerSqlite, Path: cfg.FilePath, ReadOnly: cfg.ReadOnly}, nil
-	case providerPostgres:
+	case providerPostgres, providerMysql, providerMariadb, providerSqlserver:
 		p := openParams{
-			Driver: providerPostgres, Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
+			Driver: profile.Provider, Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
 			Tls: &tlsParams{Mode: cfg.SslMode, CaFile: cfg.CaFile},
 		}
 		if p.Database == "" {
-			p.Database = defaultPgDatabase
+			p.Database = defaultDatabases[profile.Provider]
 		}
 		if p.Tls.Mode == "" {
 			p.Tls.Mode = defaultSslMode
@@ -167,7 +164,7 @@ type tableInfoParams struct {
 	Table  string `json:"table"`
 }
 
-// open mở kết nối đến file SQLite hoặc database postgres. Lỗi mở kết nối postgres được bọc thành openError.
+// open mở kết nối đến file SQLite hoặc database trên server. Lỗi mở kết nối mạng được bọc thành openError.
 func (m *submoduleConnMng) open(ctx context.Context, p openParams) (uint64, error) {
 	res, err := callNative[connIdResult](ctx, m.native, "open", p)
 	var native *nativeError
@@ -228,7 +225,7 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
 	_, raced := m.mains[profileId]
 	if !raced {
 		main := mainConn{connId: connId, params: p}
-		if p.Driver == providerPostgres {
+		if multiDatabase(p.Driver) {
 			main.dbs = map[string]uint64{p.Database: connId}
 		}
 		m.mains[profileId] = main
@@ -356,9 +353,9 @@ func (m *submoduleConnMng) tabOf(tabId string) (tabConn, bool) {
 	return tab, ok
 }
 
-// dbName trả tên database của yêu cầu: SQLite không có database; postgres rỗng = database đăng nhập.
+// dbName trả tên database của yêu cầu: SQLite không có database; server rỗng = database đăng nhập.
 func dbName(main mainConn, database string) string {
-	if main.params.Driver != providerPostgres {
+	if !multiDatabase(main.params.Driver) {
 		return ""
 	}
 	if database == "" {
@@ -391,7 +388,7 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
 	m.mu.Unlock()
 
 	params := main.params
-	if params.Driver == providerPostgres {
+	if multiDatabase(params.Driver) {
 		params.Database = db
 	}
 	connId, err := m.open(ctx, params)
@@ -442,7 +439,7 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
 }
 
 // dbConnOf trả id kết nối và tên database đã chuẩn hoá (dùng cho thông báo lỗi) của database đã mở trên cây:
-// SQLite là kết nối chính, postgres tra theo tên database.
+// SQLite là kết nối chính, server tra theo tên database.
 func (m *submoduleConnMng) dbConnOf(profileId, database string) (uint64, string, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -450,7 +447,7 @@ func (m *submoduleConnMng) dbConnOf(profileId, database string) (uint64, string,
 	if !ok {
 		return 0, "", errNotConnected
 	}
-	if main.params.Driver != providerPostgres {
+	if !multiDatabase(main.params.Driver) {
 		return main.connId, database, nil
 	}
 	db := dbName(main, database)
@@ -524,7 +521,7 @@ func (m *submoduleConnMng) tableInfo(
 	return output
 }
 
-// listDatabases liệt kê database trên server của hồ sơ postgres đã kết nối.
+// listDatabases liệt kê database trên server của hồ sơ server đã kết nối.
 func (m *submoduleConnMng) listDatabases(
 	ctx context.Context,
 	profileId string,
@@ -535,7 +532,7 @@ func (m *submoduleConnMng) listDatabases(
 	if !ok {
 		return output.ThrowError(m.notConnectedMessage(profileId))
 	}
-	if main.params.Driver != providerPostgres {
+	if !multiDatabase(main.params.Driver) {
 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE001, errUnsupported.Error()))
 	}
 
@@ -551,7 +548,7 @@ func (m *submoduleConnMng) listDatabases(
 	return output
 }
 
-// openDatabase mở kết nối riêng tới database của hồ sơ postgres; database đã mở thì không làm gì.
+// openDatabase mở kết nối riêng tới database của hồ sơ server; database đã mở thì không làm gì.
 // Database đăng nhập dùng lại kết nối chính.
 func (m *submoduleConnMng) openDatabase(ctx context.Context, profileId, database string) models.Output[bool] {
 	output := models.NewOutput[bool]()
@@ -560,7 +557,7 @@ func (m *submoduleConnMng) openDatabase(ctx context.Context, profileId, database
 	if !ok {
 		return output.ThrowError(m.notConnectedMessage(profileId))
 	}
-	if main.params.Driver != providerPostgres {
+	if !multiDatabase(main.params.Driver) {
 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE001, errUnsupported.Error()))
 	}
 	db := dbName(main, database)
@@ -624,7 +621,7 @@ func (m *submoduleConnMng) openDatabase(ctx context.Context, profileId, database
 }
 
 // closeDatabase đóng kết nối của database và mọi kết nối tab đang dùng database đó. Kết nối chính (database đăng nhập)
-// vẫn được giữ tới khi ngắt kết nối hồ sơ. Hồ sơ chưa kết nối hoặc không phải postgres thì không làm gì.
+// vẫn được giữ tới khi ngắt kết nối hồ sơ. Hồ sơ chưa kết nối hoặc là SQLite thì không làm gì.
 func (m *submoduleConnMng) closeDatabase(profileId, database string) models.Output[bool] {
 	output := models.NewOutput[bool]()
 	output.Body = true
@@ -632,7 +629,7 @@ func (m *submoduleConnMng) closeDatabase(profileId, database string) models.Outp
 	var ids []uint64
 	m.mu.Lock()
 	main, ok := m.mains[profileId]
-	if !ok || main.params.Driver != providerPostgres {
+	if !ok || !multiDatabase(main.params.Driver) {
 		m.mu.Unlock()
 		return output
 	}

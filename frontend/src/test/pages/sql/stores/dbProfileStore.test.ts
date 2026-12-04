@@ -10,8 +10,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 import {
   type DbProfile,
+  DEFAULT_DATABASE,
+  isMultiDatabase,
   loginDatabase,
   PROVIDER_LABEL_KEY,
+  type Provider,
   selectProfileNames,
   useDbProfileStore,
 } from '@/pages/sql/stores/dbProfileStore';
@@ -57,7 +60,13 @@ describe('dbProfileStore', () => {
   });
 
   it('maps the provider to its i18n key', () => {
-    expect(PROVIDER_LABEL_KEY).toEqual({ sqlite: 'sqlite', postgres: 'postgresql' });
+    expect(PROVIDER_LABEL_KEY).toEqual({
+      sqlite: 'sqlite',
+      postgres: 'postgresql',
+      mysql: 'mysql',
+      mariadb: 'mariadb',
+      sqlserver: 'sqlserver',
+    });
   });
 
   it.each([
@@ -468,6 +477,37 @@ describe('loginDatabase', () => {
   ])('gives %s', (_n, database, expected) => {
     const base = pgProfile('pg-1');
     expect(loginDatabase({ ...base, config: { ...base.config, database } })).toBe(expected);
+  });
+});
+
+describe('loginDatabase per provider', () => {
+  it.each([
+    ['postgres', 'postgres'],
+    ['mysql', 'information_schema'],
+    ['mariadb', 'information_schema'],
+    ['sqlserver', 'master'],
+    ['sqlite', ''],
+  ] as const)('falls back to the default of %s when the database is empty', (provider, expected) => {
+    const base = pgProfile('p');
+    expect(loginDatabase({ ...base, provider, config: { ...base.config, database: '' } })).toBe(expected);
+    expect(DEFAULT_DATABASE[provider]).toBe(expected);
+  });
+
+  it.each(['postgres', 'mysql', 'mariadb', 'sqlserver'] as const)('keeps the configured database of %s', provider => {
+    const base = pgProfile('p');
+    expect(loginDatabase({ ...base, provider, config: { ...base.config, database: 'app' } })).toBe('app');
+  });
+});
+
+describe('isMultiDatabase', () => {
+  it.each([
+    ['postgres', true],
+    ['mysql', true],
+    ['mariadb', true],
+    ['sqlserver', true],
+    ['sqlite', false],
+  ] as [Provider, boolean][])('%s -> %s', (provider, expected) => {
+    expect(isMultiDatabase(provider)).toBe(expected);
   });
 });
 
