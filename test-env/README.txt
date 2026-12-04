@@ -49,13 +49,30 @@ Mở terminal trong thư mục này:
 
   Lệnh trên tương đương ba bước:
   sh scripts/test-env.sh certs     # một lần: cert cho MinIO TLS, mTLS và 6 DB (mục 5, 7)
-  docker compose up -d --wait      # mọi service; lần đầu kéo ~7 GB image, mất vài phút
+  docker compose --profile "*" up -d --wait   # mọi service; lần đầu kéo ~7 GB image, mất vài phút
   sh scripts/test-env.sh seed      # dữ liệu mẫu, bỏ qua DB đã có (khoảng 10 giây)
 
-  Lệnh trả về khi mọi server healthy và 3 container init đã chạy xong (service "ready" chờ chúng, log:
+  Lệnh trả về khi mọi server healthy và các container init đã chạy xong (service "ready" chờ chúng, log:
   "S3Browser test environment is ready."). Docker cần >= 2 GB RAM trống cho SQL Server.
 
-  Chỉ bật một phần: ghi tên service, các service nó phụ thuộc tự bật theo.
+  Chỉ bật nhóm cần dùng (tiết kiệm đĩa và RAM): mỗi service thuộc một nhóm (profile của compose), image của nhóm
+  không bật thì không tải.
+    Nhóm   Service                                         Image (ước lượng)
+    s3     minio, openldap, floci + 2 init (mục 3, 4)      ~1,8 GB
+    oidc   keycloak, minio-tls + init (mục 5)              ~0,9 GB
+    db     mysql, mariadb, postgres, mongo, redis (mục 7)  ~3,7 GB
+    mssql  SQL Server (mục 7)                              ~2,2 GB, cần >= 2 GB RAM
+  Ghi nhóm sau `up`, không ghi thì bật mọi nhóm:
+    sh scripts/test-env.sh up db             5 DB, không SQL Server
+    sh scripts/test-env.sh up db mssql       đủ 6 DB (test Rust, db-bench)
+    sh scripts/test-env.sh up s3             MinIO + LDAP + Floci
+  Lệnh compose tương ứng: `docker compose --profile db --profile mssql up -d --wait`.
+  stop, down, rm không kèm --profile chỉ thấy service không thuộc nhóm nào, tức là không làm gì: luôn thêm
+  --profile "*" (mục 8). `docker compose ps` vẫn liệt kê container đang chạy.
+  Giải phóng RAM mà không phải tải lại image: `docker compose --profile "*" down` (giữ image và volume). Đừng dùng
+  `docker image prune -a` / `docker system prune -a` khi còn cần test: lệnh đó xoá image test, lần sau phải tải lại.
+
+  Chỉ bật vài service: ghi tên service (không cần --profile), các service nó phụ thuộc tự bật theo.
     docker compose up -d minio-init                          MinIO + LDAP (mục 3)
     docker compose up -d floci-init                          Floci (mục 4)
     docker compose up -d minio-tls-init                      Keycloak + MinIO TLS (mục 5)
@@ -136,7 +153,7 @@ Chạy trong thư mục này. Keycloak có healthcheck, MinIO TLS chờ Keycloak
       mã hoá kiểu cũ, app phải từ chối). Mật khẩu của hai key mã hoá: ClientKey#2026.
       CN của cert client là "readwrite": MinIO lấy CN làm tên policy. Cùng lệnh này sinh cert cho 6 DB (mục 7).
       Chạy lại sẽ sinh CA mới: container đang chạy giữ file cũ, phải tạo lại bằng
-      `docker compose up -d --wait --force-recreate`.
+      `docker compose --profile "*" up -d --wait --force-recreate` (hoặc chỉ nhóm đang chạy, ví dụ --profile db).
 
   (b) Keycloak + MinIO TLS (Keycloak tự bật trước, MinIO TLS chờ nó healthy):
         docker compose up -d minio-tls-init
@@ -192,7 +209,7 @@ mới làm Endpoint trong app.
 
 Dùng cho test tích hợp, bài đo hiệu năng của driver Rust (rust/) và thử chế độ SQL bằng tay. Image ghim tag patch để
 số đo lặp lại được: mysql:8.4.13, mariadb:11.4.13, postgres:17.12, mssql/server:2022-CU28-ubuntu-22.04, mongo:8.0.38,
-redis:7.4.12. Dựng: mục 2 (`up` bật cả 6 DB; chỉ vài DB: `docker compose up -d --wait mysql postgres`). Cert server
+redis:7.4.12. Dựng: mục 2 (`up db mssql` bật cả 6 DB; chỉ vài DB: `docker compose up -d --wait mysql postgres`). Cert server
 dùng chung ở certs/db/ (SAN: localhost, 127.0.0.1, ::1, tên service), CA là certs/ca.pem (mục 5a).
 
   Các cổng DB chỉ mở trên loopback (127.0.0.1), máy khác trong mạng không kết nối được.
@@ -213,7 +230,12 @@ dùng chung ở certs/db/ (SAN: localhost, 127.0.0.1, ::1, tên service), CA là
   Redis chạy cổng thường 6379 và cổng TLS 6380 song song.
 
   Yêu cầu: SQL Server cần >= 2 GB RAM trống cho Docker (đã giới hạn MSSQL_MEMORY_LIMIT_MB=2048, thực đo ~0,7 GB
-  khi rảnh); image chỉ có x86_64. Cả 6 DB rảnh dùng khoảng 1,4 GB RAM.
+  khi rảnh); image chỉ có x86_64. Cả 6 DB rảnh dùng khoảng 1,4 GB RAM (đo trước khi thu nhỏ cấu hình bên dưới).
+  SQL Server thuộc nhóm riêng mssql (mục 2): `up db` không bật nó.
+
+  Cấu hình nhỏ cho máy dev (từ 2026-12-04): MySQL tắt performance_schema và binlog, buffer pool 64 MB, redo log 8 MB;
+  MariaDB buffer pool 64 MB, log 16 MB; MongoDB cache WiredTiger 0,25 GB, tắt FTDC (diagnostic.data). Số benchmark
+  đo trước ngày này dùng cấu hình mặc định nên không so trực tiếp được.
 
   Test Rust (trong rust/): khi các DB đang chạy, `cargo test --target x86_64-pc-windows-msvc` tự nối vào các cổng trên;
   DB không chạy hoặc chưa sinh cert thì test in `SKIP ...` rồi bỏ qua.
@@ -274,13 +296,14 @@ dùng chung ở certs/db/ (SAN: localhost, 127.0.0.1, ::1, tên service), CA là
     docker start -a s3b-test-floci-init
     docker start -a s3b-test-minio-tls-init
 
+  Lệnh dưới đây có --profile "*" để thấy mọi service (mục 2); thiếu nó thì compose không dừng/xoá gì.
   Dừng nhưng giữ dữ liệu (một phần: thêm tên service, ví dụ `docker compose stop minio openldap floci`):
-    docker compose stop
-  Xoá container, giữ dữ liệu (giải phóng RAM; `sh scripts/test-env.sh up` dựng lại):
-    docker compose down
+    docker compose --profile "*" stop
+  Xoá container, giữ image và dữ liệu (giải phóng RAM; `sh scripts/test-env.sh up` dựng lại):
+    docker compose --profile "*" down
 
   Xoá hết (container, network, dữ liệu của mọi service):
-    docker compose down -v
+    docker compose --profile "*" down -v
   Xoá thêm generated/ (Floci sinh access key mới ở lần dựng sau, seed tạo lại demo.sqlite), 2 file ~/.aws/floci-*
   nếu đã copy, và certs/ nếu muốn làm lại từ đầu.
 

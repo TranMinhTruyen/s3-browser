@@ -2,8 +2,9 @@
 # Một script cho môi trường test (test-env/README.txt). Dùng POSIX sh để chạy được trong image MinIO
 # (sh + mc, không có grep) và image aws-cli. Có thể chạy lại an toàn từng bước.
 #
-#   sh scripts/test-env.sh up      trên máy chủ: chạy mọi thứ bằng một lệnh (tạo cert nếu thiếu, rồi chạy mọi container:
-#                                  máy chủ S3 và 6 database; kết thúc khi tất cả đều khỏe và đã khởi tạo)
+#   sh scripts/test-env.sh up [nhóm...]  trên máy chủ: chạy bằng một lệnh (tạo cert nếu thiếu, rồi chạy container của
+#                                  các nhóm s3, oidc, db, mssql; không ghi nhóm thì chạy mọi nhóm; kết thúc khi tất cả đều
+#                                  khỏe và đã khởi tạo). Ví dụ: `up db` (5 DB, không SQL Server), `up s3 db mssql`
 #   sh scripts/test-env.sh certs   trên máy chủ (Git Bash, macOS, Linux; cần openssl): tạo chứng chỉ TLS trong certs/
 #   sh scripts/test-env.sh seed    trên máy chủ: nạp database mẫu "demo" vào các container database đang chạy và tạo
 #                                  generated/demo.sqlite (db/seed/)
@@ -16,13 +17,25 @@ set -e
 ENV_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 # ---------------------------------------------------------------------------------------------------- up
+# up [nhóm...]: nhóm là profile trong docker-compose.yml (s3, oidc, db, mssql); không ghi nhóm thì chạy mọi nhóm.
 up() {
   cd "$ENV_DIR"
+  [ $# -eq 0 ] && set -- "*"
+  profiles=""
+  for g in "$@"; do
+    case "$g" in
+      s3 | oidc | db | mssql | "*") profiles="$profiles --profile $g" ;;
+      *) echo "Unknown group: $g (s3, oidc, db, mssql)" >&2; exit 2 ;;
+    esac
+  done
   # Dùng subshell vì lệnh tạo cert đổi thư mục. Giữ chứng chỉ nếu đã có (tạo lại sẽ cần dựng lại
   # các container đang chạy, xem phần certs bên dưới).
   [ -f certs/ca.pem ] && [ -f certs/db/server.pem ] || (certs)
-  # Lần chạy đầu tải khoảng 7 GB image; SQL Server cần Docker còn trống ít nhất 2 GB RAM.
-  docker compose up -d --wait
+  # Lần chạy đầu tải khoảng 7 GB image nếu chạy mọi nhóm; SQL Server cần Docker còn trống ít nhất 2 GB RAM.
+  # $profiles không bọc nháy để tách thành nhiều đối số; set -f để "*" không bị mở rộng thành tên file.
+  set -f
+  docker compose $profiles up -d --wait
+  set +f
   seed
   echo "Test environment is up: docker compose ps (in test-env). Profiles to create in the app: test-profiles.txt"
 }
@@ -95,7 +108,7 @@ seed() {
 # certs/db/                       chứng chỉ máy chủ dùng chung cho 6 database test: server.crt, server.key (RSA 2048),
 #                                 server.pem (key + cert, dùng cho MongoDB), ca.pem (bản sao).
 #                                 SAN: localhost, 127.0.0.1, ::1 và tên các service.
-# Chạy lại để thay toàn bộ file (container đang chạy vẫn giữ file cũ: `docker compose up -d --force-recreate`).
+# Chạy lại để thay toàn bộ file (container đang chạy vẫn giữ file cũ: `docker compose --profile "*" up -d --force-recreate`).
 certs() {
   export MSYS_NO_PATHCONV=1 # Git Bash would turn the "/CN=..." subjects into Windows paths
   KEY_PASSWORD='ClientKey#2026'
@@ -300,14 +313,14 @@ floci() {
 }
 
 case "$1" in
-  up) up ;;
+  up) shift; up "$@" ;;
   certs) certs ;;
   seed) seed ;;
   minio) minio ;;
   minio-tls) minio_tls ;;
   floci) floci ;;
   *)
-    echo "Usage: sh scripts/test-env.sh up | certs | seed | minio | minio-tls | floci" >&2
+    echo "Usage: sh scripts/test-env.sh up [s3|oidc|db|mssql...] | certs | seed | minio | minio-tls | floci" >&2
     exit 2
     ;;
 esac

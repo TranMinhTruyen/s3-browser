@@ -5,13 +5,17 @@
 #   DB:  mysql, mariadb, postgres, mssql, mongo, redis (driver Rust: test, benchmark, chế độ SQL)
 #
 # Chạy trong thư mục này (README.txt):
-#   sh scripts/test-env.sh up                       chạy mọi thứ bằng một lệnh (tạo chứng chỉ nếu thiếu rồi làm bước 2)
+#   sh scripts/test-env.sh up [nhóm...]             chạy bằng một lệnh (tạo chứng chỉ nếu thiếu rồi làm bước 2); không ghi
+#                                                   nhóm thì chạy mọi nhóm, ví dụ `up db` chỉ chạy 5 DB (không SQL Server)
+# Mỗi service thuộc một nhóm (profile) để chỉ tải image và chạy phần cần dùng:
+#   s3     minio, openldap, floci (+ init)          oidc   keycloak, minio-tls (+ init)
+#   db     mysql, mariadb, postgres, mongo, redis   mssql  SQL Server (image 2,2 GB, cần >= 2 GB RAM)
 # hoặc chạy từng bước:
 #   1) sh scripts/test-env.sh certs                 tạo chứng chỉ TLS trong certs/ (cần openssl), chỉ cần làm một lần
-#   2) docker compose up -d --wait                  chạy mọi thứ (lần đầu tải khoảng 7 GB; SQL Server cần trống >= 2 GB RAM)
-#      docker compose up -d --wait minio-init       chỉ chạy một số service: chỉ định service cần chạy, dependency cũng được khởi động
-#   Dừng và giữ dữ liệu:       docker compose stop
-#   Xóa toàn bộ:               docker compose down -v
+#   2) docker compose --profile "*" up -d --wait    chạy mọi thứ (lần đầu tải khoảng 7 GB); một nhóm: --profile db
+#      docker compose up -d --wait mysql            chỉ định tên service thì không cần --profile, dependency cũng được khởi động
+#   Dừng và giữ dữ liệu:       docker compose --profile "*" stop
+#   Xóa toàn bộ:               docker compose --profile "*" down -v
 # Có thể đổi cổng bằng biến môi trường (README.txt mục 6); giá trị DB cũng có trong db/db.env và các giá trị mặc định
 # bên dưới phải khớp (test Rust và benchmark đọc db/db.env).
 # Tag phiên bản patch của image database được ghim để số liệu benchmark có thể so sánh.
@@ -23,6 +27,7 @@ x-minio-image: &minio-image pgsty/minio:RELEASE.2026-08-04T00-00-00Z
 services:
   # ---------------------------------------------------------------- S3: MinIO + LDAP
   minio:
+    profiles: [s3]
     image: *minio-image
     container_name: s3b-test-minio
     command: server --address :10000 --console-address :10001 /data
@@ -43,6 +48,7 @@ services:
     restart: unless-stopped
 
   openldap:
+    profiles: [s3]
     image: osixia/openldap:1.5.0
     container_name: s3b-test-openldap
     # --copy-service cho phép container nạp LDIF được mount trong lần khởi động đầu tiên.
@@ -61,6 +67,7 @@ services:
 
   # Chạy một lần: bật LDAP trên MinIO, gắn policy, tạo access key và bucket ẩn danh.
   minio-init:
+    profiles: [s3]
     # Image máy chủ đã có sẵn mc nên không cần image bổ sung.
     image: *minio-image
     container_name: s3b-test-minio-init
@@ -79,6 +86,7 @@ services:
 
   # ---------------------------------------------------------------- S3: Floci (trình giả lập AWS)
   floci:
+    profiles: [s3]
     image: floci/floci:latest
     container_name: s3b-test-floci
     ports:
@@ -95,6 +103,7 @@ services:
 
   # Chạy một lần: tạo user, role, policy IAM, bucket và file profile AWS CLI trong ./generated.
   floci-init:
+    profiles: [s3]
     image: amazon/aws-cli:2.15.41
     container_name: s3b-test-floci-init
     depends_on:
@@ -113,6 +122,7 @@ services:
 
   # ---------------------------------------------------------------- S3: Keycloak + MinIO TLS (OIDC, mTLS)
   keycloak:
+    profiles: [oidc]
     image: quay.io/keycloak/keycloak:26.0
     container_name: s3b-test-keycloak
     command: start-dev --import-realm
@@ -144,6 +154,7 @@ services:
     restart: unless-stopped
 
   minio-tls:
+    profiles: [oidc]
     image: *minio-image
     container_name: s3b-test-minio-tls
     command: server --address :10000 --console-address :10001 --certs-dir /certs /data
@@ -177,6 +188,7 @@ services:
 
   # Chạy một lần: tạo bucket để các profile OIDC và Certificate duyệt.
   minio-tls-init:
+    profiles: [oidc]
     image: *minio-image
     container_name: s3b-test-minio-tls-init
     depends_on:
@@ -191,10 +203,20 @@ services:
     restart: "no"
 
   # ---------------------------------------------------------------- Database (TLS tùy chọn trên mọi máy chủ)
+  # Cấu hình nhỏ cho máy dev (giảm RAM và dung lượng volume, dữ liệu test chỉ vài trăm MB): buffer/cache nhỏ, tắt
+  # performance_schema, binlog và FTDC của MongoDB. Số benchmark trước 2026-12-04 đo với cấu hình mặc định.
   mysql:
+    profiles: [db]
     image: mysql:8.4.13
     container_name: s3b-test-mysql
-    command: --ssl-ca=/certs/ca.pem --ssl-cert=/certs/server.crt --ssl-key=/certs/server.key
+    command:
+      - --ssl-ca=/certs/ca.pem
+      - --ssl-cert=/certs/server.crt
+      - --ssl-key=/certs/server.key
+      - --performance-schema=OFF
+      - --disable-log-bin
+      - --innodb-buffer-pool-size=64M
+      - --innodb-redo-log-capacity=8M
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-S3bTest2026}
       MYSQL_DATABASE: ${DB_NAME:-s3b}
@@ -214,9 +236,16 @@ services:
     restart: unless-stopped
 
   mariadb:
+    profiles: [db]
     image: mariadb:11.4.13
     container_name: s3b-test-mariadb
-    command: --ssl-ca=/certs/ca.pem --ssl-cert=/certs/server.crt --ssl-key=/certs/server.key
+    # MariaDB mặc định đã tắt performance_schema và binlog.
+    command:
+      - --ssl-ca=/certs/ca.pem
+      - --ssl-cert=/certs/server.crt
+      - --ssl-key=/certs/server.key
+      - --innodb-buffer-pool-size=64M
+      - --innodb-log-file-size=16M
     environment:
       MARIADB_ROOT_PASSWORD: ${DB_PASSWORD:-S3bTest2026}
       MARIADB_DATABASE: ${DB_NAME:-s3b}
@@ -235,6 +264,7 @@ services:
     restart: unless-stopped
 
   postgres:
+    profiles: [db]
     image: postgres:17.12
     container_name: s3b-test-postgres
     # PostgreSQL từ chối key không có quyền 0600 hoặc không thuộc postgres; bind mount từ Windows
@@ -266,6 +296,7 @@ services:
     restart: unless-stopped
 
   mssql:
+    profiles: [mssql]
     image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
     container_name: s3b-test-mssql
     environment:
@@ -288,10 +319,13 @@ services:
     restart: unless-stopped
 
   mongo:
+    profiles: [db]
     image: mongo:8.0.38
     container_name: s3b-test-mongo
-    # allowTLS: chấp nhận cả kết nối thường lẫn TLS.
-    command: ["mongod", "--tlsMode", "allowTLS", "--tlsCertificateKeyFile", "/certs/server.pem", "--tlsCAFile", "/certs/ca.pem", "--tlsAllowConnectionsWithoutCertificates"]
+    # allowTLS: chấp nhận cả kết nối thường lẫn TLS. Cache WiredTiger mặc định là 50% RAM máy, FTDC
+    # (diagnostic.data) chiếm tới 200 MB đĩa nên giới hạn cache và tắt FTDC.
+    command: ["mongod", "--tlsMode", "allowTLS", "--tlsCertificateKeyFile", "/certs/server.pem", "--tlsCAFile", "/certs/ca.pem", "--tlsAllowConnectionsWithoutCertificates",
+      "--wiredTigerCacheSizeGB", "0.25", "--setParameter", "diagnosticDataCollectionEnabled=false"]
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: ${DB_PASSWORD:-S3bTest2026}
@@ -311,6 +345,7 @@ services:
     restart: unless-stopped
 
   redis:
+    profiles: [db]
     image: redis:7.4.12
     container_name: s3b-test-redis
     # Cổng thường 6379 và cổng TLS 6380 chạy song song; chỉ bật lệnh DEBUG để phục vụ test.
@@ -352,17 +387,22 @@ services:
     restart: unless-stopped
 
   # Chờ các container khởi tạo một lần kết thúc: chỉ `up --wait` sẽ báo lỗi với container đã thoát, kể cả mã thoát 0.
+  # required: false để chỉ chờ init của các nhóm đang bật.
   ready:
+    profiles: [s3, oidc]
     image: redis:7.4.12
     container_name: s3b-test-ready
     entrypoint: ["sh", "-c", "echo 'S3Browser test environment is ready.' && exec sleep infinity"]
     depends_on:
       minio-init:
         condition: service_completed_successfully
+        required: false
       floci-init:
         condition: service_completed_successfully
+        required: false
       minio-tls-init:
         condition: service_completed_successfully
+        required: false
     restart: "no"
 
 volumes:
