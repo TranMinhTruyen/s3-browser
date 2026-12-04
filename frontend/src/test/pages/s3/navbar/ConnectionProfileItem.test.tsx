@@ -63,12 +63,12 @@ describe('ConnectionProfileItem', () => {
       expect(container.querySelector('.mantine-Card-root')).not.toBeInTheDocument();
     });
 
-    it('has a fixed height and exposes its key for the shared context menu', () => {
+    it('fills the height of its sized row and exposes its key for the shared context menu', () => {
       renderItem();
 
       expect(CARD_HEIGHT).toBe(68);
       expect(card()).toHaveAttribute('data-profile-key', 'p1');
-      expect(card().style.getPropertyValue('--card-height') || card().getAttribute('style')).toBeTruthy();
+      expect(card()).toHaveStyle({ height: '100%' });
     });
 
     it('does not mount a menu of its own', () => {

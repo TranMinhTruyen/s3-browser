@@ -1,4 +1,5 @@
-//! Actor của một connection SQLite: nhận lệnh tuần tự, giữ cursor (câu SELECT đang mở) giữa các lệnh.
+//! Actor của một connection SQLite: nhận lệnh tuần tự, giữ cursor (câu SELECT đang mở) giữa các lệnh
+//! (tab SQL; tab Data đọc lại theo `OFFSET`, xem `PagedTable`).
 //!
 //! Vị trí trong luồng: `drivers::sqlite::open` spawn `run` cho mỗi connection; `request` gửi `Cmd`
 //! qua kênh `mpsc`; `run` chạy lệnh (gọi `schema`, `split`, `raw`, `value`) rồi trả kết quả qua
@@ -30,7 +31,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use tokio::sync::mpsc;
 
-/// Cursor đang mở: câu SELECT đọc dần từng dòng (không nạp cả kết quả vào RAM). `stmt` mượn
+/// Cursor của tab SQL (`execute`): câu SELECT đọc dần từng dòng (không nạp cả kết quả vào RAM). `stmt` mượn
 /// connection (`'c`, nó giữ luôn khoá handle) nên actor không dùng được connection cho tới khi
 /// bỏ cursor, đồng thời worker thread của sqlx không đụng vào handle trong lúc ta `step`.
 /// Vì vậy actor chuyển sang `hold` để chỉ phục vụ `fetch` cho tới khi cursor kết thúc.
@@ -49,6 +50,46 @@ impl Cursor for Held<'_> {
 
     async fn next_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
         read_page(&mut self.stmt, &mut self.peeked, limits, cancel.flag())
+    }
+}
+
+/// Cursor của tab Data (`tableRows`): không giữ câu SELECT mở giữa hai trang (câu mở giữ read
+/// transaction, connection khác ghi cùng file phải chờ `busy_timeout`). Mỗi trang prepare lại câu
+/// với `OFFSET`, đọc xong thì finalize ngay.
+struct PagedTable<'c> {
+    cursor_id: u64,
+    conn: &'c mut SqliteConnection,
+    /// `SELECT * FROM <schema>.<table>` (tên đã `quote_ident`).
+    base_sql: String,
+    /// Số dòng đã trả cho client.
+    offset: u64,
+}
+
+impl Cursor for PagedTable<'_> {
+    fn id(&self) -> u64 {
+        self.cursor_id
+    }
+
+    async fn next_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
+        // `offset` là số nguyên tự sinh, không phải input người dùng.
+        let sql = format!("{} LIMIT -1 OFFSET {}", self.base_sql, self.offset);
+        let page = {
+            let mut held = open_cursor(self.conn, &sql, self.cursor_id)
+                .await
+                // Huỷ rơi đúng lúc prepare làm SQLite trả `interrupted`: đó là huỷ, không phải lỗi SQL (như `execute`).
+                .map_err(|e| {
+                    if cancel.is_cancelled() {
+                        cancelled()
+                    } else {
+                        e
+                    }
+                })?;
+            // Dòng peek (dòng n+1) bị bỏ cùng `held`; trang sau đọc lại từ `offset`.
+            read_page(&mut held.stmt, &mut held.peeked, limits, cancel.flag())?
+            // `held` drop ở đây: finalize câu, nhả read transaction.
+        };
+        self.offset += page.rows.len() as u64;
+        Ok(page)
     }
 }
 
@@ -121,9 +162,22 @@ pub async fn run(id: u64, mut conn: SqliteConnection, mut rx: mpsc::Receiver<Cmd
                 let (res, held) = table_rows(&mut conn, &job, next_cursor).await;
                 reg.set_running(id, 0);
                 let (res, held) = drop_cursor_if_cancelled(res, held, job.cancel.flag());
+                // Bỏ `Held` (finalize câu của trang đầu) trước khi trả lời; chỉ giữ `PagedTable`.
+                let more = held.map(|h| h.cursor_id);
+                let rows = res
+                    .as_ref()
+                    .ok()
+                    .and_then(|s| s.rows.as_ref())
+                    .map_or(0, |r| r.len() as u64);
                 let _ = job.reply.send(res);
-                if let Some(held) = held {
-                    pending = hold(id, held, &mut rx).await;
+                if let Some(cursor_id) = more {
+                    let paged = PagedTable {
+                        cursor_id,
+                        conn: &mut conn,
+                        base_sql: table_sql(&job.params),
+                        offset: rows,
+                    };
+                    pending = hold(id, paged, &mut rx).await;
                 }
             }
             Cmd::Fetch(job) => {
@@ -399,7 +453,17 @@ async fn changes(conn: &mut SqliteConnection) -> DbResult<i32> {
     Ok(raw::total_changes(&mut handle))
 }
 
-/// `SELECT * FROM <schema>.<table>` dùng chung cursor với `execute`.
+/// `SELECT * FROM <schema>.<table>`; tên được `quote_ident` nên không thể chèn SQL.
+fn table_sql(p: &crate::protocol::TableRowsParams) -> String {
+    format!(
+        "SELECT * FROM {}.{}",
+        schema::quote_ident(&p.schema),
+        schema::quote_ident(&p.table)
+    )
+}
+
+/// Trang đầu của tab Data chạy qua `execute` (có cột + `StatementResult`); trả kèm `Held` của
+/// câu đó, `run` bỏ nó rồi chuyển sang `PagedTable` cho các trang sau.
 /// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không thể chèn SQL.
 async fn table_rows<'c>(
     conn: &'c mut SqliteConnection,
@@ -417,11 +481,7 @@ async fn table_rows<'c>(
         }
         Err(e) => return (Err(e.into_db(job.cancel.flag())), None),
     }
-    let sql = format!(
-        "SELECT * FROM {}.{}",
-        schema::quote_ident(&p.schema),
-        schema::quote_ident(&p.table)
-    );
+    let sql = table_sql(p);
     let limits = Limits::new(p.page_size, p.max_page_bytes);
     let (res, held) = execute(conn, &sql, limits, job.cancel.flag(), cursor_id).await;
     // `and_then`: chỉ chạy closure khi `res` là `Ok`; lấy câu đầu tiên, lỗi của câu đó thành lỗi cả request.

@@ -332,9 +332,9 @@ describe('HistoryModal', () => {
     const secondRowOffset = () => (screen.getByText('b.bin').closest('[data-index]') as HTMLElement).style.transform;
 
     it.each([
-      ['small', 7, 87.5],
+      ['small', 7, 88],
       ['medium', 8, 100],
-      ['large', 9, 112.5],
+      ['large', 9, 113],
     ] as const)('scales the row gap and estimate at the %s size', async (size, gap, estimate) => {
       useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size } });
       callIPCMock.mockResolvedValueOnce(pageOf([item('a'), item('b')]));

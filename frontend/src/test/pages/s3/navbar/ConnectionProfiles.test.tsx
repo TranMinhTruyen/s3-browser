@@ -206,18 +206,18 @@ describe('ConnectionProfiles', () => {
         renderProfiles({ a: profile('a'), b: profile('b'), c: profile('c') });
 
         const opts = virtual.options as { estimate: number; gap: number };
-        expect(opts.estimate).toBe(76.5);
+        expect(opts.estimate).toBe(77);
         expect(opts.gap).toBe(9);
-        expect(row('a-name')).toHaveStyle({ height: '76.5px', transform: 'translateY(0px)' });
-        expect(row('c-name')).toHaveStyle({ height: '76.5px', transform: 'translateY(171px)' });
+        expect(row('a-name')).toHaveStyle({ height: '77px', transform: 'translateY(0px)' });
+        expect(row('c-name')).toHaveStyle({ height: '77px', transform: 'translateY(172px)' });
       });
 
       it('scales down at the small size', () => {
         useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size: 'small' } });
         renderProfiles({ a: profile('a') });
 
-        expect((virtual.options as { estimate: number }).estimate).toBe(59.5);
-        expect(row('a-name')).toHaveStyle({ height: '59.5px' });
+        expect((virtual.options as { estimate: number }).estimate).toBe(60);
+        expect(row('a-name')).toHaveStyle({ height: '60px' });
       });
 
       it('measures once after the size changes and not on mount', async () => {
@@ -227,7 +227,7 @@ describe('ConnectionProfiles', () => {
         await setSize('large');
 
         expect(virtual.measure).toHaveBeenCalledTimes(1);
-        expect(row('a-name')).toHaveStyle({ height: '76.5px' });
+        expect(row('a-name')).toHaveStyle({ height: '77px' });
       });
 
       it('draws the menu icons in rem', async () => {

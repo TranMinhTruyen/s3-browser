@@ -7,6 +7,7 @@ import {
   ListDatabases,
   OpenDatabase,
 } from '@wails/S3Browser/internal/handlers/dbhandler';
+import { memo } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type UiSizeKey } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
@@ -54,6 +55,18 @@ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   CloseDatabase: vi.fn(),
   CloseDbTab: vi.fn(),
 }));
+// Đếm số lần mỗi hàng cây được render (bọc DbTreeRow thật bằng memo, chỉ chạy khi props đổi).
+const rowRenders = vi.hoisted(() => ({ byText: new Map<string, number>() }));
+vi.mock('@/pages/sql/navbar/DbTreeRow', async importActual => {
+  const actual = await importActual<typeof import('@/pages/sql/navbar/DbTreeRow')>();
+  const Real = actual.default;
+  const Counted = memo(function Counted(props: React.ComponentProps<typeof Real>) {
+    const label = props.flat.node.value;
+    rowRenders.byText.set(label, (rowRenders.byText.get(label) ?? 0) + 1);
+    return <Real {...props} />;
+  });
+  return { ...actual, default: Counted };
+});
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn() } }));
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
 vi.mock('@/pages/sql/modals/dbProfile/DbProfileModal', () => ({ default: { show: vi.fn() } }));
@@ -87,6 +100,7 @@ const connectedSqlite = (id = 's1', name = 'Local SQLite') => sqliteProfile(id, 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  rowRenders.byText.clear();
   useDbProfileStore.getState().reset();
   useDbTreeStore.getState().reset();
   useSqlTabStore.getState().reset();
@@ -134,6 +148,22 @@ describe('DbProfiles object tree', () => {
 
     fireEvent.click(row('Tables').querySelector('svg')!);
     expect(screen.queryByText('users')).not.toBeInTheDocument();
+  });
+
+  it('re-renders only the toggled node, not its sibling rows', async () => {
+    renderWithProviders(<DbProfiles />);
+    fireEvent.click(chevron('Local SQLite'));
+    await screen.findByText('Tables');
+    const before = new Map(rowRenders.byText);
+
+    fireEvent.click(row('Tables').querySelector('svg')!);
+    await screen.findByText('users');
+
+    // Chỉ node bấm (nhóm Tables) render lại; mọi hàng khác giữ nguyên số lần render.
+    const rerendered = [...rowRenders.byText].filter(([k, n]) => n !== before.get(k) && before.has(k)).map(([k]) => k);
+    expect(rerendered).toHaveLength(1);
+    expect(rerendered[0]).toMatch(/tables$/i);
+    expect(before.size).toBeGreaterThanOrEqual(5);
   });
 
   it('collapses the whole tree with the card chevron and does not load it again on reopen', async () => {
@@ -385,6 +415,24 @@ describe('DbProfiles object tree', () => {
       act(() => useDbProfileStore.getState().setConnected('s2', true));
 
       await waitFor(() => expect(tree().opened.s2).toBe(true));
+    });
+
+    it('does not load a failed tree again when the user switches to another tab of the same profile', async () => {
+      callIPCMock.mockImplementation((async (b: unknown) => (b === GetSchemaTree ? null : true)) as never);
+      renderWithProviders(<DbProfiles />);
+      const first = Object.keys(tabs())[0];
+      selectTab('s1');
+      expect(await screen.findByText('Could not load the objects')).toBeInTheDocument();
+      expect(schemaCalls()).toHaveLength(1);
+
+      act(() => useSqlTabStore.getState().addTab());
+      const other = useSqlTabStore.getState().activeTab;
+      act(() => useSqlTabStore.getState().setTabProfile(other, 's1'));
+      act(() => useSqlTabStore.getState().setActiveTab(first));
+      await flush();
+
+      expect(schemaCalls()).toHaveLength(1);
+      expect(screen.getByText('Could not load the objects')).toBeInTheDocument();
     });
 
     it('opens the tree of the new profile without closing the other', async () => {

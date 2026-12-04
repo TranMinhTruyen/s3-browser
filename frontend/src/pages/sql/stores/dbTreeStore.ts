@@ -40,8 +40,8 @@ interface DbTreeState {
 }
 
 interface DbTreeAction {
-  /** Mở Accordion của profile đã kết nối và tải cây một lần (nếu lần trước thất bại thì thử lại). */
-  openProfile: (profileId: string) => Promise<void>;
+  /** Mở Accordion của profile đã kết nối và tải cây một lần; cây lỗi chỉ tải lại khi `retryOnError` (người dùng chủ động mở). */
+  openProfile: (profileId: string, retryOnError?: boolean) => Promise<void>;
   /** Tải lại cây của profile đã kết nối (dừng lượt tải đang chạy); giữ các node đang mở rộng/chọn nếu chúng vẫn tồn tại. */
   refreshProfile: (profileId: string) => Promise<void>;
   closeProfile: (profileId: string) => void;
@@ -200,12 +200,12 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
     expanded: {},
     selected: null,
 
-    openProfile: async profileId => {
+    openProfile: async (profileId, retryOnError) => {
       const profile = useDbProfileStore.getState().getDbProfileById(profileId);
       if (!profile?.isConnected) return;
 
       const current = get().trees[profileId];
-      const needsLoad = !current || current.status === 'error';
+      const needsLoad = !current || (retryOnError === true && current.status === 'error');
       const loading = needsLoad ? loadingTree(profileId) : null;
       set(
         state => {
@@ -247,7 +247,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
 
     toggleProfile: profileId => {
       if (get().opened[profileId]) get().closeProfile(profileId);
-      else void get().openProfile(profileId);
+      else void get().openProfile(profileId, true);
     },
 
     toggleNode: value => {
