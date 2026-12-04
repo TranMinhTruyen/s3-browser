@@ -11,6 +11,7 @@ import type { Output } from '@wails/S3Browser/models/common';
 import { JSONStream } from '@wailsio/runtime';
 import { isDraft, original } from 'immer';
 import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
+import type { Provider } from '@/pages/sql/stores/dbProfileStore';
 
 /*
  * Nguồn lấy cây đối tượng, cấu trúc bảng và các hàng từ backend.
@@ -22,7 +23,7 @@ export type DbSchema = SchemaTreeOutput['schemas'][number];
 export type NodeKind = 'database' | 'schema' | 'group' | 'table' | 'view' | 'index' | 'trigger';
 type GroupKind = 'tables' | 'views' | 'indexes' | 'triggers';
 
-/** Trạng thái của node database (PostgreSQL): chưa mở, đang mở, hoặc đã mở và có schema. */
+/** Trạng thái của node database (DB nhiều database): chưa mở, đang mở, hoặc đã mở và có schema. */
 type DbNodeState = 'closed' | 'loading' | 'ready';
 
 /**
@@ -89,8 +90,19 @@ const schemaNode = (profileId: string, database: string | null, schema: DbSchema
   };
 };
 
-/** Cây của profile: schema ở cấp trên cùng (SQLite `main`), hoặc một node database phía trên chúng (PostgreSQL). */
-export const buildTreeNodes = (profileId: string, database: string | null, schemas: DbSchema[]): TreeNodeData[] => {
+/** Provider không có tầng schema: nhóm đối tượng nằm ngay dưới database. */
+const FLAT_PROVIDERS: ReadonlySet<Provider> = new Set<Provider>(['mysql', 'mariadb']);
+
+/**
+ * Cây của profile: schema ở cấp trên cùng (SQLite `main`), hoặc một node database phía trên chúng (DB nhiều database).
+ * `flat`: bỏ node schema, nhóm của schema đầu tiên làm con trực tiếp của database (MySQL/MariaDB).
+ */
+export const buildTreeNodes = (
+  profileId: string,
+  database: string | null,
+  schemas: DbSchema[],
+  flat = false
+): TreeNodeData[] => {
   const nodes = schemas.map(schema => schemaNode(profileId, database, schema));
   if (database === null) return nodes;
   return [
@@ -98,7 +110,7 @@ export const buildTreeNodes = (profileId: string, database: string | null, schem
       value: databaseNodeValue(profileId, database),
       label: database,
       nodeProps: { kind: 'database', database, schema: '', name: database, state: 'ready' } satisfies NodeMeta,
-      children: nodes,
+      children: flat ? (nodes[0]?.children ?? []) : nodes,
     },
   ];
 };
@@ -112,8 +124,13 @@ type OpenDatabases = Partial<Record<string, { status: 'loading' | 'ready'; schem
  */
 const readyNodes = new WeakMap<object, TreeNodeData>();
 
-/** Cây PostgreSQL: mọi database trên server; database đã mở có schema, database chưa mở hoặc đang mở không có con. */
-export const buildDatabaseNodes = (profileId: string, databases: string[], dbs: OpenDatabases): TreeNodeData[] =>
+/** Cây DB nhiều database: mọi database trên server; database đã mở có schema, database chưa mở hoặc đang mở không có con. */
+export const buildDatabaseNodes = (
+  profileId: string,
+  databases: string[],
+  dbs: OpenDatabases,
+  provider: Provider
+): TreeNodeData[] =>
   databases.map(database => {
     const entry = dbs[database];
     if (entry?.status === 'ready') {
@@ -121,7 +138,7 @@ export const buildDatabaseNodes = (profileId: string, databases: string[], dbs: 
       const key = isDraft(entry) ? original(entry) : entry;
       let node = key && readyNodes.get(key);
       if (!node) {
-        node = buildTreeNodes(profileId, database, entry.schemas)[0];
+        node = buildTreeNodes(profileId, database, entry.schemas, FLAT_PROVIDERS.has(provider))[0];
         if (key) readyNodes.set(key, node);
       }
       return node;
@@ -144,7 +161,7 @@ export const listTableNames = (schemas: DbSchema[]): string[] => [
   ...new Set(schemas.flatMap(schema => [...(schema.tables ?? []), ...(schema.views ?? [])])),
 ];
 
-/** Chỉ gửi `database` khi có (PostgreSQL) để lời gọi của SQLite giữ nguyên. */
+/** Chỉ gửi `database` khi có (DB nhiều database) để lời gọi của SQLite giữ nguyên. */
 const withDatabase = (database: string | null) => (database === null ? {} : { database });
 
 /** Các schema của profile đã kết nối, trong `database` (null với SQLite). */
@@ -158,7 +175,7 @@ export const loadSchemas = async (
   return output ? (output.schemas ?? []) : null;
 };
 
-/** Các database trên server của profile PostgreSQL đã kết nối. */
+/** Các database trên server của profile nhiều database đã kết nối. */
 export const listDatabases = async (
   profileId: string,
   signal: AbortSignal,

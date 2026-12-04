@@ -21,6 +21,9 @@ describe('dbTypeToDialect', () => {
   it.each([
     ['postgresql', 'postgresql'],
     ['sqlite', 'sqlite'],
+    ['mysql', 'mysql'],
+    ['mariadb', 'mariadb'],
+    ['mssql', 'transactsql'],
     [null, 'sql'],
   ] as const)('%s -> %s', (dbType, expected) => {
     expect(dbTypeToDialect(dbType)).toBe(expected);
@@ -45,9 +48,19 @@ describe('formatEditorSql', () => {
     expect(view.state.doc.toString()).toContain('\n');
   });
 
-  it.each(['postgresql', 'sqlite'] as const)('accepts the %s dialect', async dbType => {
+  it.each(['postgresql', 'sqlite', 'mysql', 'mariadb', 'mssql'] as const)('accepts the %s dialect', async dbType => {
     const view = make('select 1');
     expect(await formatEditorSql(view, dbType)).toEqual({ ok: true, scope: 'all' });
+  });
+
+  it.each([
+    ['mysql', 'select `a` from `t`', 'select\n  `a`\nfrom\n  `t`'],
+    ['mariadb', 'select `a` from `t`', 'select\n  `a`\nfrom\n  `t`'],
+    ['mssql', 'select [a] from [t]', 'select\n  [a]\nfrom\n  [t]'],
+  ] as const)('formats %s quoting in its own dialect', async (dbType, source, expected) => {
+    const view = make(source);
+    expect(await formatEditorSql(view, dbType)).toEqual({ ok: true, scope: 'all' });
+    expect(view.state.doc.toString()).toBe(expected);
   });
 
   it('is undone in a single step', async () => {
@@ -97,6 +110,9 @@ describe('formatEditorSql', () => {
       sql: {},
       postgresql: {},
       sqlite: {},
+      mysql: {},
+      mariadb: {},
+      transactsql: {},
     }));
     const { formatEditorSql: format } = await import('@/pages/sql/utils/sqlFormat');
     const view = make('select 1');

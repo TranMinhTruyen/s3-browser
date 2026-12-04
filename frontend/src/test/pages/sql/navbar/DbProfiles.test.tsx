@@ -1011,7 +1011,8 @@ describe('DbProfiles', () => {
         trees: {
           [PG]: {
             status: 'ready',
-            nodes: buildDatabaseNodes(PG, databases, entries as never),
+            provider: 'postgres',
+            nodes: buildDatabaseNodes(PG, databases, entries as never, 'postgres'),
             tableNames: [],
             databases,
             dbs: entries as never,

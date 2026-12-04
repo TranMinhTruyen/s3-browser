@@ -33,17 +33,17 @@
 //! - `tokio::select!`: chờ nhiều future cùng lúc, cái nào xong trước thắng, các cái còn lại bị bỏ.
 
 use super::value::{Kind, column_kinds, convert_row, protocol_columns};
-use super::{Conn, StaleFlag, error_text, reconnect};
-use crate::drivers::Cmd;
+use super::{Conn, StaleFlag, error_text, reconnect, schema};
 use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, RegistryGuard, affected_statement, cancelled,
     cursor_not_found, has_write_keyword, hold, is_cancel_safe, millis_between, rows_statement,
     statement_error, track_tx, words,
 };
 use crate::drivers::split_sql::{Dialect, split};
+use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CANCELLED, DbError, DbResult, ExecuteResult, INVALID_REQUEST, OPEN_FAILED, SQL_ERROR,
-    StatementResult,
+    CANCELLED, DbError, DbResult, ExecuteResult, OPEN_FAILED, SQL_ERROR, StatementResult,
+    TABLE_NOT_FOUND, TableRowsParams,
 };
 use crate::registry::{self, CancelSignal};
 use futures_util::{FutureExt, TryStreamExt};
@@ -153,7 +153,7 @@ fn db_error(e: &TdsError, stale: &AtomicBool) -> DbError {
 
 /// Chạy `fut` (một lần đọc/gửi của `tiberius`) tới khi xong. Request bị huỷ giữa chừng thì thả
 /// `fut`, đánh dấu connection `stale` (bỏ dở giữa token làm nó lệch pha) và trả `cancelled`.
-async fn drive<T>(
+pub(super) async fn drive<T>(
     fut: impl Future<Output = Result<T, TdsError>>,
     cancel: &CancelSignal,
     stale: &AtomicBool,
@@ -334,11 +334,6 @@ impl Cursor for Held<'_> {
     }
 }
 
-/// Lỗi cho `method` chỉ SQLite hỗ trợ (cây đối tượng, thông tin table).
-fn unsupported() -> DbError {
-    DbError::new(INVALID_REQUEST, "method not supported by driver")
-}
-
 /// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
 /// Nhận `session` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
 pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
@@ -430,24 +425,110 @@ pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
                 reg.set_running(id, 0);
             }
             Cmd::TableRows(job) => {
-                let _ = job.reply.send(Err(unsupported()));
-                reg.set_running(id, 0);
+                next_cursor += 1;
+                // Khối riêng để `held` (mượn `session`) hết hiệu lực trước `release_if_stale`.
+                {
+                    let (res, held) = table_rows(&mut session, &job, next_cursor).await;
+                    reg.set_running(id, 0);
+                    let (res, held) = drop_if_cancelled(res, held, &job.cancel).await;
+                    let _ = job.reply.send(res);
+                    if let Some(held) = held {
+                        pending = hold(id, held, &mut rx).await;
+                    }
+                }
+                session.release_if_stale();
             }
             Cmd::SchemaTree(job) => {
-                let _ = job.reply.send(Err(unsupported()));
+                let res = match ready(&mut session, &job.cancel).await {
+                    Ok((client, stale)) => schema::schema_tree(client, &job.cancel, &stale).await,
+                    Err(e) => Err(e),
+                };
                 reg.set_running(id, 0);
+                session.release_if_stale();
+                let _ = job.reply.send(res);
             }
             Cmd::TableInfo(job) => {
-                let _ = job.reply.send(Err(unsupported()));
+                let p = &job.params;
+                let res = match ready(&mut session, &job.cancel).await {
+                    Ok((client, stale)) => {
+                        schema::table_info(client, &job.cancel, &stale, &p.schema, &p.table).await
+                    }
+                    Err(e) => Err(e),
+                };
                 reg.set_running(id, 0);
+                session.release_if_stale();
+                let _ = job.reply.send(res);
             }
             Cmd::ListDatabases(job) => {
-                let _ = job.reply.send(Err(unsupported()));
+                let res = match ready(&mut session, &job.cancel).await {
+                    Ok((client, stale)) => {
+                        schema::list_databases(client, &job.cancel, &stale).await
+                    }
+                    Err(e) => Err(e),
+                };
                 reg.set_running(id, 0);
+                session.release_if_stale();
+                let _ = job.reply.send(res);
             }
         }
     }
     // Kênh đóng mà không có lệnh Close (registry bị gỡ): `session` bị thả ở cuối hàm, đóng TCP.
+}
+
+/// Connection dùng được cho lệnh metadata (nối lại nếu vừa bị bỏ) cùng cờ `stale` của nó.
+async fn ready<'a>(
+    session: &'a mut Session,
+    cancel: &CancelSignal,
+) -> DbResult<(&'a mut Conn, StaleFlag)> {
+    session.ensure_connected(cancel).await?;
+    let stale = session.stale.clone();
+    match session.client.as_mut() {
+        Some(client) => Ok((client, stale)),
+        None => Err(DbError::new(SQL_ERROR, "connection is closed")),
+    }
+}
+
+/// `SELECT * FROM [schema].[table]` dùng chung đường đọc dòng và cursor với `execute`.
+/// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không chèn được SQL.
+async fn table_rows<'s>(
+    session: &'s mut Session,
+    job: &Job<TableRowsParams, StatementResult>,
+    cursor_id: u64,
+) -> (DbResult<StatementResult>, Option<Held<'s>>) {
+    let p = &job.params;
+    let found = match ready(session, &job.cancel).await {
+        Ok((client, stale)) => {
+            schema::find_object(client, &job.cancel, &stale, &p.schema, &p.table).await
+        }
+        Err(e) => Err(e),
+    };
+    match found {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            return (
+                Err(DbError::new(TABLE_NOT_FOUND, "table does not exist")),
+                None,
+            );
+        }
+        Err(e) => return (Err(e), None),
+    }
+    let sql = format!(
+        "SELECT * FROM {}.{}",
+        schema::quote_ident(&p.schema),
+        schema::quote_ident(&p.table)
+    );
+    let limits = Limits::new(p.page_size, p.max_page_bytes);
+    // `count` luôn `false` ở đây: bảng/view có cột nên câu luôn có result set.
+    let Executed { res, held, .. } = execute(session, &sql, limits, &job.cancel, cursor_id).await;
+    // Lấy câu đầu tiên; lỗi của câu đó thành lỗi cả request.
+    let first = res.and_then(|statements| match statements.into_iter().next() {
+        Some(s) => match s.error {
+            Some(err) => Err(err),
+            None => Ok(s),
+        },
+        None => Err(DbError::internal("no statement result")),
+    });
+    (first, held)
 }
 
 /// Xử lý race giữa `s3b_cancel` và lúc request vừa đọc xong trang: cờ huỷ đã bật mà còn giữ

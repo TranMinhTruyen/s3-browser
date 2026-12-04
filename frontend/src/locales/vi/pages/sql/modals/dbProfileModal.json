@@ -22,7 +22,7 @@
       "readOnly": "Mọi thay đổi bị từ chối nên tệp được giữ nguyên.",
       "disconnectToEdit": "Hãy ngắt kết nối để sửa đường dẫn tệp, chế độ chỉ đọc và loại cơ sở dữ liệu.",
       "keepPassword": "Để trống để giữ mật khẩu đã lưu.",
-      "database": "Cơ sở dữ liệu dùng để đăng nhập, được mở khi kết nối. Để trống để dùng postgres.",
+      "database": "Cơ sở dữ liệu dùng để đăng nhập, được mở khi kết nối. Để trống để dùng {{database}}.",
       "caFile": "Để trống để dùng kho chứng chỉ của Windows."
     },
     "sslMode": {
@@ -42,6 +42,9 @@
     },
     "dbType": {
       "postgresql": "PostgreSQL",
+      "mysql": "MySQL",
+      "mariadb": "MariaDB",
+      "sqlserver": "SQL Server",
       "sqlite": "SQLite"
     }
   },

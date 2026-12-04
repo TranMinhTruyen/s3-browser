@@ -62,7 +62,7 @@ pub enum Cmd {
     TableRows(Job<TableRowsParams, StatementResult>),
     SchemaTree(Job<(), SchemaTreeResult>),
     TableInfo(Job<TableParams, TableInfoResult>),
-    /// Liệt kê database của server (chỉ PostgreSQL).
+    /// Liệt kê database của server (PostgreSQL, MySQL/MariaDB, SQL Server).
     ListDatabases(Job<(), ListDatabasesResult>),
     /// Đóng connection; actor báo xong qua kênh này.
     Close(oneshot::Sender<()>),
@@ -83,14 +83,28 @@ impl Cmd {
     }
 
     /// Driver có hỗ trợ lệnh này không (`None` = không rõ driver, coi là hỗ trợ như trước đây).
-    /// Cây đối tượng, thông tin và dòng của table theo tên: SQLite và PostgreSQL;
-    /// `listDatabases`: chỉ PostgreSQL; các lệnh còn lại: mọi driver.
+    /// Cây đối tượng, thông tin và dòng của table theo tên: SQLite, PostgreSQL, MySQL/MariaDB,
+    /// SQL Server; `listDatabases`: PostgreSQL, MySQL/MariaDB, SQL Server; các lệnh còn lại: mọi driver.
     fn supported_by(&self, driver: Option<&str>) -> bool {
         match self {
             Cmd::TableRows(_) | Cmd::SchemaTree(_) | Cmd::TableInfo(_) => {
-                matches!(driver, Some(sqlite::DRIVER | postgres::DRIVER))
+                matches!(
+                    driver,
+                    Some(
+                        sqlite::DRIVER
+                            | postgres::DRIVER
+                            | mysql::DRIVER
+                            | mysql::MARIADB
+                            | sqlserver::DRIVER
+                    )
+                )
             }
-            Cmd::ListDatabases(_) => driver == Some(postgres::DRIVER),
+            Cmd::ListDatabases(_) => {
+                matches!(
+                    driver,
+                    Some(postgres::DRIVER | mysql::DRIVER | mysql::MARIADB | sqlserver::DRIVER)
+                )
+            }
             _ => true,
         }
     }

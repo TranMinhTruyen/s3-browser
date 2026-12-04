@@ -84,13 +84,19 @@ async function open(props?: Props) {
 const field = (label: RegExp) => screen.getByLabelText(label, { selector: 'input' });
 const nameInput = () => field(/^Profile name/);
 const title = (name: string) => screen.queryByRole('heading', { name });
+const typeField = () => field(/^Database type/);
+
+async function pickType(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(typeField());
+  await user.click(await screen.findByRole('option', { name, hidden: true }));
+}
 const saved = () => Object.values(useDbProfileStore.getState().dbProfiles);
 
 async function fillPostgres(user: ReturnType<typeof userEvent.setup>) {
   // Dán thay vì nhập từng ký tự để test không vượt timeout 5 giây khi chạy chậm do coverage.
   for (const [label, value] of [
     [/^Host/, 'db.local'],
-    [/^Database/, 'app'],
+    [/^Database(?! type)/, 'app'],
     [/^Username/, 'me'],
   ] as const) {
     await user.click(field(label));
@@ -127,9 +133,11 @@ describe('DbProfileModal', () => {
       callIPCMock.mockResolvedValue(pgOutput() as never);
       const { user } = await open();
       await user.clear(nameInput());
-      await user.type(nameInput(), '  Prod DB ');
+      await user.click(nameInput());
+      await user.paste('  Prod DB ');
       await fillPostgres(user);
-      await user.type(field(/^Password/), 'pw');
+      await user.click(field(/^Password/));
+      await user.paste('pw');
 
       await user.click(screen.getByRole('button', { name: 'Create profile' }));
 
@@ -177,7 +185,7 @@ describe('DbProfileModal', () => {
       expect(
         screen.getByText('Database used to sign in; it opens on Connect. Leave empty to use postgres.')
       ).toBeInTheDocument();
-      expect(field(/^Database/)).not.toBeRequired();
+      expect(field(/^Database(?! type)/)).not.toBeRequired();
       await user.click(field(/^Host/));
       await user.paste('db.local');
       await user.click(field(/^Username/));
@@ -189,6 +197,126 @@ describe('DbProfileModal', () => {
       expect(callIPCMock.mock.calls[0][1]).toEqual([
         expect.objectContaining({ config: expect.objectContaining({ database: '' }) }),
       ]);
+    });
+
+    it.each([
+      ['MySQL', 'information_schema'],
+      ['MariaDB', 'information_schema'],
+      ['SQL Server', 'master'],
+      ['PostgreSQL', 'postgres'],
+    ])('describes the empty database of %s as %s', async (name, database) => {
+      const { user } = await open();
+      if (name !== 'PostgreSQL') await pickType(user, name);
+
+      expect(typeField()).toHaveValue(name);
+      expect(
+        screen.getByText(`Database used to sign in; it opens on Connect. Leave empty to use ${database}.`)
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      ['MySQL', '3306'],
+      ['MariaDB', '3306'],
+      ['SQL Server', '1433'],
+    ])('sets the default port of %s when the port is still the PostgreSQL default', async (name, port) => {
+      const { user } = await open();
+      await pickType(user, name);
+
+      expect(field(/^Port/)).toHaveValue(port);
+      expect(screen.queryByLabelText(/^Database file path/)).not.toBeInTheDocument();
+      expect(field(/^Host/)).toBeInTheDocument();
+    });
+
+    it('keeps a typed port when the provider changes, and follows the default when it is untouched', async () => {
+      const { user } = await open();
+      await pickType(user, 'MySQL');
+      expect(field(/^Port/)).toHaveValue('3306');
+
+      await user.clear(field(/^Port/));
+      await user.type(field(/^Port/), '13306');
+      await pickType(user, 'MariaDB');
+      expect(field(/^Port/)).toHaveValue('13306');
+
+      await user.clear(field(/^Port/));
+      await pickType(user, 'SQL Server');
+      expect(field(/^Port/)).toHaveValue('1433');
+
+      await pickType(user, 'PostgreSQL');
+      expect(field(/^Port/)).toHaveValue('5432');
+    });
+
+    it('follows the new default port after passing through SQLite when the hidden port was a default', async () => {
+      const { user } = await open();
+      await pickType(user, 'MySQL');
+      await pickType(user, 'SQLite');
+      await screen.findByLabelText(/^Database file path/);
+
+      await pickType(user, 'SQL Server');
+
+      expect(await screen.findByLabelText(/^Host/)).toBeInTheDocument();
+      expect(field(/^Port/)).toHaveValue('1433');
+    });
+
+    it('keeps a typed port after passing through SQLite', async () => {
+      const { user } = await open();
+      await user.clear(field(/^Port/));
+      await user.type(field(/^Port/), '15432');
+      await pickType(user, 'SQLite');
+      await screen.findByLabelText(/^Database file path/);
+
+      await pickType(user, 'MySQL');
+
+      expect(await screen.findByLabelText(/^Host/)).toBeInTheDocument();
+      expect(field(/^Port/)).toHaveValue('15432');
+    });
+
+    it('uses the MySQL default port when a SQLite profile is switched to MySQL', async () => {
+      const sqlite = sampleSqlite();
+      seed(sqlite);
+      const { user } = await open({ profile: sqlite });
+      await screen.findByLabelText(/^Database file path/);
+
+      await pickType(user, 'MySQL');
+
+      expect(await screen.findByLabelText(/^Host/)).toBeInTheDocument();
+      expect(field(/^Port/)).toHaveValue('3306');
+    });
+
+    it('saves a MySQL profile with provider mysql and its port', async () => {
+      callIPCMock.mockResolvedValue(
+        pgOutput({
+          provider: 'mysql',
+          config: { host: 'db.local', port: 3306, database: 'app', username: 'me' },
+        }) as never
+      );
+      const { user } = await open();
+      await pickType(user, 'MySQL');
+      await fillPostgres(user);
+
+      await user.click(screen.getByRole('button', { name: 'Create profile' }));
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalled());
+      expect(callIPCMock).toHaveBeenCalledWith(CreateDbProfile, [
+        expect.objectContaining({
+          provider: 'mysql',
+          config: expect.objectContaining({ host: 'db.local', port: 3306, database: 'app', username: 'me' }),
+        }),
+      ]);
+    });
+
+    it('edits a saved SQL Server profile with its own port and keeps its database description', async () => {
+      const mssql = pgProfile('ms-1', {
+        name: 'MS',
+        provider: 'sqlserver',
+        config: { host: 'h', port: 1433, database: '', username: 'sa' },
+        hasSecret: true,
+      });
+      seed(localPg, mssql);
+      await open({ profile: mssql });
+
+      expect(typeField()).toHaveValue('SQL Server');
+      expect(field(/^Port/)).toHaveValue('1433');
+      expect(screen.getByText(/Leave empty to use master\./)).toBeInTheDocument();
     });
 
     it('rejects a port outside 1..65535', async () => {
@@ -319,9 +447,10 @@ describe('DbProfileModal', () => {
     it('labels the DB type control and its options from the translations', async () => {
       await open();
 
-      expect(screen.getByRole('radiogroup', { name: 'Database type' })).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: 'PostgreSQL' })).toBeChecked();
-      expect(screen.getByRole('radio', { name: 'SQLite' })).not.toBeChecked();
+      expect(typeField()).toHaveValue('PostgreSQL');
+      await userEvent.setup().click(typeField());
+      const names = (await screen.findAllByRole('option', { hidden: true })).map(o => o.textContent).slice(0, 5);
+      expect(names).toEqual(['PostgreSQL', 'MySQL', 'MariaDB', 'SQL Server', 'SQLite']);
     });
 
     it('switches to SQLite: shows the file path, hides PostgreSQL fields and drops earlier errors', async () => {
@@ -329,7 +458,7 @@ describe('DbProfileModal', () => {
       await user.click(screen.getByRole('button', { name: 'Create profile' }));
       await screen.findAllByText(/is required/);
 
-      await user.click(screen.getByText('SQLite'));
+      await pickType(user, 'SQLite');
 
       expect(await screen.findByLabelText(/^Database file path/)).toBeInTheDocument();
       expect(screen.queryByLabelText(/^Host/)).not.toBeInTheDocument();
@@ -341,7 +470,7 @@ describe('DbProfileModal', () => {
         sqliteOutput({ id: 'new-id', name: 'My file', config: { filePath: 'C:/data/x.db', readOnly: false } }) as never
       );
       const { user } = await open();
-      await user.click(screen.getByText('SQLite'));
+      await pickType(user, 'SQLite');
       await user.clear(nameInput());
       await user.type(nameInput(), 'My file');
       await user.type(await screen.findByLabelText(/^Database file path/), ' C:/data/x.db ');
@@ -365,7 +494,7 @@ describe('DbProfileModal', () => {
     it('keeps the modal open and stores nothing when the backend refuses the SQLite profile', async () => {
       callIPCMock.mockResolvedValue(null);
       const { user } = await open();
-      await user.click(screen.getByText('SQLite'));
+      await pickType(user, 'SQLite');
       await user.type(await screen.findByLabelText(/^Database file path/), 'C:/data/x.db');
 
       await user.click(screen.getByRole('button', { name: 'Create profile' }));
@@ -380,7 +509,7 @@ describe('DbProfileModal', () => {
     it('sends readOnly when the switch is turned on', async () => {
       callIPCMock.mockResolvedValue(sqliteOutput({ config: { filePath: 'C:/data/x.db', readOnly: true } }) as never);
       const { user } = await open();
-      await user.click(screen.getByText('SQLite'));
+      await pickType(user, 'SQLite');
       await user.type(await screen.findByLabelText(/^Database file path/), 'C:/data/x.db');
       await user.click(screen.getByRole('switch', { name: /Open read-only/ }));
 
@@ -396,13 +525,13 @@ describe('DbProfileModal', () => {
       const { user } = await open();
       expect(screen.queryByRole('switch', { name: /Open read-only/ })).not.toBeInTheDocument();
 
-      await user.click(screen.getByText('SQLite'));
+      await pickType(user, 'SQLite');
 
       const readOnly = await screen.findByRole('switch', { name: /Open read-only/ });
       expect(readOnly).not.toBeChecked();
       expect(screen.getByText('Changes are rejected, so the file stays untouched.')).toBeInTheDocument();
 
-      await user.click(screen.getByText('PostgreSQL'));
+      await pickType(user, 'PostgreSQL');
 
       await waitFor(() => expect(screen.queryByRole('switch', { name: /Open read-only/ })).not.toBeInTheDocument());
     });
@@ -423,7 +552,7 @@ describe('DbProfileModal', () => {
 
     it('requires the file path for SQLite', async () => {
       const { user } = await open();
-      await user.click(screen.getByText('SQLite'));
+      await pickType(user, 'SQLite');
       await screen.findByLabelText(/^Database file path/);
 
       await user.click(screen.getByRole('button', { name: 'Create profile' }));
@@ -439,7 +568,7 @@ describe('DbProfileModal', () => {
     ])('the choose-file button asks the backend; %s', async (_n, picked, expected) => {
       callIPCMock.mockResolvedValue(picked as never);
       const { user } = await open();
-      await user.click(screen.getByText('SQLite'));
+      await pickType(user, 'SQLite');
       await user.type(await screen.findByLabelText(/^Database file path/), 'C:/old.db');
 
       await user.click(screen.getByRole('button', { name: 'Choose file' }));
@@ -562,7 +691,6 @@ describe('DbProfileModal', () => {
   });
 
   describe('edit: provider change, password hint and lock', () => {
-    const radio = (name: string) => screen.getByRole('radio', { name });
     const hint = 'Disconnect to edit the file path, read-only mode and database type.';
 
     it('shows the keep-password hint when the profile has a saved password and the provider is unchanged', async () => {
@@ -584,9 +712,9 @@ describe('DbProfileModal', () => {
       seed(localPg, pgSaved);
       callIPCMock.mockResolvedValue(sqliteOutput({ id: 'mock-pg-staging', name: 'Staging PostgreSQL' }) as never);
       const { user } = await open({ profile: pgSaved });
-      expect(radio('PostgreSQL')).toBeEnabled();
+      expect(typeField()).toBeEnabled();
 
-      await user.click(screen.getByText('SQLite'));
+      await pickType(user, 'SQLite');
       await user.type(await screen.findByLabelText(/^Database file path/), 'C:/new.db');
       await user.click(screen.getByRole('button', { name: 'Update profile' }));
 
@@ -608,7 +736,7 @@ describe('DbProfileModal', () => {
       seed(localPg, saved);
       const { user } = await open({ profile: saved });
 
-      await user.click(screen.getByText('PostgreSQL'));
+      await pickType(user, 'PostgreSQL');
 
       expect(await screen.findByLabelText(/^Host/)).toBeInTheDocument();
       expect(screen.queryByText('Leave empty to keep the saved password.')).not.toBeInTheDocument();
@@ -620,8 +748,7 @@ describe('DbProfileModal', () => {
       const { user } = await open({ profile: connected });
 
       expect(screen.getByText(hint)).toBeInTheDocument();
-      expect(radio('PostgreSQL')).toBeDisabled();
-      expect(radio('SQLite')).toBeDisabled();
+      expect(typeField()).toBeDisabled();
       expect(screen.getByLabelText(/^Database file path/)).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Choose file' })).toBeDisabled();
       expect(screen.getByRole('switch', { name: /Open read-only/ })).toBeDisabled();
@@ -638,8 +765,7 @@ describe('DbProfileModal', () => {
       seed(localPg, connected);
       await open({ profile: connected });
 
-      expect(radio('PostgreSQL')).toBeDisabled();
-      expect(radio('SQLite')).toBeDisabled();
+      expect(typeField()).toBeDisabled();
       expect(screen.queryByText(hint)).not.toBeInTheDocument();
     });
 
@@ -669,7 +795,7 @@ describe('DbProfileModal', () => {
       await open({ profile: idle });
 
       expect(screen.queryByText(hint)).not.toBeInTheDocument();
-      expect(radio('SQLite')).toBeEnabled();
+      expect(typeField()).toBeEnabled();
       expect(screen.getByLabelText(/^Database file path/)).toBeEnabled();
       expect(screen.getByRole('button', { name: 'Choose file' })).toBeEnabled();
       expect(screen.getByRole('switch', { name: /Open read-only/ })).toBeEnabled();
@@ -690,7 +816,7 @@ describe('DbProfileModal', () => {
     it('is not locked in create mode', async () => {
       await open();
       expect(screen.queryByText(hint)).not.toBeInTheDocument();
-      expect(radio('PostgreSQL')).toBeEnabled();
+      expect(typeField()).toBeEnabled();
     });
   });
 

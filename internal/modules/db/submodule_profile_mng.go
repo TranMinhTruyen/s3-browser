@@ -16,9 +16,23 @@ import (
 
 // Các provider được hỗ trợ.
 const (
-	providerSqlite   = "sqlite"
-	providerPostgres = "postgres"
+	providerSqlite    = "sqlite"
+	providerPostgres  = "postgres"
+	providerMysql     = "mysql"
+	providerMariadb   = "mariadb"
+	providerSqlserver = "sqlserver"
 )
+
+// defaultDatabases là database đăng nhập của từng provider mạng khi hồ sơ để trống ô database.
+var defaultDatabases = map[string]string{
+	providerPostgres:  "postgres",
+	providerMysql:     "information_schema",
+	providerMariadb:   "information_schema",
+	providerSqlserver: "master",
+}
+
+// multiDatabase cho biết provider có nhiều database trên server (mọi provider trừ SQLite).
+func multiDatabase(driver string) bool { return driver != providerSqlite }
 
 const maxPort = 65535
 
@@ -86,7 +100,7 @@ func validateConfig(provider string, cfg models.DbProfileConfig) (models.DbProfi
 			return cfg, fmt.Errorf("%w: file path is required", errInvalidConfig)
 		}
 		return models.DbProfileConfig{FilePath: cfg.FilePath, ReadOnly: cfg.ReadOnly}, nil
-	case providerPostgres:
+	case providerPostgres, providerMysql, providerMariadb, providerSqlserver:
 		if cfg.Host == "" || cfg.Username == "" {
 			return cfg, fmt.Errorf("%w: host and username are required", errInvalidConfig)
 		}

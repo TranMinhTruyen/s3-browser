@@ -170,7 +170,7 @@ func (m *Module) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
 	return m.profileMng.getAll()
 }
 
-// CreateDbProfile lưu hồ sơ mới. Provider là sqlite hoặc postgres; mật khẩu được lưu ở dạng mã hóa.
+// CreateDbProfile lưu hồ sơ mới. Provider là sqlite, postgres, mysql, mariadb hoặc sqlserver; mật khẩu lưu dạng mã hóa.
 func (m *Module) CreateDbProfile(input models.DbProfileInput) models.Output[models.DbProfileOutput] {
 	return m.profileMng.create(input)
 }
@@ -190,8 +190,8 @@ func (m *Module) ChooseDbFile() models.Output[string] {
 	return m.profileMng.chooseFile()
 }
 
-// ConnectDb mở kết nối chính của hồ sơ đã lưu (SQLite hoặc postgres; dùng cho cây đối tượng và thông tin bảng).
-// Postgres mở sẵn database đăng nhập. Nếu hồ sơ đã kết nối thì hàm không làm gì.
+// ConnectDb mở kết nối chính của hồ sơ đã lưu (SQLite hoặc server mạng; dùng cho cây đối tượng và thông tin bảng).
+// Server mạng mở sẵn database đăng nhập. Nếu hồ sơ đã kết nối thì hàm không làm gì.
 func (m *Module) ConnectDb(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
 	return m.connMng.connect(ctx, input.ProfileId)
 }
@@ -201,7 +201,7 @@ func (m *Module) DisconnectDb(input models.DbProfileRefInput) models.Output[bool
 	return m.connMng.disconnect(input.ProfileId)
 }
 
-// ListDatabases liệt kê database trên server của hồ sơ postgres đã kết nối (bỏ template và database không cho kết nối).
+// ListDatabases liệt kê database trên server của hồ sơ mạng đã kết nối (bỏ template và database không cho kết nối).
 func (m *Module) ListDatabases(
 	ctx context.Context,
 	input models.DbProfileRefInput,
@@ -209,7 +209,7 @@ func (m *Module) ListDatabases(
 	return m.connMng.listDatabases(ctx, input.ProfileId)
 }
 
-// OpenDatabase mở kết nối riêng tới input.Database của hồ sơ postgres; database đã mở thì không làm gì.
+// OpenDatabase mở kết nối riêng tới input.Database của hồ sơ server mạng; database đã mở thì không làm gì.
 func (m *Module) OpenDatabase(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
 	return m.connMng.openDatabase(ctx, input.ProfileId, input.Database)
 }

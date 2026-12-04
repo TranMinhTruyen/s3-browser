@@ -11,14 +11,26 @@ import classes from '@/pages/sql/components/SqlTabDetail.module.css';
 import SqlEditor, { type SqlDialect } from '@/pages/sql/components/sqlEditor/SqlEditor';
 import SqlResultPanel from '@/pages/sql/components/sqlResult/SqlResultPanel';
 import { useSqlRunner } from '@/pages/sql/hooks/useSqlRunner';
-import { loginDatabase, type Provider, selectProfileNames, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import {
+  isMultiDatabase,
+  loginDatabase,
+  type Provider,
+  selectProfileNames,
+  useDbProfileStore,
+} from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { databaseOfNode } from '@/pages/sql/utils/dbObjectSource';
 import { DEFAULT_FIND_OPTIONS, escapeRegExp, type FindOptions } from '@/pages/sql/utils/findReplace';
 import { formatEditorSql } from '@/pages/sql/utils/sqlFormat';
 
-const PROVIDER_DIALECT: Record<Provider, SqlDialect> = { sqlite: 'sqlite', postgres: 'postgresql' };
+const PROVIDER_DIALECT: Record<Provider, SqlDialect> = {
+  sqlite: 'sqlite',
+  postgres: 'postgresql',
+  mysql: 'mysql',
+  mariadb: 'mariadb',
+  sqlserver: 'mssql',
+};
 
 /** Không gian gợi ý tự động của các bảng và view trong cây đối tượng (không gồm cột); undefined cho đến khi tải xong cây. */
 const toNamespace = (names: string[] | undefined): SQLNamespace | undefined =>
@@ -52,10 +64,10 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
     s => (selectedProfileId ? s.dbProfiles[selectedProfileId]?.provider : null) ?? null
   );
   const dialect = provider ? PROVIDER_DIALECT[provider] : null;
-  // PostgreSQL: database đăng nhập của profile; tab chưa chọn database thì dùng database này. SQLite không có database.
+  // DB nhiều database: database đăng nhập của profile; tab chưa chọn database thì dùng database này. SQLite không có database.
   const loginDb = useDbProfileStore(s => {
     const profile = selectedProfileId ? s.dbProfiles[selectedProfileId] : undefined;
-    return profile?.provider === 'postgres' ? loginDatabase(profile) : null;
+    return profile && isMultiDatabase(profile.provider) ? loginDatabase(profile) : null;
   });
   const effectiveDb = loginDb === null ? null : (tabDatabase ?? loginDb);
   const databases = useDbTreeStore(s => (selectedProfileId ? s.trees[selectedProfileId]?.databases : undefined));

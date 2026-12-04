@@ -22,7 +22,7 @@
       "readOnly": "Änderungen werden abgelehnt, die Datei bleibt unverändert.",
       "disconnectToEdit": "Trennen Sie die Verbindung, um Dateipfad, Schreibschutz und Datenbanktyp zu ändern.",
       "keepPassword": "Leer lassen, um das gespeicherte Passwort beizubehalten.",
-      "database": "Datenbank für die Anmeldung; sie wird beim Verbinden geöffnet. Leer lassen, um postgres zu verwenden.",
+      "database": "Datenbank für die Anmeldung; sie wird beim Verbinden geöffnet. Leer lassen, um {{database}} zu verwenden.",
       "caFile": "Leer lassen, um den Windows-Zertifikatspeicher zu verwenden."
     },
     "sslMode": {
@@ -42,6 +42,9 @@
     },
     "dbType": {
       "postgresql": "PostgreSQL",
+      "mysql": "MySQL",
+      "mariadb": "MariaDB",
+      "sqlserver": "SQL Server",
       "sqlite": "SQLite"
     }
   },
