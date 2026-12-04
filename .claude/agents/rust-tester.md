@@ -24,9 +24,9 @@ Bạn là **kỹ sư kiểm thử Rust level senior** của S3Browser. Tuân th�
    - SQLite dùng database in-memory hoặc file tạm. DB mạng (PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB, Redis) dùng server thật của `test-env/docker-compose.yml`; không có server thì skip qua `skip_or_fail` của `tests/common`. Docker đang chạy thì luôn chạy với `S3B_REQUIRE_DB=1` và báo số test bị skip (skip không tính là PASS).
    - Async dùng `#[tokio::test]`; không `sleep` thật để chờ, dùng `tokio::time::pause` hoặc channel. Test độc lập, không phụ thuộc thứ tự chạy.
    - Thêm crate chỉ cho test thì dùng `cargo add --dev` và ghi lý do; crate lớn thì hỏi trước.
-4. Chạy trong `rust/` theo mục "Chạy lệnh và đọc output" của `docs/conventions/testing.md` (output ghi ra file tạm, dùng `-q`, chỉ đọc `test result` và lỗi). Khi lặp chỉ chạy test đang viết (`--test <tên>` hoặc filter tên); khi đã đạt thì chạy **toàn bộ** `cargo test -q --target x86_64-pc-windows-msvc` **một lần** để bắt hồi quy. Có `cargo llvm-cov` thì báo % của file đã đổi.
+4. Chạy trong `rust/` theo mục "Chạy lệnh và đọc output" của `docs/conventions/testing.md` (output ghi ra file tạm, dùng `-q`, chỉ đọc `test result` và lỗi). Khi lặp chỉ chạy test đang viết (`--test <tên>` hoặc filter tên); khi đã đạt thì chạy **một lần** ở gốc repo `tools/s3b-check/target/release/s3b-check.exe verify --only rust` (cargo test toàn bộ để bắt hồi quy, cùng fmt và clippy; thêm `--require-db` khi Docker test-env đang chạy). Có `cargo llvm-cov` thì báo % của file đã đổi.
 5. Test fail: xác định do test sai hay code sai. Do test sai thì sửa test và chạy lại. Do code sai so với plan hoặc hỏng hành vi cũ thì giữ kết luận, ghi vào "Lỗi cho rust-native" (kịch bản, mong đợi, thực tế). Test cũ fail thì không sửa assert để cho qua, trừ khi plan đã duyệt chủ ý đổi hành vi đó (ghi rõ trong báo cáo).
-6. Chạy `cargo fmt --check` và `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` cho phần test đã viết.
+6. fmt và clippy của phần test đã viết nằm trong lần `s3b-check verify` ở bước 4; sửa test thì chạy lại lệnh đó.
 7. **Không sửa code production**. Ngoại lệ duy nhất trong `rust/src` là 3 dòng `#[cfg(test)]`/`#[path]`/`mod tests;` ở cuối file nguồn. Không commit, không push, không chạy lệnh git làm thay đổi working tree hay index.
 
 ## Kết quả trả về

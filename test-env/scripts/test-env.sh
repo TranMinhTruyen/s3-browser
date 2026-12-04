@@ -5,7 +5,8 @@
 #   sh scripts/test-env.sh up      trên máy chủ: chạy mọi thứ bằng một lệnh (tạo cert nếu thiếu, rồi chạy mọi container:
 #                                  máy chủ S3 và 6 database; kết thúc khi tất cả đều khỏe và đã khởi tạo)
 #   sh scripts/test-env.sh certs   trên máy chủ (Git Bash, macOS, Linux; cần openssl): tạo chứng chỉ TLS trong certs/
-#   sh scripts/test-env.sh seed    trên máy chủ: nạp database mẫu "demo" vào các container database đang chạy (db/seed/)
+#   sh scripts/test-env.sh seed    trên máy chủ: nạp database mẫu "demo" vào các container database đang chạy và tạo
+#                                  generated/demo.sqlite (db/seed/)
 #   test-env.sh minio              trong container minio-init: LDAP, policy, access key và bucket
 #   test-env.sh minio-tls          trong container minio-tls-init: bucket cho profile OIDC / Certificate
 #   test-env.sh floci              trong container floci-init: user/role IAM, bucket, file profile AWS CLI trong /out
@@ -28,7 +29,9 @@ up() {
 
 # ---------------------------------------------------------------------------------------------------- seed
 # Dữ liệu mẫu để thử chế độ SQL: database "demo" (customers, products, orders, order_items, events với
-# 10.000 hàng, view v_order_summary), Redis db 1 với key demo:*. Test Rust dùng database s3b, không dùng demo.
+# 10.000 hàng, view v_order_summary, cùng 13 bảng/collection quan hệ: 1-1, 1-n, n-n, tự tham chiếu, vòng khoá ngoại,
+# khoá ngoại kép, CASCADE/SET NULL/RESTRICT, schema audit; xem README.txt mục 7a), file SQLite generated/demo.sqlite,
+# Redis db 1 với key demo:*. Test Rust dùng database s3b, không dùng demo.
 # Bỏ qua database chưa chạy hoặc đã có demo (giữ lại thay đổi thực hiện trong ứng dụng); nếu nạp lỗi thì xóa demo
 # để lần sau nạp lại. Redis không lưu dữ liệu xuống đĩa (--save ""), vì vậy sẽ nạp lại sau mỗi lần khởi động container.
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
@@ -43,6 +46,22 @@ seed_db() {
   fi
   echo "  $1: loading failed, demo dropped (run 'sh scripts/test-env.sh seed' again)" >&2
   docker exec "$2" sh -c "$6" </dev/null >/dev/null 2>&1 || true
+  return 1
+}
+
+# SQLite không có container: chạy sqlite3 trong Alpine nên máy chủ không cần cài sqlite3. Không mount thư mục
+# (Git Bash và Docker hiểu đường dẫn Windows khác nhau): SQL đi vào qua stdin, file kết quả ra qua stdout.
+seed_sqlite() {
+  out="$ENV_DIR/generated/demo.sqlite"
+  if [ -f "$out" ]; then echo "  SQLite: demo already loaded (delete generated/demo.sqlite to reload)"; return 0; fi
+  echo "  SQLite: loading demo..."
+  mkdir -p "$ENV_DIR/generated"
+  if docker run --rm -i alpine:3.22 sh -c 'apk add -q --no-cache sqlite >&2 && sqlite3 -bail /tmp/demo.sqlite >&2 && cat /tmp/demo.sqlite'     <sqlite.sql >"$out.tmp" && [ -s "$out.tmp" ]; then
+    mv "$out.tmp" "$out"
+    return 0
+  fi
+  rm -f "$out.tmp"
+  echo "  SQLite: loading failed (run 'sh scripts/test-env.sh seed' again)" >&2
   return 1
 }
 
@@ -61,6 +80,7 @@ seed() {
   seed_db "SQL Server" s3b-test-mssql mssql.sql     "$sq -h -1 -W -Q \"SET NOCOUNT ON; SELECT name FROM sys.databases WHERE name = 'demo'\"" "$sq -I"     "$sq -Q 'DROP DATABASE IF EXISTS demo'" || ok=1
   mg='mongosh --quiet -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin'
   seed_db MongoDB s3b-test-mongo mongo.js     "$mg --eval \"if (db.getSiblingDB('demo').getCollectionNames().length) print('yes')\"" "$mg"     "$mg --eval \"db.getSiblingDB('demo').dropDatabase()\"" || ok=1
+  seed_sqlite || ok=1
   seed_db Redis s3b-test-redis redis.txt 'redis-cli -n 1 GET demo:greeting' 'redis-cli -n 1'     "redis-cli -n 1 EVAL \"for _, k in ipairs(redis.call('KEYS', 'demo:*')) do redis.call('DEL', k) end\" 0" || ok=1
   return $ok
 }

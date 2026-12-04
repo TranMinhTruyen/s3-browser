@@ -1,0 +1,15 @@
+[package]
+name = "s3b-check"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Gom các bước kiểm tra của verifier và ngữ cảnh review của code-reviewer vào một lần gọi"
+
+# Crate độc lập, không thuộc workspace rust/ (s3b_db.dll)
+[workspace]
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+strip = true

@@ -64,7 +64,9 @@
       "Bash(git switch -c release/v*)",
       "Bash(git add -- build/config.yml)",
       "Bash(git push -u origin release/v*)",
-      "Bash(gh pr create --base staging --head release/v*)"
+      "Bash(gh pr create --base staging --head release/v*)",
+      "Bash(tools/s3b-check/target/release/s3b-check.exe *)",
+      "Bash(./tools/s3b-check/target/release/s3b-check.exe *)"
     ],
     "deny": [
       "Bash(git reset *)",

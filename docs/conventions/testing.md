@@ -11,7 +11,20 @@
 
 ## Chạy lệnh và đọc output
 
-Áp dụng cho mọi lệnh test, lint, type-check, build:
+**Kiểm tra toàn bộ dùng `s3b-check verify`** (ở gốc repo, exe `tools/s3b-check/target/release/s3b-check.exe`; chưa có thì `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). Một lệnh chạy song song build, lint, format, type-check, test, coverage và các kiểm tĩnh (i18n 7 ngôn ngữ, message code, `alias.go`, `catch_unwind`/`unwrap`, `*_test.go`, console), ghi log đầy đủ ra thư mục tạm và chỉ in bảng kết quả kèm dòng lỗi. Không chạy lại từng lệnh bằng tay khi tool đã chạy; mục FAIL thì mở đúng log tool chỉ ra.
+
+| Ai | Lệnh |
+| --- | --- |
+| `rust-native`, `rust-tester` | `verify --only rust` (thêm `--require-db` khi Docker test-env đang chạy) |
+| `go-backend` | `verify --only go --skip-tests` |
+| `react-frontend` | `verify --only fe --skip-tests` (sau `biome check --write` các file đã sửa) |
+| `react-tester` | `verify --only fe --include <file phạm vi>` (lần chạy toàn bộ để bắt hồi quy) |
+| `verifier` | `verify --include <file> [--require-db]` (mọi lớp có file đổi) |
+| `code-reviewer` | `review-pack` (diff, file mới, symbol bị đổi và nơi gọi, in bảng offset/limit để `Read` từng mục) |
+
+`--only rust,go,fe` chọn lớp (mặc định: lớp có file đổi); `--skip-tests` bỏ `cargo test` và `vitest`. Exit 0 đạt, 1 có FAIL, 2 lỗi dùng tool.
+
+Lệnh tay chỉ dùng khi **lặp hẹp** (một file test, một package, một test Rust) hoặc tool không có mục cần kiểm, theo quy tắc dưới:
 
 - **Không để output đầy đủ vào context**: ghi ra file tạm ngoài repo, rồi chỉ đọc tổng kết và dòng lỗi.
 

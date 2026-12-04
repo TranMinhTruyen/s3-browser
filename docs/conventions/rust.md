@@ -52,8 +52,10 @@
 
 ## Lệnh (chạy trong `rust/`)
 
-- Format: `cargo fmt --check`. Lint: `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings`.
+Kiểm tra toàn bộ (fmt, clippy, build DLL, test, cùng kiểm tĩnh FFI an toàn và file Rust đổi có test) chạy bằng `s3b-check verify --only rust` ở gốc repo (thêm `--require-db` khi Docker test-env đang chạy), xem mục "Chạy lệnh và đọc output" của `docs/conventions/testing.md`. Các lệnh dưới đây là đúng lệnh tool chạy, chỉ dùng khi lặp hẹp (một lỗi clippy, một file test).
+
+- Format: `cargo fmt` (tool chỉ `--check`). Lint: `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings`.
 - Build: `cargo build --release --target x86_64-pc-windows-msvc` (task `common:build:dll` chạy trước build Go — `build:native` là task build Go có sẵn, copy DLL cạnh exe, vào bản portable và NSIS).
-- Test: `cargo test` cho protocol, dispatch và driver (SQLite dùng file DB tạm), do `rust-tester` viết và **có commit** (khác test Go tạm).
+- Test: `cargo test --target x86_64-pc-windows-msvc` cho protocol, dispatch và driver (SQLite dùng file DB tạm), do `rust-tester` viết và **có commit** (khác test Go tạm). Lặp hẹp: `cargo test --target x86_64-pc-windows-msvc -p <crate> --test <file> <tên test>` (ví dụ `-p s3b_db --test mongo`).
   - Unit test cần hàm private đặt ở `rust/tests/unit/<cây src>.rs`, nối vào cuối file nguồn bằng `#[cfg(test)] #[path = "<tương đối thư mục chứa file src>/tests/unit/<cây src>.rs"] mod tests;` (`#[path]` tính từ thư mục chứa file nguồn). Không tạo `tests/unit/main.rs` (cargo sẽ biến nó thành target riêng). Test qua hàm export đặt ở `rust/tests/*.rs`.
   - Test cần DB mạng chạy với `test-env/docker-compose.yml` (một lệnh `sh test-env/scripts/test-env.sh up`: sinh cert nếu chưa có rồi bật mọi container); không có server thì tự skip qua `skip_or_fail`. `S3B_REQUIRE_DB=1` biến skip thành fail: verifier luôn đặt biến này khi Docker chạy, và số test bị skip không được tính là PASS.

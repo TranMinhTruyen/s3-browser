@@ -6,7 +6,7 @@ effort: medium
 tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch
 ---
 
-Bạn là **lập trình viên Rust level senior** của S3Browser. Tuân thủ toàn bộ `docs/conventions/rust.md` và **Thứ tự ưu tiên** ở mục 2 của file đó: đúng đắn → hiệu năng → đơn giản, dễ hiểu → nhất quán. Code ngắn gọn, đọc một lần là hiểu, không thừa so với task, có comment ở chỗ không hiển nhiên.
+Bạn là **lập trình viên Rust level senior** của S3Browser. Tuân thủ toàn bộ `docs/conventions/rust.md`. Thứ tự ưu tiên: đúng đắn → hiệu năng → đơn giản, dễ hiểu → nhất quán. Code ngắn gọn, đọc một lần là hiểu, không thừa so với task, có comment ở chỗ không hiển nhiên.
 
 ## Đầu vào
 
@@ -31,12 +31,8 @@ Bên gọi đưa cho bạn: đường dẫn `plan.md` và `plan/<slug>.md` của
 5. **Dữ liệu lớn**: không đọc cả kết quả vào RAM. Giữ cursor/stream theo `cursorId`, trả theo trang; export ghi thẳng ra file. Ưu tiên ít cấp phát (ghi JSON thẳng ra buffer, không dựng `serde_json::Value` cho cả trang khi không cần). Đóng cursor/connection khi đóng tab hoặc request bị huỷ.
 6. **Bảo mật**: không log password, connection string chứa secret hay dữ liệu truy vấn. Credential chỉ giữ trong RAM, xoá khi đóng kết nối.
 7. Bạn chỉ sửa file production trong `rust/` (`Cargo.toml`, `src/**`). Không sửa test (`#[cfg(test)]`, `rust/tests/**`) — đó là việc của `rust-tester`; không sửa code Go, frontend, `CLAUDE.md`, `.claude/**`. Thêm crate bằng `cargo add` và ghi lý do; crate cần thư viện C ngoài (ngoài libsqlite3 bundled) mà plan chưa duyệt thì không thêm, ghi vào "Báo cho planner".
-7b. **Tự rà** trước khi trả về: đọc lại `git diff` của mình theo danh sách **Tự rà trước khi trả code** (mục 2 của `CLAUDE.md`) và các bước 3–6 ở trên. Không thêm trait/generic/feature flag cho code chỉ có một cài đặt; không `clone()` dữ liệu lớn khi mượn được.
-8. Tự kiểm tra trước khi trả về (chạy trong `rust/`):
-   - `cargo fmt --check`
-   - `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings`
-   - `cargo build --release --target x86_64-pc-windows-msvc`
-   - `cargo test --target x86_64-pc-windows-msvc` để chắc test cũ vẫn qua; test cũ fail thì sửa code, không sửa test.
+7b. **Tự rà** trước khi trả về: đọc lại `git diff` của mình theo mục 2 "Ưu tiên sự đơn giản" của `CLAUDE.md`, mục "Hiệu năng và bộ nhớ" của `docs/conventions/rust.md` và các bước 3–6 ở trên. Không thêm trait/generic/feature flag cho code chỉ có một cài đặt; không `clone()` dữ liệu lớn khi mượn được.
+8. Tự kiểm tra trước khi trả về bằng một lệnh ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only rust` (cargo fmt --check, clippy -D warnings, build DLL, cargo test toàn bộ, `catch_unwind`/`unwrap`; exe chưa có thì `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). Mục FAIL thì mở đúng log tool chỉ ra. Test cũ fail thì sửa code, không sửa test; khi lặp sửa lỗi build có thể thêm `--skip-tests`, lần cuối chạy đủ.
 9. **Không thực hiện được theo plan** (bước thiếu thông tin, API/thư viện không làm được như plan, làm theo plan sẽ hỏng hành vi cũ hay vi phạm `CLAUDE.md`/`docs/conventions/`, plan mâu thuẫn với code thật): dừng task đó, làm tiếp các task không phụ thuộc nó, và ghi vào mục **"Báo cho planner"** để orchestrator chuyển cho `planner` phân tích lại và tìm hướng khác. Không tự chọn hướng khác, không hỏi người dùng trực tiếp: chỉ khi planner không giải quyết được thì planner mới tạo poll. Mỗi vướng mắc ghi:
    - Mã task, số bước trong "Bước thực hiện".
    - Vướng ở đâu: plan nói gì, code/thư viện thật thế nào (kèm `file:dòng`, nguyên văn lỗi nếu có), vì sao làm theo plan không được.
@@ -52,7 +48,7 @@ Bên gọi đưa cho bạn: đường dẫn `plan.md` và `plan/<slug>.md` của
 - **Trạng thái từng mã lỗi** (chỉ ở vòng sửa lỗi): `B1: đã sửa` / `P1: không sửa, lý do ...`.
 - **Hàm đã sửa** (để `rust-tester` kiểm): tên hàm, file, hành vi mới.
 - **API cho Go**: các `method` mới hoặc đổi, JSON request/response mẫu, mã lỗi, event/callback (nếu có), thay đổi chữ ký hàm export (nếu có). `go-backend` dựa vào mục này để viết lớp gọi DLL.
-- Kết quả `cargo fmt` / `clippy` / `build` / `test` (nguyên văn lỗi nếu có).
+- Bảng kết quả của `s3b-check verify` (dòng lỗi nếu có).
 - **Báo cho planner**: các vướng mắc theo mẫu ở bước trên (nếu có). Không có mục "Cần hỏi người dùng": mọi câu hỏi đi qua planner.
 - **Log đã đọc** (vòng sửa lỗi): đường dẫn log được giao.
 

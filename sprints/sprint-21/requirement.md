@@ -46,17 +46,69 @@ Hoàn tất các việc còn lại của sprint-19: chế độ SQL dùng đư�
   - [ ] Viết bản `en` trước rồi dịch, nhãn UI lấy nguyên văn từ locale app.
   - [ ] Ảnh mới có khoá trong `docs/scripts/annotations.json` đủ 7 ngôn ngữ.
 
+### R5: Nhập/xuất file query và kéo thả cho mọi DB hỗ trợ
+- **Mô tả:** Mở rộng Open/Save/Save as và kéo thả file của sprint-20 R5 (hiện chỉ nhận `*.sql`) cho mọi DB app hỗ trợ: SQLite, MySQL, MariaDB, PostgreSQL, SQL Server, MongoDB, Redis. Mỗi file thả vào hoặc chọn mở thành một tab mới, chạy được với connection của DB tương ứng sau R1.
+- **Nền tảng:** chế độ SQL (7 DB); app desktop Windows
+- **Màn hình liên quan:** tab SQL (toolbar, editor), thanh tab SQL, toàn cửa sổ ở chế độ SQL
+- **Tiêu chí chấp nhận:**
+  - [ ] **Đuôi file theo DB:** DB SQL (SQLite, MySQL, MariaDB, PostgreSQL, SQL Server) dùng `.sql`; MongoDB dùng `.js` và `.mongodb`; Redis dùng `.redis` và `.txt` (đã chốt 2026-12-03).
+  - [ ] **Mở file:** hộp thoại Open native có bộ lọc mặc định "Tất cả file query" (mọi đuôi trên) và bộ lọc riêng cho từng nhóm SQL, MongoDB, Redis.
+  - [ ] **Kéo thả:** ở chế độ SQL, thả file có một trong các đuôi trên thì mỗi file mở thành một tab mới; file đuôi khác bị bỏ qua và có thông báo như hiện nay. Chế độ S3 giữ nguyên upload.
+  - [ ] **Save as:** tab chưa có file thì đuôi mặc định theo provider của tab: MongoDB `query.js`, Redis `query.redis`, DB SQL hoặc tab chưa gắn connection `query.sql`; bộ lọc hộp thoại lưu khớp nhóm đó (đã chốt 2026-12-03).
+  - [ ] Tab mở từ file **vẫn chưa gắn connection** như sprint-20, người dùng tự chọn profile/database trước khi chạy (đã chốt 2026-12-03).
+  - [ ] Giữ nguyên các hành vi đã có của sprint-20 R5 cho mọi đuôi mới: giới hạn 10 MB, dò encoding và nhớ encoding theo file, không mở tab trùng, hỏi khi file bị sửa bên ngoài, dấu chưa lưu và hỏi lưu khi đóng tab, workspace nhớ đường dẫn file.
+  - [ ] Tab mở từ file chạy được với connection của cả 7 DB (kiểm bằng test DB thật sau R1).
+  - [ ] Chuỗi mới (tên bộ lọc, thông báo) đủ 7 ngôn ngữ; đúng ở 3 cỡ giao diện.
+
+### R6: ERD cho các DB SQL
+- **Mô tả:** Người dùng chuột phải một schema/database trên cây object → "Xem ERD" thì mở một tab mới vẽ sơ đồ quan hệ của schema đó bằng `@xyflow/react` (đã có trong `package.json`, bản 13): mỗi bảng là một node có danh sách cột, đường nối theo khoá ngoại. Chỉ xem, không sửa cấu trúc (đã chốt 2026-12-03).
+- **Nền tảng:** chế độ SQL: SQLite, PostgreSQL, MySQL, MariaDB, SQL Server. MongoDB và Redis không có ERD (không có khoá ngoại).
+- **Màn hình liên quan:** navbar SQL (menu chuột phải schema/database), tab ERD mới
+- **Tiêu chí chấp nhận:**
+  - [ ] **Dữ liệu một lần gọi:** lệnh Rust mới (ví dụ `schemaRelations {connId, schema}`) trả cột (tên, kiểu, NOT NULL), khoá chính và khoá ngoại (kể cả khoá nhiều cột) của mọi bảng trong schema trong một lần gọi, không gọi `tableInfo` lần lượt từng bảng. Go chỉ chuyển tiếp, timeout metadata như `GetSchemaTree`. MySQL, MariaDB, SQL Server cần đọc schema xong ở R1 trước.
+  - [ ] **Node bảng:** tên bảng (kèm schema), danh sách cột có đánh dấu PK/FK và kiểu dữ liệu; view không vẽ hoặc vẽ khác bảng (planner đề xuất).
+  - [ ] **Đường nối:** nối từ cột FK sang cột được tham chiếu; khoá tự tham chiếu và khoá trỏ sang schema khác hiển thị được.
+  - [ ] **Xếp vị trí:** tự xếp bằng `elkjs` (đã chốt 2026-12-03, thêm dependency mới), chạy trong Web Worker để không khoá UI; người dùng kéo bảng được, không lưu vị trí.
+  - [ ] **Thao tác:** kéo, zoom, fit view, minimap; double click một bảng mở tab TableStructure của bảng đó; nút Refresh đọc lại schema.
+  - [ ] **Hiệu năng:** màn ERD (`@xyflow/react`, `elkjs`) tải lazy, không làm nặng bundle chính; schema nhiều bảng chỉ render phần đang thấy (`onlyRenderVisibleElements`). Ghi lại thời gian đọc + xếp + vẽ cho schema khoảng 200 bảng.
+  - [ ] Schema không có bảng hoặc không có khoá ngoại vẫn vẽ đúng (trạng thái rỗng / các bảng rời).
+  - [ ] Theme sáng/tối đúng màu app (CSS `@xyflow/react/dist/style.css` chỉnh theo theme); chuỗi mới đủ 7 ngôn ngữ; đúng ở 3 cỡ giao diện.
+
+### R7: Hint khi gõ query theo từng loại DB
+- **Mô tả:** Khi gõ trong tab SQL, editor gợi ý keyword/hàm đúng loại DB của connection và gợi ý schema, table/view, cột (hoặc collection) của database đang connect. Hiện editor chỉ có dialect `postgresql`/`sqlite` (DB khác dùng `StandardSQL`) và chỉ gợi ý tên table/view lấy từ cây, chưa có cột (`SqlEditor.tsx`, `SqlTabDetail.tsx`).
+- **Nền tảng:** chế độ SQL (7 DB)
+- **Màn hình liên quan:** tab SQL (editor)
+- **Tiêu chí chấp nhận:**
+  - [ ] **Dialect theo DB:** SQLite, PostgreSQL, MySQL, MariaDB, SQL Server dùng đúng dialect của `@codemirror/lang-sql` (keyword, hàm, kiểu dữ liệu, cách quote tên). Tab chưa gắn connection dùng `StandardSQL`.
+  - [ ] **Object của DB đang connect (DB SQL):** gợi ý schema (PostgreSQL `public.`, SQL Server `dbo.`...), table/view và cột; gõ `tbl.` hoặc alias `t.` thì gợi ý cột của bảng đó; hint hiện kiểu dữ liệu của cột (đã chốt 2026-12-03).
+  - [ ] **Nguồn dữ liệu:** lần đầu cần hint của một database thì gọi **một** lệnh Rust lấy tên schema, bảng, view, cột và kiểu của cả database, dùng chung với `schemaRelations` của R6 (planner chốt dạng chung). Cache theo profile + database ở FE; Refresh cây hoặc chạy câu DDL thì nạp lại; đổi database của tab thì dùng cache của database đó. Không gọi `tableInfo` từng bảng khi gõ (đã chốt 2026-12-03).
+  - [ ] **MongoDB:** gợi ý tên collection sau `db.` và các method (`find`, `findOne`, `aggregate`, `insertOne`, `updateMany`, `deleteOne`, `countDocuments`...) sau `db.<collection>.`; tên collection lấy từ Rust như trên.
+  - [ ] **Redis:** gợi ý tên lệnh và cú pháp tham số (theo bản Redis đang connect nếu lấy được, không thì danh sách lệnh cố định); **không** gợi ý key (không SCAN) (đã chốt 2026-12-03).
+  - [ ] **Hiệu năng:** gõ không bị khựng với database khoảng 1.000 bảng × 50 cột; nạp hint không chặn editor (hint hiện khi nạp xong); chỉ nạp khi tab đã gắn connection.
+  - [ ] Lỗi nạp hint (mất connection, hết thời gian) không làm hỏng editor: vẫn còn hint keyword, không toast lặp lại mỗi lần gõ.
+  - [ ] Đúng ở theme sáng/tối và 3 cỡ giao diện; chuỗi mới (nếu có) đủ 7 ngôn ngữ.
+
 ## Ngoài phạm vi
 - Export/import dữ liệu bảng, sửa cấu trúc bảng (DDL qua giao diện).
 - Build macOS/Linux.
 
 ## Ràng buộc / ghi chú
 - Theo `CLAUDE.md` mục 8: mọi việc với DB người dùng do Rust làm, Go chỉ là interface.
+- **Chia Go/Rust (đã chốt 2026-12-03, người dùng yêu cầu chuyển sang Rust mọi phần làm được trong R1–R6; phần S3 không đổi ở sprint này):**
+  - R1: Rust làm connect, `listDatabases`, `schemaTree`, `tableInfo`, `tableRows`, execute/fetch và quy đổi kết quả MongoDB/Redis cho 5 DB còn lại. Go giữ kiểm/lưu config profile và mã hoá secret (CRUD nhẹ), còn lại chỉ chuyển tiếp.
+  - R2: Rust sinh câu INSERT/UPDATE/DELETE từ `ChangeSet` theo từng dialect (quote tên, tìm dòng theo PK hoặc mọi cột), chạy trong transaction, rollback khi lỗi và từ chối khi connection read-only. FE chỉ gửi `ChangeSet`, Go chỉ chuyển tiếp; không sinh SQL ở FE hay Go.
+  - R3: sửa tại lớp đang chứa code lỗi, không chuyển lớp.
+  - R5: `s3b_file.dll` đọc, dò/đổi encoding, kiểm file bị sửa và ghi file cho mọi đuôi mới. Go giữ hộp thoại Open/Save, sự kiện kéo thả và lọc đuôi file thả vào (việc nhẹ, không đọc đĩa, không nạp DLL chỉ để so đuôi).
+  - R6: Rust đọc quan hệ cả schema (`schemaRelations`). Xếp vị trí bằng `elkjs` ở frontend (Web Worker), không làm ở Rust.
+  - R7: Rust đọc danh sách schema/bảng/cột/collection (và danh sách lệnh Redis nếu lấy từ server). FE giữ CodeMirror completion và cache; Go chỉ chuyển tiếp.
 - Plan chi tiết R1 đã có ở `sprints/sprint-19/plan.md` mục 10.13 và các câu Q25–Q36 đã chốt.
 - Test DB thật chạy với `test-env/docker-compose-db.yml`, `S3B_REQUIRE_DB=1`.
 - Chưa xác minh từ sprint-19 (test tay): TC-R1-33/34 (bản dịch, WebView2, DPI 125/150%), hộp thoại chọn file native, NSIS/portable có DLL, Go `-race` của #46.
 
 ## Câu hỏi đã biết
-- Thứ tự làm và chia branch giữa R1–R4 (R4 nên làm sau R1).
+- Thứ tự làm và chia branch giữa R1–R7 (R4–R7 làm sau R1; R7 dùng chung lệnh Rust với R6 nên làm cùng hoặc ngay trước R6; sprint quá tải thì hoãn R6).
+- R7: cách gợi ý cho MongoDB/Redis trong CodeMirror (completion source riêng, ngôn ngữ editor nào cho MongoDB/Redis); SQL Server có dialect sẵn trong `@codemirror/lang-sql` không (`MSSQL`), MariaDB dùng chung `MySQL`/`MariaSQL`.
+- R6: API `@xyflow/react` 13 chưa xác minh có khác bản 12 không, tra https://reactflow.dev trước khi lập plan; cách chạy `elkjs` trong Web Worker với Vite 8 và WebView2.
+- R5: syntax highlight/ngôn ngữ editor có đổi theo đuôi file (`.js`, `.redis`) không, hay theo provider của connection như hiện nay.
 - R2 có áp dụng cho MongoDB/Redis không, hay chỉ DB SQL.
 - R3: mục nào thực sự cần sửa, mục nào giữ là known issue.

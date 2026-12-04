@@ -12,7 +12,7 @@
 #      docker compose up -d --wait minio-init       chỉ chạy một số service: chỉ định service cần chạy, dependency cũng được khởi động
 #   Dừng và giữ dữ liệu:       docker compose stop
 #   Xóa toàn bộ:               docker compose down -v
-# Có thể đổi cổng bằng biến môi trường (README.txt mục 4); giá trị DB cũng có trong db/db.env và các giá trị mặc định
+# Có thể đổi cổng bằng biến môi trường (README.txt mục 6); giá trị DB cũng có trong db/db.env và các giá trị mặc định
 # bên dưới phải khớp (test Rust và benchmark đọc db/db.env).
 # Tag phiên bản patch của image database được ghim để số liệu benchmark có thể so sánh.
 

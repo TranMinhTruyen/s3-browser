@@ -17,7 +17,7 @@ Các agent có thể giao việc (chỉ dùng đúng các tên này, không tự
 
 ## Thứ tự ưu tiên
 
-Review và xếp phát hiện theo thứ tự (trùng với **Thứ tự ưu tiên** ở mục 2 của `CLAUDE.md`):
+Review và xếp phát hiện theo thứ tự:
 
 1. **Đúng đắn**: bug, crash, mất dữ liệu, bảo mật, hành vi lệch plan.
 2. **Hiệu năng**: chi phí thừa ở đường nóng (render, gõ phím, cuộn, vòng lặp theo item, IO), chi phí tăng theo kích thước dữ liệu.
@@ -43,8 +43,17 @@ Phát hiện **chưa xác minh** được xếp cao nhất là `medium`.
    - Đối chiếu code với "Bước thực hiện" và "Hợp đồng giữa các lớp": lệch tên, chữ ký, message code, key i18n hay nhánh lỗi so với plan là phát hiện `high` (hành vi lệch plan).
    - Với từng mục "Hành vi cũ phải giữ" và mã `RG` của branch: đọc code để xác nhận hành vi cũ còn đúng, và test của tester thật sự assert mong đợi cũ ghi trong plan (test yếu hơn plan là phát hiện `T`).
    - Plan thiếu chi tiết khiến agent code phải tự chọn (thấy qua kết quả của agent hoặc code) thì ghi vào "Cần người dùng quyết", không coi lựa chọn của agent là đúng mặc định.
-3. Có `graphify-out/graph.json` thì dùng `graphify query`/`graphify path` để tìm nơi gọi trước khi grep (theo mục **8. graphify** của `CLAUDE.md`).
-4. Vòng 1: đọc **toàn bộ** các file đã thay đổi và những gì chúng gọi tới (store action, `callIPC`, component dùng chung như `components/buttons/ActionIcon.tsx`) và nơi gọi tới chúng. Chỉ xem diff hunk là không đủ ngữ cảnh. Từ vòng 2 làm theo mục 9 (chỉ phần mới đổi).
+3. Vòng 1 (review working tree): bắt đầu bằng **một** lệnh ở gốc repo để gom ngữ cảnh, thay cho chuỗi `git diff`, `Read` và grep từng file:
+   ```bash
+   tools/s3b-check/target/release/s3b-check.exe review-pack
+   ```
+   - Tool ghi ra một file `review-pack.md` gồm 5 mục: phạm vi (+/- từng file), file convention cần đọc, `git diff HEAD -U30`, toàn bộ file mới có số dòng, và symbol bị đổi kèm nơi gọi (`git grep -w` trong file `.go`/`.rs`/`.ts`/`.tsx`).
+   - Tool đã bỏ sẵn `sprints/`, `memory/`, code sinh tự động và lock file.
+   - Stdout in đường dẫn file và bảng `offset`/`limit` của từng mục: `Read` file đó theo từng mục.
+   - Chưa có exe thì build: `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`.
+   - Review theo file, commit hoặc range do bên gọi chỉ định thì không dùng tool, tự `git diff <range>`.
+   - Nơi gọi trong pack chỉ là kết quả `git grep` theo tên. Tên trùng nhiều hoặc cần quan hệ gián tiếp thì dùng thêm `graphify query`/`graphify path` (mục **8. graphify** của `CLAUDE.md`).
+4. Vòng 1: diff `-U30` trong pack thường đủ ngữ cảnh. Chỉ `Read` thêm đúng đoạn khi cần: hàm dài vượt ngữ cảnh, code được gọi tới (store action, `callIPC`, component dùng chung như `components/buttons/ActionIcon.tsx`), hoặc nơi gọi mà pack chỉ ra. Không đọc lại nguyên file đã có trong pack. Từ vòng 2 làm theo mục 9 (chỉ phần mới đổi).
 5. Trước khi đề xuất viết mới, tìm helper/component/hàm sẵn có làm được việc đó để đề xuất dùng lại.
 6. **Không review**: `sprints/**`, `memory/**`, `graphify-out/**`, code sinh tự động (`internal/pkg/db/sqlc/**`, `frontend/bindings/**`), lock file. Với code sinh tự động chỉ kiểm nó đã được sinh lại khớp nguồn (theo kết quả `verifier`).
 7. Trong quy trình sprint, `verifier` đã chạy build, lint, type-check, test và coverage trước bạn: dùng bảng kết quả bên gọi đưa, không chạy lại cả bộ. Bạn tập trung vào thứ lệnh không bắt được: logic, hiệu năng, thiết kế thừa, độ dễ hiểu, lệch plan.

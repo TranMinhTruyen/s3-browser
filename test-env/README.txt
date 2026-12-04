@@ -12,12 +12,13 @@ Yêu cầu: Docker Desktop (hoặc Docker Engine + compose plugin). Không cần
 1. Nội dung
 -----------
 
-  docker-compose.yml         Mọi service (project s3b-test), bảng service ở mục 1a
+  docker-compose.yml         Mọi service (project s3b-test), bảng service ở mục 2
   ldap/s3browser.ldif        User và group LDAP, nạp khi OpenLDAP khởi động lần đầu
   scripts/test-env.sh        Script duy nhất, theo lệnh con:
-                               up         chạy trên máy: sinh cert nếu chưa có, rồi bật mọi container (mục 1a)
+                               up         chạy trên máy: sinh cert nếu chưa có, rồi bật mọi container (mục 2)
                                certs      sinh CA, cert server và cert client vào certs/ (chạy trên máy, cần openssl)
-                               seed       chạy trên máy: nạp dữ liệu mẫu (database demo) vào các DB đang chạy (mục 10e)
+                               seed       chạy trên máy: nạp dữ liệu mẫu (database demo) vào các DB đang chạy và tạo
+                                          generated/demo.sqlite (mục 7a)
                                minio      (container minio-init) bật LDAP cho MinIO, gắn policy, tạo access key, bucket
                                           (kể cả s3b-mem-10k 10.000 object cho mem-bench)
                                minio-tls  (container minio-tls-init) tạo bucket s3b-tls cho MinIO TLS
@@ -26,24 +27,28 @@ Yêu cầu: Docker Desktop (hoặc Docker Engine + compose plugin). Không cần
   db/db.env                       Cổng, user, mật khẩu test của 6 DB (dùng chung cho compose, test, bench)
   db/mssql.conf                   Bật TLS tuỳ chọn cho SQL Server
   db/seed/                        Dữ liệu mẫu database demo: mysql.sql (MySQL + MariaDB), postgres.sql, mssql.sql,
-                                  mongo.js, redis.txt
+                                  sqlite.sql, mongo.js, redis.txt
+  db-bench.ps1                    Bài đo hiệu năng driver Rust (mục 7b)
+  mem-bench-all.ps1, mem-bench.ps1  Đo RAM của app (mục 10)
+  test-profiles.txt               Profile cần tạo trong app và kết quả mong đợi
   certs/                          (sinh ra bởi `sh scripts/test-env.sh certs`) Đã nằm trong .gitignore, không commit.
-  generated/                 (sinh ra khi chạy Floci) floci-config, floci-credentials.
-                             Đã nằm trong .gitignore, không commit.
+  generated/                      (sinh ra) floci-config, floci-credentials (Floci), demo.sqlite (seed).
+                                  Đã nằm trong .gitignore, không commit.
 
 Container init chạy một lần rồi dừng; script chạy lại nhiều lần cũng không lỗi.
 
 
-1a. Dựng tất cả bằng một lệnh
+
+2. Dựng tất cả bằng một lệnh
 ----------------------------
 
 Mở terminal trong thư mục này:
 
   sh scripts/test-env.sh up        # MỘT lệnh (Git Bash, cần openssl): chưa có cert thì sinh, bật mọi service,
-                                   # rồi nạp dữ liệu mẫu database demo vào 6 DB (mục 10e)
+                                   # rồi nạp dữ liệu mẫu database demo vào 6 DB và SQLite (mục 7a)
 
   Lệnh trên tương đương ba bước:
-  sh scripts/test-env.sh certs     # một lần: cert cho MinIO TLS, mTLS và 6 DB (mục 7, 10)
+  sh scripts/test-env.sh certs     # một lần: cert cho MinIO TLS, mTLS và 6 DB (mục 5, 7)
   docker compose up -d --wait      # mọi service; lần đầu kéo ~7 GB image, mất vài phút
   sh scripts/test-env.sh seed      # dữ liệu mẫu, bỏ qua DB đã có (khoảng 10 giây)
 
@@ -51,10 +56,10 @@ Mở terminal trong thư mục này:
   "S3Browser test environment is ready."). Docker cần >= 2 GB RAM trống cho SQL Server.
 
   Chỉ bật một phần: ghi tên service, các service nó phụ thuộc tự bật theo.
-    docker compose up -d minio-init                          MinIO + LDAP (mục 2)
-    docker compose up -d floci-init                          Floci (mục 3)
-    docker compose up -d minio-tls-init                      Keycloak + MinIO TLS (mục 7)
-    docker compose up -d --wait mysql postgres               chỉ vài DB (mục 10)
+    docker compose up -d minio-init                          MinIO + LDAP (mục 3)
+    docker compose up -d floci-init                          Floci (mục 4)
+    docker compose up -d minio-tls-init                      Keycloak + MinIO TLS (mục 5)
+    docker compose up -d --wait mysql postgres               chỉ vài DB (mục 7)
   Không dùng --wait khi danh sách có container init mà không có "ready": compose coi container đã dừng
   (kể cả exit 0) là lỗi. Theo dõi init bằng `docker logs -f s3b-test-<tên>-init`.
 
@@ -76,12 +81,11 @@ Mở terminal trong thư mục này:
   redis             s3b-test-redis            127.0.0.1:10035, 10036 (TLS)
   ready             s3b-test-ready            (chờ 3 container init, cho `up --wait`)
 
-  Dừng giữ dữ liệu:   docker compose stop
-  Xoá container, giữ dữ liệu:  docker compose down   (giải phóng RAM; `sh scripts/test-env.sh up` dựng lại)
-  Xoá hết:            docker compose down -v      (xoá thêm generated/ và certs/ nếu muốn làm lại từ đầu)
+  Dừng, xoá: mục 8.
 
 
-2. Dựng MinIO + LDAP
+
+3. Dựng MinIO + LDAP
 --------------------
 
 Mở terminal trong thư mục này:
@@ -98,7 +102,8 @@ Mở terminal trong thư mục này:
   Root MinIO: admin / MinioRoot#2026. Các tài khoản còn lại: test-profiles.txt mục 1.
 
 
-3. Dựng Floci
+
+4. Dựng Floci
 -------------
 
   docker compose up -d floci-init
@@ -118,43 +123,8 @@ Mở terminal trong thư mục này:
   Sau đó tạo profile trong app theo test-profiles.txt mục 2.
 
 
-4. Đổi cổng khi bị trùng
-------------------------
 
-Cổng mặc định có thể đổi bằng biến môi trường khi chạy `up`:
-
-  MINIO_API_PORT (10010), MINIO_CONSOLE_PORT (10011), LDAP_PORT (10389), FLOCI_PORT (4566),
-  KEYCLOAK_PORT (8180), MINIO_TLS_API_PORT (10020), MINIO_TLS_CONSOLE_PORT (10021)
-  DB (mục 10): MYSQL_PORT (10030), MARIADB_PORT (10031), POSTGRES_PORT (10032), MSSQL_PORT (10033),
-  MONGO_PORT (10034), REDIS_PORT (10035), REDIS_TLS_PORT (10036) - đặt trong db/db.env và chạy compose với
-  `--env-file db/db.env` (mặc định trong docker-compose.yml bằng db/db.env, sửa thì sửa cả hai).
-  Đổi KEYCLOAK_PORT thì Issuer URL trong app đổi theo (http://localhost:<port>/realms/s3browser).
-
-  PowerShell:  $env:FLOCI_PORT = "24566"; docker compose up -d floci-init
-  Bash:        FLOCI_PORT=24566 docker compose up -d floci-init
-
-Đổi FLOCI_PORT thì endpoint_url trong generated/floci-config cũng đổi theo. Nhớ dùng cổng
-mới làm Endpoint trong app.
-
-
-5. Chạy lại, dừng và xoá
-------------------------
-
-  Chạy lại bước cấu hình (ví dụ sau khi lỡ xoá bucket):
-    docker start -a s3b-test-minio-init
-    docker start -a s3b-test-floci-init
-
-  Dừng nhưng giữ dữ liệu (một phần: thêm tên service, ví dụ `docker compose stop minio openldap floci`):
-    docker compose stop
-
-  Xoá hết (container, network, dữ liệu của mọi service):
-    docker compose down -v
-  Chỉ xoá một phần: `docker compose rm -sf floci floci-init` rồi `docker volume rm s3b-test_floci-data`.
-  Xoá thêm thư mục generated/ và 2 file ~/.aws/floci-* nếu đã copy. Lần dựng sau Floci sẽ
-  sinh access key mới.
-
-
-7. Dựng MinIO TLS, Keycloak (OIDC) và mTLS
+5. Dựng MinIO TLS, Keycloak (OIDC) và mTLS
 ------------------------------------------
 
 Chạy trong thư mục này. Keycloak có healthcheck, MinIO TLS chờ Keycloak healthy rồi mới khởi động.
@@ -164,7 +134,9 @@ Chạy trong thư mục này. Keycloak có healthcheck, MinIO TLS chờ Keycloak
       Kết quả: certs/ca.pem (CA tự ký, chọn làm "CA certificate file"), certs/client/client.crt,
       client.key (không mật khẩu, PKCS#8), client-enc.key (PKCS#8 có mật khẩu), client-legacy.key (PEM
       mã hoá kiểu cũ, app phải từ chối). Mật khẩu của hai key mã hoá: ClientKey#2026.
-      CN của cert client là "readwrite": MinIO lấy CN làm tên policy.
+      CN của cert client là "readwrite": MinIO lấy CN làm tên policy. Cùng lệnh này sinh cert cho 6 DB (mục 7).
+      Chạy lại sẽ sinh CA mới: container đang chạy giữ file cũ, phải tạo lại bằng
+      `docker compose up -d --wait --force-recreate`.
 
   (b) Keycloak + MinIO TLS (Keycloak tự bật trước, MinIO TLS chờ nó healthy):
         docker compose up -d minio-tls-init
@@ -194,48 +166,34 @@ Chạy trong thư mục này. Keycloak có healthcheck, MinIO TLS chờ Keycloak
   client.crt + client.key / client-enc.key + CA. Luồng OIDC đầy đủ (cần trình duyệt) chưa được kiểm.
 
 
-8. Dừng và xoá MinIO TLS, Keycloak
-----------------------------------
 
-    docker compose rm -sf minio-tls minio-tls-init keycloak
-    docker volume rm s3b-test_minio-tls-data
-    rm -rf certs        # PowerShell: Remove-Item -Recurse certs
+6. Đổi cổng khi bị trùng
+------------------------
+
+Cổng mặc định có thể đổi bằng biến môi trường khi chạy `up`:
+
+  MINIO_API_PORT (10010), MINIO_CONSOLE_PORT (10011), LDAP_PORT (10389), FLOCI_PORT (4566),
+  KEYCLOAK_PORT (8180), MINIO_TLS_API_PORT (10020), MINIO_TLS_CONSOLE_PORT (10021)
+  DB (mục 7): MYSQL_PORT (10030), MARIADB_PORT (10031), POSTGRES_PORT (10032), MSSQL_PORT (10033),
+  MONGO_PORT (10034), REDIS_PORT (10035), REDIS_TLS_PORT (10036) - đặt trong db/db.env và chạy compose với
+  `--env-file db/db.env` (mặc định trong docker-compose.yml bằng db/db.env, sửa thì sửa cả hai).
+  Đổi KEYCLOAK_PORT thì Issuer URL trong app đổi theo (http://localhost:<port>/realms/s3browser).
+
+  PowerShell:  $env:FLOCI_PORT = "24566"; docker compose up -d floci-init
+  Bash:        FLOCI_PORT=24566 docker compose up -d floci-init
+
+Đổi FLOCI_PORT thì endpoint_url trong generated/floci-config cũng đổi theo. Nhớ dùng cổng
+mới làm Endpoint trong app.
 
 
-9. Xử lý sự cố
---------------
 
-  - "port is already allocated": cổng đang bị dùng (ví dụ đã có Floci khác ở 4566).
-    Đổi cổng theo mục 4, hoặc dừng container đang chiếm cổng.
-  - Init dừng ở "LDAP is not reachable" hoặc "Floci is not reachable": xem log của
-    s3b-test-openldap / s3b-test-floci, rồi chạy lại init theo mục 5.
-  - App báo lỗi "... but have <html>": Endpoint đang trỏ vào cổng Console (10011),
-    hãy dùng cổng S3 API (10010).
-  - Đổi nội dung ldap/s3browser.ldif không có tác dụng: LDIF chỉ được nạp lần đầu. Chạy
-    `down -v` rồi `up -d` lại.
+7. Sáu DB cho chế độ SQL và driver Rust (MySQL, MariaDB, PostgreSQL, SQL Server, MongoDB, Redis)
+-----------------------------------------------------------------------------------------------
 
-
-10. Dựng 6 DB cho driver Rust (MySQL, MariaDB, PostgreSQL, SQL Server, MongoDB, Redis)
---------------------------------------------------------------------------------------
-
-Dùng cho test tích hợp và bài đo hiệu năng của driver Rust (rust/). Image ghim tag patch để số đo lặp lại được:
-mysql:8.4.13, mariadb:11.4.13, postgres:17.12, mssql/server:2022-CU28-ubuntu-22.04, mongo:8.0.38, redis:7.4.12.
-
-  (a) Sinh chứng chỉ (Git Bash, cần openssl). Cert server dùng chung nằm ở certs/db/ (SAN: localhost, 127.0.0.1,
-      ::1, tên service), CA là certs/ca.pem:
-        sh scripts/test-env.sh certs
-      Chạy lại script sinh CA mới và xoá certs/: container đang chạy giữ file cũ, phải tạo lại bằng
-      `up -d --wait --force-recreate` (và MinIO TLS cũng vậy nếu đang chạy).
-
-  (b) Dựng (chạy trong thư mục này; lần đầu kéo ~6 GB image, mất vài phút):
-        docker compose --env-file db/db.env up -d --wait mysql mariadb postgres mssql mongo redis
-      Chỉ một DB: chỉ ghi tên service đó. `docker compose up -d --wait` (mục 1a) cũng bật cả 6 DB.
-
-  (c) Dừng giữ dữ liệu / xoá hết (named volume):
-        docker compose stop mysql mariadb postgres mssql mongo redis
-        docker compose rm -sf mysql mariadb postgres mssql mongo redis
-        docker volume rm s3b-test_mysql-data s3b-test_mariadb-data s3b-test_postgres-data s3b-test_mssql-data \
-          s3b-test_mongo-data s3b-test_redis-data
+Dùng cho test tích hợp, bài đo hiệu năng của driver Rust (rust/) và thử chế độ SQL bằng tay. Image ghim tag patch để
+số đo lặp lại được: mysql:8.4.13, mariadb:11.4.13, postgres:17.12, mssql/server:2022-CU28-ubuntu-22.04, mongo:8.0.38,
+redis:7.4.12. Dựng: mục 2 (`up` bật cả 6 DB; chỉ vài DB: `docker compose up -d --wait mysql postgres`). Cert server
+dùng chung ở certs/db/ (SAN: localhost, 127.0.0.1, ::1, tên service), CA là certs/ca.pem (mục 5a).
 
   Các cổng DB chỉ mở trên loopback (127.0.0.1), máy khác trong mạng không kết nối được.
 
@@ -257,10 +215,40 @@ mysql:8.4.13, mariadb:11.4.13, postgres:17.12, mssql/server:2022-CU28-ubuntu-22.
   Yêu cầu: SQL Server cần >= 2 GB RAM trống cho Docker (đã giới hạn MSSQL_MEMORY_LIMIT_MB=2048, thực đo ~0,7 GB
   khi rảnh); image chỉ có x86_64. Cả 6 DB rảnh dùng khoảng 1,4 GB RAM.
 
-  Test Rust (trong rust/): sau khi (a)+(b), `cargo test --target x86_64-pc-windows-msvc` tự nối vào các cổng trên;
+  Test Rust (trong rust/): khi các DB đang chạy, `cargo test --target x86_64-pc-windows-msvc` tự nối vào các cổng trên;
   DB không chạy hoặc chưa sinh cert thì test in `SKIP ...` rồi bỏ qua.
 
-  (d) Chạy lại bài đo hiệu năng (PowerShell, trong thư mục này; bản release, không chạy dưới debugger, không chạy
+  (a) Dữ liệu mẫu để thử chế độ SQL bằng tay (`sh scripts/test-env.sh seed`, `up` tự chạy):
+      database demo trên MySQL, MariaDB, PostgreSQL, SQL Server, MongoDB và file SQLite generated/demo.sqlite
+      (sinh bằng sqlite3 trong container alpine:3.22, máy không cần cài sqlite3; mở file này trong app). Test Rust
+      chỉ dùng database s3b nên không bị ảnh hưởng. Cùng dữ liệu ở mọi DB, sinh tất định:
+        customers 200, products 50 (JSON, nhị phân, NULL), orders 2.000, order_items 4.001 (khoá chính kép,
+        khoá ngoại), events 10.000 (thử phân trang), view v_order_summary.
+      Bảng quan hệ (thử cây object, khoá ngoại, sơ đồ quan hệ):
+        1-1          customer_profiles 134 (khoá chính cũng là khoá ngoại, khách hàng chia hết cho 3 không có),
+                     shipments 500 (order_id UNIQUE, mỗi đơn shipped một lần giao)
+        1-n          addresses 300 (khách hàng chẵn có 2 địa chỉ), reviews 300
+        n-n          product_categories 66 (bảng nối), inventory 120 (bảng nối có cột qty, khoá chính kép)
+        tự tham chiếu categories 20 (cây 3 tầng), departments 6 (parent_id), employees 40 (manager_id)
+        vòng         departments.head_employee_id <-> employees.department_id (khoá ngoại thêm bằng ALTER)
+        khoá ngoại kép stock_movements 480 (warehouse_id, product_id) -> inventory; warehouses 3
+        ON DELETE    CASCADE (categories, addresses, shipments, inventory...), SET NULL (shipments.address_id,
+                     employees.manager_id, reviews.customer_id...), RESTRICT (departments, inventory.product_id)
+        schema khác  audit.order_status_history 4.000 (PostgreSQL, SQL Server; MySQL, MariaDB, SQLite: bảng
+                     order_status_history trong demo)
+        view         v_product_stock (đếm/tổng/trung bình từ 3 bảng), v_employees (tự nối employees 3 lần)
+      Khác biệt theo DB: SQL Server không cho CASCADE/SET NULL trên khoá ngoại tự tham chiếu nên categories.parent_id,
+      departments.parent_id, employees.manager_id dùng NO ACTION (RESTRICT ở DB khác cũng là NO ACTION). MongoDB:
+      order_items nằm trong orders.items (mảng), không có v_order_summary, v_product_stock; collection quan hệ tham
+      chiếu nhau bằng _id (dùng với $lookup), product_categories và inventory có _id ghép, view v_employees viết
+      bằng $lookup; tham chiếu bị "SET NULL" để null.
+      Redis: database 1, key demo:* (string, hash demo:customer:1..100, list, set, zset, stream, 1.000 key
+      demo:item:NNNN, một key có TTL 30 ngày).
+      DB đã có demo thì bỏ qua (giữ thay đổi bạn làm trong app); muốn nạp lại thì xoá database demo (SQLite: xoá
+      generated/demo.sqlite) rồi chạy seed. Redis không lưu xuống đĩa nên được nạp lại sau mỗi lần khởi động lại
+      container.
+
+  (b) Chạy lại bài đo hiệu năng (PowerShell, trong thư mục này; bản release, không chạy dưới debugger, không chạy
       cùng lúc với cargo test):
         .\db-bench.ps1
       Script tự `docker compose up -d --wait` các DB cần, build DLL release, chạy rust/examples/db_bench (feature
@@ -273,23 +261,54 @@ mysql:8.4.13, mariadb:11.4.13, postgres:17.12, mssql/server:2022-CU28-ubuntu-22.
       Lưu ý: Docker Desktop (WSL2) có sàn mạng ~24 ms cho 2,5 MB, nên mục tiêu 40 ms chỉ công bằng cho DB cài trực
       tiếp trên máy host; số đo qua Docker dùng để so sánh các driver với nhau và theo dõi hồi quy.
 
-  (e) Dữ liệu mẫu để thử chế độ SQL bằng tay (`sh scripts/test-env.sh seed`, `up` tự chạy):
-      database demo trên MySQL, MariaDB, PostgreSQL, SQL Server, MongoDB; test Rust chỉ dùng database s3b nên
-      không bị ảnh hưởng. Cùng dữ liệu ở mọi DB, sinh tất định:
-        customers 200, products 50 (JSON, nhị phân, NULL), orders 2.000, order_items 4.001 (khoá chính kép,
-        khoá ngoại), events 10.000 (thử phân trang), view v_order_summary. MongoDB: order_items nằm trong
-        orders.items (mảng), không có view.
-      Redis: database 1, key demo:* (string, hash demo:customer:1..100, list, set, zset, stream, 1.000 key
-      demo:item:NNNN, một key có TTL 30 ngày).
-      DB đã có demo thì bỏ qua (giữ thay đổi bạn làm trong app); muốn nạp lại thì xoá database demo rồi chạy seed.
-      Redis không lưu xuống đĩa nên được nạp lại sau mỗi lần khởi động lại container.
-
   Thử tay trong container (ví dụ):
     docker exec -e PGPASSWORD=S3bTest2026 s3b-test-postgres psql "host=localhost user=postgres dbname=s3b sslmode=verify-full sslrootcert=/certs/ca.pem"
     docker exec s3b-test-redis redis-cli -p 6380 --tls --cacert /certs/ca.pem --sni localhost ping
 
 
-11. Đo RAM (mem-bench.ps1)
+8. Chạy lại, dừng và xoá
+------------------------
+
+  Chạy lại bước cấu hình (ví dụ sau khi lỡ xoá bucket):
+    docker start -a s3b-test-minio-init
+    docker start -a s3b-test-floci-init
+    docker start -a s3b-test-minio-tls-init
+
+  Dừng nhưng giữ dữ liệu (một phần: thêm tên service, ví dụ `docker compose stop minio openldap floci`):
+    docker compose stop
+  Xoá container, giữ dữ liệu (giải phóng RAM; `sh scripts/test-env.sh up` dựng lại):
+    docker compose down
+
+  Xoá hết (container, network, dữ liệu của mọi service):
+    docker compose down -v
+  Xoá thêm generated/ (Floci sinh access key mới ở lần dựng sau, seed tạo lại demo.sqlite), 2 file ~/.aws/floci-*
+  nếu đã copy, và certs/ nếu muốn làm lại từ đầu.
+
+  Chỉ xoá một phần: `docker compose rm -sf <service...>` rồi `docker volume rm s3b-test_<volume>`, ví dụ:
+    Floci:                 docker compose rm -sf floci floci-init
+                           docker volume rm s3b-test_floci-data
+    MinIO TLS, Keycloak:   docker compose rm -sf minio-tls minio-tls-init keycloak
+                           docker volume rm s3b-test_minio-tls-data
+    6 DB:                  docker compose rm -sf mysql mariadb postgres mssql mongo redis
+                           docker volume rm s3b-test_mysql-data s3b-test_mariadb-data s3b-test_postgres-data \
+                             s3b-test_mssql-data s3b-test_mongo-data s3b-test_redis-data
+
+
+9. Xử lý sự cố
+--------------
+
+  - "port is already allocated": cổng đang bị dùng (ví dụ đã có Floci khác ở 4566).
+    Đổi cổng theo mục 6, hoặc dừng container đang chiếm cổng.
+  - Init dừng ở "LDAP is not reachable" hoặc "Floci is not reachable": xem log của
+    s3b-test-openldap / s3b-test-floci, rồi chạy lại init theo mục 8.
+  - App báo lỗi "... but have <html>": Endpoint đang trỏ vào cổng Console (10011),
+    hãy dùng cổng S3 API (10010).
+  - Đổi nội dung ldap/s3browser.ldif không có tác dụng: LDIF chỉ được nạp lần đầu. Chạy
+    `down -v` rồi `up -d` lại.
+
+
+
+10. Đo RAM (mem-bench.ps1)
 --------------------------
 
 Đo Private Working Set của cả cây process (app Go + msedgewebview2.exe), tách Go runtime/heap (probe), DLL Rust,

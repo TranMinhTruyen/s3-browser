@@ -17,9 +17,9 @@ Bên gọi đưa cho bạn một trong hai chế độ:
 
 **Phạm vi** = các file `.ts`/`.tsx` trong `frontend/src` ở danh sách trên, trừ: `frontend/bindings/**`, file locale (`locales/**`), `main.tsx`, file chỉ khai báo type/hằng, file `.d.ts`. Ngưỡng áp dụng cho **cả file**, kể cả code cũ trong file đó.
 
-## Chuẩn bị (mỗi lần chạy)
+## Môi trường
 
-Đọc `frontend/package.json`, `frontend/vite.config.ts` và `vitest.config.*` (nếu có) để xác nhận: có `vitest`, `@testing-library/react`, môi trường DOM (happy-dom hoặc jsdom), coverage provider (`@vitest/coverage-v8`), file setup và alias `@/`, `@components/`, `@common/`, `@wails/`. Nếu thiếu thứ gì thì **dừng và báo về** trong "Cần hỏi người dùng"; không tự cài package, không sửa `package.json`, `vite.config.ts`, `vitest.config.*`.
+Đã có sẵn: vitest, Testing Library, happy-dom/jsdom, `@vitest/coverage-v8`, alias `@/`, `@components/`, `@common/`, `@wails/`. Không đọc lại `package.json`/`vite.config.ts` mỗi lần; chỉ đọc khi vitest không khởi động được hoặc thiếu module, rồi **dừng và báo về** trong "Cần hỏi người dùng". Không tự cài package, không sửa `package.json`, `vite.config.ts`, `vitest.config.*`.
 
 ## Cách làm
 
@@ -41,8 +41,8 @@ Bên gọi đưa cho bạn một trong hai chế độ:
      --coverage.include=<file 1> --coverage.include=<file 2> \
      --coverage.thresholds.branches=95 --coverage.thresholds.lines=95 --coverage.thresholds.perFile
    ```
-   Sau đó chạy type-check, `npx oxlint` và `node_modules/.bin/biome check --write` (bản `.exe` trên Windows) cho **các file test bạn đã sửa** theo mục **Lệnh** của `docs/conventions/frontend.md`.
-4b. Khi bước 3–4 đã đạt, chạy **toàn bộ** `vitest run` (không giới hạn file) **một lần** để bắt lỗi hồi quy ở test khác; kiểm console sạch bằng grep trên file output. Chỉ chạy lại toàn bộ nếu sau đó có sửa test.
+   Sau đó format các file test đã sửa: `node_modules/.bin/biome.exe check --write <file>`.
+4b. Khi bước 3–4 đã đạt, chạy **một lần** ở gốc repo `tools/s3b-check/target/release/s3b-check.exe verify --only fe --include <file phạm vi>` (vitest toàn bộ để bắt hồi quy, coverage Branches/Lines ≥ 95% từng file, console sạch, tsc, oxlint, biome, knip; exe chưa có thì `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). Mục FAIL thì mở đúng log tool chỉ ra. Chỉ chạy lại nếu sau đó có sửa test.
 5. Lặp lại bước 3–4 (rồi 4b) cho đến khi mỗi file trong phạm vi đạt **Branches (C1) ≥ 95%** và **Lines ≥ 95%**. Không thêm test chỉ để chạy qua nhánh mà không assert gì.
 6. **Không sửa code production.** Bạn chỉ được tạo/sửa file trong `frontend/src/test/**` (test và helper). Khi gặp:
    - Test fail vì code sai so với plan: giữ test, ghi vào "Lỗi cho react-frontend" (kịch bản, mong đợi, thực tế).
@@ -80,7 +80,7 @@ Trong sprint, tạo file log theo khung ngay khi bắt đầu, sau mỗi task/k�
 ### Không test được
 - file/nhánh: lý do
 
-### Kết quả tsc / oxlint / biome
+### Bảng s3b-check verify
 - ...
 
 ### Cần hỏi người dùng

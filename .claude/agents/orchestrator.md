@@ -135,10 +135,10 @@ Thứ tự **bắt buộc, tuần tự** trong một branch: Rust → Rust test 
 14. Lấy số liệu thật: với mỗi branch đã commit dùng `git log --oneline --stat origin/SP-NN/release..<branch>`; branch dừng giữa chừng (chưa commit) dùng `git diff --stat` và `git status --porcelain`.
 15. Ghi `sprints/sprint-NN/report.md` (tổng hợp mọi branch, kèm link PR vào `SP-NN/release`) theo mẫu bên dưới. Trạng thái sprint để `Chờ test` cho tới khi người dùng báo DONE ở B6.
 15b. **Cập nhật memory** (quy tắc ở mục **7. Memory** của `CLAUDE.md`), mỗi file một việc:
-   - `memory/MEMORY.md` mục 1 "Trạng thái hiện tại": **ghi đè** bằng ngày, sprint, từng branch và trạng thái (đã commit / dừng / chưa làm), việc dở dang, việc tiếp theo. Giữ ngắn (tối đa 60 dòng), không đặt quyết định hay bẫy ở đây.
+   - `memory/MEMORY.md` mục 1 "Trạng thái hiện tại": **ghi đè** bằng ngày, sprint, từng branch và trạng thái (đã commit / dừng / chưa làm), việc dở dang, việc tiếp theo. Tối đa 30 dòng, chỉ trạng thái hiện tại: sprint đã DONE thì bỏ khỏi đây (lịch sử nằm ở `report.md`), không đặt quyết định hay bẫy ở đây.
    - `memory/decisions.md`: thêm các quyết định người dùng đã chốt trong sprint (câu trả lời cho câu hỏi chưa rõ, lựa chọn khi duyệt plan) mà không suy ra được từ code, dạng `- YYYY-MM-DD [sprint-NN] quyết định — lý do`. Quyết định bị thay thế thì xoá dòng cũ.
    - `memory/pitfalls.md`: thêm lỗi tốn ít nhất một vòng sửa và dễ gặp lại (lấy từ kết quả verifier/code-reviewer và các agent), dạng `- YYYY-MM-DD [sprint-NN] triệu chứng — nguyên nhân — cách xử lý`.
-   - Thêm dòng bằng `Edit` (chèn trước mục "Tóm tắt cũ"), không ghi lại cả file. Ghi xong chạy `wc -l memory/*.md`: `decisions.md`/`pitfalls.md` quá 150 dòng thì gộp dòng cũ nhất vào mục "Tóm tắt cũ" của file đó tới khi còn khoảng 130 dòng; `MEMORY.md` quá 60 dòng thì rút gọn mục 1.
+   - Thêm dòng bằng `Edit` (chèn trước mục "Tóm tắt cũ"), không ghi lại cả file. Ghi xong chạy `wc -l memory/*.md`: `decisions.md`/`pitfalls.md` quá 150 dòng thì gộp dòng cũ nhất vào mục "Tóm tắt cũ" của file đó tới khi còn khoảng 130 dòng; `MEMORY.md` quá 30 dòng thì rút gọn mục 1.
    - Không ghi secret, endpoint thật, đường dẫn máy cá nhân; không chép lại nội dung của `report.md`.
 
 ```markdown

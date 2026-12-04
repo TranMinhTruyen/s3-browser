@@ -55,6 +55,8 @@ Alias: `@/` → `src`, `@components/`, `@common/`, `@wails/` → bindings.
 
 ## Lệnh (chạy trong `frontend/`)
 
+Kiểm tra toàn bộ (tsc, oxlint, biome, knip, i18n, vitest, coverage) chạy bằng `s3b-check verify --only fe` ở gốc repo, xem mục "Chạy lệnh và đọc output" của `docs/conventions/testing.md`. Các lệnh dưới đây dùng cho format (`--write`) và khi lặp hẹp trên vài file.
+
 - Format/check: Windows `node_modules/.bin/biome.exe check <paths>`, macOS/Linux `node_modules/.bin/biome check <paths>`. Không dùng `npx biome` (resolve nhầm sang package `biome@0.3.3`). File luôn lưu LF (theo `.gitattributes` và `biome.json`).
 - Quy tắc format biome: (2 spaces, single quotes, semicolons, width 120, trailingCommas es5, arrowParens asNeeded, import groups).
 - Lint: `npx oxlint <paths>` (theo `.oxlintrc.json`).
