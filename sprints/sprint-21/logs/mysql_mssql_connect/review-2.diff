@@ -1,0 +1,4230 @@
+diff --git a/.vscode/settings.json b/.vscode/settings.json
+index 9dea1bc..d351e68 100644
+--- a/.vscode/settings.json
++++ b/.vscode/settings.json
+@@ -37,6 +37,13 @@
+   "[json]": {
+     "editor.defaultFormatter": "biomejs.biome"
+   },
++  // Open Markdown in Markdown Preview Enhanced by default (right-click tab > Reopen Editor With... > Text Editor to edit)
++  "workbench.editorAssociations": {
++    "*.md": "markdown-preview-enhanced"
++  },
++  // vscode.css reads the current VS Code theme colors, so the preview follows theme switches
++  "markdown-preview-enhanced.previewTheme": "vscode.css",
++  "markdown-preview-enhanced.useVSCodeThemeForContextMenu": true,
+   // Rust/bun installed after VS Code started are missing from its inherited PATH; tasks use this env too
+   "terminal.integrated.env.windows": {
+     "PATH": "${env:USERPROFILE}\\.cargo\\bin;${env:USERPROFILE}\\.bun\\bin;${env:PATH}"
+diff --git a/frontend/src/locales/de/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/de/pages/sql/modals/dbProfileModal.json
+index 17ac0cd..65747a4 100644
+--- a/frontend/src/locales/de/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/de/pages/sql/modals/dbProfileModal.json
+@@ -22,7 +22,7 @@
+       "readOnly": "Änderungen werden abgelehnt, die Datei bleibt unverändert.",
+       "disconnectToEdit": "Trennen Sie die Verbindung, um Dateipfad, Schreibschutz und Datenbanktyp zu ändern.",
+       "keepPassword": "Leer lassen, um das gespeicherte Passwort beizubehalten.",
+-      "database": "Datenbank für die Anmeldung; sie wird beim Verbinden geöffnet. Leer lassen, um postgres zu verwenden.",
++      "database": "Datenbank für die Anmeldung; sie wird beim Verbinden geöffnet. Leer lassen, um {{database}} zu verwenden.",
+       "caFile": "Leer lassen, um den Windows-Zertifikatspeicher zu verwenden."
+     },
+     "sslMode": {
+@@ -42,6 +42,9 @@
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
++      "mysql": "MySQL",
++      "mariadb": "MariaDB",
++      "sqlserver": "SQL Server",
+       "sqlite": "SQLite"
+     }
+   },
+diff --git a/frontend/src/locales/de/pages/sql/sqlNavbar.json b/frontend/src/locales/de/pages/sql/sqlNavbar.json
+index fe288ba..b560367 100644
+--- a/frontend/src/locales/de/pages/sql/sqlNavbar.json
++++ b/frontend/src/locales/de/pages/sql/sqlNavbar.json
+@@ -31,6 +31,9 @@
+   },
+   "dbType": {
+     "postgresql": "PostgreSQL",
++    "mysql": "MySQL",
++    "mariadb": "MariaDB",
++    "sqlserver": "SQL Server",
+     "sqlite": "SQLite"
+   },
+   "toast": {
+diff --git a/frontend/src/locales/en/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/en/pages/sql/modals/dbProfileModal.json
+index 4b516b6..3965d22 100644
+--- a/frontend/src/locales/en/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/en/pages/sql/modals/dbProfileModal.json
+@@ -22,7 +22,7 @@
+       "readOnly": "Changes are rejected, so the file stays untouched.",
+       "disconnectToEdit": "Disconnect to edit the file path, read-only mode and database type.",
+       "keepPassword": "Leave empty to keep the saved password.",
+-      "database": "Database used to sign in; it opens on Connect. Leave empty to use postgres.",
++      "database": "Database used to sign in; it opens on Connect. Leave empty to use {{database}}.",
+       "caFile": "Leave empty to use the Windows certificate store."
+     },
+     "sslMode": {
+@@ -42,6 +42,9 @@
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
++      "mysql": "MySQL",
++      "mariadb": "MariaDB",
++      "sqlserver": "SQL Server",
+       "sqlite": "SQLite"
+     }
+   },
+diff --git a/frontend/src/locales/en/pages/sql/sqlNavbar.json b/frontend/src/locales/en/pages/sql/sqlNavbar.json
+index a1e59f3..da91b89 100644
+--- a/frontend/src/locales/en/pages/sql/sqlNavbar.json
++++ b/frontend/src/locales/en/pages/sql/sqlNavbar.json
+@@ -31,6 +31,9 @@
+   },
+   "dbType": {
+     "postgresql": "PostgreSQL",
++    "mysql": "MySQL",
++    "mariadb": "MariaDB",
++    "sqlserver": "SQL Server",
+     "sqlite": "SQLite"
+   },
+   "toast": {
+diff --git a/frontend/src/locales/ja/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/ja/pages/sql/modals/dbProfileModal.json
+index 7f280d8..9b3458f 100644
+--- a/frontend/src/locales/ja/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/ja/pages/sql/modals/dbProfileModal.json
+@@ -22,7 +22,7 @@
+       "readOnly": "変更は拒否されるため、ファイルは変更されません。",
+       "disconnectToEdit": "ファイルパス、読み取り専用、データベースの種類を編集するには、接続を切断してください。",
+       "keepPassword": "空のままにすると保存済みのパスワードを保持します。",
+-      "database": "サインインに使用するデータベースで、接続時に開かれます。空のままにすると postgres を使用します。",
++      "database": "サインインに使用するデータベースで、接続時に開かれます。空のままにすると {{database}} を使用します。",
+       "caFile": "空のままにすると Windows の証明書ストアを使用します。"
+     },
+     "sslMode": {
+@@ -42,6 +42,9 @@
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
++      "mysql": "MySQL",
++      "mariadb": "MariaDB",
++      "sqlserver": "SQL Server",
+       "sqlite": "SQLite"
+     }
+   },
+diff --git a/frontend/src/locales/ja/pages/sql/sqlNavbar.json b/frontend/src/locales/ja/pages/sql/sqlNavbar.json
+index 3ffaf13..0d14420 100644
+--- a/frontend/src/locales/ja/pages/sql/sqlNavbar.json
++++ b/frontend/src/locales/ja/pages/sql/sqlNavbar.json
+@@ -31,6 +31,9 @@
+   },
+   "dbType": {
+     "postgresql": "PostgreSQL",
++    "mysql": "MySQL",
++    "mariadb": "MariaDB",
++    "sqlserver": "SQL Server",
+     "sqlite": "SQLite"
+   },
+   "toast": {
+diff --git a/frontend/src/locales/ru/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/ru/pages/sql/modals/dbProfileModal.json
+index 6905a32..82e96db 100644
+--- a/frontend/src/locales/ru/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/ru/pages/sql/modals/dbProfileModal.json
+@@ -22,7 +22,7 @@
+       "readOnly": "Изменения отклоняются, поэтому файл остаётся нетронутым.",
+       "disconnectToEdit": "Отключитесь, чтобы изменить путь к файлу, режим только для чтения и тип базы данных.",
+       "keepPassword": "Оставьте пустым, чтобы сохранить сохранённый пароль.",
+-      "database": "База данных для входа; открывается при подключении. Оставьте пустым, чтобы использовать postgres.",
++      "database": "База данных для входа; открывается при подключении. Оставьте пустым, чтобы использовать {{database}}.",
+       "caFile": "Оставьте пустым, чтобы использовать хранилище сертификатов Windows."
+     },
+     "sslMode": {
+@@ -42,6 +42,9 @@
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
++      "mysql": "MySQL",
++      "mariadb": "MariaDB",
++      "sqlserver": "SQL Server",
+       "sqlite": "SQLite"
+     }
+   },
+diff --git a/frontend/src/locales/ru/pages/sql/sqlNavbar.json b/frontend/src/locales/ru/pages/sql/sqlNavbar.json
+index ed9edfa..c0629d7 100644
+--- a/frontend/src/locales/ru/pages/sql/sqlNavbar.json
++++ b/frontend/src/locales/ru/pages/sql/sqlNavbar.json
+@@ -31,6 +31,9 @@
+   },
+   "dbType": {
+     "postgresql": "PostgreSQL",
++    "mysql": "MySQL",
++    "mariadb": "MariaDB",
++    "sqlserver": "SQL Server",
+     "sqlite": "SQLite"
+   },
+   "toast": {
+diff --git a/frontend/src/locales/vi/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/vi/pages/sql/modals/dbProfileModal.json
+index 2085d89..cd670ac 100644
+--- a/frontend/src/locales/vi/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/vi/pages/sql/modals/dbProfileModal.json
+@@ -22,7 +22,7 @@
+       "readOnly": "Mọi thay đổi bị từ chối nên tệp được giữ nguyên.",
+       "disconnectToEdit": "Hãy ngắt kết nối để sửa đường dẫn tệp, chế độ chỉ đọc và loại cơ sở dữ liệu.",
+       "keepPassword": "Để trống để giữ mật khẩu đã lưu.",
+-      "database": "Cơ sở dữ liệu dùng để đăng nhập, được mở khi kết nối. Để trống để dùng postgres.",
++      "database": "Cơ sở dữ liệu dùng để đăng nhập, được mở khi kết nối. Để trống để dùng {{database}}.",
+       "caFile": "Để trống để dùng kho chứng chỉ của Windows."
+     },
+     "sslMode": {
+@@ -42,6 +42,9 @@
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
++      "mysql": "MySQL",
++      "mariadb": "MariaDB",
++      "sqlserver": "SQL Server",
+       "sqlite": "SQLite"
+     }
+   },
+diff --git a/frontend/src/locales/vi/pages/sql/sqlNavbar.json b/frontend/src/locales/vi/pages/sql/sqlNavbar.json
+index b76b543..553893e 100644
+--- a/frontend/src/locales/vi/pages/sql/sqlNavbar.json
++++ b/frontend/src/locales/vi/pages/sql/sqlNavbar.json
+@@ -31,6 +31,9 @@
+   },
+   "dbType": {
+     "postgresql": "PostgreSQL",
++    "mysql": "MySQL",
++    "mariadb": "MariaDB",
++    "sqlserver": "SQL Server",
+     "sqlite": "SQLite"
+   },
+   "toast": {
+diff --git a/frontend/src/locales/zh-CN/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/zh-CN/pages/sql/modals/dbProfileModal.json
+index ef44bdb..7fc5b0d 100644
+--- a/frontend/src/locales/zh-CN/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/zh-CN/pages/sql/modals/dbProfileModal.json
+@@ -22,7 +22,7 @@
+       "readOnly": "所有更改都会被拒绝，因此文件不会被修改。",
+       "disconnectToEdit": "请先断开连接，再修改文件路径、只读模式和数据库类型。",
+       "keepPassword": "留空则保留已保存的密码。",
+-      "database": "用于登录的数据库，连接时会自动打开。留空则使用 postgres。",
++      "database": "用于登录的数据库，连接时会自动打开。留空则使用 {{database}}。",
+       "caFile": "留空则使用 Windows 证书存储。"
+     },
+     "sslMode": {
+@@ -42,6 +42,9 @@
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
++      "mysql": "MySQL",
++      "mariadb": "MariaDB",
++      "sqlserver": "SQL Server",
+       "sqlite": "SQLite"
+     }
+   },
+diff --git a/frontend/src/locales/zh-CN/pages/sql/sqlNavbar.json b/frontend/src/locales/zh-CN/pages/sql/sqlNavbar.json
+index 3b082a8..cbb572b 100644
+--- a/frontend/src/locales/zh-CN/pages/sql/sqlNavbar.json
++++ b/frontend/src/locales/zh-CN/pages/sql/sqlNavbar.json
+@@ -31,6 +31,9 @@
+   },
+   "dbType": {
+     "postgresql": "PostgreSQL",
++    "mysql": "MySQL",
++    "mariadb": "MariaDB",
++    "sqlserver": "SQL Server",
+     "sqlite": "SQLite"
+   },
+   "toast": {
+diff --git a/frontend/src/locales/zh-TW/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/zh-TW/pages/sql/modals/dbProfileModal.json
+index 490dc86..235f555 100644
+--- a/frontend/src/locales/zh-TW/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/zh-TW/pages/sql/modals/dbProfileModal.json
+@@ -22,7 +22,7 @@
+       "readOnly": "所有變更都會被拒絕，因此檔案不會被修改。",
+       "disconnectToEdit": "請先中斷連線，再修改檔案路徑、唯讀模式和資料庫類型。",
+       "keepPassword": "留空則保留已儲存的密碼。",
+-      "database": "用於登入的資料庫，連線時會自動開啟。留空則使用 postgres。",
++      "database": "用於登入的資料庫，連線時會自動開啟。留空則使用 {{database}}。",
+       "caFile": "留空則使用 Windows 憑證存放區。"
+     },
+     "sslMode": {
+@@ -42,6 +42,9 @@
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
++      "mysql": "MySQL",
++      "mariadb": "MariaDB",
++      "sqlserver": "SQL Server",
+       "sqlite": "SQLite"
+     }
+   },
+diff --git a/frontend/src/locales/zh-TW/pages/sql/sqlNavbar.json b/frontend/src/locales/zh-TW/pages/sql/sqlNavbar.json
+index fbe1c4f..d9b2b86 100644
+--- a/frontend/src/locales/zh-TW/pages/sql/sqlNavbar.json
++++ b/frontend/src/locales/zh-TW/pages/sql/sqlNavbar.json
+@@ -31,6 +31,9 @@
+   },
+   "dbType": {
+     "postgresql": "PostgreSQL",
++    "mysql": "MySQL",
++    "mariadb": "MariaDB",
++    "sqlserver": "SQL Server",
+     "sqlite": "SQLite"
+   },
+   "toast": {
+diff --git a/frontend/src/pages/sql/components/SqlTabDetail.tsx b/frontend/src/pages/sql/components/SqlTabDetail.tsx
+index f3b9daf..3b299eb 100644
+--- a/frontend/src/pages/sql/components/SqlTabDetail.tsx
++++ b/frontend/src/pages/sql/components/SqlTabDetail.tsx
+@@ -11,14 +11,26 @@ import classes from '@/pages/sql/components/SqlTabDetail.module.css';
+ import SqlEditor, { type SqlDialect } from '@/pages/sql/components/sqlEditor/SqlEditor';
+ import SqlResultPanel from '@/pages/sql/components/sqlResult/SqlResultPanel';
+ import { useSqlRunner } from '@/pages/sql/hooks/useSqlRunner';
+-import { loginDatabase, type Provider, selectProfileNames, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
++import {
++  isMultiDatabase,
++  loginDatabase,
++  type Provider,
++  selectProfileNames,
++  useDbProfileStore,
++} from '@/pages/sql/stores/dbProfileStore';
+ import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
+ import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
+ import { databaseOfNode } from '@/pages/sql/utils/dbObjectSource';
+ import { DEFAULT_FIND_OPTIONS, escapeRegExp, type FindOptions } from '@/pages/sql/utils/findReplace';
+ import { formatEditorSql } from '@/pages/sql/utils/sqlFormat';
+ 
+-const PROVIDER_DIALECT: Record<Provider, SqlDialect> = { sqlite: 'sqlite', postgres: 'postgresql' };
++const PROVIDER_DIALECT: Record<Provider, SqlDialect> = {
++  sqlite: 'sqlite',
++  postgres: 'postgresql',
++  mysql: 'mysql',
++  mariadb: 'mariadb',
++  sqlserver: 'mssql',
++};
+ 
+ /** Không gian gợi ý tự động của các bảng và view trong cây đối tượng (không gồm cột); undefined cho đến khi tải xong cây. */
+ const toNamespace = (names: string[] | undefined): SQLNamespace | undefined =>
+@@ -52,10 +64,10 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
+     s => (selectedProfileId ? s.dbProfiles[selectedProfileId]?.provider : null) ?? null
+   );
+   const dialect = provider ? PROVIDER_DIALECT[provider] : null;
+-  // PostgreSQL: database đăng nhập của profile; tab chưa chọn database thì dùng database này. SQLite không có database.
++  // DB nhiều database: database đăng nhập của profile; tab chưa chọn database thì dùng database này. SQLite không có database.
+   const loginDb = useDbProfileStore(s => {
+     const profile = selectedProfileId ? s.dbProfiles[selectedProfileId] : undefined;
+-    return profile?.provider === 'postgres' ? loginDatabase(profile) : null;
++    return profile && isMultiDatabase(profile.provider) ? loginDatabase(profile) : null;
+   });
+   const effectiveDb = loginDb === null ? null : (tabDatabase ?? loginDb);
+   const databases = useDbTreeStore(s => (selectedProfileId ? s.trees[selectedProfileId]?.databases : undefined));
+diff --git a/frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx b/frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx
+index 1b5b027..7b315bc 100644
+--- a/frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx
++++ b/frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx
+@@ -1,6 +1,6 @@
+ import { acceptCompletion, autocompletion } from '@codemirror/autocomplete';
+ import { defaultKeymap, history, historyKeymap, redo } from '@codemirror/commands';
+-import { PostgreSQL, SQLite, type SQLNamespace, StandardSQL, sql } from '@codemirror/lang-sql';
++import { MariaSQL, MSSQL, MySQL, PostgreSQL, SQLite, type SQLNamespace, StandardSQL, sql } from '@codemirror/lang-sql';
+ import { bracketMatching, indentOnInput } from '@codemirror/language';
+ import { Compartment, EditorState, Prec } from '@codemirror/state';
+ import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, tooltips } from '@codemirror/view';
+@@ -8,7 +8,7 @@ import { memo, type RefObject, useEffect, useMemo, useRef } from 'react';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+ import { sqlEditorTheme } from '@/pages/sql/components/sqlEditor/sqlEditorTheme';
+ 
+-export type SqlDialect = 'postgresql' | 'sqlite' | null;
++export type SqlDialect = 'postgresql' | 'sqlite' | 'mysql' | 'mariadb' | 'mssql' | null;
+ 
+ type SqlEditorProps = {
+   /** Được gán `EditorView` khi editor đã mount. */
+@@ -26,7 +26,7 @@ type SqlEditorProps = {
+   onDocChange?: (doc: string) => void;
+ };
+ 
+-const DIALECTS = { postgresql: PostgreSQL, sqlite: SQLite };
++const DIALECTS = { postgresql: PostgreSQL, sqlite: SQLite, mysql: MySQL, mariadb: MariaSQL, mssql: MSSQL };
+ const getLanguage = (dialect: SqlDialect, schema?: SQLNamespace) =>
+   sql({ dialect: dialect ? DIALECTS[dialect] : StandardSQL, schema });
+ 
+diff --git a/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx b/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
+index 39ec6da..5f2ae02 100644
+--- a/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
++++ b/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
+@@ -13,7 +13,6 @@ import ActionIcon from '@/components/buttons/ActionIcon';
+ import Button from '@/components/buttons/Button';
+ import CloseButton from '@/components/buttons/CloseButton';
+ import FieldInput from '@/components/inputs/FieldInput';
+-import SegmentedControl from '@/components/inputs/SegmentedControl';
+ import SelectInput from '@/components/inputs/SelectInput';
+ import SwitchInput from '@/components/inputs/SwitchInput';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+@@ -22,12 +21,22 @@ import {
+   CA_FILE_MODES,
+   createDbProfileSchema,
+   type DbProfileForm,
++  DEFAULT_PORTS,
+   getDefaultDbProfileForm,
++  PROVIDERS,
+   SSL_MODES,
+   toDbProfileInput,
+   toFormValues,
+ } from '@/pages/sql/modals/dbProfile/dbProfileSchema';
+-import { type DbProfile, PROVIDER_LABEL_KEY, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
++import {
++  type DbProfile,
++  DEFAULT_DATABASE,
++  PROVIDER_LABEL_KEY,
++  type Provider,
++  useDbProfileStore,
++} from '@/pages/sql/stores/dbProfileStore';
++
++const DEFAULT_PORT_LIST: number[] = Object.values(DEFAULT_PORTS);
+ 
+ type DbProfileModalProps = {
+   /** Profile cần chỉnh sửa; nếu không có thì modal tạo profile mới. */
+@@ -67,13 +76,23 @@ export default createMantineModal<DbProfileModalProps, false>(
+     const provider = form.useWatchValue('provider');
+     const sslMode = form.useWatchValue('sslMode');
+ 
+-    form.watch('provider', () => form.clearErrors()); // errors of the other DB type no longer apply
++    form.watch('provider', ({ previousValue, value }) => {
++      form.clearErrors(); // errors of the other DB type no longer apply
++      const previous = previousValue as Provider;
++      const next = value as Provider;
++      if (next === 'sqlite') return;
++      // Đổi cổng mặc định của loại DB cũ sang loại mới; cổng người dùng đã gõ thì giữ nguyên.
++      const port = form.getValues().port;
++      // Loại cũ là SQLite: form mang cổng ẩn (của loại trước đó), nên coi cổng mặc định của loại mạng nào cũng là chưa gõ.
++      const isDefaultPort =
++        previous === 'sqlite' ? DEFAULT_PORT_LIST.includes(port as number) : port === DEFAULT_PORTS[previous];
++      if (port === '' || isDefaultPort) {
++        form.setFieldValue('port', DEFAULT_PORTS[next]);
++      }
++    });
+ 
+     const providerOptions = useMemo(
+-      () => [
+-        { value: 'postgres', label: t(`form.dbType.${PROVIDER_LABEL_KEY.postgres}`) },
+-        { value: 'sqlite', label: t(`form.dbType.${PROVIDER_LABEL_KEY.sqlite}`) },
+-      ],
++      () => PROVIDERS.map(value => ({ value, label: t(`form.dbType.${PROVIDER_LABEL_KEY[value]}`) })),
+       [t]
+     );
+ 
+@@ -134,9 +153,10 @@ export default createMantineModal<DbProfileModalProps, false>(
+                     </Text>
+                   )}
+ 
+-                  <SegmentedControl
++                  <SelectInput
+                     data={providerOptions}
+-                    aria-label={t('form.label.dbType')}
++                    label={t('form.label.dbType')}
++                    allowDeselect={false}
+                     disabled={locked}
+                     key={form.key('provider')}
+                     {...form.getInputProps('provider')}
+@@ -159,7 +179,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                     {...form.getInputProps('color')}
+                   />
+ 
+-                  {provider === 'postgres' ? (
++                  {provider !== 'sqlite' ? (
+                     <>
+                       <FieldInput
+                         type="text"
+@@ -186,7 +206,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                         type="text"
+                         label={t('form.label.database')}
+                         placeholder={t('form.label.database')}
+-                        description={t('form.description.database')}
++                        description={t('form.description.database', { database: DEFAULT_DATABASE[provider] })}
+                         key={form.key('database')}
+                         {...form.getInputProps('database')}
+                       />
+diff --git a/frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts b/frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts
+index 6d34aca..c0433c6 100644
+--- a/frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts
++++ b/frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts
+@@ -6,7 +6,14 @@ import type { DbProfile, Provider, SslMode } from '@/pages/sql/stores/dbProfileS
+ export const SSL_MODES: SslMode[] = ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'];
+ /** Chế độ TLS cần file CA: chỉ ở các chế độ này backend dùng `caFile`. */
+ export const CA_FILE_MODES: SslMode[] = ['verify-ca', 'verify-full'];
+-const DEFAULT_PG_PORT = 5432;
++/** Thứ tự hiển thị trong ô chọn loại DB. */
++export const PROVIDERS = ['postgres', 'mysql', 'mariadb', 'sqlserver', 'sqlite'] as const satisfies readonly Provider[];
++export const DEFAULT_PORTS: Record<Exclude<Provider, 'sqlite'>, number> = {
++  postgres: 5432,
++  mysql: 3306,
++  mariadb: 3306,
++  sqlserver: 1433,
++};
+ const MIN_PORT = 1;
+ const MAX_PORT = 65535;
+ 
+@@ -38,7 +45,7 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
+     .object({
+       name: required,
+       color: text,
+-      provider: z.enum(['postgres', 'sqlite']),
++      provider: z.enum(PROVIDERS),
+       host: text,
+       port: z.union([z.number(), z.string()]),
+       database: text,
+@@ -75,7 +82,7 @@ export const getDefaultDbProfileForm = (name: string): DbProfileForm => ({
+   color: DEFAULT_PROFILE_COLOR,
+   provider: 'postgres',
+   host: '',
+-  port: DEFAULT_PG_PORT,
++  port: DEFAULT_PORTS.postgres,
+   database: '',
+   username: '',
+   password: '',
+@@ -93,7 +100,7 @@ export const toFormValues = (profile: DbProfile): DbProfileForm => {
+     color: profile.color,
+     provider: profile.provider,
+     host: config.host ?? '',
+-    port: config.port || DEFAULT_PG_PORT,
++    port: config.port || (profile.provider === 'sqlite' ? DEFAULT_PORTS.postgres : DEFAULT_PORTS[profile.provider]),
+     database: config.database ?? '',
+     username: config.username ?? '',
+     password: '',
+diff --git a/frontend/src/pages/sql/stores/dbProfileStore.ts b/frontend/src/pages/sql/stores/dbProfileStore.ts
+index 1c3f8f7..e64de90 100644
+--- a/frontend/src/pages/sql/stores/dbProfileStore.ts
++++ b/frontend/src/pages/sql/stores/dbProfileStore.ts
+@@ -10,15 +10,30 @@ import type { DbProfileInput, DbProfileOutput } from '@wails/S3Browser/models';
+ import { createAppStore } from '@/common/stores/createStore';
+ import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
+ 
+-export type Provider = 'sqlite' | 'postgres';
++export type Provider = 'sqlite' | 'postgres' | 'mysql' | 'mariadb' | 'sqlserver';
+ export type SslMode = 'disable' | 'allow' | 'prefer' | 'require' | 'verify-ca' | 'verify-full';
+ 
+ /** Key i18n (`dbType.*`, `form.dbType.*`) được đặt theo loại DB, không theo id của provider. */
+-export const PROVIDER_LABEL_KEY: Record<Provider, 'sqlite' | 'postgresql'> = {
++export const PROVIDER_LABEL_KEY: Record<Provider, 'sqlite' | 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver'> = {
+   sqlite: 'sqlite',
+   postgres: 'postgresql',
++  mysql: 'mysql',
++  mariadb: 'mariadb',
++  sqlserver: 'sqlserver',
+ };
+ 
++/** Database đăng nhập khi ô database để trống (khớp backend `defaultDatabases`). */
++export const DEFAULT_DATABASE: Record<Provider, string> = {
++  sqlite: '',
++  postgres: 'postgres',
++  mysql: 'information_schema',
++  mariadb: 'information_schema',
++  sqlserver: 'master',
++};
++
++/** Provider có nhiều database trên một server (mọi provider mạng). */
++export const isMultiDatabase = (provider: Provider) => provider !== 'sqlite';
++
+ /** Profile kết nối database theo dữ liệu backend lưu (không bao giờ chứa mật khẩu). */
+ export type DbProfile = {
+   id: string;
+@@ -56,8 +71,8 @@ interface DbProfileAction {
+ 
+ const SCOPE = 'dbProfile';
+ 
+-/** Database đăng nhập của profile PostgreSQL: ô database để trống thì dùng `postgres`. */
+-export const loginDatabase = (profile: DbProfile) => profile.config.database || 'postgres';
++/** Database đăng nhập của profile nhiều database: ô database để trống thì dùng mặc định của provider. */
++export const loginDatabase = (profile: DbProfile) => profile.config.database || DEFAULT_DATABASE[profile.provider];
+ 
+ let lastProfiles: DbProfileState['dbProfiles'] | null = null;
+ let lastNames: Record<string, string> = {};
+diff --git a/frontend/src/pages/sql/stores/dbTreeStore.ts b/frontend/src/pages/sql/stores/dbTreeStore.ts
+index df48c90..e17def9 100644
+--- a/frontend/src/pages/sql/stores/dbTreeStore.ts
++++ b/frontend/src/pages/sql/stores/dbTreeStore.ts
+@@ -2,7 +2,7 @@ import type { TreeNodeData } from '@mantine/core';
+ import { CloseDatabase, OpenDatabase } from '@wails/S3Browser/internal/handlers/dbhandler';
+ import { createAppStore } from '@/common/stores/createStore';
+ import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
+-import { type DbProfile, loginDatabase, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
++import { type DbProfile, loginDatabase, type Provider, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+ import {
+   buildDatabaseNodes,
+   buildTreeNodes,
+@@ -14,15 +14,16 @@ import {
+   loadSchemas,
+ } from '@/pages/sql/utils/dbObjectSource';
+ 
+-/** Một database của profile PostgreSQL đã mở: `loading` trong lúc mở và tải schema, `ready` khi đã có schema. */
++/** Một database của profile nhiều database đã mở: `loading` trong lúc mở và tải schema, `ready` khi đã có schema. */
+ type DbDatabase = { status: 'loading' | 'ready'; schemas: DbSchema[]; tableNames: string[] };
+ 
+ /**
+  * Cây đối tượng của một profile. `nodes` rỗng cho đến khi `ready`; `tableNames` cung cấp dữ liệu gợi ý SQL của SQLite.
+- * PostgreSQL: `databases` là mọi database trên server, `dbs` là các database đã mở (kèm schema và `tableNames` riêng).
++ * DB nhiều database: `databases` là mọi database trên server, `dbs` là các database đã mở (kèm schema và `tableNames` riêng).
+  */
+ type DbTree = {
+   status: 'loading' | 'ready' | 'error';
++  provider: Provider;
+   nodes: TreeNodeData[];
+   tableNames: string[];
+   databases: string[];
+@@ -48,7 +49,7 @@ interface DbTreeAction {
+   toggleProfile: (profileId: string) => void;
+   toggleNode: (value: string) => void;
+   selectNode: (value: string) => void;
+-  /** Mở một database của profile PostgreSQL và tải schema của nó. Trả về true nếu database đã ở trạng thái sẵn sàng. */
++  /** Mở một database của profile nhiều database và tải schema của nó. Trả về true nếu database đã ở trạng thái sẵn sàng. */
+   openDatabase: (profileId: string, database: string) => Promise<boolean>;
+   /** Đóng database: backend đóng kết nối và con trỏ của nó, cây thu lại. Trả về false nếu backend từ chối. */
+   closeDatabase: (profileId: string, database: string) => Promise<boolean>;
+@@ -75,10 +76,10 @@ const abortProfileLoads = (profileId: string) => {
+   }
+ };
+ 
+-/** Dựng lại các node của cây PostgreSQL từ danh sách database và các database đã mở. */
++/** Dựng lại các node của cây nhiều database từ danh sách database và các database đã mở. */
+ const rebuild = (state: DbTreeState, profileId: string) => {
+   const tree = state.trees[profileId];
+-  if (tree) tree.nodes = buildDatabaseNodes(profileId, tree.databases, tree.dbs);
++  if (tree) tree.nodes = buildDatabaseNodes(profileId, tree.databases, tree.dbs, tree.provider);
+ };
+ 
+ /** Cây đối tượng của các profile database đã kết nối (state Accordion, node đã tải, node mở rộng và node được chọn). */
+@@ -138,6 +139,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
+           for (const node of nodes) state.expanded[node.value] ??= true;
+           state.trees[profileId] = {
+             status: schemas ? 'ready' : 'error',
++            provider: profile.provider,
+             nodes,
+             tableNames: schemas ? listTableNames(schemas) : [],
+             databases: [],
+@@ -183,10 +185,11 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
+   };
+ 
+   /** Cây đang tải, giữ danh sách database và các database đã mở của lần trước. */
+-  const loadingTree = (profileId: string): DbTree => {
++  const loadingTree = (profileId: string, provider: Provider): DbTree => {
+     const previous = get().trees[profileId];
+     return {
+       status: 'loading',
++      provider,
+       nodes: [],
+       tableNames: [],
+       databases: previous?.databases ?? [],
+@@ -206,7 +209,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
+ 
+       const current = get().trees[profileId];
+       const needsLoad = !current || (retryOnError === true && current.status === 'error');
+-      const loading = needsLoad ? loadingTree(profileId) : null;
++      const loading = needsLoad ? loadingTree(profileId, profile.provider) : null;
+       set(
+         state => {
+           state.opened[profileId] = true;
+@@ -224,7 +227,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
+       const profile = useDbProfileStore.getState().getDbProfileById(profileId);
+       if (!profile?.isConnected) return;
+       loads.get(profileId)?.abort();
+-      const loading = loadingTree(profileId);
++      const loading = loadingTree(profileId, profile.provider);
+       set(
+         state => {
+           state.trees[profileId] = loading;
+diff --git a/frontend/src/pages/sql/utils/dbObjectSource.ts b/frontend/src/pages/sql/utils/dbObjectSource.ts
+index ce156be..51fd4d6 100644
+--- a/frontend/src/pages/sql/utils/dbObjectSource.ts
++++ b/frontend/src/pages/sql/utils/dbObjectSource.ts
+@@ -11,6 +11,7 @@ import type { Output } from '@wails/S3Browser/models/common';
+ import { JSONStream } from '@wailsio/runtime';
+ import { isDraft, original } from 'immer';
+ import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
++import type { Provider } from '@/pages/sql/stores/dbProfileStore';
+ 
+ /*
+  * Nguồn lấy cây đối tượng, cấu trúc bảng và các hàng từ backend.
+@@ -22,7 +23,7 @@ export type DbSchema = SchemaTreeOutput['schemas'][number];
+ export type NodeKind = 'database' | 'schema' | 'group' | 'table' | 'view' | 'index' | 'trigger';
+ type GroupKind = 'tables' | 'views' | 'indexes' | 'triggers';
+ 
+-/** Trạng thái của node database (PostgreSQL): chưa mở, đang mở, hoặc đã mở và có schema. */
++/** Trạng thái của node database (DB nhiều database): chưa mở, đang mở, hoặc đã mở và có schema. */
+ type DbNodeState = 'closed' | 'loading' | 'ready';
+ 
+ /**
+@@ -89,8 +90,19 @@ const schemaNode = (profileId: string, database: string | null, schema: DbSchema
+   };
+ };
+ 
+-/** Cây của profile: schema ở cấp trên cùng (SQLite `main`), hoặc một node database phía trên chúng (PostgreSQL). */
+-export const buildTreeNodes = (profileId: string, database: string | null, schemas: DbSchema[]): TreeNodeData[] => {
++/** Provider không có tầng schema: nhóm đối tượng nằm ngay dưới database. */
++const FLAT_PROVIDERS: ReadonlySet<Provider> = new Set<Provider>(['mysql', 'mariadb']);
++
++/**
++ * Cây của profile: schema ở cấp trên cùng (SQLite `main`), hoặc một node database phía trên chúng (DB nhiều database).
++ * `flat`: bỏ node schema, nhóm của schema đầu tiên làm con trực tiếp của database (MySQL/MariaDB).
++ */
++export const buildTreeNodes = (
++  profileId: string,
++  database: string | null,
++  schemas: DbSchema[],
++  flat = false
++): TreeNodeData[] => {
+   const nodes = schemas.map(schema => schemaNode(profileId, database, schema));
+   if (database === null) return nodes;
+   return [
+@@ -98,7 +110,7 @@ export const buildTreeNodes = (profileId: string, database: string | null, schem
+       value: databaseNodeValue(profileId, database),
+       label: database,
+       nodeProps: { kind: 'database', database, schema: '', name: database, state: 'ready' } satisfies NodeMeta,
+-      children: nodes,
++      children: flat ? (nodes[0]?.children ?? []) : nodes,
+     },
+   ];
+ };
+@@ -112,8 +124,13 @@ type OpenDatabases = Partial<Record<string, { status: 'loading' | 'ready'; schem
+  */
+ const readyNodes = new WeakMap<object, TreeNodeData>();
+ 
+-/** Cây PostgreSQL: mọi database trên server; database đã mở có schema, database chưa mở hoặc đang mở không có con. */
+-export const buildDatabaseNodes = (profileId: string, databases: string[], dbs: OpenDatabases): TreeNodeData[] =>
++/** Cây DB nhiều database: mọi database trên server; database đã mở có schema, database chưa mở hoặc đang mở không có con. */
++export const buildDatabaseNodes = (
++  profileId: string,
++  databases: string[],
++  dbs: OpenDatabases,
++  provider: Provider
++): TreeNodeData[] =>
+   databases.map(database => {
+     const entry = dbs[database];
+     if (entry?.status === 'ready') {
+@@ -121,7 +138,7 @@ export const buildDatabaseNodes = (profileId: string, databases: string[], dbs:
+       const key = isDraft(entry) ? original(entry) : entry;
+       let node = key && readyNodes.get(key);
+       if (!node) {
+-        node = buildTreeNodes(profileId, database, entry.schemas)[0];
++        node = buildTreeNodes(profileId, database, entry.schemas, FLAT_PROVIDERS.has(provider))[0];
+         if (key) readyNodes.set(key, node);
+       }
+       return node;
+@@ -144,7 +161,7 @@ export const listTableNames = (schemas: DbSchema[]): string[] => [
+   ...new Set(schemas.flatMap(schema => [...(schema.tables ?? []), ...(schema.views ?? [])])),
+ ];
+ 
+-/** Chỉ gửi `database` khi có (PostgreSQL) để lời gọi của SQLite giữ nguyên. */
++/** Chỉ gửi `database` khi có (DB nhiều database) để lời gọi của SQLite giữ nguyên. */
+ const withDatabase = (database: string | null) => (database === null ? {} : { database });
+ 
+ /** Các schema của profile đã kết nối, trong `database` (null với SQLite). */
+@@ -158,7 +175,7 @@ export const loadSchemas = async (
+   return output ? (output.schemas ?? []) : null;
+ };
+ 
+-/** Các database trên server của profile PostgreSQL đã kết nối. */
++/** Các database trên server của profile nhiều database đã kết nối. */
+ export const listDatabases = async (
+   profileId: string,
+   signal: AbortSignal,
+diff --git a/frontend/src/pages/sql/utils/sqlFormat.ts b/frontend/src/pages/sql/utils/sqlFormat.ts
+index 65520f6..c1c6ebd 100644
+--- a/frontend/src/pages/sql/utils/sqlFormat.ts
++++ b/frontend/src/pages/sql/utils/sqlFormat.ts
+@@ -4,7 +4,10 @@ import type { SqlDialect } from '@/pages/sql/components/sqlEditor/SqlEditor';
+ type FormatResult = { ok: true; scope: 'all' | 'selection' } | { ok: false; message: string } | null;
+ 
+ /** Ánh xạ loại DB của profile sang phương ngữ `sql-formatter`; không có profile thì dùng SQL chuẩn. */
+-export const dbTypeToDialect = (dbType: SqlDialect): 'sql' | 'postgresql' | 'sqlite' => dbType ?? 'sql';
++export const dbTypeToDialect = (
++  dbType: SqlDialect
++): 'sql' | 'postgresql' | 'sqlite' | 'mysql' | 'mariadb' | 'transactsql' =>
++  dbType === 'mssql' ? 'transactsql' : (dbType ?? 'sql');
+ 
+ /**
+  * Định dạng vùng chọn (hoặc toàn bộ tài liệu nếu không có vùng chọn) trong một transaction để có thể hoàn tác bằng một lần.
+@@ -19,8 +22,8 @@ export const formatEditorSql = async (view: EditorView, dbType: SqlDialect): Pro
+   if (!source.trim()) return null;
+ 
+   try {
+-    const { formatDialect, postgresql, sqlite, sql } = await import('sql-formatter');
+-    const dialects = { sql, postgresql, sqlite };
++    const { formatDialect, postgresql, sqlite, sql, mysql, mariadb, transactsql } = await import('sql-formatter');
++    const dialects = { sql, postgresql, sqlite, mysql, mariadb, transactsql };
+     const formatted = formatDialect(source, { dialect: dialects[dbTypeToDialect(dbType)] });
+     // Tab đã đóng (view bị hủy) hoặc người dùng tiếp tục nhập trong lúc tải module định dạng.
+     if (!view.dom.isConnected || view.state.sliceDoc(range.from, range.to) !== source) return null;
+diff --git a/frontend/src/test/pages/sql/components/SqlTabDetail.test.tsx b/frontend/src/test/pages/sql/components/SqlTabDetail.test.tsx
+index c4c635d..d1552be 100644
+--- a/frontend/src/test/pages/sql/components/SqlTabDetail.test.tsx
++++ b/frontend/src/test/pages/sql/components/SqlTabDetail.test.tsx
+@@ -123,12 +123,24 @@ describe('SqlTabDetail', () => {
+     expect(screen.getByTestId('editor')).toHaveAttribute('data-dialect', dialect);
+   });
+ 
++  it.each([
++    ['mysql', 'mysql'],
++    ['mariadb', 'mariadb'],
++    ['sqlserver', 'mssql'],
++  ] as const)('gives the editor the %s dialect %s', (provider, dialect) => {
++    useDbProfileStore.setState({
++      dbProfiles: toProfileMap(pgProfile('net-1', { provider, name: 'Net', config: { host: 'h', port: 1 } })),
++    });
++    renderDetail('net-1');
++    expect(screen.getByTestId('editor')).toHaveAttribute('data-dialect', dialect);
++  });
++
+   describe('autocomplete schema', () => {
+     const schemaOf = () => (editor.props as { schema: unknown }).schema;
+     const setTree = (tableNames: string[]) =>
+       act(() =>
+         useDbTreeStore.setState({
+-          trees: { 'sqlite-1': { status: 'ready', nodes: [], tableNames, databases: [], dbs: {} } },
++          trees: { 'sqlite-1': { status: 'ready', provider: 'sqlite', nodes: [], tableNames, databases: [], dbs: {} } },
+         })
+       );
+ 
+@@ -165,6 +177,7 @@ describe('SqlTabDetail', () => {
+           trees: {
+             'mock-pg-local': {
+               status: 'ready',
++              provider: 'postgres',
+               nodes: [],
+               tableNames: ['not-for-pg'],
+               databases,
+@@ -350,6 +363,7 @@ describe('SqlTabDetail', () => {
+         trees: {
+           'mock-pg-local': {
+             status: 'ready',
++            provider: 'postgres',
+             nodes: [],
+             tableNames: [],
+             databases,
+@@ -374,6 +388,20 @@ describe('SqlTabDetail', () => {
+       expect(pickers()).toHaveLength(1);
+     });
+ 
++    it.each([
++      ['mysql', 'information_schema'],
++      ['mariadb', 'information_schema'],
++      ['sqlserver', 'master'],
++    ] as const)('is shown for a %s profile with its default login database %s', (provider, database) => {
++      useDbProfileStore.setState({
++        dbProfiles: toProfileMap(pgProfile('net-1', { provider, name: 'Net', config: { host: 'h', port: 1 } })),
++      });
++      renderDetail('net-1');
++
++      expect(pickers()).toHaveLength(2);
++      expect(pickers()[1]).toHaveTextContent(database);
++    });
++
+     it('is shown for a PostgreSQL profile with the login database selected and as the only option before the list loads', async () => {
+       renderDetail('mock-pg-local');
+ 
+diff --git a/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.test.tsx b/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.test.tsx
+index af0e105..f89edde 100644
+--- a/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.test.tsx
++++ b/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.test.tsx
+@@ -1,6 +1,6 @@
+ import { redo, undo } from '@codemirror/commands';
+ import type { SQLNamespace } from '@codemirror/lang-sql';
+-import { language } from '@codemirror/language';
++import { language, syntaxTree } from '@codemirror/language';
+ import { Compartment } from '@codemirror/state';
+ import { type EditorView, runScopeHandlers } from '@codemirror/view';
+ import { act, createEvent, fireEvent, render } from '@testing-library/react';
+@@ -74,6 +74,24 @@ describe('SqlEditor', () => {
+     expect(viewRef.current).toBe(view);
+   });
+ 
++  it.each([
++    ['mssql', 'select [a] from t', true],
++    ['mssql', 'select `a` from t', false],
++    ['mysql', 'select `a` from t', true],
++    ['mysql', 'select [a] from t', false],
++    ['mariadb', 'select `a` from t', true],
++    ['mariadb', 'select [a] from t', false],
++    [null, 'select [a] from t', false],
++  ] as const)('configures the %s dialect: %s quoted identifier = %s', (dialect, source, quoted) => {
++    const { viewRef } = mount(dialect);
++    const view = viewRef.current as EditorView;
++    view.dispatch({ changes: { from: 0, insert: source } });
++
++    const names: string[] = [];
++    syntaxTree(view.state).iterate({ enter: node => void names.push(node.name) });
++    expect(names.includes('QuotedIdentifier')).toBe(quoted);
++  });
++
+   describe('language reconfigure (D31d)', () => {
+     const mountWithSchema = (dialect: SqlDialect, schema: SQLNamespace) => {
+       const viewRef = createRef<EditorView | null>() as { current: EditorView | null };
+diff --git a/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx b/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx
+index ead5cd5..41b0c3a 100644
+--- a/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx
++++ b/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx
+@@ -84,13 +84,19 @@ async function open(props?: Props) {
+ const field = (label: RegExp) => screen.getByLabelText(label, { selector: 'input' });
+ const nameInput = () => field(/^Profile name/);
+ const title = (name: string) => screen.queryByRole('heading', { name });
++const typeField = () => field(/^Database type/);
++
++async function pickType(user: ReturnType<typeof userEvent.setup>, name: string) {
++  await user.click(typeField());
++  await user.click(await screen.findByRole('option', { name, hidden: true }));
++}
+ const saved = () => Object.values(useDbProfileStore.getState().dbProfiles);
+ 
+ async function fillPostgres(user: ReturnType<typeof userEvent.setup>) {
+   // Dán thay vì nhập từng ký tự để test không vượt timeout 5 giây khi chạy chậm do coverage.
+   for (const [label, value] of [
+     [/^Host/, 'db.local'],
+-    [/^Database/, 'app'],
++    [/^Database(?! type)/, 'app'],
+     [/^Username/, 'me'],
+   ] as const) {
+     await user.click(field(label));
+@@ -127,9 +133,11 @@ describe('DbProfileModal', () => {
+       callIPCMock.mockResolvedValue(pgOutput() as never);
+       const { user } = await open();
+       await user.clear(nameInput());
+-      await user.type(nameInput(), '  Prod DB ');
++      await user.click(nameInput());
++      await user.paste('  Prod DB ');
+       await fillPostgres(user);
+-      await user.type(field(/^Password/), 'pw');
++      await user.click(field(/^Password/));
++      await user.paste('pw');
+ 
+       await user.click(screen.getByRole('button', { name: 'Create profile' }));
+ 
+@@ -177,7 +185,7 @@ describe('DbProfileModal', () => {
+       expect(
+         screen.getByText('Database used to sign in; it opens on Connect. Leave empty to use postgres.')
+       ).toBeInTheDocument();
+-      expect(field(/^Database/)).not.toBeRequired();
++      expect(field(/^Database(?! type)/)).not.toBeRequired();
+       await user.click(field(/^Host/));
+       await user.paste('db.local');
+       await user.click(field(/^Username/));
+@@ -191,6 +199,126 @@ describe('DbProfileModal', () => {
+       ]);
+     });
+ 
++    it.each([
++      ['MySQL', 'information_schema'],
++      ['MariaDB', 'information_schema'],
++      ['SQL Server', 'master'],
++      ['PostgreSQL', 'postgres'],
++    ])('describes the empty database of %s as %s', async (name, database) => {
++      const { user } = await open();
++      if (name !== 'PostgreSQL') await pickType(user, name);
++
++      expect(typeField()).toHaveValue(name);
++      expect(
++        screen.getByText(`Database used to sign in; it opens on Connect. Leave empty to use ${database}.`)
++      ).toBeInTheDocument();
++    });
++
++    it.each([
++      ['MySQL', '3306'],
++      ['MariaDB', '3306'],
++      ['SQL Server', '1433'],
++    ])('sets the default port of %s when the port is still the PostgreSQL default', async (name, port) => {
++      const { user } = await open();
++      await pickType(user, name);
++
++      expect(field(/^Port/)).toHaveValue(port);
++      expect(screen.queryByLabelText(/^Database file path/)).not.toBeInTheDocument();
++      expect(field(/^Host/)).toBeInTheDocument();
++    });
++
++    it('keeps a typed port when the provider changes, and follows the default when it is untouched', async () => {
++      const { user } = await open();
++      await pickType(user, 'MySQL');
++      expect(field(/^Port/)).toHaveValue('3306');
++
++      await user.clear(field(/^Port/));
++      await user.type(field(/^Port/), '13306');
++      await pickType(user, 'MariaDB');
++      expect(field(/^Port/)).toHaveValue('13306');
++
++      await user.clear(field(/^Port/));
++      await pickType(user, 'SQL Server');
++      expect(field(/^Port/)).toHaveValue('1433');
++
++      await pickType(user, 'PostgreSQL');
++      expect(field(/^Port/)).toHaveValue('5432');
++    });
++
++    it('follows the new default port after passing through SQLite when the hidden port was a default', async () => {
++      const { user } = await open();
++      await pickType(user, 'MySQL');
++      await pickType(user, 'SQLite');
++      await screen.findByLabelText(/^Database file path/);
++
++      await pickType(user, 'SQL Server');
++
++      expect(await screen.findByLabelText(/^Host/)).toBeInTheDocument();
++      expect(field(/^Port/)).toHaveValue('1433');
++    });
++
++    it('keeps a typed port after passing through SQLite', async () => {
++      const { user } = await open();
++      await user.clear(field(/^Port/));
++      await user.type(field(/^Port/), '15432');
++      await pickType(user, 'SQLite');
++      await screen.findByLabelText(/^Database file path/);
++
++      await pickType(user, 'MySQL');
++
++      expect(await screen.findByLabelText(/^Host/)).toBeInTheDocument();
++      expect(field(/^Port/)).toHaveValue('15432');
++    });
++
++    it('uses the MySQL default port when a SQLite profile is switched to MySQL', async () => {
++      const sqlite = sampleSqlite();
++      seed(sqlite);
++      const { user } = await open({ profile: sqlite });
++      await screen.findByLabelText(/^Database file path/);
++
++      await pickType(user, 'MySQL');
++
++      expect(await screen.findByLabelText(/^Host/)).toBeInTheDocument();
++      expect(field(/^Port/)).toHaveValue('3306');
++    });
++
++    it('saves a MySQL profile with provider mysql and its port', async () => {
++      callIPCMock.mockResolvedValue(
++        pgOutput({
++          provider: 'mysql',
++          config: { host: 'db.local', port: 3306, database: 'app', username: 'me' },
++        }) as never
++      );
++      const { user } = await open();
++      await pickType(user, 'MySQL');
++      await fillPostgres(user);
++
++      await user.click(screen.getByRole('button', { name: 'Create profile' }));
++
++      await waitFor(() => expect(toast.success).toHaveBeenCalled());
++      expect(callIPCMock).toHaveBeenCalledWith(CreateDbProfile, [
++        expect.objectContaining({
++          provider: 'mysql',
++          config: expect.objectContaining({ host: 'db.local', port: 3306, database: 'app', username: 'me' }),
++        }),
++      ]);
++    });
++
++    it('edits a saved SQL Server profile with its own port and keeps its database description', async () => {
++      const mssql = pgProfile('ms-1', {
++        name: 'MS',
++        provider: 'sqlserver',
++        config: { host: 'h', port: 1433, database: '', username: 'sa' },
++        hasSecret: true,
++      });
++      seed(localPg, mssql);
++      await open({ profile: mssql });
++
++      expect(typeField()).toHaveValue('SQL Server');
++      expect(field(/^Port/)).toHaveValue('1433');
++      expect(screen.getByText(/Leave empty to use master\./)).toBeInTheDocument();
++    });
++
+     it('rejects a port outside 1..65535', async () => {
+       const { user } = await open();
+       await fillPostgres(user);
+@@ -319,9 +447,10 @@ describe('DbProfileModal', () => {
+     it('labels the DB type control and its options from the translations', async () => {
+       await open();
+ 
+-      expect(screen.getByRole('radiogroup', { name: 'Database type' })).toBeInTheDocument();
+-      expect(screen.getByRole('radio', { name: 'PostgreSQL' })).toBeChecked();
+-      expect(screen.getByRole('radio', { name: 'SQLite' })).not.toBeChecked();
++      expect(typeField()).toHaveValue('PostgreSQL');
++      await userEvent.setup().click(typeField());
++      const names = (await screen.findAllByRole('option', { hidden: true })).map(o => o.textContent).slice(0, 5);
++      expect(names).toEqual(['PostgreSQL', 'MySQL', 'MariaDB', 'SQL Server', 'SQLite']);
+     });
+ 
+     it('switches to SQLite: shows the file path, hides PostgreSQL fields and drops earlier errors', async () => {
+@@ -329,7 +458,7 @@ describe('DbProfileModal', () => {
+       await user.click(screen.getByRole('button', { name: 'Create profile' }));
+       await screen.findAllByText(/is required/);
+ 
+-      await user.click(screen.getByText('SQLite'));
++      await pickType(user, 'SQLite');
+ 
+       expect(await screen.findByLabelText(/^Database file path/)).toBeInTheDocument();
+       expect(screen.queryByLabelText(/^Host/)).not.toBeInTheDocument();
+@@ -341,7 +470,7 @@ describe('DbProfileModal', () => {
+         sqliteOutput({ id: 'new-id', name: 'My file', config: { filePath: 'C:/data/x.db', readOnly: false } }) as never
+       );
+       const { user } = await open();
+-      await user.click(screen.getByText('SQLite'));
++      await pickType(user, 'SQLite');
+       await user.clear(nameInput());
+       await user.type(nameInput(), 'My file');
+       await user.type(await screen.findByLabelText(/^Database file path/), ' C:/data/x.db ');
+@@ -365,7 +494,7 @@ describe('DbProfileModal', () => {
+     it('keeps the modal open and stores nothing when the backend refuses the SQLite profile', async () => {
+       callIPCMock.mockResolvedValue(null);
+       const { user } = await open();
+-      await user.click(screen.getByText('SQLite'));
++      await pickType(user, 'SQLite');
+       await user.type(await screen.findByLabelText(/^Database file path/), 'C:/data/x.db');
+ 
+       await user.click(screen.getByRole('button', { name: 'Create profile' }));
+@@ -380,7 +509,7 @@ describe('DbProfileModal', () => {
+     it('sends readOnly when the switch is turned on', async () => {
+       callIPCMock.mockResolvedValue(sqliteOutput({ config: { filePath: 'C:/data/x.db', readOnly: true } }) as never);
+       const { user } = await open();
+-      await user.click(screen.getByText('SQLite'));
++      await pickType(user, 'SQLite');
+       await user.type(await screen.findByLabelText(/^Database file path/), 'C:/data/x.db');
+       await user.click(screen.getByRole('switch', { name: /Open read-only/ }));
+ 
+@@ -396,13 +525,13 @@ describe('DbProfileModal', () => {
+       const { user } = await open();
+       expect(screen.queryByRole('switch', { name: /Open read-only/ })).not.toBeInTheDocument();
+ 
+-      await user.click(screen.getByText('SQLite'));
++      await pickType(user, 'SQLite');
+ 
+       const readOnly = await screen.findByRole('switch', { name: /Open read-only/ });
+       expect(readOnly).not.toBeChecked();
+       expect(screen.getByText('Changes are rejected, so the file stays untouched.')).toBeInTheDocument();
+ 
+-      await user.click(screen.getByText('PostgreSQL'));
++      await pickType(user, 'PostgreSQL');
+ 
+       await waitFor(() => expect(screen.queryByRole('switch', { name: /Open read-only/ })).not.toBeInTheDocument());
+     });
+@@ -423,7 +552,7 @@ describe('DbProfileModal', () => {
+ 
+     it('requires the file path for SQLite', async () => {
+       const { user } = await open();
+-      await user.click(screen.getByText('SQLite'));
++      await pickType(user, 'SQLite');
+       await screen.findByLabelText(/^Database file path/);
+ 
+       await user.click(screen.getByRole('button', { name: 'Create profile' }));
+@@ -439,7 +568,7 @@ describe('DbProfileModal', () => {
+     ])('the choose-file button asks the backend; %s', async (_n, picked, expected) => {
+       callIPCMock.mockResolvedValue(picked as never);
+       const { user } = await open();
+-      await user.click(screen.getByText('SQLite'));
++      await pickType(user, 'SQLite');
+       await user.type(await screen.findByLabelText(/^Database file path/), 'C:/old.db');
+ 
+       await user.click(screen.getByRole('button', { name: 'Choose file' }));
+@@ -562,7 +691,6 @@ describe('DbProfileModal', () => {
+   });
+ 
+   describe('edit: provider change, password hint and lock', () => {
+-    const radio = (name: string) => screen.getByRole('radio', { name });
+     const hint = 'Disconnect to edit the file path, read-only mode and database type.';
+ 
+     it('shows the keep-password hint when the profile has a saved password and the provider is unchanged', async () => {
+@@ -584,9 +712,9 @@ describe('DbProfileModal', () => {
+       seed(localPg, pgSaved);
+       callIPCMock.mockResolvedValue(sqliteOutput({ id: 'mock-pg-staging', name: 'Staging PostgreSQL' }) as never);
+       const { user } = await open({ profile: pgSaved });
+-      expect(radio('PostgreSQL')).toBeEnabled();
++      expect(typeField()).toBeEnabled();
+ 
+-      await user.click(screen.getByText('SQLite'));
++      await pickType(user, 'SQLite');
+       await user.type(await screen.findByLabelText(/^Database file path/), 'C:/new.db');
+       await user.click(screen.getByRole('button', { name: 'Update profile' }));
+ 
+@@ -608,7 +736,7 @@ describe('DbProfileModal', () => {
+       seed(localPg, saved);
+       const { user } = await open({ profile: saved });
+ 
+-      await user.click(screen.getByText('PostgreSQL'));
++      await pickType(user, 'PostgreSQL');
+ 
+       expect(await screen.findByLabelText(/^Host/)).toBeInTheDocument();
+       expect(screen.queryByText('Leave empty to keep the saved password.')).not.toBeInTheDocument();
+@@ -620,8 +748,7 @@ describe('DbProfileModal', () => {
+       const { user } = await open({ profile: connected });
+ 
+       expect(screen.getByText(hint)).toBeInTheDocument();
+-      expect(radio('PostgreSQL')).toBeDisabled();
+-      expect(radio('SQLite')).toBeDisabled();
++      expect(typeField()).toBeDisabled();
+       expect(screen.getByLabelText(/^Database file path/)).toBeDisabled();
+       expect(screen.getByRole('button', { name: 'Choose file' })).toBeDisabled();
+       expect(screen.getByRole('switch', { name: /Open read-only/ })).toBeDisabled();
+@@ -638,8 +765,7 @@ describe('DbProfileModal', () => {
+       seed(localPg, connected);
+       await open({ profile: connected });
+ 
+-      expect(radio('PostgreSQL')).toBeDisabled();
+-      expect(radio('SQLite')).toBeDisabled();
++      expect(typeField()).toBeDisabled();
+       expect(screen.queryByText(hint)).not.toBeInTheDocument();
+     });
+ 
+@@ -669,7 +795,7 @@ describe('DbProfileModal', () => {
+       await open({ profile: idle });
+ 
+       expect(screen.queryByText(hint)).not.toBeInTheDocument();
+-      expect(radio('SQLite')).toBeEnabled();
++      expect(typeField()).toBeEnabled();
+       expect(screen.getByLabelText(/^Database file path/)).toBeEnabled();
+       expect(screen.getByRole('button', { name: 'Choose file' })).toBeEnabled();
+       expect(screen.getByRole('switch', { name: /Open read-only/ })).toBeEnabled();
+@@ -690,7 +816,7 @@ describe('DbProfileModal', () => {
+     it('is not locked in create mode', async () => {
+       await open();
+       expect(screen.queryByText(hint)).not.toBeInTheDocument();
+-      expect(radio('PostgreSQL')).toBeEnabled();
++      expect(typeField()).toBeEnabled();
+     });
+   });
+ 
+diff --git a/frontend/src/test/pages/sql/modals/dbProfile/dbProfileSchema.test.ts b/frontend/src/test/pages/sql/modals/dbProfile/dbProfileSchema.test.ts
+index ff0c1eb..60186fd 100644
+--- a/frontend/src/test/pages/sql/modals/dbProfile/dbProfileSchema.test.ts
++++ b/frontend/src/test/pages/sql/modals/dbProfile/dbProfileSchema.test.ts
+@@ -4,7 +4,9 @@ import {
+   CA_FILE_MODES,
+   createDbProfileSchema,
+   type DbProfileForm,
++  DEFAULT_PORTS,
+   getDefaultDbProfileForm,
++  PROVIDERS,
+   SSL_MODES,
+   toDbProfileInput,
+   toFormValues,
+@@ -57,6 +59,16 @@ describe('CA_FILE_MODES', () => {
+   });
+ });
+ 
++describe('PROVIDERS / DEFAULT_PORTS', () => {
++  it('lists the providers in display order', () => {
++    expect(PROVIDERS).toEqual(['postgres', 'mysql', 'mariadb', 'sqlserver', 'sqlite']);
++  });
++
++  it('gives each network provider its default port', () => {
++    expect(DEFAULT_PORTS).toEqual({ postgres: 5432, mysql: 3306, mariadb: 3306, sqlserver: 1433 });
++  });
++});
++
+ describe('createDbProfileSchema', () => {
+   it('accepts a complete PostgreSQL form', () => {
+     expect(errors(pg())).toEqual({});
+@@ -92,6 +104,18 @@ describe('createDbProfileSchema', () => {
+     expect(errors(pg({ database: '   ' }))).toEqual({});
+   });
+ 
++  it.each(['mysql', 'mariadb', 'sqlserver'] as const)(
++    'accepts a complete %s form and requires host and username',
++    provider => {
++      expect(errors(pg({ provider }))).toEqual({});
++      expect(errors(pg({ provider, host: ' ', username: '' }))).toEqual({ host: 'V000001', username: 'V000001' });
++    }
++  );
++
++  it('rejects an unknown provider', () => {
++    expect(Object.keys(errors(pg({ provider: 'oracle' as never })))).toContain('provider');
++  });
++
+   it('requires the file path for SQLite and ignores the PostgreSQL fields', () => {
+     expect(errors(pg({ provider: 'sqlite', host: '', filePath: ' ' }))).toEqual({ filePath: 'V000001' });
+   });
+@@ -144,6 +168,22 @@ describe('toFormValues', () => {
+     });
+   });
+ 
++  it.each([
++    ['mysql', 3306],
++    ['mariadb', 3306],
++    ['sqlserver', 1433],
++    ['postgres', 5432],
++  ] as const)('uses the default port of %s when the profile has none', (provider, port) => {
++    expect(toFormValues({ ...saved, provider, config: { host: 'h' } }).port).toBe(port);
++  });
++
++  it('keeps the saved port of a MySQL profile', () => {
++    expect(toFormValues({ ...saved, provider: 'mysql', config: { host: 'h', port: 13306 } })).toMatchObject({
++      provider: 'mysql',
++      port: 13306,
++    });
++  });
++
+   it('reads the CA file of the profile', () => {
+     expect(toFormValues({ ...saved, config: { ...saved.config, caFile: 'C:/ca.pem' } }).caFile).toBe('C:/ca.pem');
+   });
+@@ -197,6 +237,27 @@ describe('toDbProfileInput', () => {
+     });
+   });
+ 
++  it('sends a MySQL profile through the network branch', () => {
++    const input = toDbProfileInput(
++      pg({ provider: 'mysql', port: 3306, password: 'pw', filePath: 'leftover.db' }),
++      'id4'
++    );
++    expect(input).toEqual({
++      id: 'id4',
++      name: 'Main',
++      color: DEFAULT_PROFILE_COLOR,
++      provider: 'mysql',
++      config: { host: 'localhost', port: 3306, database: 'app', username: 'me', sslMode: 'prefer', caFile: '' },
++      secret: 'pw',
++    });
++  });
++
++  it.each(['mariadb', 'sqlserver'] as const)('keeps the provider %s and sends a secret', provider => {
++    const input = toDbProfileInput(pg({ provider }));
++    expect(input.provider).toBe(provider);
++    expect(input.secret).toBe('');
++  });
++
+   it.each(['verify-ca', 'verify-full'] as const)('sends the trimmed CA file for %s', sslMode => {
+     const input = toDbProfileInput(pg({ sslMode, caFile: ' C:/ca.pem ' }));
+     expect(input.config.caFile).toBe('C:/ca.pem');
+diff --git a/frontend/src/test/pages/sql/navbar/DbProfiles.test.tsx b/frontend/src/test/pages/sql/navbar/DbProfiles.test.tsx
+index b89de3d..1072856 100644
+--- a/frontend/src/test/pages/sql/navbar/DbProfiles.test.tsx
++++ b/frontend/src/test/pages/sql/navbar/DbProfiles.test.tsx
+@@ -1011,7 +1011,8 @@ describe('DbProfiles', () => {
+         trees: {
+           [PG]: {
+             status: 'ready',
+-            nodes: buildDatabaseNodes(PG, databases, entries as never),
++            provider: 'postgres',
++            nodes: buildDatabaseNodes(PG, databases, entries as never, 'postgres'),
+             tableNames: [],
+             databases,
+             dbs: entries as never,
+diff --git a/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts b/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts
+index 272f9ca..0cb281c 100644
+--- a/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts
++++ b/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts
+@@ -10,8 +10,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
+ import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
+ import {
+   type DbProfile,
++  DEFAULT_DATABASE,
++  isMultiDatabase,
+   loginDatabase,
+   PROVIDER_LABEL_KEY,
++  type Provider,
+   selectProfileNames,
+   useDbProfileStore,
+ } from '@/pages/sql/stores/dbProfileStore';
+@@ -57,7 +60,13 @@ describe('dbProfileStore', () => {
+   });
+ 
+   it('maps the provider to its i18n key', () => {
+-    expect(PROVIDER_LABEL_KEY).toEqual({ sqlite: 'sqlite', postgres: 'postgresql' });
++    expect(PROVIDER_LABEL_KEY).toEqual({
++      sqlite: 'sqlite',
++      postgres: 'postgresql',
++      mysql: 'mysql',
++      mariadb: 'mariadb',
++      sqlserver: 'sqlserver',
++    });
+   });
+ 
+   it.each([
+@@ -471,6 +480,37 @@ describe('loginDatabase', () => {
+   });
+ });
+ 
++describe('loginDatabase per provider', () => {
++  it.each([
++    ['postgres', 'postgres'],
++    ['mysql', 'information_schema'],
++    ['mariadb', 'information_schema'],
++    ['sqlserver', 'master'],
++    ['sqlite', ''],
++  ] as const)('falls back to the default of %s when the database is empty', (provider, expected) => {
++    const base = pgProfile('p');
++    expect(loginDatabase({ ...base, provider, config: { ...base.config, database: '' } })).toBe(expected);
++    expect(DEFAULT_DATABASE[provider]).toBe(expected);
++  });
++
++  it.each(['postgres', 'mysql', 'mariadb', 'sqlserver'] as const)('keeps the configured database of %s', provider => {
++    const base = pgProfile('p');
++    expect(loginDatabase({ ...base, provider, config: { ...base.config, database: 'app' } })).toBe('app');
++  });
++});
++
++describe('isMultiDatabase', () => {
++  it.each([
++    ['postgres', true],
++    ['mysql', true],
++    ['mariadb', true],
++    ['sqlserver', true],
++    ['sqlite', false],
++  ] as [Provider, boolean][])('%s -> %s', (provider, expected) => {
++    expect(isMultiDatabase(provider)).toBe(expected);
++  });
++});
++
+ describe('selectProfileNames', () => {
+   beforeEach(() => {
+     store().reset();
+diff --git a/frontend/src/test/pages/sql/stores/dbTreeStore.test.ts b/frontend/src/test/pages/sql/stores/dbTreeStore.test.ts
+index e4d83ab..6a1531d 100644
+--- a/frontend/src/test/pages/sql/stores/dbTreeStore.test.ts
++++ b/frontend/src/test/pages/sql/stores/dbTreeStore.test.ts
+@@ -71,7 +71,14 @@ describe('openProfile', () => {
+     const pending = tree().openProfile('s1');
+ 
+     expect(tree().opened.s1).toBe(true);
+-    expect(tree().trees.s1).toEqual({ status: 'loading', nodes: [], tableNames: [], databases: [], dbs: {} });
++    expect(tree().trees.s1).toEqual({
++      status: 'loading',
++      provider: 'sqlite',
++      nodes: [],
++      tableNames: [],
++      databases: [],
++      dbs: {},
++    });
+ 
+     call.resolve({ schemas: [mainSchema] });
+     await pending;
+@@ -98,7 +105,14 @@ describe('openProfile', () => {
+   it('keeps a failed load as an error with no nodes, and does not reload it without retryOnError', async () => {
+     callIPCMock.mockResolvedValueOnce(null);
+     await tree().openProfile('s1');
+-    expect(tree().trees.s1).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
++    expect(tree().trees.s1).toEqual({
++      status: 'error',
++      provider: 'sqlite',
++      nodes: [],
++      tableNames: [],
++      databases: [],
++      dbs: {},
++    });
+ 
+     await tree().openProfile('s1');
+     expect(callIPCMock).toHaveBeenCalledTimes(1);
+@@ -368,7 +382,14 @@ describe('PostgreSQL tree', () => {
+   it('shows an error without nodes when ListDatabases fails, and retries only with retryOnError', async () => {
+     route({ list: () => null });
+     await tree().openProfile('pg');
+-    expect(tree().trees.pg).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
++    expect(tree().trees.pg).toEqual({
++      status: 'error',
++      provider: 'postgres',
++      nodes: [],
++      tableNames: [],
++      databases: [],
++      dbs: {},
++    });
+     expect(callsOf(OpenDatabase)).toHaveLength(0);
+ 
+     await tree().openProfile('pg');
+@@ -734,3 +755,76 @@ describe('PostgreSQL tree', () => {
+     });
+   });
+ });
++
++describe('MySQL, MariaDB and SQL Server trees', () => {
++  const schemaOf = (name: string) => ({ name, tables: ['orders'], views: [], indexes: [], triggers: [] });
++  const kindsOf = (children: { nodeProps?: unknown }[] | undefined) =>
++    (children ?? []).map(c => (c.nodeProps as { kind: string }).kind);
++
++  const connect = async (provider: 'mysql' | 'mariadb' | 'sqlserver', database: string, schema: string) => {
++    useDbProfileStore.setState({
++      dbProfiles: toProfileMap(
++        pgProfile('db', { provider, isConnected: true, config: { host: 'h', port: 1, database, username: 'u' } })
++      ),
++    });
++    callIPCMock.mockImplementation(((binding: unknown) =>
++      Promise.resolve(
++        binding === ListDatabases
++          ? { databases: ['other', 'sales'] }
++          : binding === GetSchemaTree
++            ? { schemas: [schemaOf(schema)] }
++            : true
++      )) as never);
++    await tree().openProfile('db');
++    await vi.waitFor(() => expect(tree().trees.db?.status).toBe('ready'));
++    await vi.waitFor(() => expect(Object.values(tree().trees.db?.dbs ?? {})[0]?.status).toBe('ready'));
++  };
++
++  it.each(['mysql', 'mariadb'] as const)(
++    'keeps the provider on the tree and puts the groups under the database for %s',
++    async provider => {
++      await connect(provider, 'sales', 'sales');
++
++      expect(tree().trees.db?.provider).toBe(provider);
++      const database = tree().trees.db?.nodes.find(n => n.label === 'sales');
++      expect(kindsOf(database?.children)).toEqual(['group', 'group', 'group', 'group']);
++      expect(tree().trees.db?.nodes.find(n => n.label === 'other')?.children).toBeUndefined();
++    }
++  );
++
++  it('opens information_schema when a MySQL profile has no database', async () => {
++    await connect('mysql', '', 'information_schema');
++
++    expect(tree().trees.db?.databases).toEqual(['information_schema', 'other', 'sales']);
++    expect(tree().trees.db?.dbs.information_schema?.status).toBe('ready');
++    expect(callIPCMock).toHaveBeenCalledWith(OpenDatabase, [{ profileId: 'db', database: 'information_schema' }], {
++      signal: expect.any(AbortSignal),
++      scope: `dbTree/load/db${SEP}information_schema`,
++    });
++  });
++
++  it('keeps database -> schema -> groups for SQL Server and opens master when empty', async () => {
++    await connect('sqlserver', '', 'dbo');
++
++    expect(tree().trees.db?.provider).toBe('sqlserver');
++    expect(tree().trees.db?.dbs.master?.status).toBe('ready');
++    const database = tree().trees.db?.nodes.find(n => n.label === 'master');
++    expect(kindsOf(database?.children)).toEqual(['schema']);
++    expect(kindsOf(database?.children?.[0].children)).toEqual(['group', 'group', 'group', 'group']);
++  });
++
++  it('keeps the provider across a refresh', async () => {
++    await connect('mysql', 'sales', 'sales');
++    await tree().refreshProfile('db');
++    await vi.waitFor(() => expect(tree().trees.db?.status).toBe('ready'));
++    await vi.waitFor(() => expect(tree().trees.db?.dbs.sales?.status).toBe('ready'));
++
++    expect(tree().trees.db?.provider).toBe('mysql');
++    expect(kindsOf(tree().trees.db?.nodes.find(n => n.label === 'sales')?.children)).toEqual([
++      'group',
++      'group',
++      'group',
++      'group',
++    ]);
++  });
++});
+diff --git a/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts b/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts
+index b7b07a6..32ab8a6 100644
+--- a/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts
++++ b/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts
+@@ -77,10 +77,15 @@ describe('databaseNodeValue / databaseOfNode', () => {
+ 
+ describe('buildDatabaseNodes', () => {
+   it('builds one node per database: ready has schemas, loading and closed have no children', () => {
+-    const nodes = buildDatabaseNodes('p1', ['app', 'sales', 'hr'], {
+-      app: { status: 'ready', schemas: [schema as never] },
+-      sales: { status: 'loading', schemas: [] },
+-    });
++    const nodes = buildDatabaseNodes(
++      'p1',
++      ['app', 'sales', 'hr'],
++      {
++        app: { status: 'ready', schemas: [schema as never] },
++        sales: { status: 'loading', schemas: [] },
++      },
++      'postgres'
++    );
+ 
+     expect(nodes.map(n => n.label)).toEqual(['app', 'sales', 'hr']);
+     expect(nodes[0].nodeProps).toMatchObject({ kind: 'database', database: 'app', state: 'ready' });
+@@ -94,22 +99,45 @@ describe('buildDatabaseNodes', () => {
+     expect(nodes[2].children).toBeUndefined();
+   });
+ 
++  it.each([
++    ['mysql', true],
++    ['mariadb', true],
++    ['sqlserver', false],
++    ['postgres', false],
++  ] as const)('builds the ready database of %s %s flat', (provider, flat) => {
++    const nodes = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } }, provider);
++    const children = nodes[0].children ?? [];
++
++    expect(children.some(c => (c.nodeProps as NodeMeta).kind === 'schema')).toBe(!flat);
++    expect(children.some(c => (c.nodeProps as NodeMeta).kind === 'group')).toBe(flat);
++  });
++
+   it('returns no node for no database', () => {
+-    expect(buildDatabaseNodes('p1', [], {})).toEqual([]);
++    expect(buildDatabaseNodes('p1', [], {}, 'postgres')).toEqual([]);
+   });
+ 
+   it('reuses the node of the same ready entry across calls', () => {
+     const entry = { status: 'ready' as const, schemas: [schema as never] };
+ 
+-    const first = buildDatabaseNodes('p1', ['app'], { app: entry });
+-    const second = buildDatabaseNodes('p1', ['app', 'hr'], { app: entry });
++    const first = buildDatabaseNodes('p1', ['app'], { app: entry }, 'postgres');
++    const second = buildDatabaseNodes('p1', ['app', 'hr'], { app: entry }, 'postgres');
+ 
+     expect(second[0]).toBe(first[0]);
+   });
+ 
+   it('rebuilds the node when the entry is replaced, even with equal schemas', () => {
+-    const first = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
+-    const second = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
++    const first = buildDatabaseNodes(
++      'p1',
++      ['app'],
++      { app: { status: 'ready', schemas: [schema as never] } },
++      'postgres'
++    );
++    const second = buildDatabaseNodes(
++      'p1',
++      ['app'],
++      { app: { status: 'ready', schemas: [schema as never] } },
++      'postgres'
++    );
+ 
+     expect(second[0]).not.toBe(first[0]);
+     expect(second[0]).toEqual(first[0]);
+@@ -118,8 +146,8 @@ describe('buildDatabaseNodes', () => {
+   it('builds loading and closed databases fresh each time', () => {
+     const dbs = { sales: { status: 'loading' as const, schemas: [] } };
+ 
+-    const first = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
+-    const second = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
++    const first = buildDatabaseNodes('p1', ['sales', 'hr'], dbs, 'postgres');
++    const second = buildDatabaseNodes('p1', ['sales', 'hr'], dbs, 'postgres');
+ 
+     expect(second).toEqual(first);
+     expect(second[0]).not.toBe(first[0]);
+@@ -131,14 +159,14 @@ describe('buildDatabaseNodes', () => {
+     const built: ReturnType<typeof buildDatabaseNodes>[] = [];
+ 
+     produce(state, draft => {
+-      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
++      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs, 'postgres'));
+     });
+     produce(state, draft => {
+-      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
++      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs, 'postgres'));
+     });
+ 
+     expect(built[1][0]).toBe(built[0][0]);
+-    expect(buildDatabaseNodes('p1', ['app'], { app: entry })[0]).toBe(built[0][0]);
++    expect(buildDatabaseNodes('p1', ['app'], { app: entry }, 'postgres')[0]).toBe(built[0][0]);
+   });
+ });
+ 
+@@ -186,6 +214,26 @@ describe('buildTreeNodes', () => {
+     expect(nodes[0].children?.[0].value).toBe(`p1${SEP}app${SEP}main`);
+   });
+ 
++  it('puts the groups straight under the database in flat mode (no schema node)', () => {
++    const nodes = buildTreeNodes('p1', 'app', [schema as never], true);
++
++    expect(nodes).toHaveLength(1);
++    expect(nodes[0].nodeProps).toEqual({ kind: 'database', database: 'app', schema: '', name: 'app', state: 'ready' });
++    const groups = nodes[0].children ?? [];
++    expect(groups.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['tables', 'views', 'indexes', 'triggers']);
++    expect(groups.some(g => (g.nodeProps as NodeMeta).kind === 'schema')).toBe(false);
++    expect(groups[0].value).toBe(`p1${SEP}app${SEP}main${SEP}tables`);
++    expect(groups[0].children?.[0].nodeProps).toEqual({ kind: 'table', database: 'app', schema: 'main', name: 'a' });
++  });
++
++  it('gives a flat database with no schema no children', () => {
++    expect(buildTreeNodes('p1', 'app', [], true)[0].children).toEqual([]);
++  });
++
++  it('ignores flat for SQLite (no database)', () => {
++    expect(buildTreeNodes('p1', null, [schema as never], true)[0].nodeProps).toMatchObject({ kind: 'schema' });
++  });
++
+   it('treats missing lists as empty', () => {
+     const nodes = buildTreeNodes('p1', null, [{ name: 'main' } as never]);
+     expect(nodes[0].children?.map(g => g.children)).toEqual([[], [], [], []]);
+diff --git a/frontend/src/test/pages/sql/utils/sqlFormat.test.ts b/frontend/src/test/pages/sql/utils/sqlFormat.test.ts
+index c833b8e..2db41c1 100644
+--- a/frontend/src/test/pages/sql/utils/sqlFormat.test.ts
++++ b/frontend/src/test/pages/sql/utils/sqlFormat.test.ts
+@@ -21,6 +21,9 @@ describe('dbTypeToDialect', () => {
+   it.each([
+     ['postgresql', 'postgresql'],
+     ['sqlite', 'sqlite'],
++    ['mysql', 'mysql'],
++    ['mariadb', 'mariadb'],
++    ['mssql', 'transactsql'],
+     [null, 'sql'],
+   ] as const)('%s -> %s', (dbType, expected) => {
+     expect(dbTypeToDialect(dbType)).toBe(expected);
+@@ -45,11 +48,21 @@ describe('formatEditorSql', () => {
+     expect(view.state.doc.toString()).toContain('\n');
+   });
+ 
+-  it.each(['postgresql', 'sqlite'] as const)('accepts the %s dialect', async dbType => {
++  it.each(['postgresql', 'sqlite', 'mysql', 'mariadb', 'mssql'] as const)('accepts the %s dialect', async dbType => {
+     const view = make('select 1');
+     expect(await formatEditorSql(view, dbType)).toEqual({ ok: true, scope: 'all' });
+   });
+ 
++  it.each([
++    ['mysql', 'select `a` from `t`', 'select\n  `a`\nfrom\n  `t`'],
++    ['mariadb', 'select `a` from `t`', 'select\n  `a`\nfrom\n  `t`'],
++    ['mssql', 'select [a] from [t]', 'select\n  [a]\nfrom\n  [t]'],
++  ] as const)('formats %s quoting in its own dialect', async (dbType, source, expected) => {
++    const view = make(source);
++    expect(await formatEditorSql(view, dbType)).toEqual({ ok: true, scope: 'all' });
++    expect(view.state.doc.toString()).toBe(expected);
++  });
++
+   it('is undone in a single step', async () => {
+     const { undo } = await import('@codemirror/commands');
+     const view = make('select a,b from t');
+@@ -97,6 +110,9 @@ describe('formatEditorSql', () => {
+       sql: {},
+       postgresql: {},
+       sqlite: {},
++      mysql: {},
++      mariadb: {},
++      transactsql: {},
+     }));
+     const { formatEditorSql: format } = await import('@/pages/sql/utils/sqlFormat');
+     const view = make('select 1');
+diff --git a/internal/modules/db/module.go b/internal/modules/db/module.go
+index 26e9ca6..e0f2162 100644
+--- a/internal/modules/db/module.go
++++ b/internal/modules/db/module.go
+@@ -170,7 +170,7 @@ func (m *Module) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
+ 	return m.profileMng.getAll()
+ }
+ 
+-// CreateDbProfile lưu hồ sơ mới. Provider là sqlite hoặc postgres; mật khẩu được lưu ở dạng mã hóa.
++// CreateDbProfile lưu hồ sơ mới. Provider là sqlite, postgres, mysql, mariadb hoặc sqlserver; mật khẩu lưu dạng mã hóa.
+ func (m *Module) CreateDbProfile(input models.DbProfileInput) models.Output[models.DbProfileOutput] {
+ 	return m.profileMng.create(input)
+ }
+@@ -190,8 +190,8 @@ func (m *Module) ChooseDbFile() models.Output[string] {
+ 	return m.profileMng.chooseFile()
+ }
+ 
+-// ConnectDb mở kết nối chính của hồ sơ đã lưu (SQLite hoặc postgres; dùng cho cây đối tượng và thông tin bảng).
+-// Postgres mở sẵn database đăng nhập. Nếu hồ sơ đã kết nối thì hàm không làm gì.
++// ConnectDb mở kết nối chính của hồ sơ đã lưu (SQLite hoặc server mạng; dùng cho cây đối tượng và thông tin bảng).
++// Server mạng mở sẵn database đăng nhập. Nếu hồ sơ đã kết nối thì hàm không làm gì.
+ func (m *Module) ConnectDb(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
+ 	return m.connMng.connect(ctx, input.ProfileId)
+ }
+@@ -201,7 +201,7 @@ func (m *Module) DisconnectDb(input models.DbProfileRefInput) models.Output[bool
+ 	return m.connMng.disconnect(input.ProfileId)
+ }
+ 
+-// ListDatabases liệt kê database trên server của hồ sơ postgres đã kết nối (bỏ template và database không cho kết nối).
++// ListDatabases liệt kê database trên server của hồ sơ mạng đã kết nối (bỏ template và database không cho kết nối).
+ func (m *Module) ListDatabases(
+ 	ctx context.Context,
+ 	input models.DbProfileRefInput,
+@@ -209,7 +209,7 @@ func (m *Module) ListDatabases(
+ 	return m.connMng.listDatabases(ctx, input.ProfileId)
+ }
+ 
+-// OpenDatabase mở kết nối riêng tới input.Database của hồ sơ postgres; database đã mở thì không làm gì.
++// OpenDatabase mở kết nối riêng tới input.Database của hồ sơ server mạng; database đã mở thì không làm gì.
+ func (m *Module) OpenDatabase(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
+ 	return m.connMng.openDatabase(ctx, input.ProfileId, input.Database)
+ }
+diff --git a/internal/modules/db/submodule_conn_mng.go b/internal/modules/db/submodule_conn_mng.go
+index 9861f08..6ceb33d 100644
+--- a/internal/modules/db/submodule_conn_mng.go
++++ b/internal/modules/db/submodule_conn_mng.go
+@@ -25,12 +25,9 @@ var errUnsupported = errors.New("unsupported provider")
+ // errDbNotOpen cho biết database chưa được mở trên hồ sơ đã kết nối.
+ var errDbNotOpen = errors.New("database is not open")
+ 
+-// defaultPgDatabase là database đăng nhập của postgres khi hồ sơ để trống ô database.
+-const defaultPgDatabase = "postgres"
+-
+ // mainConn là kết nối của hồ sơ đã kết nối, dùng cho cây đối tượng và thông tin bảng. params lưu dữ liệu cần thiết
+ // để mở thêm kết nối (tab, database khác) cùng một đích.
+-// dbs (chỉ postgres) là các database đang mở trên cây → id kết nối; database đăng nhập dùng chung kết nối chính.
++// dbs (không phải SQLite) là các database đang mở trên cây → id kết nối; database đăng nhập dùng chung kết nối chính.
+ // Chỉ đọc và ghi dbs khi đang giữ submoduleConnMng.mu.
+ type mainConn struct {
+ 	connId uint64
+@@ -129,13 +126,13 @@ func (m *submoduleConnMng) profileParams(profile sqlc.DbProfile) (openParams, er
+ 	switch profile.Provider {
+ 	case providerSqlite:
+ 		return openParams{Driver: providerSqlite, Path: cfg.FilePath, ReadOnly: cfg.ReadOnly}, nil
+-	case providerPostgres:
++	case providerPostgres, providerMysql, providerMariadb, providerSqlserver:
+ 		p := openParams{
+-			Driver: providerPostgres, Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
++			Driver: profile.Provider, Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
+ 			Tls: &tlsParams{Mode: cfg.SslMode, CaFile: cfg.CaFile},
+ 		}
+ 		if p.Database == "" {
+-			p.Database = defaultPgDatabase
++			p.Database = defaultDatabases[profile.Provider]
+ 		}
+ 		if p.Tls.Mode == "" {
+ 			p.Tls.Mode = defaultSslMode
+@@ -167,7 +164,7 @@ type tableInfoParams struct {
+ 	Table  string `json:"table"`
+ }
+ 
+-// open mở kết nối đến file SQLite hoặc database postgres. Lỗi mở kết nối postgres được bọc thành openError.
++// open mở kết nối đến file SQLite hoặc database trên server. Lỗi mở kết nối mạng được bọc thành openError.
+ func (m *submoduleConnMng) open(ctx context.Context, p openParams) (uint64, error) {
+ 	res, err := callNative[connIdResult](ctx, m.native, "open", p)
+ 	var native *nativeError
+@@ -228,7 +225,7 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
+ 	_, raced := m.mains[profileId]
+ 	if !raced {
+ 		main := mainConn{connId: connId, params: p}
+-		if p.Driver == providerPostgres {
++		if multiDatabase(p.Driver) {
+ 			main.dbs = map[string]uint64{p.Database: connId}
+ 		}
+ 		m.mains[profileId] = main
+@@ -356,9 +353,9 @@ func (m *submoduleConnMng) tabOf(tabId string) (tabConn, bool) {
+ 	return tab, ok
+ }
+ 
+-// dbName trả tên database của yêu cầu: SQLite không có database; postgres rỗng = database đăng nhập.
++// dbName trả tên database của yêu cầu: SQLite không có database; server rỗng = database đăng nhập.
+ func dbName(main mainConn, database string) string {
+-	if main.params.Driver != providerPostgres {
++	if !multiDatabase(main.params.Driver) {
+ 		return ""
+ 	}
+ 	if database == "" {
+@@ -391,7 +388,7 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
+ 	m.mu.Unlock()
+ 
+ 	params := main.params
+-	if params.Driver == providerPostgres {
++	if multiDatabase(params.Driver) {
+ 		params.Database = db
+ 	}
+ 	connId, err := m.open(ctx, params)
+@@ -442,7 +439,7 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
+ }
+ 
+ // dbConnOf trả id kết nối và tên database đã chuẩn hoá (dùng cho thông báo lỗi) của database đã mở trên cây:
+-// SQLite là kết nối chính, postgres tra theo tên database.
++// SQLite là kết nối chính, server tra theo tên database.
+ func (m *submoduleConnMng) dbConnOf(profileId, database string) (uint64, string, error) {
+ 	m.mu.RLock()
+ 	defer m.mu.RUnlock()
+@@ -450,7 +447,7 @@ func (m *submoduleConnMng) dbConnOf(profileId, database string) (uint64, string,
+ 	if !ok {
+ 		return 0, "", errNotConnected
+ 	}
+-	if main.params.Driver != providerPostgres {
++	if !multiDatabase(main.params.Driver) {
+ 		return main.connId, database, nil
+ 	}
+ 	db := dbName(main, database)
+@@ -524,7 +521,7 @@ func (m *submoduleConnMng) tableInfo(
+ 	return output
+ }
+ 
+-// listDatabases liệt kê database trên server của hồ sơ postgres đã kết nối.
++// listDatabases liệt kê database trên server của hồ sơ server đã kết nối.
+ func (m *submoduleConnMng) listDatabases(
+ 	ctx context.Context,
+ 	profileId string,
+@@ -535,7 +532,7 @@ func (m *submoduleConnMng) listDatabases(
+ 	if !ok {
+ 		return output.ThrowError(m.notConnectedMessage(profileId))
+ 	}
+-	if main.params.Driver != providerPostgres {
++	if !multiDatabase(main.params.Driver) {
+ 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE001, errUnsupported.Error()))
+ 	}
+ 
+@@ -551,7 +548,7 @@ func (m *submoduleConnMng) listDatabases(
+ 	return output
+ }
+ 
+-// openDatabase mở kết nối riêng tới database của hồ sơ postgres; database đã mở thì không làm gì.
++// openDatabase mở kết nối riêng tới database của hồ sơ server; database đã mở thì không làm gì.
+ // Database đăng nhập dùng lại kết nối chính.
+ func (m *submoduleConnMng) openDatabase(ctx context.Context, profileId, database string) models.Output[bool] {
+ 	output := models.NewOutput[bool]()
+@@ -560,7 +557,7 @@ func (m *submoduleConnMng) openDatabase(ctx context.Context, profileId, database
+ 	if !ok {
+ 		return output.ThrowError(m.notConnectedMessage(profileId))
+ 	}
+-	if main.params.Driver != providerPostgres {
++	if !multiDatabase(main.params.Driver) {
+ 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE001, errUnsupported.Error()))
+ 	}
+ 	db := dbName(main, database)
+@@ -624,7 +621,7 @@ func (m *submoduleConnMng) openDatabase(ctx context.Context, profileId, database
+ }
+ 
+ // closeDatabase đóng kết nối của database và mọi kết nối tab đang dùng database đó. Kết nối chính (database đăng nhập)
+-// vẫn được giữ tới khi ngắt kết nối hồ sơ. Hồ sơ chưa kết nối hoặc không phải postgres thì không làm gì.
++// vẫn được giữ tới khi ngắt kết nối hồ sơ. Hồ sơ chưa kết nối hoặc là SQLite thì không làm gì.
+ func (m *submoduleConnMng) closeDatabase(profileId, database string) models.Output[bool] {
+ 	output := models.NewOutput[bool]()
+ 	output.Body = true
+@@ -632,7 +629,7 @@ func (m *submoduleConnMng) closeDatabase(profileId, database string) models.Outp
+ 	var ids []uint64
+ 	m.mu.Lock()
+ 	main, ok := m.mains[profileId]
+-	if !ok || main.params.Driver != providerPostgres {
++	if !ok || !multiDatabase(main.params.Driver) {
+ 		m.mu.Unlock()
+ 		return output
+ 	}
+diff --git a/internal/modules/db/submodule_profile_mng.go b/internal/modules/db/submodule_profile_mng.go
+index 7b682c0..44e98ea 100644
+--- a/internal/modules/db/submodule_profile_mng.go
++++ b/internal/modules/db/submodule_profile_mng.go
+@@ -16,10 +16,24 @@ import (
+ 
+ // Các provider được hỗ trợ.
+ const (
+-	providerSqlite   = "sqlite"
+-	providerPostgres = "postgres"
++	providerSqlite    = "sqlite"
++	providerPostgres  = "postgres"
++	providerMysql     = "mysql"
++	providerMariadb   = "mariadb"
++	providerSqlserver = "sqlserver"
+ )
+ 
++// defaultDatabases là database đăng nhập của từng provider mạng khi hồ sơ để trống ô database.
++var defaultDatabases = map[string]string{
++	providerPostgres:  "postgres",
++	providerMysql:     "information_schema",
++	providerMariadb:   "information_schema",
++	providerSqlserver: "master",
++}
++
++// multiDatabase cho biết provider có nhiều database trên server (mọi provider trừ SQLite).
++func multiDatabase(driver string) bool { return driver != providerSqlite }
++
+ const maxPort = 65535
+ 
+ // defaultSslMode là chế độ TLS khi hồ sơ postgres để trống (mặc định của libpq).
+@@ -86,7 +100,7 @@ func validateConfig(provider string, cfg models.DbProfileConfig) (models.DbProfi
+ 			return cfg, fmt.Errorf("%w: file path is required", errInvalidConfig)
+ 		}
+ 		return models.DbProfileConfig{FilePath: cfg.FilePath, ReadOnly: cfg.ReadOnly}, nil
+-	case providerPostgres:
++	case providerPostgres, providerMysql, providerMariadb, providerSqlserver:
+ 		if cfg.Host == "" || cfg.Username == "" {
+ 			return cfg, fmt.Errorf("%w: host and username are required", errInvalidConfig)
+ 		}
+diff --git a/models/db/db_profile_input.go b/models/db/db_profile_input.go
+index ea73ba2..e6fead3 100644
+--- a/models/db/db_profile_input.go
++++ b/models/db/db_profile_input.go
+@@ -2,16 +2,17 @@
+ package db
+ 
+ // DbProfileConfig là cấu hình kết nối của hồ sơ cơ sở dữ liệu, được lưu dưới dạng JSON. Chỉ giữ các trường của provider
+-// trong hồ sơ: sqlite dùng FilePath và ReadOnly, postgres dùng các trường còn lại. Mật khẩu không được lưu tại đây.
++// trong hồ sơ: sqlite dùng FilePath và ReadOnly, provider mạng dùng các trường còn lại.
++// Mật khẩu không được lưu tại đây.
+ type DbProfileConfig struct {
+ 	FilePath string `json:"filePath,omitempty"` // sqlite
+ 	ReadOnly bool   `json:"readOnly,omitempty"` // sqlite
+-	Host     string `json:"host,omitempty"`     // postgres
+-	Port     int    `json:"port,omitempty"`     // postgres
+-	Database string `json:"database,omitempty"` // postgres
+-	Username string `json:"username,omitempty"` // postgres
+-	SslMode  string `json:"sslMode,omitempty"`  // postgres
+-	CaFile   string `json:"caFile,omitempty"`   // postgres
++	Host     string `json:"host,omitempty"`     // mạng: postgres, mysql, mariadb, sqlserver
++	Port     int    `json:"port,omitempty"`     // mạng: postgres, mysql, mariadb, sqlserver
++	Database string `json:"database,omitempty"` // mạng: postgres, mysql, mariadb, sqlserver
++	Username string `json:"username,omitempty"` // mạng: postgres, mysql, mariadb, sqlserver
++	SslMode  string `json:"sslMode,omitempty"`  // mạng: postgres, mysql, mariadb, sqlserver
++	CaFile   string `json:"caFile,omitempty"`   // mạng: postgres, mysql, mariadb, sqlserver
+ }
+ 
+ // DbProfileInput là dữ liệu biểu mẫu để tạo hoặc cập nhật hồ sơ cơ sở dữ liệu. Id rỗng khi tạo mới. Secret là mật khẩu
+@@ -28,6 +29,6 @@ type DbProfileInput struct {
+ // DbProfileRefInput chỉ định một hồ sơ cơ sở dữ liệu đã lưu.
+ type DbProfileRefInput struct {
+ 	ProfileId string `json:"profileId"`
+-	// Database là database của postgres; rỗng = database đăng nhập. SQLite bỏ qua.
++	// Database là database của server mạng; rỗng = database đăng nhập. SQLite bỏ qua.
+ 	Database string `json:"database,omitempty"`
+ }
+diff --git a/rust/src/drivers/mod.rs b/rust/src/drivers/mod.rs
+index f720d5e..343956e 100644
+--- a/rust/src/drivers/mod.rs
++++ b/rust/src/drivers/mod.rs
+@@ -62,7 +62,7 @@ pub enum Cmd {
+     TableRows(Job<TableRowsParams, StatementResult>),
+     SchemaTree(Job<(), SchemaTreeResult>),
+     TableInfo(Job<TableParams, TableInfoResult>),
+-    /// Liệt kê database của server (chỉ PostgreSQL).
++    /// Liệt kê database của server (PostgreSQL, MySQL/MariaDB, SQL Server).
+     ListDatabases(Job<(), ListDatabasesResult>),
+     /// Đóng connection; actor báo xong qua kênh này.
+     Close(oneshot::Sender<()>),
+@@ -83,14 +83,28 @@ impl Cmd {
+     }
+ 
+     /// Driver có hỗ trợ lệnh này không (`None` = không rõ driver, coi là hỗ trợ như trước đây).
+-    /// Cây đối tượng, thông tin và dòng của table theo tên: SQLite và PostgreSQL;
+-    /// `listDatabases`: chỉ PostgreSQL; các lệnh còn lại: mọi driver.
++    /// Cây đối tượng, thông tin và dòng của table theo tên: SQLite, PostgreSQL, MySQL/MariaDB,
++    /// SQL Server; `listDatabases`: PostgreSQL, MySQL/MariaDB, SQL Server; các lệnh còn lại: mọi driver.
+     fn supported_by(&self, driver: Option<&str>) -> bool {
+         match self {
+             Cmd::TableRows(_) | Cmd::SchemaTree(_) | Cmd::TableInfo(_) => {
+-                matches!(driver, Some(sqlite::DRIVER | postgres::DRIVER))
++                matches!(
++                    driver,
++                    Some(
++                        sqlite::DRIVER
++                            | postgres::DRIVER
++                            | mysql::DRIVER
++                            | mysql::MARIADB
++                            | sqlserver::DRIVER
++                    )
++                )
++            }
++            Cmd::ListDatabases(_) => {
++                matches!(
++                    driver,
++                    Some(postgres::DRIVER | mysql::DRIVER | mysql::MARIADB | sqlserver::DRIVER)
++                )
+             }
+-            Cmd::ListDatabases(_) => driver == Some(postgres::DRIVER),
+             _ => true,
+         }
+     }
+diff --git a/rust/src/drivers/mysql/actor.rs b/rust/src/drivers/mysql/actor.rs
+index 9a78b36..1628c92 100644
+--- a/rust/src/drivers/mysql/actor.rs
++++ b/rust/src/drivers/mysql/actor.rs
+@@ -25,17 +25,17 @@
+ //! - `tokio::select!`: chờ nhiều future cùng lúc, cái nào xong trước thắng, các cái còn lại bị bỏ.
+ 
+ use super::value::{Kind, column_kind, convert_row, type_name};
+-use super::{Shared, error_text, kill_query};
+-use crate::drivers::Cmd;
++use super::{Shared, error_text, kill_query, schema};
+ use crate::drivers::common::{
+     Cursor, Limits, Page, PageBuilder, Peeked, RegistryGuard, affected_statement, cancelled,
+     cursor_not_found, hold, is_cancel_safe, millis_between, rows_statement, statement_error,
+     track_tx,
+ };
+ use crate::drivers::split_sql::{Dialect, split};
++use crate::drivers::{Cmd, Job};
+ use crate::protocol::{
+-    CANCELLED, CONN_NOT_FOUND, Column, DbError, DbResult, ExecuteResult, INVALID_REQUEST,
+-    SQL_ERROR, StatementResult,
++    CANCELLED, CONN_NOT_FOUND, Column, DbError, DbResult, ExecuteResult, SQL_ERROR,
++    StatementResult, TABLE_NOT_FOUND, TableRowsParams,
+ };
+ use crate::registry::{self, CancelSignal};
+ use futures_util::FutureExt;
+@@ -92,7 +92,7 @@ fn db_error(e: &mysql_async::Error, cancel: &CancelSignal) -> DbError {
+ /// gọi tự kiểm cờ huỷ. Quá hạn thì đánh dấu connection hỏng. Lỗi "fatal" của thư viện (mạng đứt,
+ /// giao thức lệch, `LOAD DATA LOCAL` khi MariaDB đòi file...) cũng làm connection hỏng: các
+ /// lệnh sau báo "connection is broken" thay vì lỗi khó hiểu của thư viện.
+-async fn drive<T>(
++pub(super) async fn drive<T>(
+     fut: impl Future<Output = mysql_async::Result<T>>,
+     cancel: &CancelSignal,
+     shared: &Shared,
+@@ -238,11 +238,6 @@ impl Cursor for Held<'_> {
+     }
+ }
+ 
+-/// Lỗi cho `method` chỉ SQLite hỗ trợ (cây đối tượng, thông tin table).
+-fn unsupported() -> DbError {
+-    DbError::new(INVALID_REQUEST, "method not supported by driver")
+-}
+-
+ /// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
+ /// Nhận `session` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
+ pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
+@@ -315,20 +310,39 @@ pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
+                 reg.set_running(id, 0);
+             }
+             Cmd::TableRows(job) => {
+-                let _ = job.reply.send(Err(unsupported()));
++                next_cursor += 1;
++                let (res, held) = table_rows(&mut session, &job, next_cursor).await;
+                 reg.set_running(id, 0);
++                let (res, held) = drop_if_cancelled(res, held, &job.cancel).await;
++                let _ = job.reply.send(res);
++                if let Some(held) = held {
++                    pending = hold(id, held, &mut rx).await;
++                }
+             }
+             Cmd::SchemaTree(job) => {
+-                let _ = job.reply.send(Err(unsupported()));
++                let res =
++                    schema::schema_tree(&mut session.conn, &session.shared, &job.cancel).await;
+                 reg.set_running(id, 0);
++                let _ = job.reply.send(res);
+             }
+             Cmd::TableInfo(job) => {
+-                let _ = job.reply.send(Err(unsupported()));
++                let p = &job.params;
++                let res = schema::table_info(
++                    &mut session.conn,
++                    &session.shared,
++                    &job.cancel,
++                    &p.schema,
++                    &p.table,
++                )
++                .await;
+                 reg.set_running(id, 0);
++                let _ = job.reply.send(res);
+             }
+             Cmd::ListDatabases(job) => {
+-                let _ = job.reply.send(Err(unsupported()));
++                let res =
++                    schema::list_databases(&mut session.conn, &session.shared, &job.cancel).await;
+                 reg.set_running(id, 0);
++                let _ = job.reply.send(res);
+             }
+         }
+     }
+@@ -337,10 +351,54 @@ pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
+ }
+ 
+ /// Lỗi khi connection đã hỏng (xem `Shared::broken`): người dùng cần mở lại connection.
+-fn broken() -> DbError {
++pub(super) fn broken() -> DbError {
+     DbError::new(CONN_NOT_FOUND, "connection is broken, reconnect")
+ }
+ 
++/// `SELECT * FROM <schema>.<table>` dùng chung đường đọc dòng và cursor với `execute`.
++/// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không chèn được SQL.
++async fn table_rows<'s>(
++    session: &'s mut Session,
++    job: &Job<TableRowsParams, StatementResult>,
++    cursor_id: u64,
++) -> (DbResult<StatementResult>, Option<Held<'s>>) {
++    let p = &job.params;
++    match schema::table_kind(
++        &mut session.conn,
++        &session.shared,
++        &job.cancel,
++        &p.schema,
++        &p.table,
++    )
++    .await
++    {
++        Ok(Some(_)) => {}
++        Ok(None) => {
++            return (
++                Err(DbError::new(TABLE_NOT_FOUND, "table does not exist")),
++                None,
++            );
++        }
++        Err(e) => return (Err(e), None),
++    }
++    let sql = format!(
++        "SELECT * FROM {}.{}",
++        schema::quote_ident(&p.schema),
++        schema::quote_ident(&p.table)
++    );
++    let limits = Limits::new(p.page_size, p.max_page_bytes);
++    let (res, held) = execute(session, &sql, limits, &job.cancel, cursor_id).await;
++    // Lấy câu đầu tiên; lỗi của câu đó thành lỗi cả request.
++    let first = res.and_then(|statements| match statements.into_iter().next() {
++        Some(s) => match s.error {
++            Some(err) => Err(err),
++            None => Ok(s),
++        },
++        None => Err(DbError::internal("no statement result")),
++    });
++    (first, held)
++}
++
+ /// Đóng connection: gửi `COM_QUIT` rồi đóng socket, quá hạn thì bỏ. Luôn gọi `disconnect` kể cả
+ /// khi connection hỏng: nó đặt cờ `disconnected` trước khi đọc, nên `Conn` bị thả sau đó không
+ /// spawn task `cleanup_for_pool` đọc bỏ không timeout (rò task và TCP).
+diff --git a/rust/src/drivers/mysql/mod.rs b/rust/src/drivers/mysql/mod.rs
+index f8bd1e6..b27d3d6 100644
+--- a/rust/src/drivers/mysql/mod.rs
++++ b/rust/src/drivers/mysql/mod.rs
+@@ -24,6 +24,8 @@
+ 
+ /// Vòng lặp actor, chạy câu SQL, cursor.
+ mod actor;
++/// Catalog: database, cây đối tượng, cấu trúc table.
++mod schema;
+ /// Đổi cột và ô sang tên kiểu/chuỗi hiển thị.
+ mod value;
+ 
+diff --git a/rust/src/drivers/sqlserver/actor.rs b/rust/src/drivers/sqlserver/actor.rs
+index eda97bf..feab7e8 100644
+--- a/rust/src/drivers/sqlserver/actor.rs
++++ b/rust/src/drivers/sqlserver/actor.rs
+@@ -33,17 +33,17 @@
+ //! - `tokio::select!`: chờ nhiều future cùng lúc, cái nào xong trước thắng, các cái còn lại bị bỏ.
+ 
+ use super::value::{Kind, column_kinds, convert_row, protocol_columns};
+-use super::{Conn, StaleFlag, error_text, reconnect};
+-use crate::drivers::Cmd;
++use super::{Conn, StaleFlag, error_text, reconnect, schema};
+ use crate::drivers::common::{
+     Cursor, Limits, Page, PageBuilder, RegistryGuard, affected_statement, cancelled,
+     cursor_not_found, has_write_keyword, hold, is_cancel_safe, millis_between, rows_statement,
+     statement_error, track_tx, words,
+ };
+ use crate::drivers::split_sql::{Dialect, split};
++use crate::drivers::{Cmd, Job};
+ use crate::protocol::{
+-    CANCELLED, DbError, DbResult, ExecuteResult, INVALID_REQUEST, OPEN_FAILED, SQL_ERROR,
+-    StatementResult,
++    CANCELLED, DbError, DbResult, ExecuteResult, OPEN_FAILED, SQL_ERROR, StatementResult,
++    TABLE_NOT_FOUND, TableRowsParams,
+ };
+ use crate::registry::{self, CancelSignal};
+ use futures_util::{FutureExt, TryStreamExt};
+@@ -153,7 +153,7 @@ fn db_error(e: &TdsError, stale: &AtomicBool) -> DbError {
+ 
+ /// Chạy `fut` (một lần đọc/gửi của `tiberius`) tới khi xong. Request bị huỷ giữa chừng thì thả
+ /// `fut`, đánh dấu connection `stale` (bỏ dở giữa token làm nó lệch pha) và trả `cancelled`.
+-async fn drive<T>(
++pub(super) async fn drive<T>(
+     fut: impl Future<Output = Result<T, TdsError>>,
+     cancel: &CancelSignal,
+     stale: &AtomicBool,
+@@ -334,11 +334,6 @@ impl Cursor for Held<'_> {
+     }
+ }
+ 
+-/// Lỗi cho `method` chỉ SQLite hỗ trợ (cây đối tượng, thông tin table).
+-fn unsupported() -> DbError {
+-    DbError::new(INVALID_REQUEST, "method not supported by driver")
+-}
+-
+ /// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
+ /// Nhận `session` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
+ pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
+@@ -430,26 +425,112 @@ pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
+                 reg.set_running(id, 0);
+             }
+             Cmd::TableRows(job) => {
+-                let _ = job.reply.send(Err(unsupported()));
+-                reg.set_running(id, 0);
++                next_cursor += 1;
++                // Khối riêng để `held` (mượn `session`) hết hiệu lực trước `release_if_stale`.
++                {
++                    let (res, held) = table_rows(&mut session, &job, next_cursor).await;
++                    reg.set_running(id, 0);
++                    let (res, held) = drop_if_cancelled(res, held, &job.cancel).await;
++                    let _ = job.reply.send(res);
++                    if let Some(held) = held {
++                        pending = hold(id, held, &mut rx).await;
++                    }
++                }
++                session.release_if_stale();
+             }
+             Cmd::SchemaTree(job) => {
+-                let _ = job.reply.send(Err(unsupported()));
++                let res = match ready(&mut session, &job.cancel).await {
++                    Ok((client, stale)) => schema::schema_tree(client, &job.cancel, &stale).await,
++                    Err(e) => Err(e),
++                };
+                 reg.set_running(id, 0);
++                session.release_if_stale();
++                let _ = job.reply.send(res);
+             }
+             Cmd::TableInfo(job) => {
+-                let _ = job.reply.send(Err(unsupported()));
++                let p = &job.params;
++                let res = match ready(&mut session, &job.cancel).await {
++                    Ok((client, stale)) => {
++                        schema::table_info(client, &job.cancel, &stale, &p.schema, &p.table).await
++                    }
++                    Err(e) => Err(e),
++                };
+                 reg.set_running(id, 0);
++                session.release_if_stale();
++                let _ = job.reply.send(res);
+             }
+             Cmd::ListDatabases(job) => {
+-                let _ = job.reply.send(Err(unsupported()));
++                let res = match ready(&mut session, &job.cancel).await {
++                    Ok((client, stale)) => {
++                        schema::list_databases(client, &job.cancel, &stale).await
++                    }
++                    Err(e) => Err(e),
++                };
+                 reg.set_running(id, 0);
++                session.release_if_stale();
++                let _ = job.reply.send(res);
+             }
+         }
+     }
+     // Kênh đóng mà không có lệnh Close (registry bị gỡ): `session` bị thả ở cuối hàm, đóng TCP.
+ }
+ 
++/// Connection dùng được cho lệnh metadata (nối lại nếu vừa bị bỏ) cùng cờ `stale` của nó.
++async fn ready<'a>(
++    session: &'a mut Session,
++    cancel: &CancelSignal,
++) -> DbResult<(&'a mut Conn, StaleFlag)> {
++    session.ensure_connected(cancel).await?;
++    let stale = session.stale.clone();
++    match session.client.as_mut() {
++        Some(client) => Ok((client, stale)),
++        None => Err(DbError::new(SQL_ERROR, "connection is closed")),
++    }
++}
++
++/// `SELECT * FROM [schema].[table]` dùng chung đường đọc dòng và cursor với `execute`.
++/// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không chèn được SQL.
++async fn table_rows<'s>(
++    session: &'s mut Session,
++    job: &Job<TableRowsParams, StatementResult>,
++    cursor_id: u64,
++) -> (DbResult<StatementResult>, Option<Held<'s>>) {
++    let p = &job.params;
++    let found = match ready(session, &job.cancel).await {
++        Ok((client, stale)) => {
++            schema::find_object(client, &job.cancel, &stale, &p.schema, &p.table).await
++        }
++        Err(e) => Err(e),
++    };
++    match found {
++        Ok(Some(_)) => {}
++        Ok(None) => {
++            return (
++                Err(DbError::new(TABLE_NOT_FOUND, "table does not exist")),
++                None,
++            );
++        }
++        Err(e) => return (Err(e), None),
++    }
++    let sql = format!(
++        "SELECT * FROM {}.{}",
++        schema::quote_ident(&p.schema),
++        schema::quote_ident(&p.table)
++    );
++    let limits = Limits::new(p.page_size, p.max_page_bytes);
++    // `count` luôn `false` ở đây: bảng/view có cột nên câu luôn có result set.
++    let Executed { res, held, .. } = execute(session, &sql, limits, &job.cancel, cursor_id).await;
++    // Lấy câu đầu tiên; lỗi của câu đó thành lỗi cả request.
++    let first = res.and_then(|statements| match statements.into_iter().next() {
++        Some(s) => match s.error {
++            Some(err) => Err(err),
++            None => Ok(s),
++        },
++        None => Err(DbError::internal("no statement result")),
++    });
++    (first, held)
++}
++
+ /// Xử lý race giữa `s3b_cancel` và lúc request vừa đọc xong trang: cờ huỷ đã bật mà còn giữ
+ /// cursor thì bỏ cursor ngay và trả `cancelled`. Gọi SAU `set_running(id, 0)`.
+ async fn drop_if_cancelled<'s, T>(
+diff --git a/rust/src/drivers/sqlserver/mod.rs b/rust/src/drivers/sqlserver/mod.rs
+index 7b1d1b0..ce938e1 100644
+--- a/rust/src/drivers/sqlserver/mod.rs
++++ b/rust/src/drivers/sqlserver/mod.rs
+@@ -23,6 +23,8 @@
+ 
+ /// Vòng lặp actor, chạy câu SQL, cursor.
+ mod actor;
++/// Catalog: database, cây đối tượng, cấu trúc table.
++mod schema;
+ /// Đổi cột và ô sang tên kiểu/chuỗi hiển thị.
+ mod value;
+ 
+diff --git a/rust/src/drivers/tls.rs b/rust/src/drivers/tls.rs
+index 2db5d85..99f2512 100644
+--- a/rust/src/drivers/tls.rs
++++ b/rust/src/drivers/tls.rs
+@@ -43,12 +43,16 @@ fn open_failed(message: impl Into<String>) -> DbError {
+ 
+ /// Cài `ring` làm `CryptoProvider` mặc định của cả process, để mọi crate gọi
+ /// `ClientConfig::builder()` cũng dùng `ring` (không kéo `aws-lc-rs`). Đã có provider thì bỏ qua.
++// rustls 0.23.48 deprecate `ring::default_provider` (thiếu thuật toán hậu lượng tử); dự án chủ ý giữ `ring` để không kéo `aws-lc-rs` (build C), rustls nội bộ cũng gọi hàm này dưới `allow(deprecated)`.
++#[allow(deprecated)]
+ pub fn install_provider() {
+     // `install_default` trả `Err` nếu đã cài: không phải lỗi nên bỏ qua.
+     let _ = ring::default_provider().install_default();
+ }
+ 
+ /// Provider dùng cho mọi `ClientConfig` của ta, tạo một lần.
++// Giữ `ring` có chủ ý, lý do như `install_provider`.
++#[allow(deprecated)]
+ fn provider() -> Arc<CryptoProvider> {
+     static PROVIDER: OnceLock<Arc<CryptoProvider>> = OnceLock::new();
+     PROVIDER
+diff --git a/rust/tests/dispatch_open.rs b/rust/tests/dispatch_open.rs
+index a78e391..cc55916 100644
+--- a/rust/tests/dispatch_open.rs
++++ b/rust/tests/dispatch_open.rs
+@@ -599,8 +599,9 @@ fn table_params(conn: u64) -> Value {
+ 
+ #[test]
+ fn schema_methods_are_rejected_on_unsupported_drivers_without_reaching_the_actor() {
+-    // PostgreSQL nay hỗ trợ cây/thông tin/dòng table nên không nằm trong vòng lặp này.
+-    for driver in NETWORK_DRIVERS.into_iter().filter(|d| *d != "postgres") {
++    // PostgreSQL, MySQL/MariaDB, SQL Server nay hỗ trợ cây/thông tin/dòng table (RG-N2-02: redis,
++    // mongodb vẫn bị chặn).
++    for driver in ["mongodb", "redis"] {
+         let stub = Stub::new(driver, Behavior::Reply);
+         for (method, params) in [
+             ("schemaTree", json!({"connId": stub.conn})),
+@@ -650,6 +651,26 @@ fn schema_methods_and_list_databases_reach_the_actor_for_the_postgres_driver() {
+     ok(&stub.close());
+ }
+ 
++#[test]
++fn schema_methods_and_list_databases_reach_the_actor_for_mysql_mariadb_and_sqlserver() {
++    for driver in ["mysql", "mariadb", "sqlserver"] {
++        let stub = Stub::new(driver, Behavior::Reply);
++        let r = call("schemaTree", json!({"connId": stub.conn}));
++        assert_eq!(ok(&r)["schemas"], json!([]), "{driver}");
++        // Stub từ chối các lệnh còn lại bằng `cancelled`: chứng tỏ lệnh đã tới actor.
++        let r = call(
++            "tableInfo",
++            json!({"connId": stub.conn, "schema": "s3b", "table": "t"}),
++        );
++        assert_eq!(err_code(&r), "cancelled", "{driver} tableInfo");
++        let r = call("tableRows", table_params(stub.conn));
++        assert_eq!(err_code(&r), "cancelled", "{driver} tableRows");
++        let r = call("listDatabases", json!({"connId": stub.conn}));
++        assert_eq!(err_code(&r), "cancelled", "{driver} listDatabases");
++        ok(&stub.close());
++    }
++}
++
+ #[test]
+ fn schema_methods_reach_the_actor_only_for_the_sqlite_driver() {
+     let stub = Stub::new("sqlite", Behavior::Reply);
+diff --git a/rust/tests/mssql.rs b/rust/tests/mssql.rs
+index c09963e..0dd41b2 100644
+--- a/rust/tests/mssql.rs
++++ b/rust/tests/mssql.rs
+@@ -1054,10 +1054,12 @@ GO
+ 
+     // ---- phương thức chỉ SQLite có ----
+ 
+-    fn schema_methods_are_invalid_request_for_sqlserver(s: &Server) {
++    // R1 (sprint-21): schemaTree/tableInfo/tableRows nay được hỗ trợ; nội dung kiểm ở `mssql_schema.rs`.
++    // Ở đây chỉ giữ hợp đồng: thiếu `schema` vẫn là `invalidRequest`, và connection dùng tiếp được.
++    fn schema_methods_are_supported_and_malformed_params_are_invalid_request_for_sqlserver(s: &Server) {
+         let c = s.conn();
++        ok(&call("schemaTree", json!({"connId": c.id})));
+         for (method, params) in [
+-            ("schemaTree", json!({"connId": c.id})),
+             ("tableInfo", json!({"connId": c.id, "table": "t"})),
+             ("tableRows", json!({"connId": c.id, "table": "t"})),
+         ] {
+diff --git a/rust/tests/mssql_provider.rs b/rust/tests/mssql_provider.rs
+index 28b61b3..aa34e14 100644
+--- a/rust/tests/mssql_provider.rs
++++ b/rust/tests/mssql_provider.rs
+@@ -102,6 +102,8 @@ fn open_installs_ring_itself_and_never_panics_building_tls() {
+             // Ngay sau lần `open` đầu tiên provider mặc định phải là `ring`: so tập nhóm trao đổi
+             // khoá (aws-lc-rs có thêm nhóm hậu lượng tử nên khác `ring`).
+             let installed = rustls::crypto::CryptoProvider::get_default().expect("open phải cài");
++            // rustls 0.23.48 đánh dấu `ring::default_provider` deprecated (thiếu hậu lượng tử); dự án chủ ý giữ `ring`.
++            #[allow(deprecated)]
+             let ring = rustls::crypto::ring::default_provider();
+             let names = |p: &rustls::crypto::CryptoProvider| {
+                 p.kx_groups
+diff --git a/rust/tests/mysql.rs b/rust/tests/mysql.rs
+index a6fcef8..77e672f 100644
+--- a/rust/tests/mysql.rs
++++ b/rust/tests/mysql.rs
+@@ -1201,10 +1201,12 @@ both! {
+ 
+     // ---- phương thức chỉ SQLite có ----
+ 
+-    fn schema_methods_are_invalid_request_for_mysql_and_mariadb(s: &Server) {
++    // R1 (sprint-21): schemaTree/tableInfo/tableRows nay được hỗ trợ; nội dung kiểm ở `mysql_schema.rs`.
++    // Ở đây chỉ giữ hợp đồng: thiếu `schema` vẫn là `invalidRequest`, và connection dùng tiếp được.
++    fn schema_methods_are_supported_and_malformed_params_are_invalid_request_for_mysql_and_mariadb(s: &Server) {
+         let c = s.conn();
++        ok(&call("schemaTree", json!({"connId": c.id})));
+         for (method, params) in [
+-            ("schemaTree", json!({"connId": c.id})),
+             ("tableInfo", json!({"connId": c.id, "table": "t"})),
+             ("tableRows", json!({"connId": c.id, "table": "t"})),
+         ] {
+diff --git a/rust/tests/unit/drivers/mysql/actor.rs b/rust/tests/unit/drivers/mysql/actor.rs
+index 7fdc584..dfead45 100644
+--- a/rust/tests/unit/drivers/mysql/actor.rs
++++ b/rust/tests/unit/drivers/mysql/actor.rs
+@@ -334,12 +334,10 @@ fn affected_saturates_instead_of_wrapping() {
+ 
+ #[test]
+ fn broken_and_unsupported_errors_have_stable_codes() {
++    // `unsupported()` đã bị xoá (4 lệnh metadata nay được hỗ trợ), chỉ còn `broken()`.
+     let b = broken();
+     assert_eq!(b.code, CONN_NOT_FOUND);
+     assert!(b.message.contains("broken"));
+-    let u = unsupported();
+-    assert_eq!(u.code, INVALID_REQUEST);
+-    assert_eq!(u.message, "method not supported by driver");
+ }
+ 
+ #[test]
+diff --git a/rust/tests/unit/drivers/sqlserver/actor.rs b/rust/tests/unit/drivers/sqlserver/actor.rs
+index 9ef284c..3f56ed9 100644
+--- a/rust/tests/unit/drivers/sqlserver/actor.rs
++++ b/rust/tests/unit/drivers/sqlserver/actor.rs
+@@ -128,15 +128,6 @@ async fn drive_stops_waiting_when_the_cancel_arrives_later() {
+     assert!(stale.load(Ordering::Acquire));
+ }
+ 
+-// ---- helper nhỏ ----
+-
+-#[test]
+-fn schema_methods_are_invalid_request() {
+-    let e = unsupported();
+-    assert_eq!(e.code, INVALID_REQUEST);
+-    assert_eq!(e.message, "method not supported by driver");
+-}
+-
+ // ---- Held ----
+ 
+ #[tokio::test]
+diff --git a/rust/src/drivers/mysql/schema.rs b/rust/src/drivers/mysql/schema.rs
+new file mode 100644
+index 0000000..6e0dfaf
+--- /dev/null
++++ b/rust/src/drivers/mysql/schema.rs
+@@ -0,0 +1,377 @@
++//! Đọc catalog của MySQL/MariaDB: danh sách database, cây đối tượng, cấu trúc và DDL của table.
++//!
++//! Vị trí trong luồng: `actor::run` nhận `Cmd::ListDatabases`/`SchemaTree`/`TableInfo`/`TableRows`,
++//! gọi các hàm ở đây trên `Conn` của connection rồi trả kết quả qua kênh `oneshot` của `Job`.
++//! Mọi truy vấn chạy qua `drive` (không thả future giữa chừng, xem `actor`) và bật cờ `busy`
++//! bằng `Shared::begin` để `s3b_cancel` gửi được `KILL QUERY`. Tên schema/table truyền bằng
++//! tham số `?` (không ghép chuỗi); chỉ `quote_ident` dùng cho `SHOW CREATE` và `SELECT *`.
++//!
++//! Khái niệm Rust: kiểu trả về của `query`/`exec` là generic `Vec<T>`; `T` là tuple có số phần
++//! tử bằng số cột và mỗi phần tử tự đổi từ ô (`Option<String>` cho cột có thể NULL). Ô của
++//! `information_schema` luôn đọc được thành chuỗi/số nên không cần `CAST` trong SQL.
++
++use super::Shared;
++use super::actor::{broken, drive};
++use crate::protocol::{
++    ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
++    NamedOn, SQL_ERROR, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
++};
++use crate::registry::CancelSignal;
++use mysql_async::prelude::{FromRow, Queryable};
++use mysql_async::{Conn, Row};
++use std::collections::HashMap;
++
++/// Bọc tên định danh trong backtick, nhân đôi backtick bên trong để không chèn được SQL.
++pub(super) fn quote_ident(name: &str) -> String {
++    format!("`{}`", name.replace('`', "``"))
++}
++
++/// Chạy câu không tham số (giao thức text), trả mọi dòng.
++async fn query<T: FromRow + Send + 'static>(
++    conn: &mut Conn,
++    shared: &Shared,
++    cancel: &CancelSignal,
++    sql: &str,
++) -> DbResult<Vec<T>> {
++    if shared.is_broken() {
++        return Err(broken());
++    }
++    // `_op` giữ cờ `busy` bật tới hết hàm để huỷ được câu đang chạy.
++    let _op = shared.begin(cancel)?;
++    drive(conn.query(sql), cancel, shared).await
++}
++
++/// Chạy câu có hai tham số `?` là (schema, table), trả mọi dòng.
++async fn exec<T: FromRow + Send + 'static>(
++    conn: &mut Conn,
++    shared: &Shared,
++    cancel: &CancelSignal,
++    sql: &str,
++    key: (&str, &str),
++) -> DbResult<Vec<T>> {
++    if shared.is_broken() {
++        return Err(broken());
++    }
++    let _op = shared.begin(cancel)?;
++    drive(conn.exec(sql, key), cancel, shared).await
++}
++
++/// Database của server cho người dùng chọn, sắp theo tên.
++pub async fn list_databases(
++    conn: &mut Conn,
++    shared: &Shared,
++    cancel: &CancelSignal,
++) -> DbResult<ListDatabasesResult> {
++    let mut databases: Vec<String> = query(conn, shared, cancel, "SHOW DATABASES").await?;
++    databases.sort_unstable();
++    Ok(ListDatabasesResult { databases })
++}
++
++/// Cây đối tượng của database hiện tại: một `SchemaNode`, 3 truy vấn gom (không theo từng bảng).
++pub async fn schema_tree(
++    conn: &mut Conn,
++    shared: &Shared,
++    cancel: &CancelSignal,
++) -> DbResult<SchemaTreeResult> {
++    let current: Vec<Option<String>> = query(conn, shared, cancel, "SELECT DATABASE()").await?;
++    let mut node = SchemaNode {
++        name: current.into_iter().next().flatten().unwrap_or_default(),
++        tables: Vec::new(),
++        views: Vec::new(),
++        indexes: Vec::new(),
++        triggers: Vec::new(),
++    };
++    // Chưa chọn database nào: cây rỗng.
++    if node.name.is_empty() {
++        return Ok(SchemaTreeResult {
++            schemas: vec![node],
++        });
++    }
++
++    let rels: Vec<(String, String)> = query(
++        conn,
++        shared,
++        cancel,
++        "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES \
++         WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME",
++    )
++    .await?;
++    for (name, ty) in rels {
++        match ty.as_str() {
++            "VIEW" | "SYSTEM VIEW" => node.views.push(name),
++            // `SYSTEM VERSIONED` là bảng có phiên bản theo thời gian của MariaDB.
++            "BASE TABLE" | "SYSTEM VERSIONED" => node.tables.push(name),
++            _ => {}
++        }
++    }
++    let indexes: Vec<(String, String)> = query(
++        conn,
++        shared,
++        cancel,
++        "SELECT DISTINCT INDEX_NAME, TABLE_NAME FROM information_schema.STATISTICS \
++         WHERE TABLE_SCHEMA = DATABASE() ORDER BY INDEX_NAME, TABLE_NAME",
++    )
++    .await?;
++    node.indexes = indexes
++        .into_iter()
++        .map(|(name, table)| NamedOn { name, table })
++        .collect();
++    let triggers: Vec<(String, String)> = query(
++        conn,
++        shared,
++        cancel,
++        "SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE FROM information_schema.TRIGGERS \
++         WHERE TRIGGER_SCHEMA = DATABASE() ORDER BY TRIGGER_NAME",
++    )
++    .await?;
++    node.triggers = triggers
++        .into_iter()
++        .map(|(name, table)| NamedOn { name, table })
++        .collect();
++    Ok(SchemaTreeResult {
++        schemas: vec![node],
++    })
++}
++
++/// `TABLE_TYPE` của table/view (`BASE TABLE`, `VIEW`...); `None` nếu không tồn tại.
++pub(super) async fn table_kind(
++    conn: &mut Conn,
++    shared: &Shared,
++    cancel: &CancelSignal,
++    schema: &str,
++    table: &str,
++) -> DbResult<Option<String>> {
++    let rows: Vec<String> = exec(
++        conn,
++        shared,
++        cancel,
++        "SELECT TABLE_TYPE FROM information_schema.TABLES \
++         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
++        (schema, table),
++    )
++    .await?;
++    Ok(rows.into_iter().next())
++}
++
++/// Một dòng `KEY_COLUMN_USAGE`: (tên ràng buộc, cột, vị trí trong khoá, schema/table/cột được
++/// tham chiếu; ba phần sau chỉ có ở khoá ngoại).
++type KeyUsage = (
++    String,
++    String,
++    i64,
++    Option<String>,
++    Option<String>,
++    Option<String>,
++);
++
++/// Cột, index, ràng buộc, khoá ngoại và DDL của một table/view.
++pub async fn table_info(
++    conn: &mut Conn,
++    shared: &Shared,
++    cancel: &CancelSignal,
++    schema: &str,
++    table: &str,
++) -> DbResult<TableInfoResult> {
++    let Some(kind) = table_kind(conn, shared, cancel, schema, table).await? else {
++        return Err(DbError::new(TABLE_NOT_FOUND, "table does not exist"));
++    };
++    let key = (schema, table);
++
++    // Khoá chính, khoá duy nhất và khoá ngoại cùng nằm trong một truy vấn, dùng cho cả 3 phần dưới.
++    let usage: Vec<KeyUsage> = exec(
++        conn,
++        shared,
++        cancel,
++        "SELECT CONSTRAINT_NAME, COLUMN_NAME, ORDINAL_POSITION, REFERENCED_TABLE_SCHEMA, \
++         REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE \
++         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY CONSTRAINT_NAME, ORDINAL_POSITION",
++        key,
++    )
++    .await?;
++
++    // Cột -> vị trí trong khoá chính (1-based).
++    let pk_pos: HashMap<&str, i64> = usage
++        .iter()
++        .filter(|u| u.0 == "PRIMARY")
++        .map(|u| (u.1.as_str(), u.2))
++        .collect();
++    let col_rows: Vec<(i64, String, String, String, Option<String>)> = exec(
++        conn,
++        shared,
++        cancel,
++        "SELECT ORDINAL_POSITION, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT \
++         FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? \
++         ORDER BY ORDINAL_POSITION",
++        key,
++    )
++    .await?;
++    let columns: Vec<ColumnInfo> = col_rows
++        .into_iter()
++        .map(|(pos, name, ty, nullable, default_value)| ColumnInfo {
++            cid: pos - 1,
++            pk: pk_pos.get(name.as_str()).copied().unwrap_or(0),
++            name,
++            ty,
++            not_null: nullable == "NO",
++            default_value,
++        })
++        .collect();
++
++    let idx_rows: Vec<(String, i64, Option<String>)> = exec(
++        conn,
++        shared,
++        cancel,
++        "SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME FROM information_schema.STATISTICS \
++         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY INDEX_NAME, SEQ_IN_INDEX",
++        key,
++    )
++    .await?;
++    let mut indexes: Vec<IndexInfo> = Vec::new();
++    for (name, non_unique, column) in idx_rows {
++        // Dòng đã sắp theo tên index nên các cột của một index đứng liền nhau.
++        if indexes.last().is_none_or(|i| i.name != name) {
++            let origin = if name == "PRIMARY" {
++                "pk"
++            } else if non_unique == 0 {
++                "u"
++            } else {
++                "c"
++            };
++            indexes.push(IndexInfo {
++                unique: non_unique == 0,
++                origin: origin.to_owned(),
++                partial: false,
++                columns: Vec::new(),
++                name,
++            });
++        }
++        // Phần tử index kiểu biểu thức (MySQL 8) không có tên cột: bỏ qua.
++        if let (Some(last), Some(column)) = (indexes.last_mut(), column) {
++            last.columns.push(column);
++        }
++    }
++
++    // `CHECK_CONSTRAINTS` nối theo schema + tên ràng buộc; PRIMARY KEY/UNIQUE không có dòng ở đó.
++    // MariaDB (major >= 10) chỉ giữ tên CHECK duy nhất trong từng bảng nên phải nối thêm TABLE_NAME;
++    // MySQL 8 không có cột này (lỗi 1054) nhưng tên CHECK duy nhất trong cả schema.
++    let check_table = if conn.server_version().0 >= 10 {
++        " AND cc.TABLE_NAME = tc.TABLE_NAME"
++    } else {
++        ""
++    };
++    let sql = format!(
++        "SELECT tc.CONSTRAINT_NAME, tc.CONSTRAINT_TYPE, cc.CHECK_CLAUSE \
++         FROM information_schema.TABLE_CONSTRAINTS tc \
++         LEFT JOIN information_schema.CHECK_CONSTRAINTS cc \
++           ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME{check_table} \
++         WHERE tc.TABLE_SCHEMA = ? AND tc.TABLE_NAME = ? \
++           AND tc.CONSTRAINT_TYPE IN ('PRIMARY KEY', 'UNIQUE', 'CHECK') \
++         ORDER BY tc.CONSTRAINT_NAME"
++    );
++    let con_rows: Vec<(String, String, Option<String>)> =
++        exec(conn, shared, cancel, &sql, key).await?;
++    let constraints = con_rows
++        .into_iter()
++        .map(|(name, ty, expression)| {
++            let (kind, expression) = match ty.as_str() {
++                "PRIMARY KEY" => ("PRIMARY KEY", None),
++                "UNIQUE" => ("UNIQUE", None),
++                _ => ("CHECK", expression),
++            };
++            // Cột của khoá; `CHECK` và khoá ngoại trùng tên không có/không tính cột ở đây.
++            let columns = usage
++                .iter()
++                .filter(|u| kind != "CHECK" && u.0 == name && u.4.is_none())
++                .map(|u| u.1.clone())
++                .collect();
++            ConstraintInfo {
++                kind,
++                name: Some(name),
++                columns,
++                expression,
++            }
++        })
++        .collect();
++
++    let rules: Vec<(String, String, String)> = exec(
++        conn,
++        shared,
++        cancel,
++        "SELECT CONSTRAINT_NAME, UPDATE_RULE, DELETE_RULE \
++         FROM information_schema.REFERENTIAL_CONSTRAINTS \
++         WHERE CONSTRAINT_SCHEMA = ? AND TABLE_NAME = ?",
++        key,
++    )
++    .await?;
++    let rules: HashMap<&str, (&str, &str)> = rules
++        .iter()
++        .map(|(n, u, d)| (n.as_str(), (u.as_str(), d.as_str())))
++        .collect();
++    let mut foreign_keys: Vec<ForeignKeyInfo> = Vec::new();
++    let mut last_name = "";
++    for (name, column, _, ref_schema, ref_table, ref_column) in &usage {
++        let (Some(ref_table), Some(ref_column)) = (ref_table, ref_column) else {
++            continue;
++        };
++        // Dòng đã sắp theo tên ràng buộc rồi vị trí cột: khoá nhiều cột đứng liền nhau.
++        if name != last_name {
++            last_name = name;
++            let (on_update, on_delete) = rules
++                .get(name.as_str())
++                .copied()
++                .unwrap_or(("NO ACTION", "NO ACTION"));
++            // Chỉ ghi tiền tố schema khi tham chiếu sang schema khác (như PostgreSQL).
++            let ref_table = match ref_schema.as_deref() {
++                Some(s) if s != schema => format!("{s}.{ref_table}"),
++                _ => ref_table.clone(),
++            };
++            foreign_keys.push(ForeignKeyInfo {
++                id: i64::try_from(foreign_keys.len()).unwrap_or(i64::MAX),
++                columns: Vec::new(),
++                ref_table,
++                ref_columns: Vec::new(),
++                on_update: on_update.to_owned(),
++                on_delete: on_delete.to_owned(),
++            });
++        }
++        if let Some(fk) = foreign_keys.last_mut() {
++            fk.columns.push(column.clone());
++            fk.ref_columns.push(ref_column.clone());
++        }
++    }
++
++    let object = if matches!(kind.as_str(), "VIEW" | "SYSTEM VIEW") {
++        "VIEW"
++    } else {
++        "TABLE"
++    };
++    let show = format!(
++        "SHOW CREATE {object} {}.{}",
++        quote_ident(schema),
++        quote_ident(table)
++    );
++    // Cột thứ 2 là câu `CREATE ...` (cột đầu là tên).
++    // Thiếu quyền `SHOW VIEW` chỉ làm mất DDL, không làm hỏng cả `tableInfo`; huỷ/ngắt kết nối vẫn báo lỗi.
++    let ddl_rows: Vec<Row> = match query(conn, shared, cancel, &show).await {
++        Ok(rows) => rows,
++        Err(e) if e.code == SQL_ERROR => Vec::new(),
++        Err(e) => return Err(e),
++    };
++    let ddl = ddl_rows
++        .into_iter()
++        .next()
++        .and_then(|mut r| r.take_opt::<String, _>(1))
++        .and_then(Result::ok);
++
++    Ok(TableInfoResult {
++        columns,
++        indexes,
++        constraints,
++        foreign_keys,
++        ddl,
++    })
++}
++
++#[cfg(test)]
++#[path = "../../../tests/unit/drivers/mysql/schema.rs"]
++mod tests;
+diff --git a/rust/src/drivers/sqlserver/schema.rs b/rust/src/drivers/sqlserver/schema.rs
+new file mode 100644
+index 0000000..d9d3fe9
+--- /dev/null
++++ b/rust/src/drivers/sqlserver/schema.rs
+@@ -0,0 +1,357 @@
++//! Đọc catalog của SQL Server: danh sách database, cây đối tượng, cấu trúc và DDL của table/view.
++//!
++//! Vị trí trong luồng: `actor::run` nhận `Cmd::ListDatabases`/`SchemaTree`/`TableInfo`/`TableRows`,
++//! gọi các hàm ở đây trên `Conn` của connection rồi trả kết quả qua kênh `oneshot` của `Job`.
++//! Mọi truy vấn chạy qua `drive` nên huỷ được (huỷ = bỏ connection như `execute`, xem `actor`).
++//! Tên schema/table đi vào truy vấn bằng tham số `@P1`, `@P2` (không ghép chuỗi); chỉ
++//! `quote_ident` dùng để dựng câu `SELECT *`. Cột số được `CAST ... AS int` trong SQL để đọc một
++//! kiểu duy nhất `i32` (SQL Server trả `tinyint`, `smallint`, `bit` bằng các kiểu Rust khác nhau).
++//!
++//! Khái niệm Rust: `row.try_get::<T, _>(i)` đọc ô `i` thành `T`; sai kiểu thì trả `Err` (khác
++//! `row.get` sẽ panic), `Ok(None)` khi ô NULL. `&str` mượn thẳng từ `Row` nên không cấp phát.
++
++use super::Conn;
++use super::actor::drive;
++use crate::protocol::{
++    ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
++    NamedOn, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
++};
++use crate::registry::CancelSignal;
++use std::collections::BTreeMap;
++use std::sync::atomic::AtomicBool;
++use tiberius::FromSql;
++use tiberius::{Row, ToSql};
++
++/// Bọc tên định danh trong `[` `]`, nhân đôi `]` bên trong để không chèn được SQL.
++pub(super) fn quote_ident(name: &str) -> String {
++    format!("[{}]", name.replace(']', "]]"))
++}
++
++/// Chạy một truy vấn có tham số và trả mọi dòng của result set đầu.
++async fn rows(
++    client: &mut Conn,
++    cancel: &CancelSignal,
++    stale: &AtomicBool,
++    sql: &str,
++    params: &[&dyn ToSql],
++) -> DbResult<Vec<Row>> {
++    let stream = drive(client.query(sql, params), cancel, stale).await?;
++    drive(stream.into_first_result(), cancel, stale).await
++}
++
++/// Ô `i` của dòng thành `T`; lỗi kiểu thành `internal`, ô NULL là `None`.
++fn get<'a, T: FromSql<'a>>(row: &'a Row, i: usize) -> DbResult<Option<T>> {
++    row.try_get(i).map_err(|e| DbError::internal(e.to_string()))
++}
++
++/// Ô chuỗi `i` (NULL thành chuỗi rỗng).
++fn text(row: &Row, i: usize) -> DbResult<String> {
++    Ok(get::<&str>(row, i)?.unwrap_or_default().to_owned())
++}
++
++/// Ô số nguyên `i` (đã `CAST ... AS int` trong SQL; NULL thành 0).
++fn int(row: &Row, i: usize) -> DbResult<i32> {
++    Ok(get::<i32>(row, i)?.unwrap_or_default())
++}
++
++/// Database người dùng có quyền vào, sắp theo tên.
++pub async fn list_databases(
++    client: &mut Conn,
++    cancel: &CancelSignal,
++    stale: &AtomicBool,
++) -> DbResult<ListDatabasesResult> {
++    let sql = "SELECT name FROM sys.databases WHERE HAS_DBACCESS(name) = 1 ORDER BY name";
++    let databases = rows(client, cancel, stale, sql, &[])
++        .await?
++        .iter()
++        .map(|r| text(r, 0))
++        .collect::<DbResult<_>>()?;
++    Ok(ListDatabasesResult { databases })
++}
++
++/// Điều kiện đối tượng người dùng: bảng/view không phải của hệ thống (alias `o` là `sys.objects`).
++const USER_OBJECT: &str = "o.type IN ('U', 'V') AND o.is_ms_shipped = 0";
++
++/// Cây đối tượng của database hiện tại: 3 truy vấn gom (không truy vấn theo từng bảng). Mỗi
++/// schema có bảng/view là một node, cộng `dbo` luôn có.
++pub async fn schema_tree(
++    client: &mut Conn,
++    cancel: &CancelSignal,
++    stale: &AtomicBool,
++) -> DbResult<SchemaTreeResult> {
++    let node = |name: &str| SchemaNode {
++        name: name.to_owned(),
++        tables: Vec::new(),
++        views: Vec::new(),
++        indexes: Vec::new(),
++        triggers: Vec::new(),
++    };
++    // `BTreeMap` giữ node theo thứ tự tên schema.
++    let mut schemas: BTreeMap<String, SchemaNode> = BTreeMap::new();
++    schemas.insert("dbo".to_owned(), node("dbo"));
++
++    let rel_sql = format!(
++        "SELECT s.name, o.name, o.type FROM sys.objects o \
++         JOIN sys.schemas s ON s.schema_id = o.schema_id \
++         WHERE {USER_OBJECT} AND s.name NOT IN ('sys', 'INFORMATION_SCHEMA') ORDER BY s.name, o.name"
++    );
++    for r in &rows(client, cancel, stale, &rel_sql, &[]).await? {
++        let schema = text(r, 0)?;
++        let name = text(r, 1)?;
++        let n = schemas
++            .entry(schema.clone())
++            .or_insert_with(|| node(&schema));
++        // `type` là `char(2)`: `U ` (table) hoặc `V ` (view).
++        if text(r, 2)?.trim_end() == "V" {
++            n.views.push(name);
++        } else {
++            n.tables.push(name);
++        }
++    }
++
++    let index_sql = format!(
++        "SELECT s.name, i.name, o.name FROM sys.indexes i \
++         JOIN sys.objects o ON o.object_id = i.object_id \
++         JOIN sys.schemas s ON s.schema_id = o.schema_id \
++         WHERE i.name IS NOT NULL AND i.is_hypothetical = 0 AND {USER_OBJECT} ORDER BY s.name, i.name"
++    );
++    let trigger_sql = "SELECT s.name, t.name, o.name FROM sys.triggers t \
++         JOIN sys.objects o ON o.object_id = t.parent_id \
++         JOIN sys.schemas s ON s.schema_id = o.schema_id \
++         WHERE t.parent_class = 1 AND t.is_ms_shipped = 0 ORDER BY s.name, t.name";
++    for (sql, is_index) in [(index_sql.as_str(), true), (trigger_sql, false)] {
++        for r in &rows(client, cancel, stale, sql, &[]).await? {
++            let Some(n) = schemas.get_mut(&text(r, 0)?) else {
++                continue;
++            };
++            let item = NamedOn {
++                name: text(r, 1)?,
++                table: text(r, 2)?,
++            };
++            if is_index {
++                n.indexes.push(item);
++            } else {
++                n.triggers.push(item);
++            }
++        }
++    }
++    Ok(SchemaTreeResult {
++        schemas: schemas.into_values().collect(),
++    })
++}
++
++/// Table/view tìm thấy: `object_id` và có phải view không.
++pub(super) struct Object {
++    id: i32,
++    is_view: bool,
++}
++
++/// Tìm table/view theo schema và tên; `None` nếu không có.
++pub(super) async fn find_object(
++    client: &mut Conn,
++    cancel: &CancelSignal,
++    stale: &AtomicBool,
++    schema: &str,
++    table: &str,
++) -> DbResult<Option<Object>> {
++    let sql = "SELECT CAST(o.object_id AS int), o.type FROM sys.objects o \
++               JOIN sys.schemas s ON s.schema_id = o.schema_id \
++               WHERE s.name = @P1 AND o.name = @P2 AND o.type IN ('U', 'V')";
++    let found = rows(client, cancel, stale, sql, &[&schema, &table]).await?;
++    found
++        .first()
++        .map(|r| {
++            Ok(Object {
++                id: int(r, 0)?,
++                is_view: text(r, 1)?.trim_end() == "V",
++            })
++        })
++        .transpose()
++}
++
++/// `ty` là tên kiểu kèm độ dài/độ chính xác, ví dụ `nvarchar(50)`, `decimal(10,2)`,
++/// `varbinary(max)`. `max_length` của `nchar`/`nvarchar` tính bằng byte nên chia 2.
++const COLUMNS_SQL: &str = "SELECT CAST(c.column_id AS int), c.name, \
++     CASE WHEN t.name IN ('nvarchar', 'nchar') THEN t.name + '(' + \
++              IIF(c.max_length = -1, 'max', CAST(c.max_length / 2 AS varchar(10))) + ')' \
++          WHEN t.name IN ('varchar', 'char', 'varbinary', 'binary') THEN t.name + '(' + \
++              IIF(c.max_length = -1, 'max', CAST(c.max_length AS varchar(10))) + ')' \
++          WHEN t.name IN ('decimal', 'numeric') THEN t.name + '(' + \
++              CAST(c.precision AS varchar(10)) + ',' + CAST(c.scale AS varchar(10)) + ')' \
++          WHEN t.name IN ('datetime2', 'datetimeoffset', 'time') THEN t.name + '(' + \
++              CAST(c.scale AS varchar(10)) + ')' \
++          ELSE t.name END, \
++     CAST(c.is_nullable AS int), dc.definition, CAST(ISNULL(ic.key_ordinal, 0) AS int) \
++     FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id \
++     LEFT JOIN sys.default_constraints dc \
++          ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id \
++     LEFT JOIN sys.indexes pk ON pk.object_id = c.object_id AND pk.is_primary_key = 1 \
++     LEFT JOIN sys.index_columns ic ON ic.object_id = pk.object_id AND ic.index_id = pk.index_id \
++          AND ic.column_id = c.column_id AND ic.key_ordinal > 0 \
++     WHERE c.object_id = @P1 ORDER BY c.column_id";
++
++/// Cột, index, ràng buộc, khoá ngoại và DDL (chỉ view) của một table/view.
++pub async fn table_info(
++    client: &mut Conn,
++    cancel: &CancelSignal,
++    stale: &AtomicBool,
++    schema: &str,
++    table: &str,
++) -> DbResult<TableInfoResult> {
++    let Some(obj) = find_object(client, cancel, stale, schema, table).await? else {
++        return Err(DbError::new(TABLE_NOT_FOUND, "table does not exist"));
++    };
++    let id = obj.id;
++    let p: &[&dyn ToSql] = &[&id];
++
++    let mut columns = Vec::new();
++    for r in &rows(client, cancel, stale, COLUMNS_SQL, p).await? {
++        columns.push(ColumnInfo {
++            cid: i64::from(int(r, 0)?) - 1,
++            name: text(r, 1)?,
++            ty: text(r, 2)?,
++            not_null: int(r, 3)? == 0,
++            default_value: get::<&str>(r, 4)?.map(str::to_owned),
++            pk: i64::from(int(r, 5)?),
++        });
++    }
++
++    // Cột khoá (không gồm cột INCLUDE) theo thứ tự trong index; các dòng của một index đứng liền
++    // nhau nhờ `ORDER BY`.
++    let idx_sql = "SELECT i.name, CAST(i.is_unique AS int), CAST(i.is_primary_key AS int), \
++         CAST(i.has_filter AS int), c.name FROM sys.indexes i \
++         JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id \
++         JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id \
++         WHERE i.object_id = @P1 AND i.name IS NOT NULL AND i.is_hypothetical = 0 \
++           AND ic.is_included_column = 0 \
++         ORDER BY i.name, ic.key_ordinal, ic.index_column_id";
++    let mut indexes: Vec<IndexInfo> = Vec::new();
++    for r in &rows(client, cancel, stale, idx_sql, p).await? {
++        let name = text(r, 0)?;
++        if indexes.last().is_none_or(|i| i.name != name) {
++            let origin = if int(r, 2)? != 0 {
++                "pk"
++            } else if int(r, 1)? != 0 {
++                "u"
++            } else {
++                "c"
++            };
++            indexes.push(IndexInfo {
++                unique: int(r, 1)? != 0,
++                origin: origin.to_owned(),
++                partial: int(r, 3)? != 0,
++                columns: Vec::new(),
++                name,
++            });
++        }
++        if let Some(last) = indexes.last_mut() {
++            last.columns.push(text(r, 4)?);
++        }
++    }
++
++    // PRIMARY KEY/UNIQUE lấy cột từ index của ràng buộc (`unique_index_id`).
++    let key_sql = "SELECT kc.name, kc.type, c.name FROM sys.key_constraints kc \
++         JOIN sys.index_columns ic ON ic.object_id = kc.parent_object_id \
++              AND ic.index_id = kc.unique_index_id \
++         JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id \
++         WHERE kc.parent_object_id = @P1 AND ic.is_included_column = 0 \
++         ORDER BY kc.name, ic.key_ordinal";
++    let mut constraints: Vec<ConstraintInfo> = Vec::new();
++    for r in &rows(client, cancel, stale, key_sql, p).await? {
++        let name = text(r, 0)?;
++        if constraints
++            .last()
++            .is_none_or(|c| c.name.as_deref() != Some(&name))
++        {
++            let kind = if text(r, 1)?.trim_end() == "PK" {
++                "PRIMARY KEY"
++            } else {
++                "UNIQUE"
++            };
++            constraints.push(ConstraintInfo {
++                kind,
++                name: Some(name),
++                columns: Vec::new(),
++                expression: None,
++            });
++        }
++        if let Some(last) = constraints.last_mut() {
++            last.columns.push(text(r, 2)?);
++        }
++    }
++    let check_sql = "SELECT name, definition FROM sys.check_constraints \
++                     WHERE parent_object_id = @P1 ORDER BY name";
++    for r in &rows(client, cancel, stale, check_sql, p).await? {
++        constraints.push(ConstraintInfo {
++            kind: "CHECK",
++            name: Some(text(r, 0)?),
++            columns: Vec::new(),
++            expression: get::<&str>(r, 1)?.map(str::to_owned),
++        });
++    }
++
++    // Mỗi dòng là một cặp cột của khoá ngoại; khoá nhiều cột đứng liền nhau theo
++    // `constraint_column_id`.
++    let fk_sql = "SELECT fk.name, pc.name, rs.name, rt.name, rc.name, \
++         fk.update_referential_action_desc, fk.delete_referential_action_desc \
++         FROM sys.foreign_keys fk \
++         JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id \
++         JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id \
++              AND pc.column_id = fkc.parent_column_id \
++         JOIN sys.tables rt ON rt.object_id = fkc.referenced_object_id \
++         JOIN sys.schemas rs ON rs.schema_id = rt.schema_id \
++         JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id \
++              AND rc.column_id = fkc.referenced_column_id \
++         WHERE fk.parent_object_id = @P1 ORDER BY fk.name, fkc.constraint_column_id";
++    let mut foreign_keys: Vec<ForeignKeyInfo> = Vec::new();
++    let mut last_name = String::new();
++    for r in &rows(client, cancel, stale, fk_sql, p).await? {
++        let name = text(r, 0)?;
++        if foreign_keys.is_empty() || name != last_name {
++            // Chỉ ghi tiền tố schema khi tham chiếu sang schema khác (như PostgreSQL).
++            let ref_schema = text(r, 2)?;
++            let ref_table = text(r, 3)?;
++            foreign_keys.push(ForeignKeyInfo {
++                id: i64::try_from(foreign_keys.len()).unwrap_or(i64::MAX),
++                columns: Vec::new(),
++                ref_table: if ref_schema == schema {
++                    ref_table
++                } else {
++                    format!("{ref_schema}.{ref_table}")
++                },
++                ref_columns: Vec::new(),
++                // `NO_ACTION`, `SET_NULL`... thành chữ SQL có khoảng trắng.
++                on_update: text(r, 5)?.replace('_', " "),
++                on_delete: text(r, 6)?.replace('_', " "),
++            });
++            last_name = name;
++        }
++        if let Some(fk) = foreign_keys.last_mut() {
++            fk.columns.push(text(r, 1)?);
++            fk.ref_columns.push(text(r, 4)?);
++        }
++    }
++
++    // SQL Server không có lệnh trả DDL của bảng; view lấy câu `CREATE VIEW` đã lưu.
++    let ddl = if obj.is_view {
++        let r = rows(client, cancel, stale, "SELECT OBJECT_DEFINITION(@P1)", p).await?;
++        match r.first() {
++            Some(row) => get::<&str>(row, 0)?.map(str::to_owned),
++            None => None,
++        }
++    } else {
++        None
++    };
++
++    Ok(TableInfoResult {
++        columns,
++        indexes,
++        constraints,
++        foreign_keys,
++        ddl,
++    })
++}
++
++#[cfg(test)]
++#[path = "../../../tests/unit/drivers/sqlserver/schema.rs"]
++mod tests;
+diff --git a/rust/tests/mssql_schema.rs b/rust/tests/mssql_schema.rs
+new file mode 100644
+index 0000000..acb35e1
+--- /dev/null
++++ b/rust/tests/mssql_schema.rs
+@@ -0,0 +1,418 @@
++//! Test tích hợp `listDatabases`, `schemaTree`, `tableInfo`, `tableRows` của SQL Server với server
++//! thật (`s3b-test-mssql`, 2022). Không có server thì `skip_or_fail` (xem `mssql_common`).
++//!
++//! Fixture dựng một lần: database `s3b_nav` (xoá và tạo lại) với schema `s3b_a`, `s3b_b`,
++//! `s3b_empty`; `dbo` để trống. Test mở connection tới `s3b_nav` và chỉ đọc fixture; test cần bảng
++//! riêng tự tạo và xoá đối tượng có tên duy nhất.
++
++mod common;
++mod mssql_common;
++
++use common::*;
++use mssql_common::*;
++use serde_json::{Value, json};
++use std::sync::OnceLock;
++use std::time::{Duration, Instant};
++
++static FIXTURE: OnceLock<()> = OnceLock::new();
++
++const DB: &str = "s3b_nav";
++
++/// Chạy trên database `s3b_nav` (mỗi câu một batch vì `CREATE VIEW/TRIGGER` phải đứng một mình).
++const FIXTURE_SQL: &[&str] = &[
++    "CREATE SCHEMA s3b_a",
++    "CREATE SCHEMA s3b_b",
++    "CREATE SCHEMA s3b_empty",
++    "CREATE TABLE s3b_b.ref (id int PRIMARY KEY)",
++    "CREATE TABLE s3b_a.parent (pa int NOT NULL, pb int NOT NULL, PRIMARY KEY (pa, pb))",
++    "CREATE TABLE s3b_a.orders (
++        a int NOT NULL, b int NOT NULL,
++        code nvarchar(20) NOT NULL CONSTRAINT df_code DEFAULT ('x'),
++        qty int NULL,
++        price decimal(10,2) NULL,
++        blob varbinary(max) NULL,
++        note nvarchar(max) NULL,
++        pa int NULL, pb int NULL,
++        ref_id int NULL,
++        CONSTRAINT pk_orders PRIMARY KEY (a, b),
++        CONSTRAINT uq_orders_code UNIQUE (code),
++        CONSTRAINT ck_qty CHECK (qty > 0),
++        CONSTRAINT fk_multi FOREIGN KEY (pa, pb) REFERENCES s3b_a.parent (pa, pb) ON DELETE CASCADE,
++        CONSTRAINT fk_other FOREIGN KEY (ref_id) REFERENCES s3b_b.ref (id) ON DELETE SET NULL ON UPDATE CASCADE
++    )",
++    "CREATE INDEX ix_qty ON s3b_a.orders (qty)",
++    "CREATE INDEX ix_part ON s3b_a.orders (qty) WHERE qty > 10",
++    "CREATE INDEX ix_incl ON s3b_a.orders (code) INCLUDE (note)",
++    "CREATE TRIGGER s3b_a.trg_orders ON s3b_a.orders AFTER INSERT AS SET NOCOUNT ON",
++    "CREATE VIEW s3b_a.orders_v AS SELECT a, b FROM s3b_a.orders",
++    "CREATE TABLE s3b_a.[we]]ird ünï] ([c]]ol] int)",
++    "INSERT INTO s3b_a.[we]]ird ünï] VALUES (7)",
++    "SELECT TOP (25000) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS id INTO s3b_a.big FROM sys.all_objects a CROSS JOIN sys.all_objects b",
++];
++
++/// Kết nối tới `s3b_nav`; dựng lại database nếu là lần đầu của tiến trình.
++fn conn_to_fixture(s: &Server) -> Conn {
++    FIXTURE.get_or_init(|| {
++        let m = s.conn();
++        for sql in [
++            "IF DB_ID('s3b_nav') IS NOT NULL ALTER DATABASE s3b_nav SET SINGLE_USER WITH ROLLBACK IMMEDIATE",
++            "IF DB_ID('s3b_nav') IS NOT NULL DROP DATABASE s3b_nav",
++            "CREATE DATABASE s3b_nav",
++        ] {
++            let r = m.exec(sql);
++            let st = &statements(&r)[0];
++            assert!(st["error"].is_null(), "{sql}: {st}");
++        }
++        let c = s.conn_with("disable", json!({"database": DB}));
++        for sql in FIXTURE_SQL {
++            let r = c.exec(sql);
++            let st = &statements(&r)[0];
++            assert!(st["error"].is_null(), "{sql}: {st}");
++        }
++    });
++    s.conn_with("disable", json!({"database": DB}))
++}
++
++fn tree(c: &Conn) -> Value {
++    ok(&call("schemaTree", json!({"connId": c.id}))).clone()
++}
++
++fn schema_of<'a>(t: &'a Value, name: &str) -> &'a Value {
++    t["schemas"]
++        .as_array()
++        .unwrap()
++        .iter()
++        .find(|s| s["name"] == name)
++        .unwrap_or_else(|| panic!("không có schema {name}: {t}"))
++}
++
++fn strs(v: &Value) -> Vec<&str> {
++    v.as_array()
++        .unwrap()
++        .iter()
++        .map(|x| x.as_str().unwrap())
++        .collect()
++}
++
++fn info(c: &Conn, schema: &str, table: &str) -> Value {
++    call(
++        "tableInfo",
++        json!({"connId": c.id, "schema": schema, "table": table}),
++    )
++}
++
++fn rows(c: &Conn, schema: &str, table: &str, page: u64) -> Value {
++    call(
++        "tableRows",
++        json!({"connId": c.id, "schema": schema, "table": table, "pageSize": page, "maxPageBytes": MAX_BYTES}),
++    )
++}
++
++mssql! {
++    // ---- listDatabases ----
++
++    fn list_databases_has_master_and_the_test_database_sorted(s: &Server) {
++        let c = conn_to_fixture(s);
++        let r = call("listDatabases", json!({"connId": c.id}));
++        let list = strs(&ok(&r)["databases"]);
++        for want in ["master", DB] {
++            assert!(list.contains(&want), "{want} không có trong {list:?}");
++        }
++        let mut sorted = list.clone();
++        sorted.sort_unstable();
++        assert_eq!(list, sorted, "database phải sắp theo tên");
++    }
++
++    fn list_databases_unknown_connection_is_conn_not_found_and_repeat_works(s: &Server) {
++        let r = call("listDatabases", json!({"connId": u64::MAX}));
++        assert_eq!(err_code(&r), "connNotFound");
++        let c = s.conn();
++        assert_eq!(c.first("SELECT 1"), "1");
++        ok(&call("listDatabases", json!({"connId": c.id})));
++        ok(&call("listDatabases", json!({"connId": c.id})));
++        assert_eq!(c.first("SELECT 2"), "2");
++    }
++
++    // ---- schemaTree ----
++
++    fn schema_tree_has_dbo_and_populated_schemas_but_not_system_or_empty_ones(s: &Server) {
++        let c = conn_to_fixture(s);
++        let t = tree(&c);
++        let names: Vec<&str> = t["schemas"]
++            .as_array()
++            .unwrap()
++            .iter()
++            .map(|n| n["name"].as_str().unwrap())
++            .collect();
++        assert_eq!(names, ["dbo", "s3b_a", "s3b_b"], "{t}");
++        // `dbo` luôn có dù không có đối tượng, đủ 4 nhóm.
++        let dbo = schema_of(&t, "dbo");
++        for k in ["tables", "views", "indexes", "triggers"] {
++            assert_eq!(dbo[k], json!([]), "dbo.{k}");
++        }
++        let a = schema_of(&t, "s3b_a");
++        let tables = strs(&a["tables"]);
++        for want in ["big", "orders", "parent", "we]ird ünï"] {
++            assert!(tables.contains(&want), "{want} không có trong {tables:?}");
++        }
++        let mut sorted = tables.clone();
++        sorted.sort_unstable();
++        assert_eq!(tables, sorted);
++        assert_eq!(a["views"], json!(["orders_v"]));
++        let idx: Vec<(&str, &str)> = a["indexes"]
++            .as_array()
++            .unwrap()
++            .iter()
++            .map(|i| (i["name"].as_str().unwrap(), i["table"].as_str().unwrap()))
++            .collect();
++        for want in ["pk_orders", "uq_orders_code", "ix_qty", "ix_part", "ix_incl"] {
++            assert!(idx.contains(&(want, "orders")), "{want}: {idx:?}");
++        }
++        assert_eq!(a["triggers"], json!([{"name": "trg_orders", "table": "orders"}]));
++        assert_eq!(schema_of(&t, "s3b_b")["tables"], json!(["ref"]));
++    }
++
++    fn schema_tree_only_lists_the_connection_database(s: &Server) {
++        // Connection tới master không thấy schema của s3b_nav.
++        let _ = conn_to_fixture(s);
++        let c = s.conn();
++        let t = tree(&c);
++        let names: Vec<&str> = t["schemas"]
++            .as_array()
++            .unwrap()
++            .iter()
++            .map(|n| n["name"].as_str().unwrap())
++            .collect();
++        assert!(!names.contains(&"s3b_a"), "{names:?}");
++        assert!(names.contains(&"dbo"), "{names:?}");
++        assert!(!names.contains(&"sys") && !names.contains(&"INFORMATION_SCHEMA"));
++    }
++
++    fn schema_tree_unknown_connection_is_conn_not_found(s: &Server) {
++        let _ = s;
++        let r = call("schemaTree", json!({"connId": u64::MAX}));
++        assert_eq!(err_code(&r), "connNotFound");
++    }
++
++    // ---- tableInfo ----
++
++    fn table_info_reports_columns_indexes_constraints_and_foreign_keys(s: &Server) {
++        let c = conn_to_fixture(s);
++        let r = info(&c, "s3b_a", "orders");
++        let t = ok(&r);
++
++        let cols = t["columns"].as_array().unwrap();
++        let col = |n: &str| cols.iter().find(|c| c["name"] == n).unwrap();
++        assert_eq!(cols.len(), 10);
++        assert_eq!(cols[0]["cid"], 0);
++        assert_eq!(cols[0]["name"], "a");
++        assert_eq!(cols[9]["name"], "ref_id");
++        assert_eq!(col("a")["type"], "int");
++        assert_eq!(col("code")["type"], "nvarchar(20)");
++        assert_eq!(col("price")["type"], "decimal(10,2)");
++        assert_eq!(col("blob")["type"], "varbinary(max)");
++        assert_eq!(col("note")["type"], "nvarchar(max)");
++        assert_eq!(col("a")["pk"], 1);
++        assert_eq!(col("b")["pk"], 2);
++        assert_eq!(col("code")["pk"], 0);
++        assert_eq!(col("a")["notNull"], true);
++        assert_eq!(col("qty")["notNull"], false);
++        assert!(col("code")["defaultValue"].as_str().unwrap().contains('x'), "{}", col("code"));
++        assert!(col("qty")["defaultValue"].is_null());
++
++        let idx = t["indexes"].as_array().unwrap();
++        let ix = |n: &str| {
++            idx.iter()
++                .find(|i| i["name"] == n)
++                .unwrap_or_else(|| panic!("{n}: {idx:?}"))
++        };
++        assert_eq!(ix("pk_orders")["origin"], "pk");
++        assert_eq!(ix("pk_orders")["unique"], true);
++        assert_eq!(ix("pk_orders")["columns"], json!(["a", "b"]));
++        assert_eq!(ix("uq_orders_code")["origin"], "u");
++        assert_eq!(ix("ix_qty")["origin"], "c");
++        assert_eq!(ix("ix_qty")["unique"], false);
++        assert_eq!(ix("ix_qty")["partial"], false);
++        assert_eq!(ix("ix_part")["partial"], true);
++        // Cột INCLUDE không thuộc khoá index.
++        assert_eq!(ix("ix_incl")["columns"], json!(["code"]));
++
++        let cons = t["constraints"].as_array().unwrap();
++        let find = |kind: &str, name: &str| {
++            cons.iter()
++                .find(|c| c["kind"] == kind && c["name"] == name)
++                .unwrap_or_else(|| panic!("{kind} {name}: {cons:?}"))
++        };
++        let pk = find("PRIMARY KEY", "pk_orders");
++        assert_eq!(pk["columns"], json!(["a", "b"]));
++        assert!(pk["expression"].is_null());
++        assert_eq!(find("UNIQUE", "uq_orders_code")["columns"], json!(["code"]));
++        let check = find("CHECK", "ck_qty")["expression"].as_str().unwrap();
++        // SQL Server chuẩn hoá thành `([qty]>(0))`.
++        assert!(check.contains("[qty]") && check.contains(">(0)"), "{check}");
++
++        let fks = t["foreignKeys"].as_array().unwrap();
++        assert_eq!(fks.len(), 2, "{fks:?}");
++        let fk = |cols: Value| fks.iter().find(|f| f["columns"] == cols).unwrap_or_else(|| panic!("{cols}: {fks:?}"));
++        // FK nhiều cột giữ đúng thứ tự cột cả hai phía; cùng schema thì refTable trần.
++        let multi = fk(json!(["pa", "pb"]));
++        assert_eq!(multi["refTable"], "parent");
++        assert_eq!(multi["refColumns"], json!(["pa", "pb"]));
++        assert_eq!(multi["onDelete"], "CASCADE");
++        assert_eq!(multi["onUpdate"], "NO ACTION");
++        // Khác schema: `schema.table`.
++        let other = fk(json!(["ref_id"]));
++        assert_eq!(other["refTable"], "s3b_b.ref");
++        assert_eq!(other["refColumns"], json!(["id"]));
++        assert_eq!(other["onDelete"], "SET NULL");
++        assert_eq!(other["onUpdate"], "CASCADE");
++        let mut ids: Vec<i64> = fks.iter().map(|f| f["id"].as_i64().unwrap()).collect();
++        ids.sort_unstable();
++        assert_eq!(ids, [0, 1]);
++    }
++
++    fn table_info_ddl_is_null_for_tables_and_the_definition_for_views(s: &Server) {
++        let c = conn_to_fixture(s);
++        let r = info(&c, "s3b_a", "orders");
++        assert!(ok(&r)["ddl"].is_null(), "{r}");
++        let r = info(&c, "s3b_a", "orders_v");
++        let t = ok(&r);
++        assert!(t["ddl"].as_str().unwrap().contains("CREATE VIEW"), "{t}");
++        assert_eq!(t["columns"].as_array().unwrap().len(), 2);
++        assert!(t["columns"].as_array().unwrap().iter().all(|c| c["pk"] == 0));
++        assert_eq!(t["foreignKeys"], json!([]));
++        // Tên có `]`.
++        let r = info(&c, "s3b_a", "we]ird ünï");
++        assert_eq!(ok(&r)["columns"][0]["name"], "c]ol");
++        assert!(ok(&r)["ddl"].is_null());
++    }
++
++    fn table_info_missing_relation_is_table_not_found_and_does_not_inject(s: &Server) {
++        let c = conn_to_fixture(s);
++        assert_eq!(err_code(&info(&c, "s3b_a", "nope")), "tableNotFound");
++        assert_eq!(err_code(&info(&c, "nope", "orders")), "tableNotFound");
++        assert_eq!(err_code(&info(&c, "s3b_a", "orders' OR '1'='1")), "tableNotFound");
++        assert_eq!(err_code(&info(&c, "s3b_a", "orders] WHERE 1=0 --")), "tableNotFound");
++        assert_eq!(err_code(&rows(&c, "s3b_a", "nope", 10)), "tableNotFound");
++        // Index không phải table/view.
++        assert_eq!(err_code(&info(&c, "s3b_a", "ix_qty")), "tableNotFound");
++        assert_eq!(c.first("SELECT 1"), "1");
++    }
++
++    fn table_info_unknown_connection_is_conn_not_found(s: &Server) {
++        let _ = s;
++        let r = info(&Conn { id: u64::MAX }, "dbo", "t");
++        assert_eq!(err_code(&r), "connNotFound");
++    }
++
++    // ---- tableRows ----
++
++    fn table_rows_pages_through_a_large_table_with_a_cursor(s: &Server) {
++        let c = conn_to_fixture(s);
++        let r = rows(&c, "s3b_a", "big", 10_000);
++        let st = ok(&r);
++        assert_eq!(st["kind"], "rows");
++        assert_eq!(st["rows"].as_array().unwrap().len(), 10_000);
++        assert_eq!(st["done"], false);
++        let cursor = st["cursorId"].as_u64().unwrap();
++        let mut total = 10_000;
++        loop {
++            let r = c.fetch_page(cursor, 10_000, MAX_BYTES);
++            let f = ok(&r);
++            total += f["rows"].as_array().unwrap().len();
++            if f["done"] == true {
++                break;
++            }
++        }
++        assert_eq!(total, 25_000);
++        // Đọc hết cursor thì phiên vẫn sạch: không có thông báo "connection was reset".
++        let r = c.exec("SELECT 1");
++        assert!(!is_reset_notice(&r), "{r}");
++        assert_eq!(first_cell(&r), "1");
++    }
++
++    fn table_rows_of_exactly_page_size_rows_is_done_without_a_cursor(s: &Server) {
++        let c = conn_to_fixture(s);
++        let name = marker("nav_ten");
++        ok(&c.exec(&format!("CREATE TABLE s3b_a.{name} (id int)")));
++        ok(&c.exec(&format!(
++            "INSERT INTO s3b_a.{name} VALUES (1),(2),(3),(4),(5),(6),(7),(8),(9),(10)"
++        )));
++        let r = rows(&c, "s3b_a", &name, 10);
++        ok(&c.exec(&format!("DROP TABLE s3b_a.{name}")));
++        let st = ok(&r);
++        assert_eq!(st["rows"].as_array().unwrap().len(), 10, "{st}");
++        assert_eq!(st["done"], true, "{st}");
++        assert!(st["cursorId"].is_null(), "{st}");
++    }
++
++    fn table_rows_works_on_views_and_bracket_names(s: &Server) {
++        let c = conn_to_fixture(s);
++        let r = rows(&c, "s3b_a", "orders_v", 10);
++        assert_eq!(ok(&r)["done"], true);
++        assert_eq!(ok(&r)["columns"].as_array().unwrap().len(), 2);
++        let r = rows(&c, "s3b_a", "we]ird ünï", 10);
++        assert_eq!(ok(&r)["rows"], json!([["7"]]));
++        assert_eq!(ok(&r)["columns"][0]["name"], "c]ol");
++        assert_eq!(ok(&r)["done"], true);
++        assert!(ok(&r)["cursorId"].is_null());
++        // Tên chứa `]` không chèn được SQL.
++        let r = rows(&c, "s3b_a", "big] WHERE 1=0 --", 10);
++        assert_eq!(err_code(&r), "tableNotFound");
++    }
++
++    fn table_rows_cancel_returns_cancelled_and_connection_stays_usable(s: &Server) {
++        let _ = conn_to_fixture(s);
++        let monitor = s.conn();
++        let m = marker("nav_slow");
++        // View tạm nằm trong database riêng `m` để không lẫn vào fixture `s3b_nav` dùng chung
++        // (các test song song đếm view/bảng của nó).
++        ok(&monitor.exec(&format!("CREATE DATABASE {m}")));
++        let c = s.conn_with("disable", json!({"database": m}));
++        // View đếm tích 3 bản của bảng 25.000 dòng: không bao giờ xong trong thời gian test, không tốn RAM.
++        let r = c.exec(&format!(
++            "CREATE VIEW dbo.{m} AS SELECT COUNT_BIG(*) AS n, '{m}' AS tag FROM {DB}.s3b_a.big a, {DB}.s3b_a.big b, {DB}.s3b_a.big d"
++        ));
++        assert!(statements(&r)[0]["error"].is_null(), "{r}");
++        let id = next_id();
++        let conn = c.id;
++        let t2 = m.clone();
++        let h = std::thread::spawn(move || {
++            call_with_id(
++                id,
++                "tableRows",
++                json!({"connId": conn, "schema": "dbo", "table": t2, "pageSize": 10, "maxPageBytes": MAX_BYTES}),
++            )
++        });
++        wait_until_active(&monitor, &m);
++        cancel(id);
++        let started = Instant::now();
++        let r = h.join().unwrap();
++        assert_eq!(err_code(&r), "cancelled", "{r}");
++        assert!(started.elapsed() < Duration::from_secs(10));
++        // Sau huỷ driver nối lại phiên sạch im lặng hoặc báo reset đúng một lần; câu sau chạy được.
++        let r2 = c.exec("SELECT 1");
++        let r2 = if is_reset_notice(&r2) { c.exec("SELECT 1") } else { r2 };
++        assert_eq!(first_cell(&r2), "1");
++        drop(c);
++        monitor.exec(&format!(
++            "ALTER DATABASE {m} SET SINGLE_USER WITH ROLLBACK IMMEDIATE"
++        ));
++        monitor.exec(&format!("DROP DATABASE {m}"));
++    }
++
++    // ---- hồi quy: execute/fetch không đổi ----
++
++    fn execute_and_fetch_still_work_after_metadata_calls(s: &Server) {
++        let c = conn_to_fixture(s);
++        ok(&call("listDatabases", json!({"connId": c.id})));
++        let _ = tree(&c);
++        let _ = info(&c, "s3b_a", "orders");
++        let r = c.exec_page("SELECT id FROM s3b_a.big ORDER BY id", 100, MAX_BYTES);
++        let st = &ok(&r)["statements"][0];
++        assert_eq!(st["rows"].as_array().unwrap().len(), 100);
++        let cursor = st["cursorId"].as_u64().unwrap();
++        let f = c.fetch_page(cursor, 100, MAX_BYTES);
++        assert_eq!(ok(&f)["rows"][0], json!(["101"]));
++    }
++}
+diff --git a/rust/tests/mysql_schema.rs b/rust/tests/mysql_schema.rs
+new file mode 100644
+index 0000000..51829e0
+--- /dev/null
++++ b/rust/tests/mysql_schema.rs
+@@ -0,0 +1,508 @@
++//! Test tích hợp `listDatabases`, `schemaTree`, `tableInfo`, `tableRows` của MySQL và MariaDB với
++//! server thật (`s3b-test-mysql`, `s3b-test-mariadb`). Không có server thì `skip_or_fail` (xem
++//! `my_common`). Mỗi test chạy cho cả hai server (macro `both!`).
++//!
++//! Fixture dựng một lần cho mỗi server: bảng `nav_*` trong database `s3b` và database phụ
++//! `s3b_nav_ref` (để có khoá ngoại sang database khác). Test chỉ đọc fixture; test cần bảng riêng
++//! tự tạo và xoá bảng có tên duy nhất.
++
++mod common;
++mod my_common;
++
++use common::*;
++use my_common::*;
++use serde_json::{Value, json};
++use std::sync::OnceLock;
++use std::time::{Duration, Instant};
++
++static FIXTURE_MYSQL: OnceLock<()> = OnceLock::new();
++static FIXTURE_MARIADB: OnceLock<()> = OnceLock::new();
++
++/// Phần đầu (xoá và tạo database phụ) rồi tới bảng của `s3b`. Thứ tự drop đi từ bảng con tới bảng cha.
++const FIXTURE_SQL: &[&str] = &[
++    "DROP VIEW IF EXISTS nav_orders_v",
++    "DROP TABLE IF EXISTS nav_orders",
++    "DROP TABLE IF EXISTS nav_parent",
++    "DROP TABLE IF EXISTS `we``ird ünï`",
++    "DROP TABLE IF EXISTS nav_big",
++    "DROP TABLE IF EXISTS nav_chk_a",
++    "DROP TABLE IF EXISTS nav_chk_b",
++    "DROP TABLE IF EXISTS nav_chk_c",
++    "DROP TABLE IF EXISTS nav_chk_e",
++    "DROP DATABASE IF EXISTS s3b_nav_ref",
++    "CREATE DATABASE s3b_nav_ref",
++    "CREATE TABLE s3b_nav_ref.ref (id int PRIMARY KEY)",
++    "CREATE TABLE nav_parent (pa int NOT NULL, pb int NOT NULL, PRIMARY KEY (pa, pb))",
++    "CREATE TABLE nav_orders (
++        a int NOT NULL, b int NOT NULL,
++        code varchar(20) NOT NULL DEFAULT 'x',
++        qty int,
++        pa int, pb int,
++        ref_id int,
++        PRIMARY KEY (a, b),
++        UNIQUE KEY nav_orders_code (code),
++        KEY nav_qty_idx (qty),
++        CONSTRAINT nav_chk CHECK (qty > 0),
++        CONSTRAINT nav_fk_multi FOREIGN KEY (pa, pb) REFERENCES nav_parent (pa, pb) ON DELETE CASCADE,
++        CONSTRAINT nav_fk_other FOREIGN KEY (ref_id) REFERENCES s3b_nav_ref.ref (id) ON UPDATE SET NULL
++    )",
++    "CREATE TRIGGER nav_trg BEFORE INSERT ON nav_orders FOR EACH ROW SET NEW.code = NEW.code",
++    "CREATE VIEW nav_orders_v AS SELECT a, b FROM nav_orders",
++    "CREATE TABLE `we``ird ünï` (`c``ol` int)",
++    "INSERT INTO `we``ird ünï` VALUES (7)",
++    "CREATE TABLE nav_big (id int PRIMARY KEY)",
++    // CHECK không tên ở hai bảng, và CHECK cấp cột cùng tên cột `price` ở hai bảng khác: MariaDB đặt tên
++    // theo bảng nên tên trùng nhau giữa các bảng (B1 của vòng review 1).
++    "CREATE TABLE nav_chk_a (x int, CHECK (x > 0))",
++    "CREATE TABLE nav_chk_b (y int, CHECK (y < 5))",
++    "CREATE TABLE nav_chk_c (price int CHECK (price > 0))",
++    "CREATE TABLE nav_chk_e (price int CHECK (price < 100))",
++];
++
++/// Dựng fixture một lần cho server `s` (các test cùng server chờ nhau ở `get_or_init`).
++fn setup(s: &Server) {
++    let cell = if s.is_mariadb() {
++        &FIXTURE_MARIADB
++    } else {
++        &FIXTURE_MYSQL
++    };
++    cell.get_or_init(|| {
++        let c = s.conn();
++        // Trigger cũ nằm trong database `s3b` và bị xoá cùng bảng; không cần DROP riêng.
++        for sql in FIXTURE_SQL {
++            let r = c.exec(sql);
++            let st = &statements(&r)[0];
++            assert!(st["error"].is_null(), "{sql}: {st}");
++        }
++        allow_deep_recursion(s, &c);
++        let r = c.exec(&format!(
++            "INSERT INTO nav_big (id) SELECT x FROM ({}) q",
++            series_my(25_000)
++        ));
++        let st = &statements(&r)[0];
++        assert!(st["error"].is_null(), "nav_big: {st}");
++    });
++}
++
++fn tree(c: &Conn) -> Value {
++    ok(&call("schemaTree", json!({"connId": c.id}))).clone()
++}
++
++fn strs(v: &Value) -> Vec<&str> {
++    v.as_array()
++        .unwrap()
++        .iter()
++        .map(|x| x.as_str().unwrap())
++        .collect()
++}
++
++fn info(c: &Conn, schema: &str, table: &str) -> Value {
++    call(
++        "tableInfo",
++        json!({"connId": c.id, "schema": schema, "table": table}),
++    )
++}
++
++fn rows(c: &Conn, schema: &str, table: &str, page: u64) -> Value {
++    call(
++        "tableRows",
++        json!({"connId": c.id, "schema": schema, "table": table, "pageSize": page, "maxPageBytes": MAX_BYTES}),
++    )
++}
++
++both! {
++    // ---- listDatabases ----
++
++    fn list_databases_is_sorted_and_has_the_test_databases(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        let r = call("listDatabases", json!({"connId": c.id}));
++        let list = strs(&ok(&r)["databases"]);
++        for want in ["s3b", "s3b_nav_ref", "information_schema"] {
++            assert!(list.contains(&want), "{want} không có trong {list:?}");
++        }
++        let mut sorted = list.clone();
++        sorted.sort_unstable();
++        assert_eq!(list, sorted, "database phải sắp theo tên");
++    }
++
++    fn list_databases_unknown_connection_is_conn_not_found_and_repeat_works(s: &Server) {
++        let r = call("listDatabases", json!({"connId": u64::MAX}));
++        assert_eq!(err_code(&r), "connNotFound");
++        let c = s.conn();
++        assert_eq!(c.first("select 1"), "1");
++        ok(&call("listDatabases", json!({"connId": c.id})));
++        ok(&call("listDatabases", json!({"connId": c.id})));
++        assert_eq!(c.first("select 2"), "2");
++    }
++
++    // ---- schemaTree ----
++
++    fn schema_tree_is_one_node_for_the_current_database_with_all_groups(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        let t = tree(&c);
++        let schemas = t["schemas"].as_array().unwrap();
++        assert_eq!(schemas.len(), 1, "{t}");
++        let n = &schemas[0];
++        assert_eq!(n["name"], "s3b");
++        let tables = strs(&n["tables"]);
++        for want in ["nav_big", "nav_orders", "nav_parent", "we`ird ünï"] {
++            assert!(tables.contains(&want), "{want} không có trong {tables:?}");
++        }
++        assert!(!tables.contains(&"nav_orders_v"), "view lọt vào tables");
++        assert!(strs(&n["views"]).contains(&"nav_orders_v"), "{n}");
++        let idx: Vec<(&str, &str)> = n["indexes"]
++            .as_array()
++            .unwrap()
++            .iter()
++            .map(|i| (i["name"].as_str().unwrap(), i["table"].as_str().unwrap()))
++            .collect();
++        for want in [
++            ("PRIMARY", "nav_orders"),
++            ("nav_orders_code", "nav_orders"),
++            ("nav_qty_idx", "nav_orders"),
++        ] {
++            assert!(idx.contains(&want), "{want:?} không có trong {idx:?}");
++        }
++        let trg: Vec<&Value> = n["triggers"]
++            .as_array()
++            .unwrap()
++            .iter()
++            .filter(|t| t["name"] == "nav_trg")
++            .collect();
++        assert_eq!(trg.len(), 1, "{n}");
++        assert_eq!(trg[0]["table"], "nav_orders");
++    }
++
++    fn schema_tree_follows_use_and_empty_database_has_four_empty_groups(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        ok(&c.exec("DROP DATABASE IF EXISTS s3b_nav_empty"));
++        ok(&c.exec("CREATE DATABASE s3b_nav_empty"));
++        ok(&c.exec("USE s3b_nav_empty"));
++        let t = tree(&c);
++        ok(&c.exec("DROP DATABASE s3b_nav_empty"));
++        let n = &t["schemas"][0];
++        assert_eq!(n["name"], "s3b_nav_empty", "{t}");
++        for k in ["tables", "views", "indexes", "triggers"] {
++            assert_eq!(n[k], json!([]), "{k}");
++        }
++        // Database khác: chỉ thấy bảng của nó.
++        let c = s.conn();
++        ok(&c.exec("USE s3b_nav_ref"));
++        let t = tree(&c);
++        assert_eq!(t["schemas"][0]["name"], "s3b_nav_ref");
++        assert_eq!(t["schemas"][0]["tables"], json!(["ref"]));
++    }
++
++    fn schema_tree_without_a_selected_database_is_an_empty_node(s: &Server) {
++        // Mở không có `database` thì `DATABASE()` NULL: một node tên rỗng, không lỗi.
++        let c = s.conn_with("disable", json!({"database": null}));
++        let t = tree(&c);
++        assert_eq!(t["schemas"].as_array().unwrap().len(), 1, "{t}");
++        assert_eq!(t["schemas"][0]["name"], "");
++        assert_eq!(t["schemas"][0]["tables"], json!([]));
++        assert_eq!(c.first("select 1"), "1");
++    }
++
++    fn schema_tree_unknown_connection_is_conn_not_found(s: &Server) {
++        let _ = s;
++        let r = call("schemaTree", json!({"connId": u64::MAX}));
++        assert_eq!(err_code(&r), "connNotFound");
++    }
++
++    // ---- tableInfo ----
++
++    fn table_info_reports_columns_indexes_constraints_and_foreign_keys(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        let r = info(&c, "s3b", "nav_orders");
++        let t = ok(&r);
++
++        let cols = t["columns"].as_array().unwrap();
++        let col = |n: &str| cols.iter().find(|c| c["name"] == n).unwrap();
++        assert_eq!(cols.len(), 7);
++        assert_eq!(cols[0]["cid"], 0);
++        assert_eq!(cols[0]["name"], "a");
++        assert_eq!(cols[6]["cid"], 6);
++        // MariaDB cũ ghi `int(11)`, MySQL 8 ghi `int`.
++        assert!(col("a")["type"].as_str().unwrap().starts_with("int"), "{}", col("a"));
++        assert_eq!(col("code")["type"], "varchar(20)");
++        assert_eq!(col("a")["pk"], 1);
++        assert_eq!(col("b")["pk"], 2);
++        assert_eq!(col("code")["pk"], 0);
++        assert_eq!(col("a")["notNull"], true);
++        assert_eq!(col("qty")["notNull"], false);
++        // MariaDB trả `'x'` (chữ SQL), MySQL trả `x`.
++        assert_eq!(col("code")["defaultValue"].as_str().unwrap().trim_matches('\''), "x");
++        assert!(col("qty")["defaultValue"].is_null() || col("qty")["defaultValue"] == "NULL");
++
++        let idx = t["indexes"].as_array().unwrap();
++        let ix = |n: &str| {
++            idx.iter()
++                .find(|i| i["name"] == n)
++                .unwrap_or_else(|| panic!("{n}: {idx:?}"))
++        };
++        assert_eq!(ix("PRIMARY")["origin"], "pk");
++        assert_eq!(ix("PRIMARY")["unique"], true);
++        assert_eq!(ix("PRIMARY")["columns"], json!(["a", "b"]));
++        assert_eq!(ix("nav_orders_code")["origin"], "u");
++        assert_eq!(ix("nav_orders_code")["unique"], true);
++        assert_eq!(ix("nav_qty_idx")["origin"], "c");
++        assert_eq!(ix("nav_qty_idx")["unique"], false);
++        assert_eq!(ix("nav_qty_idx")["partial"], false);
++        // Index tự tạo cho khoá ngoại nhiều cột giữ đúng thứ tự cột.
++        assert_eq!(ix("nav_fk_multi")["columns"], json!(["pa", "pb"]));
++
++        let cons = t["constraints"].as_array().unwrap();
++        let find = |kind: &str, name: &str| {
++            cons.iter()
++                .find(|c| c["kind"] == kind && c["name"] == name)
++                .unwrap_or_else(|| panic!("{kind} {name}: {cons:?}"))
++        };
++        let pk = find("PRIMARY KEY", "PRIMARY");
++        assert_eq!(pk["columns"], json!(["a", "b"]));
++        assert!(pk["expression"].is_null());
++        assert_eq!(find("UNIQUE", "nav_orders_code")["columns"], json!(["code"]));
++        let check = find("CHECK", "nav_chk")["expression"].as_str().unwrap();
++        assert!(check.contains("qty") && check.contains("> 0"), "{check}");
++
++        let fks = t["foreignKeys"].as_array().unwrap();
++        assert_eq!(fks.len(), 2, "{fks:?}");
++        // `id` đánh số 0.. theo tên ràng buộc: nav_fk_multi < nav_fk_other.
++        assert_eq!(fks[0]["id"], 0);
++        assert_eq!(fks[0]["columns"], json!(["pa", "pb"]));
++        assert_eq!(fks[0]["refTable"], "nav_parent");
++        assert_eq!(fks[0]["refColumns"], json!(["pa", "pb"]));
++        assert_eq!(fks[0]["onDelete"], "CASCADE");
++        assert_eq!(fks[1]["id"], 1);
++        assert_eq!(fks[1]["columns"], json!(["ref_id"]));
++        // Khác database: `db.table`.
++        assert_eq!(fks[1]["refTable"], "s3b_nav_ref.ref");
++        assert_eq!(fks[1]["refColumns"], json!(["id"]));
++        assert_eq!(fks[1]["onUpdate"], "SET NULL");
++        // Không khai báo thì mặc định của server (MySQL: NO ACTION, MariaDB: RESTRICT).
++        let default_rule = fks[1]["onDelete"].as_str().unwrap();
++        assert!(["NO ACTION", "RESTRICT"].contains(&default_rule), "{default_rule}");
++    }
++
++    /// B1: tên CHECK trùng giữa các bảng không được làm lẫn hay nhân đôi CHECK (MariaDB).
++    fn table_info_check_constraints_are_not_mixed_between_tables(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        // (bảng, chuỗi phải có trong biểu thức, chuỗi không được có)
++        let cases = [
++            ("nav_chk_a", "x", "y"),
++            ("nav_chk_b", "y", "x"),
++            ("nav_chk_c", "> 0", "100"),
++            ("nav_chk_e", "< 100", "> 0"),
++        ];
++        for (table, want, other) in cases {
++            let r = info(&c, "s3b", table);
++            let checks: Vec<&Value> = ok(&r)["constraints"]
++                .as_array()
++                .unwrap()
++                .iter()
++                .filter(|k| k["kind"] == "CHECK")
++                .collect();
++            assert_eq!(checks.len(), 1, "{table}: {checks:?}");
++            let expr = checks[0]["expression"].as_str().unwrap();
++            assert!(expr.contains(want), "{table}: {expr}");
++            assert!(!expr.contains(other), "{table}: {expr}");
++        }
++    }
++
++    /// B3: user chỉ có SELECT trên view (thiếu SHOW VIEW) vẫn xem được cấu trúc, chỉ mất `ddl`.
++    fn table_info_of_a_view_without_show_view_privilege_has_no_ddl(s: &Server) {
++        setup(s);
++        let root = s.conn();
++        let user = marker("nav_lim");
++        let pw = "Lim1ted-pw-2026";
++        ok(&root.exec(&format!("CREATE USER '{user}'@'%' IDENTIFIED BY '{pw}'")));
++        ok(&root.exec(&format!("GRANT SELECT ON s3b.nav_orders_v TO '{user}'@'%'")));
++        let limited = std::panic::catch_unwind(|| {
++            let c = s.conn_with("disable", json!({"username": user, "password": pw}));
++            // Xác nhận user đúng là thiếu SHOW VIEW: câu SHOW CREATE VIEW trực tiếp phải lỗi.
++            let direct = c.exec("SHOW CREATE VIEW s3b.nav_orders_v");
++            assert!(!statements(&direct)[0]["error"].is_null(), "{direct}");
++            let r = info(&c, "s3b", "nav_orders_v");
++            let t = ok(&r).clone();
++            assert!(t["ddl"].is_null(), "{t}");
++            assert_eq!(t["columns"].as_array().unwrap().len(), 2, "{t}");
++            assert_eq!(c.first("select 1"), "1");
++        });
++        root.exec(&format!("DROP USER '{user}'@'%'"));
++        if let Err(e) = limited {
++            std::panic::resume_unwind(e);
++        }
++    }
++
++    fn table_info_ddl_covers_tables_views_and_backtick_names(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        let ddl = |sch: &str, t: &str| ok(&info(&c, sch, t))["ddl"].as_str().unwrap().to_owned();
++        let d = ddl("s3b", "nav_orders");
++        assert!(d.starts_with("CREATE TABLE `nav_orders` ("), "{d}");
++        assert!(d.contains("PRIMARY KEY"), "{d}");
++        let v = ddl("s3b", "nav_orders_v");
++        assert!(v.starts_with("CREATE"), "{v}");
++        assert!(v.contains("nav_orders_v"), "{v}");
++        let w = ddl("s3b", "we`ird ünï");
++        assert!(w.starts_with("CREATE TABLE `we``ird ünï` ("), "{w}");
++        assert!(w.contains("`c``ol` int"), "{w}");
++        // View: cột có kiểu và không có PK.
++        let r = info(&c, "s3b", "nav_orders_v");
++        let cols = ok(&r)["columns"].as_array().unwrap().clone();
++        assert_eq!(cols.len(), 2);
++        assert!(cols.iter().all(|c| c["pk"] == 0));
++        assert_eq!(ok(&r)["foreignKeys"], json!([]));
++    }
++
++    fn table_info_works_for_a_table_in_another_database(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        let r = info(&c, "s3b_nav_ref", "ref");
++        let t = ok(&r);
++        assert_eq!(t["columns"][0]["name"], "id");
++        assert_eq!(t["columns"][0]["pk"], 1);
++        assert!(t["ddl"].as_str().unwrap().starts_with("CREATE TABLE `ref` ("));
++    }
++
++    fn table_info_missing_relation_is_table_not_found_and_does_not_inject(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        assert_eq!(err_code(&info(&c, "s3b", "nope")), "tableNotFound");
++        assert_eq!(err_code(&info(&c, "nope", "nav_orders")), "tableNotFound");
++        // Tên có dấu nháy/backtick không phá câu SQL: chỉ là không tìm thấy.
++        assert_eq!(
++            err_code(&info(&c, "s3b", "nav_orders' OR '1'='1")),
++            "tableNotFound"
++        );
++        assert_eq!(
++            err_code(&info(&c, "s3b", "nav_orders` WHERE 1=0 -- ")),
++            "tableNotFound"
++        );
++        assert_eq!(err_code(&rows(&c, "s3b", "nope", 10)), "tableNotFound");
++        // Index không phải table/view.
++        assert_eq!(err_code(&info(&c, "s3b", "nav_qty_idx")), "tableNotFound");
++        assert_eq!(c.first("select 1"), "1");
++    }
++
++    fn table_info_unknown_connection_is_conn_not_found(s: &Server) {
++        let _ = s;
++        let r = info(&Conn { id: u64::MAX }, "s3b", "t");
++        assert_eq!(err_code(&r), "connNotFound");
++    }
++
++    // ---- tableRows ----
++
++    fn table_rows_pages_through_a_large_table_with_a_cursor(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        let r = rows(&c, "s3b", "nav_big", 10_000);
++        let st = ok(&r);
++        assert_eq!(st["kind"], "rows");
++        assert_eq!(st["rows"].as_array().unwrap().len(), 10_000);
++        assert_eq!(st["done"], false);
++        let cursor = st["cursorId"].as_u64().unwrap();
++        let mut total = 10_000;
++        loop {
++            let r = c.fetch_page(cursor, 10_000, MAX_BYTES);
++            let f = ok(&r);
++            total += f["rows"].as_array().unwrap().len();
++            if f["done"] == true {
++                break;
++            }
++        }
++        assert_eq!(total, 25_000);
++        // Connection dùng lại được sau khi đọc hết.
++        assert_eq!(c.first("select 1"), "1");
++    }
++
++    /// Bảng đúng `pageSize` dòng phải `done` ngay, không giữ cursor.
++    fn table_rows_of_exactly_page_size_rows_is_done_without_a_cursor(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        let name = marker("nav_ten");
++        ok(&c.exec(&format!("create table {name} (id int)")));
++        ok(&c.exec(&format!(
++            "insert into {name} values (1),(2),(3),(4),(5),(6),(7),(8),(9),(10)"
++        )));
++        let r = rows(&c, "s3b", &name, 10);
++        ok(&c.exec(&format!("drop table {name}")));
++        let st = ok(&r);
++        assert_eq!(st["rows"].as_array().unwrap().len(), 10, "{st}");
++        assert_eq!(st["done"], true, "{st}");
++        assert!(st["cursorId"].is_null(), "{st}");
++    }
++
++    fn table_rows_works_on_views_other_databases_and_backtick_names(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        let r = rows(&c, "s3b", "nav_orders_v", 10);
++        assert_eq!(ok(&r)["done"], true);
++        assert_eq!(ok(&r)["columns"].as_array().unwrap().len(), 2);
++        let r = rows(&c, "s3b", "we`ird ünï", 10);
++        assert_eq!(ok(&r)["rows"], json!([["7"]]));
++        assert_eq!(ok(&r)["columns"][0]["name"], "c`ol");
++        assert_eq!(ok(&r)["done"], true);
++        assert!(ok(&r)["cursorId"].is_null());
++        // Database khác với database đang dùng.
++        let r = rows(&c, "s3b_nav_ref", "ref", 10);
++        assert_eq!(ok(&r)["rows"], json!([]));
++        assert_eq!(ok(&r)["done"], true);
++        // Tên chứa backtick không chèn được SQL.
++        let r = rows(&c, "s3b", "nav_big` WHERE 1=0 -- ", 10);
++        assert_eq!(err_code(&r), "tableNotFound");
++    }
++
++    fn table_rows_cancel_returns_cancelled_and_connection_stays_usable(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        let monitor = s.conn();
++        let m = marker("nav_slow");
++        // View tạm nằm trong database riêng `m` để không lẫn vào database `s3b` dùng chung.
++        ok(&c.exec(&format!("CREATE DATABASE {m}")));
++        // View đếm tích 3 bản của bảng 25.000 dòng: không bao giờ xong trong thời gian test, không tốn RAM.
++        let r = c.exec(&format!(
++            "CREATE VIEW {m}.{m} AS SELECT COUNT(*) AS n, '{m}' AS tag FROM s3b.nav_big a, s3b.nav_big b, s3b.nav_big d"
++        ));
++        assert!(statements(&r)[0]["error"].is_null(), "{r}");
++        let id = next_id();
++        let conn = c.id;
++        let t2 = m.clone();
++        let sch = m.clone();
++        let h = std::thread::spawn(move || {
++            call_with_id(
++                id,
++                "tableRows",
++                json!({"connId": conn, "schema": sch, "table": t2, "pageSize": 10, "maxPageBytes": MAX_BYTES}),
++            )
++        });
++        wait_until_active(&monitor, &m);
++        cancel(id);
++        let started = Instant::now();
++        let r = h.join().unwrap();
++        c.exec(&format!("DROP DATABASE {m}"));
++        assert_eq!(err_code(&r), "cancelled", "{r}");
++        assert!(started.elapsed() < Duration::from_secs(5));
++        assert_eq!(c.first("select 1"), "1");
++    }
++
++    // ---- hồi quy: execute/fetch không đổi ----
++
++    fn execute_and_fetch_still_work_after_metadata_calls(s: &Server) {
++        setup(s);
++        let c = s.conn();
++        ok(&call("listDatabases", json!({"connId": c.id})));
++        let _ = tree(&c);
++        let _ = info(&c, "s3b", "nav_orders");
++        let r = c.exec_page("select id from nav_big order by id", 100, MAX_BYTES);
++        let st = &ok(&r)["statements"][0];
++        assert_eq!(st["rows"].as_array().unwrap().len(), 100);
++        let cursor = st["cursorId"].as_u64().unwrap();
++        let f = c.fetch_page(cursor, 100, MAX_BYTES);
++        assert_eq!(ok(&f)["rows"][0], json!(["101"]));
++    }
++}
+diff --git a/rust/tests/unit/drivers/mysql/schema.rs b/rust/tests/unit/drivers/mysql/schema.rs
+new file mode 100644
+index 0000000..5458371
+--- /dev/null
++++ b/rust/tests/unit/drivers/mysql/schema.rs
+@@ -0,0 +1,26 @@
++use super::quote_ident;
++
++/// Tên thường được bọc backtick.
++#[test]
++fn quote_ident_wraps_in_backticks() {
++    assert_eq!(quote_ident("orders"), "`orders`");
++    assert_eq!(quote_ident(""), "``");
++    assert_eq!(quote_ident("we ird ünï"), "`we ird ünï`");
++}
++
++/// Backtick bên trong được nhân đôi nên không thoát được khỏi tên định danh.
++#[test]
++fn quote_ident_doubles_inner_backticks() {
++    assert_eq!(quote_ident("a`b"), "`a``b`");
++    assert_eq!(quote_ident("`"), "````");
++    assert_eq!(
++        quote_ident("x` ; DROP TABLE t; --"),
++        "`x`` ; DROP TABLE t; --`"
++    );
++}
++
++/// Ngoặc vuông và nháy kép không bị đổi (chỉ backtick đặc biệt với MySQL).
++#[test]
++fn quote_ident_leaves_other_quotes_alone() {
++    assert_eq!(quote_ident("a]b\"c"), "`a]b\"c`");
++}
+diff --git a/rust/tests/unit/drivers/sqlserver/schema.rs b/rust/tests/unit/drivers/sqlserver/schema.rs
+new file mode 100644
+index 0000000..68174d0
+--- /dev/null
++++ b/rust/tests/unit/drivers/sqlserver/schema.rs
+@@ -0,0 +1,26 @@
++use super::quote_ident;
++
++/// Tên thường được bọc ngoặc vuông.
++#[test]
++fn quote_ident_wraps_in_brackets() {
++    assert_eq!(quote_ident("orders"), "[orders]");
++    assert_eq!(quote_ident(""), "[]");
++    assert_eq!(quote_ident("we ird ünï"), "[we ird ünï]");
++}
++
++/// `]` bên trong được nhân đôi nên không thoát được khỏi tên định danh.
++#[test]
++fn quote_ident_doubles_inner_closing_brackets() {
++    assert_eq!(quote_ident("a]b"), "[a]]b]");
++    assert_eq!(quote_ident("]"), "[]]]");
++    assert_eq!(
++        quote_ident("x]; DROP TABLE t; --"),
++        "[x]]; DROP TABLE t; --]"
++    );
++}
++
++/// `[` mở không cần nhân đôi, nháy kép và backtick giữ nguyên.
++#[test]
++fn quote_ident_leaves_other_characters_alone() {
++    assert_eq!(quote_ident("a[b\"c`"), "[a[b\"c`]");
++}
