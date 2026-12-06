@@ -208,7 +208,7 @@ mới làm Endpoint trong app.
 -----------------------------------------------------------------------------------------------
 
 Dùng cho test tích hợp, bài đo hiệu năng của driver Rust (rust/) và thử chế độ SQL bằng tay. Image ghim tag patch để
-số đo lặp lại được: mysql:8.4.13, mariadb:11.4.13, postgres:17.12, mssql/server:2022-CU28-ubuntu-22.04, mongo:8.0.38,
+số đo lặp lại được: mysql:8.4.13, mariadb:11.4.13, postgres:17.12, mssql/server:2022-CU27-ubuntu-22.04, mongo:8.0.38,
 redis:7.4.12. Dựng: mục 2 (`up db mssql` bật cả 6 DB; chỉ vài DB: `docker compose up -d --wait mysql postgres`). Cert server
 dùng chung ở certs/db/ (SAN: localhost, 127.0.0.1, ::1, tên service), CA là certs/ca.pem (mục 5a).
 
