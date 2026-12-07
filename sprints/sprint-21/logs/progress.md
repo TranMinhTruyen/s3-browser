@@ -8,4 +8,5 @@
 | 2026-12-03 | - | 2 | planner | sprints/sprint-21/plan.md | áp Q12=lang-javascript, SẴN SÀNG; người dùng duyệt plan |
 | 2026-12-03 | - | 3.5 | git-flow | - | DỪNG: requirement.md ` M` chưa commit, chưa tạo SP-21/release |
 | 2026-12-04 | SP-21/known_issues_low | 5c | git-flow | - | commit ef20987, PR #65 vào SP-21/release (ready); dừng chờ merge |
+| 2026-12-07 | SP-21/mongo_redis_connect | 5a | git-flow | - | từ chối tách branch: checkpoint.md ` M` chưa commit; chờ người dùng (Q18) |
 <!-- end -->

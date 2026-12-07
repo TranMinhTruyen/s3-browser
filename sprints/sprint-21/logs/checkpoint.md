@@ -1,10 +1,10 @@
 # Checkpoint sprint-21
-- Cập nhật: 2026-12-04
+- Cập nhật: 2026-12-07
 - Giai đoạn: B4
-- Branch đang làm: SP-21/known_issues_low
-- Bước hiện tại: 5c — XONG (commit 5543b32, PR #66 ready vào SP-21/release), CHỜ NGƯỜI DÙNG merge #66. code-reviewer vòng 3 ĐẠT (019); review 3/3. Việc mở low: C2 (comment Go còn "PostgreSQL": module.go:204, submodule_profile_mng.go:39,42), test tay Select loại DB 3 cỡ, redis test cần restart Docker Desktop. Bước tiếp: sau khi merge #66, git-flow branch cho branch 3 (mongo_redis_connect). Đã: 017 rust-native B4 (fmt/clippy/build PASS), 018 rust-tester mysql_schema 36 pass x3; verifier không chạy lại toàn bộ (chỉ đổi 1 chỗ Rust). (verifier 015 PASS; db-bench Docker elapsedMs mysql 28, mariadb 32, sqlserver 76; dòng FAIL test cũ đã được reviewer vòng 1 chấp nhận) (013 react-frontend B2/Q1/C1, 014 react-tester XONG; C2 low comment Go bỏ qua, ghi vào Vấn đề còn lại; Q14=A đã chốt). Review vòng 1 CHƯA ĐẠT (log 010). Đã sửa B1+B3 (rust-native 011, rust-tester 012 PASS 36 test mysql_schema). Còn: B2 (react-frontend + react-tester, sau Q14), Q1/C1 low (react-frontend, làm cùng B2), C2 low (go-backend, tuỳ chọn), Q2 (.vscode/settings.json không đưa vào commit). Sau đó: verifier -> review vòng 2 -> commit/publish. Test cũ sửa ngoài plan được reviewer chấp nhận (dòng FAIL 008 hợp lệ). Snapshot review-1.diff. Test flaky đã sửa ở 009 (chỉ đổi test, 8+6 lần pass, verifier không chạy lại toàn bộ). Verifier 008: chỉ FAIL flaky; test cũ bị sửa do đổi chữ ký (DbProfiles.test.tsx, mysql.rs, mssql.rs, dispatch_open.rs) chuyển reviewer; Redis env hỏng; db-bench bị chặn execution policy. Docker test-env còn chạy. Đã xong: 007 react-tester PASS (cov >=98.68%); câu hỏi nhỏ chờ người dùng (không chặn, tạm chọn A): đổi loại MySQL->SQLite->SQL Server giữ cổng 3306 (A giữ, B nhớ cổng mạng gần nhất). Trước đó: 006 react-frontend F3,F4 (ô loại DB đổi SegmentedControl->SelectInput; FLAT_PROVIDERS không export). Trước đó: 005 go-tester PASS B2. Trước đó: 004 go-backend B2 (bindings OK, không đổi). Trước đó: 003 rust-tester PASS N2,N3,N12 (redis env hỏng do Docker Desktop, ngoài branch; tester sửa thêm mysql.rs, mssql.rs, dispatch_open.rs vì R1 đổi hành vi — chuyển reviewer). Trước đó: 001 rust-native N2,N3; 002 rust-native N12 (P-01 qua investigator+planner, hướng allow(deprecated)). Cũ: sprints/sprint-21/logs/mysql_mssql_connect/001-rust-native.md (branch SP-21/mysql_mssql_connect đã tách từ c739dfb; PR #65 đã MERGED 2026-12-04). Branch 1 cũ: 5c — XONG (commit ef20987, PR #65); code-reviewer vòng 2 ĐẠT (016; Q1 go, Q4 comment JSDoc rowsHeight low không sửa), verifier PASS (015). Đã sửa vòng 2: 011 rust-native, 012 rust-tester, 013 react-frontend, 014 react-tester. Review 1 CHƯA ĐẠT (B1,B2,T1 medium đã sửa; Q1 low go bỏ qua, Q2,Q3,T2 low đã làm). Mốc rust=812aca787f79 go=ffa4108470ee fe=ad3a3d4fdd48
-- Bước tiếp theo: sau khi người dùng merge #65 vào SP-21/release: git-flow `branch` SP-21/mysql_mssql_connect (branch 2: N2, N3, B2, F3, F4)
-- Câu hỏi đang chờ: không có (Q15-Q17 đã chốt 2026-12-04, planner đang hoàn tất plan R8)
+- Branch đang làm: SP-21/mongo_redis_connect (sắp tách)
+- Bước hiện tại: docs — git-flow branch SP-21/sprint_docs — CHỜ NGƯỜI DÙNG (git-flow từ chối: luật branch chỉ cho ` M` với memory/*.md và build/config.yml; checkpoint.md/progress.md là ` M`). Chưa tạo branch nào.
+- Bước tiếp theo: 5d — rust-native — task native của plan/mongo_redis_connect.md
+- Câu hỏi đang chờ: Q20 — luật git-flow `branch` chặn ` M` dưới sprints/sprint-21/logs/. Phương án: A (Recommended) người dùng sửa .claude/agents/git-flow.md cho phép ` M` dưới sprints/sprint-NN/ khi branch là sprint_docs; B người dùng tự đưa 2 file log ra ngoài working tree (hoặc tự git checkout/commit), rồi tách branch, sau đó đưa lại; C người dùng tự tạo branch bằng git switch -c (file đi theo), orchestrator làm tiếp từ 5d.
 
 ## Yêu cầu thêm 2026-12-04 (người dùng, poll)
 - R-connect mới: nút Connect (PlugZap) ở SqlHeaderButtonGroup.tsx (hiện notifyNoBackend) mở modal connect giống S3 (showConnectModal mode connect, ConnectModal.tsx); thông tin nhập tay LUÔN lưu thành profile, mật khẩu chỉ lưu khi tick "Save password"; sửa Go (ConnectDb hiện chỉ nhận DbProfileRefInput) + FE. Làm trong sprint-21 branch mới; Q2=A: chưa tách branch khi #66 chưa merge. Đang: investigator bổ sung rồi planner (Q15, hợp đồng Go-FE, vị trí branch). KHÔNG tách branch/sửa code.
@@ -13,6 +13,8 @@
 - Việc chuyển sprint sau (sprint-22): nút Import profile (FileUp) ở SqlHeaderButtonGroup và Export trong menu chuột phải profile SQL.
 
 ## Quyết định đã chốt
+- 2026-12-07 Q19=2: commit docs (checkpoint.md, progress.md) ở SP-21/sprint_docs trước, working tree sạch rồi mới tách mongo_redis_connect; không để checkpoint/progress ở trạng thái sửa chưa commit trước lúc tách branch.
+- 2026-12-07 Q18=A: người dùng xác nhận trực tiếp (poll session chính) ngoại lệ Q13 áp dụng cho checkpoint.md, progress.md và mọi thay đổi dưới sprints/sprint-21/ (kể cả file đã track bị sửa); đi theo sang branch mới, chỉ commit ở SP-21/sprint_docs. Verify bù #1, #2: chọn A, KHÔNG chạy verifier, chỉ giữ thư mục verify đã viết.
 - 2026-12-04 R8: Q15=CÓ Test connection (Go mở thử rồi đóng, không lưu); Q16=mở modal Connect điền sẵn profile để nhập mật khẩu (không tạo profile mới, tick Save password thì lưu); Q17=Save password không tick sẵn.
 - 2026-12-04 Q14=A: loại cũ là SQLite, cổng đang là cổng mặc định của bất kỳ loại mạng nào thì đổi sang cổng mặc định loại mới; cổng tự gõ giữ.
 - 2026-12-03 (trong requirement): R5 đuôi .sql/.js,.mongodb/.redis,.txt, Save as theo provider, tab file chưa gắn connection; R6 ERD 5 DB SQL, tab theo schema chỉ xem, elkjs Web Worker, Rust `schemaRelations`; R7 hint schema/table/cột, một lệnh Rust dùng chung R6, Mongo collection+method, Redis chỉ lệnh không key; chia Go/Rust như requirement; S3 không chuyển Rust.
@@ -24,7 +26,9 @@
 ## Branch
 | Branch | Trạng thái | Bước đã đạt | Mốc (hash lớp) | Vòng review | Log mới nhất | Commit | PR |
 |---|---|---|---|---|---|---|---|
-| SP-21/known_issues_low | CHỜ MERGE | N RT B GT F FT V R C P | rust=812aca787f79 go=ffa4108470ee fe=ad3a3d4fdd48 | 2/3 ĐẠT | code-reviewer:016, verifier:015 | ef20987 | #65 ready |
+| SP-21/known_issues_low | ĐÃ MERGE | N RT B GT F FT V R C P | rust=812aca787f79 go=ffa4108470ee fe=ad3a3d4fdd48 | 2/3 ĐẠT | code-reviewer:016, verifier:015 | ef20987 | #65 merged |
+| SP-21/mysql_mssql_connect | ĐÃ MERGE | N RT B GT F FT V R C P | - | 3/3 ĐẠT | code-reviewer:019 | 5543b32 | #66 merged |
+| SP-21/mongo_redis_connect | ĐANG LÀM | - | - | 0/3 | - | - | - |
 
 ## Việc mở
 - không có

@@ -38,7 +38,7 @@ SP-NN/release        ← tạo từ origin/staging khi bắt đầu sprint
 Gọi một lần khi bắt đầu sprint (sau khi plan được duyệt). Đầu vào: `NN`.
 
 1. `git ls-remote --heads origin SP-NN/release`. Đã có trên remote thì **không tạo lại**, trả về "Dùng lại" kèm hash. Chỉ có ở local mà không có trên remote thì dừng, "Cần hỏi người dùng".
-2. `git status --porcelain`: chỉ được phép có dòng `??` dưới `sprints/sprint-NN/`. Khác thì dừng, "Cần hỏi người dùng" kèm danh sách file.
+2. `git status --porcelain`: chỉ được phép có dòng `??` hoặc ` M` dưới `sprints/sprint-NN/`. Khác thì dừng, "Cần hỏi người dùng" kèm danh sách file.
 3. `git fetch origin staging`. Lỗi thì dừng, **không** tách từ `staging`/`master` local.
 4. `git switch -c SP-NN/release origin/staging`, rồi `git push -u origin SP-NN/release` (branch cần có trên remote để làm base cho PR feature).
 
@@ -53,11 +53,11 @@ Trả về:
 
 Đầu vào: `NN`, tên branch (feature trong bảng "Branch" của `plan.md` đã duyệt, hoặc `SP-NN/sprint_docs`).
 
-1. `git status --porcelain`. Chỉ được phép có dòng `??` dưới `sprints/sprint-NN/`; riêng `SP-NN/sprint_docs` được thêm ` M` của `memory/MEMORY.md`, `memory/decisions.md`, `memory/pitfalls.md` và ` M build/config.yml`. Có thay đổi khác thì dừng, "Cần hỏi người dùng" kèm danh sách file.
+1. `git status --porcelain`. Chỉ được phép có dòng `??` hoặc ` M` dưới `sprints/sprint-NN/` (log sprint như `checkpoint.md`, `progress.md` luôn bị orchestrator sửa); riêng `SP-NN/sprint_docs` được thêm ` M` của `memory/MEMORY.md`, `memory/decisions.md`, `memory/pitfalls.md` và ` M build/config.yml`. Có thay đổi khác thì dừng, "Cần hỏi người dùng" kèm danh sách file.
 2. Kiểm tên branch theo regex, không phải `SP-NN/release`.
 3. `git branch --list <branch>` và `git ls-remote --heads origin <branch>`. Đã có thì dừng, "Cần hỏi người dùng" (dùng lại hay đổi tên).
 4. `git fetch origin SP-NN/release`. Lỗi hoặc release branch chưa có trên remote thì dừng (orchestrator phải gọi chế độ `release` trước).
-5. `git switch -c <branch> origin/SP-NN/release`. Không chờ PR feature trước được merge. File chưa track trong thư mục sprint (và các file `memory/*.md` đã sửa) đi theo sang branch mới.
+5. `git switch -c <branch> origin/SP-NN/release`. Không chờ PR feature trước được merge. File chưa track hoặc đã sửa trong thư mục sprint (và các file `memory/*.md` đã sửa) đi theo sang branch mới.
 6. Kiểm lại `git branch --show-current`.
 
 Trả về:
