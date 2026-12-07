@@ -1,28 +1,28 @@
 # S3Browser — Memory
 
-> Bộ nhớ giữa các session, được import vào `CLAUDE.md` nên mọi session và subagent đều đọc, nên chỉ giữ trạng thái hiện tại. Chỉ `orchestrator` ghi, ở B5 của mỗi sprint (xem `CLAUDE.md` mục 7). Tối đa 60 dòng. Không ghi secret, endpoint thật, đường dẫn máy cá nhân. Khi mâu thuẫn với code hoặc `CLAUDE.md` thì code và `CLAUDE.md` đúng.
+> Nạp vào mọi session và subagent (import trong `CLAUDE.md`), nên **chỉ giữ trạng thái hiện tại**: tối đa 30 dòng, khoảng 3 KB. Lịch sử sprint nằm ở `sprints/sprint-NN/report.md`. Chỉ `orchestrator` ghi (xem `CLAUDE.md` mục 7). Không ghi secret, endpoint thật, đường dẫn máy cá nhân. Mâu thuẫn với code hoặc `CLAUDE.md` thì code và `CLAUDE.md` đúng.
 
-## 1. Trạng thái hiện tại
+## 1. Trạng thái hiện tại (cập nhật 2026-12-07)
 
-- Cập nhật: 2026-12-02.
-- Sprint-20 (Tối ưu RAM + R4 PostgreSQL thật + R5 nhập/xuất `.sql`): **DONE một phần** 2026-12-02. Xong: R4 (#55 bỏ log args/result, #58 PostgreSQL thật, cây mọi database kiểu Navicat), R5 (#59 `s3b_file.dll`, #60 Open/Save/kéo thả, #61 lưu theo encoding); công cụ đo + số đo nền R1 (#54, #56). **Hoãn** đo hiệu năng (`sprints/sprint-20/measurements.md`, R1 đo lại, R2, R3): đo toàn bộ một lần khi các chức năng hoàn thiện. Version `1.1.0-beta.20` (CHANGELOG 7 bản, gộp mục Unreleased của 21d683a); PR `SP-20/sprint_docs` vào release rồi PR `SP-20/release` → `staging` chờ người dùng merge. Bản sửa CI `quality.yml` (GOOS) đã vào thẳng `SP-20/release` (ea2736d). Việc dở: T1 low của `sql_file_native`; test tay hộp thoại native, NSIS, bản dịch R5. Việc cũ chuyển sang `sprints/sprint-21/requirement.md` (nối 5 DB mạng còn lại, Commit dữ liệu bảng, known issues, tài liệu SQL).
-- Sau khi sprint-19 promote (#52), `21d683a` vào thẳng `SP-19/release` (người dùng cho commit không PR): tab Data sửa tại chỗ (Commit còn khoá), Fit columns, Copy, Fetch all (`FetchRowsInput.All`), Loaded rows, Refresh. PR release → staging giữ version `1.1.0-beta.19` (tag có rồi nên workflow bỏ qua); ra cùng beta của sprint-20; CHANGELOG ở mục Unreleased.
-- Sprint-19 (SQL: backend SQLite R2, driver Rust 6 DB R3, cây object + TableStructure R1): **DONE** 2026-11-22, đã lên `staging` (#51, #52, tag `v1.1.0-beta.19`). R2 #43 (merge 2026-11-18); R3 vào `SP-19/release` không qua PR (dc5d07e) rồi sửa review ở #44; R1 + B7 + C1 ở #45; sửa race `CloseDbTab` + `SqlResultPanel` display-none ở #46; #47 (2 test sửa sau Docker + unit test B4 MySQL); #48 (unit test Rust chuyển sang `rust/tests/unit/` nối bằng `#[path]`); #49 (khôi phục deny rules `.claude/settings.json`); #50 (người dùng tự sửa `CLAUDE.md`, `.claude/agents/rust-tester.md`). Tất cả đã merge vào `SP-19/release` (đỉnh `6616668`). Test DB thật Docker: 1491 pass / 0 fail / 5 ignored, không SKIP; P4 và B2 đã xác minh. QA R1 (qa-tester, người dùng yêu cầu): 34 case PASS 32 / MANUAL 2, Excel đã sinh; banner Wails server mode lọc ở harness. Version `1.1.0-beta.19`; PR `SP-19/sprint_docs` (report, memory, plan, testcases, evidence, CHANGELOG 7 bản, version) vào release và PR `SP-19/release` → `staging` chờ người dùng merge (docs trước, promote sau). Chưa xác minh: Go `-race` của #46; WebView2/DPI 125–150% và bản dịch (TC-R1-33/34, người dùng test tay); NSIS/portable, hộp thoại chọn file native. Còn dở mức low: Q6, Q8 (R2); P5, T3, T4, C2 (R3); P1, B3, B4 (R1); B2 (#46).
-- Chế độ SQL: SQLite chạy qua backend thật (Connect, Execute, cây object, tab TableStructure); PostgreSQL profile lưu DB app nhưng Connect/cây/dữ liệu vẫn mock. Driver Rust cho MySQL, MariaDB, PostgreSQL, SQL Server, MongoDB, Redis đã có nhưng chưa nối Go/FE (việc sprint sau: plan 10.13).
-- Sprint-18 (chế độ SQL chỉ UI: chuyển S3/SQL, profile DB mock trong RAM, tab SQL với editor, Ctrl+Q/F/E, R8 Find/Replace, R10 cỡ giao diện): **DONE** 2026-11-16; PR #36–#40 đã merge vào `SP-18/release` (đỉnh `d90cb6c`). PR `SP-18/sprint_docs` (report, memory, CHANGELOG `[1.1.0-beta.18]` 7 bản, version `1.1.0-beta.18`) vào release và PR `SP-18/release` → `staging` chờ người dùng merge (docs trước, promote sau).
-- Sprint-17 (dọn issue low, KiB/MiB/GiB): **DONE** 2026-11-10, đã lên `staging` và `master` (`1.0.1`, #35).
-- Chế độ SQL chưa có tài liệu README/user guide.
-- Sprint-16 (export/import profile, công tắc cập nhật có hiệu lực ngay): **DONE** 2026-11-09, đã lên `staging`; bản `1.0.0` đã lên `master` (#23). Bản dịch vi/ja/zh-CN/zh-TW/ru/de của sprint-16 và 17 chưa có người bản ngữ duyệt.
-- Sprint-15 (tài liệu v0.1: README, user guide + PDF, ARCHITECTURE, CHANGELOG 0.1.0, `shots.mjs` chụp ảnh có ghi chú): **DONE** 2026-11-09, đã lên `staging` (`5570c4d`).
-- Sprint-14 (badge policy type, `CloseButton` dùng chung, auto-update từ GitHub Releases): **DONE** 2026-11-06, đã lên `staging`; #8 đưa sprint-12/13/14 R1-R3 lên `master`. Không có `report.md`.
-- Release: stable mới nhất `1.0.1`; `SP-19/sprint_docs` đổi `build/config.yml` thành `1.1.0-beta.19`. Chỉ build Windows (bỏ macOS/Linux/iOS ở `cedf08a`); có workflow `release.yml` và `pre-release.yml` (pre-release từ `staging`).
-- Sprint-13 DONE 2026-11-05 (PR #6); sprint-12 DONE 2026-11-04.
-- Repo đã tách khỏi monorepo ngày 2026-11-03 (`TranMinhTruyen/s3-browser`); từ sprint-15 dùng luồng `SP-NN/release` (`memory/decisions.md`).
-- 2026-11-06: thêm agent `go-tester` và quy tắc test hồi quy (xem `CLAUDE.md` mục 4 và `docs/conventions/testing.md`).
-- Chưa test tay: lưu đè file ở hộp thoại lưu native của Windows, `AddFilter`/`AttachToWindow` của `SaveFile()` (docs Wails 403), tốc độ 600.000 vòng PBKDF2 trên máy yếu; các mục test tay của sprint-13 (bucket khác region, Object Lock/versioning khi xoá, xoá file/folder sau khi sửa `batchDeleter`, tạo bucket public trên AWS) chưa ghi nhận kết quả; gặp lỗi thì mở sprint sửa. Sprint-18: nút X tab, viền focus SQL editor, hàng upload, hàng đầu `HistoryModal` ở 3 cỡ; checklist badge F14; test case R8 trong `testcases.md` lệch code, cần `qa-tester` cập nhật.
-- Việc tiếp theo: orchestrator (terminal) gọi git-flow tạo PR `SP-20/sprint_docs` và PR `SP-20/release` → `staging`; người dùng merge docs trước, promote sau; test tay TC-R1-33/34 của sprint-19 và R5 (hộp thoại native, NSIS, DPI); rồi làm sprint-21.
+- **Sprint-21** (nối 5 DB mạng, Commit dữ liệu bảng, connect modal SQL, loại file query, cú pháp mongosh, gợi ý editor, ERD, tài liệu SQL): **đang làm B4**, 9 branch tuần tự (`sprints/sprint-21/plan.md` mục 5), branch sau chỉ tách khi PR branch trước đã merge (Q2). Trạng thái chi tiết: `sprints/sprint-21/logs/checkpoint.md`.
+  - Xong: #1 `known_issues_low` (PR #65), #2 `mysql_mssql_connect` (PR #66), cả hai đã merge vào `SP-21/release`.
+  - Tiếp theo: #3 `mongo_redis_connect`, rồi 3b `sql_connect_modal`, `table_data_commit`, `query_file_types`, `mongo_shell_syntax`, `sql_editor_hints`, `erd_view`, `sql_mode_docs`.
+  - Việc mở low: C2 (comment Go còn "PostgreSQL" ở `module.go`, `submodule_profile_mng.go`); Redis test cần restart Docker Desktop.
+  - Chuyển sang sprint-22: Import profile (FileUp) ở `SqlHeaderButtonGroup`, Export trong menu chuột phải profile SQL.
+- Từ 2026-12-07: mọi branch có kịch bản verify Playwright (`sprints/sprint-NN/verify/<slug>/`, `docs/conventions/testing.md` mục Verify Playwright). Sprint-21 đang viết bù cho #1, #2.
+- **Release**: stable mới nhất `1.0.1` (`master`); beta mới nhất `1.1.0-beta.20` (sprint-20 DONE một phần, chờ người dùng merge PR docs rồi PR `SP-20/release` → `staging`). Chỉ build Windows.
+- **Hoãn**: đo hiệu năng sprint-20 (R1 đo lại, R2, R3) — đo một lần khi chức năng SQL hoàn thiện (`sprints/sprint-20/measurements.md`).
 
-## 2. File memory khác (không tự nạp, đọc khi cần)
+## 2. Chưa test tay (gặp lỗi thì mở sprint sửa)
 
-- `memory/decisions.md`: quyết định đã chốt kèm lý do (grep theo tag `[quy trình]`, `[sprint-NN]`, `[frontend]`, `[sql]`, `[docs]`...).
-- `memory/pitfalls.md`: lỗi và bẫy đã gặp (grep theo tag `[frontend]`, `[test]`, `[rust]`, `[git]`, `[wails]`, `[sprint-NN]`...).
+- Sprint-20 R5: hộp thoại Open/Save native, kéo thả thật, NSIS/portable có `s3b_file.dll`, bản dịch ở 3 cỡ (`sprints/sprint-20/report.md`).
+- Sprint-19: TC-R1-33/34 (bản dịch, WebView2 DPI 125–150%); Go `-race` của #46 (`sprints/sprint-19/report.md`).
+- Sprint-18: nút X tab, viền focus SQL editor, hàng upload, `HistoryModal` ở 3 cỡ; test case R8 trong `testcases.md` lệch code (`sprints/sprint-18/report.md`).
+- Sprint-13/16: bucket khác region, Object Lock/versioning khi xoá, tạo bucket public AWS, lưu đè ở hộp thoại lưu native, PBKDF2 600.000 vòng trên máy yếu (`sprints/sprint-13/report.md`, `sprints/sprint-16/report.md`).
+- Sprint-21: Select loại DB ở 3 cỡ; profile mạng không cần mật khẩu có mở modal mỗi lần Connect không (rủi ro R8).
+- Bản dịch vi/ja/zh-CN/zh-TW/ru/de từ sprint-16 chưa có người bản ngữ duyệt.
+
+## 3. File memory khác (không tự nạp, grep theo tag khi cần)
+
+- `memory/decisions.md`: quyết định kèm lý do (`[quy trình]`, `[sprint-NN]`, `[frontend]`, `[sql]`, `[docs]`...).
+- `memory/pitfalls.md`: lỗi và bẫy (`[frontend]`, `[test]`, `[rust]`, `[git]`, `[wails]`, `[sprint-NN]`...).

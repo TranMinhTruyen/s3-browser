@@ -72,6 +72,7 @@ export const test = base.extend({
   },
 });
 
+export { annotatedShot, type Note } from './annotate';
 export { expect };
 
 /** Chuyển ứng dụng giữa chế độ S3 và SQL bằng nút chuyển trên thanh tiêu đề. */

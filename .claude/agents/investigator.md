@@ -48,6 +48,7 @@ Thứ tự bắt buộc cho mỗi điều cần tìm:
    - Tìm **code dùng lại được**: wrapper, hook, util, component, message code, key i18n gần nghĩa đã có (kèm đường dẫn). Không thấy thì ghi "không có, đã tìm bằng <lệnh>".
    - Ghi **dữ kiện hiệu năng** quan sát được: đường nóng (list virtualize, đường đọc dòng Rust, vòng lặp theo object), kích thước dữ liệu điển hình, chỗ đang dùng `errgroup.SetLimit`, phân trang, cursor.
    - Ghi **quyết định và bẫy liên quan** từ `memory/decisions.md`, `memory/pitfalls.md` (trích ngày và nội dung ngắn, đủ để planner và agent sau không phải mở lại hai file đó) khi chạm cùng vùng code.
+   - Ghi **dữ kiện E2E** cho kịch bản verify Playwright của planner: đường đi UI tới tính năng (mode, nút, menu, modal) kèm selector ổn định đang có (role + tên, key i18n, `data-*`), helper dùng được trong `frontend/e2e/fixtures.ts` và spec mẫu gần nhất, service `test-env` cần (profile compose, dữ liệu seed). Yêu cầu không chạm UI thì ghi luồng UI chính đi qua lớp bị sửa.
    - Điều đọc code mà không trả lời được (ví dụ hai nơi xử lý cùng một việc khác nhau, yêu cầu nhắc tới thứ không tồn tại) ghi vào **Điểm chưa rõ từ code** để planner biến thành câu hỏi. Không tự chọn cách hiểu.
 3. Ghi **Ma trận chồng lấn**: các yêu cầu cùng sửa một file/symbol (để planner quyết gộp hay tách branch).
 4. Chạy **Tự kiểm**, rồi ghi `investigation.md` theo mẫu.
@@ -103,6 +104,9 @@ Thứ tự bắt buộc cho mỗi điều cần tìm:
 
 ### 1.8 Bẫy trong memory
 - YYYY-MM-DD [..] ... | không có
+
+### 1.9 Dữ kiện E2E (cho verify Playwright)
+- Đường đi UI: ... (selector: role/tên, key i18n, `data-*` — [file:dòng](...)); helper fixtures: ...; spec mẫu: ...; test-env: profile `...`, seed ...
 
 ## 2. R2: ...
 
