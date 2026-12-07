@@ -47,6 +47,17 @@
 - Phụ thuộc: N2 (cùng sửa `supported_by`).
 - Tiêu chí xong: Docker `mssql`: `listDatabases` có `master` và database test; `schemaTree` có `dbo` + schema test; `tableInfo` bảng có FK nhiều cột trả đúng thứ tự cột; `tableRows` đọc đủ 25.000 dòng.
 
+### N12: Gỡ cảnh báo deprecated của `ring::default_provider` (N-tls, P-01)
+- Mục tiêu: `cargo clippy --all-targets -- -D warnings` (và `s3b-check verify --only rust`) xanh lại sau khi bump `rustls` 0.23.48 (c739dfb) đánh dấu `rustls::crypto::ring::default_provider` deprecated; giữ nguyên provider `ring` (quyết định `plan.md` §3 "P-01").
+- File: `rust/src/drivers/tls.rs` (sửa: dòng 44-57).
+- Bước thực hiện:
+  1. `tls.rs` → `install_provider()` (dòng 46): thêm `#[allow(deprecated)]` ngay trên `pub fn install_provider()`, kèm một dòng comment tiếng Việt phía trên thuộc tính: rustls 0.23.48 deprecate `ring::default_provider` vì không có thuật toán hậu lượng tử; dự án chủ ý giữ `ring` (không kéo `aws-lc-rs` build C), rustls nội bộ cũng gọi hàm này dưới `#[allow(deprecated)]`. Thân hàm, chữ ký, doc comment `///` giữ nguyên.
+  2. `tls.rs` → `provider()` (dòng 52): thêm `#[allow(deprecated)]` trên `fn provider()` với comment một dòng trỏ về lý do ở `install_provider`. Không gắn thuộc tính lên closure trong `get_or_init` (thuộc tính trên biểu thức chưa ổn định), không gắn ở cấp module/crate.
+  3. Chạy `cargo clippy --target x86_64-pc-windows-msvc --lib -- -D warnings`: không còn cảnh báo `deprecated` ở `tls.rs`. Cảnh báo còn lại ở `rust/tests/mssql_provider.rs:105` là việc của rust-tester (mục Test, "Test cũ được phép sửa theo plan"), không sửa file test.
+- Hành vi cũ phải giữ: provider mặc định của process vẫn là `ring`, cài một lần, gọi lặp không panic; `client_config` 6 mode như cũ (RG-N12-01).
+- Không được làm: không đổi feature/phiên bản trong `rust/Cargo.toml`, `Cargo.lock`; không chuyển sang `aws_lc_rs` hay thêm crate `rustls-post-quantum`; không dùng `#![allow(deprecated)]` cấp file/crate; không đổi `-A deprecated` trong lệnh/tool; không sửa dòng khác của `tls.rs`.
+- Tiêu chí xong: `cargo clippy --lib -- -D warnings` sạch với `tls.rs`; `grep -n "allow(deprecated)" rust/src/drivers/tls.rs` ra đúng 2 dòng, mỗi dòng có comment lý do ngay trên.
+
 ## Task backend (go-backend)
 
 ### B2: Lưu và kết nối profile MySQL, MariaDB, SQL Server (R1)
@@ -132,6 +143,7 @@
 | RG-N2-01 | rust-tester | `dispatch` `execute`/`fetch` MySQL | Docker mysql, bảng 25.000 dòng | `execute "SELECT *"` + `fetch` | như test sẵn có `rust/tests/mysql*.rs` (pass nguyên trạng) |
 | RG-N2-02 | rust-tester | `drivers::request` → `supported_by` | connection redis/mongodb | `schemaTree` | vẫn `invalidRequest` "method not supported by driver" (đổi ở branch 3) |
 | RG-N3-01 | rust-tester | `dispatch` `execute` SQL Server | Docker mssql | các test sẵn có `rust/tests/mssql*.rs` | pass nguyên trạng |
+| RG-N12-01 | rust-tester | `tls::install_provider` qua `s3b_init` (`ffi.rs:27`), `sqlserver::open`; `provider()` qua `client_config` | không cần Docker cho `ffi_tls.rs`, `tests/unit/drivers/tls.rs`; Docker mssql cho `mssql_provider.rs` | test sẵn có: `install_provider_twice_does_not_panic`, `init_installs_the_default_crypto_provider`, `init_and_install_provider_can_be_repeated`, `concurrent_init_is_safe`, test `client_config` 6 mode, `mssql_provider.rs` (investigation.md bổ sung #2 mục 6) | pass nguyên trạng; provider mặc định sau `open` có `kx_groups` bằng của `ring` |
 | RG-B2-01 | go-tester | `prepare`/`profileParams` qua `connect` | profile postgres database rỗng | `connect` | `open` nhận `database: "postgres"`, `main.dbs["postgres"]` |
 | RG-B2-02 | go-tester | `dbConnOf` qua `schemaTree` | main sqlite | `schemaTree(profileId, "")` | dùng `main.connId` |
 | RG-B2-03 | go-tester | `open` → `failCall` | native trả `openFailed` cho mysql | `connect` | DBE016 với `database/host/port` |
@@ -145,6 +157,8 @@
 - Test cũ được phép sửa theo plan:
   - `rust/tests/unit/drivers/mysql/actor.rs`, `rust/tests/unit/drivers/sqlserver/actor.rs`: case assert `unsupported` cho `SchemaTree/TableInfo/TableRows/ListDatabases` → đổi theo R1.
   - `rust/tests/unit/dispatch.rs`: case assert `supported_by` của mysql/mariadb/sqlserver → đổi theo R1.
+  - `rust/tests/unit/drivers/mysql/actor.rs:336-341` (`broken_and_unsupported_errors_have_stable_codes`), `rust/tests/unit/drivers/sqlserver/actor.rs:135`: bỏ phần gọi `unsupported()` (N2/N3 đã xoá hàm vì 4 lệnh nay được hỗ trợ); phần `broken()` của MySQL giữ nguyên assert.
+  - `rust/tests/mssql_provider.rs:105` (N12, P-01): chỉ thêm `#[allow(deprecated)]` kèm comment một dòng trên câu `let ring = rustls::crypto::ring::default_provider();` (thuộc tính đặt trên câu `let`, không đặt cấp file); không đổi assert so `kx_groups`. Lý do: clippy chạy `--all-targets` (`rust.md` mục Lệnh) nên test cũng phải sạch.
   - `frontend/src/test/pages/sql/modals/dbProfile/*.test.ts(x)`: case assert chữ `form.description.database` cũ ("Leave empty to use postgres.") → chữ mới có `{{database}}`.
 
 ## Checklist verifier
@@ -153,11 +167,13 @@
 - [ ] Đo `elapsedMs` (so sánh, Docker): `test-env/db-bench.ps1 -Dbs mysql,mariadb,sqlserver -Rows 10000`, ghi kết quả; số đo DB local là mục người dùng đo tay (gộp đợt đo đã hoãn ở sprint-20) với lệnh `test-env/db-bench.ps1 -NoDocker -Dbs mysql,mariadb,sqlserver -Rows 10000`.
 - [ ] Key i18n mới đủ 7 ngôn ngữ, đúng placeholder `{{database}}`.
 - [ ] Binding không đổi.
+- [ ] N12: `s3b-check verify --only rust` không còn lỗi clippy `deprecated` (cả `--all-targets`); `rust/Cargo.toml`, `rust/Cargo.lock` không đổi trong branch; RG-N12-01 (`ffi_tls.rs`, `tests/unit/drivers/tls.rs` không Docker; `mssql_provider.rs` Docker) pass.
 - [ ] `go build`, `go vet`, golangci-lint pass; không còn `*_test.go` tạm.
 
 ## Checklist review
 - [ ] bất biến: Go không chạy SQL/không xử lý dòng; Rust catalog query gom, không truy vấn theo bảng; tên định danh luôn qua `quote_ident`; không log secret.
-- [ ] hành vi cũ phải đọc lại: RG-N2-01, RG-N3-01, RG-B2-01..03, RG-F3-01..02, RG-F4-01..03.
+- [ ] N12: `#[allow(deprecated)]` chỉ ở cấp hàm `install_provider`/`provider` và câu `let` trong `mssql_provider.rs`, mỗi chỗ có comment lý do; không có `allow` cấp file/crate; provider vẫn `ring`.
+- [ ] hành vi cũ phải đọc lại: RG-N2-01, RG-N3-01, RG-N12-01, RG-B2-01..03, RG-F3-01..02, RG-F4-01..03.
 - [ ] rủi ro: thay 7 phép so provider (race #46/#58 không đổi thứ tự lock); SQL Server phiên bẩn khi chạy `TableRows`.
 - [ ] không được đổi: `submodule_query_mng.go`, `common.rs`, `DbTreeRow.tsx`, `DbProfiles.tsx`, `sqlTabStore.ts`.
 

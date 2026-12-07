@@ -6,7 +6,14 @@ import type { DbProfile, Provider, SslMode } from '@/pages/sql/stores/dbProfileS
 export const SSL_MODES: SslMode[] = ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'];
 /** Chế độ TLS cần file CA: chỉ ở các chế độ này backend dùng `caFile`. */
 export const CA_FILE_MODES: SslMode[] = ['verify-ca', 'verify-full'];
-const DEFAULT_PG_PORT = 5432;
+/** Thứ tự hiển thị trong ô chọn loại DB. */
+export const PROVIDERS = ['postgres', 'mysql', 'mariadb', 'sqlserver', 'sqlite'] as const satisfies readonly Provider[];
+export const DEFAULT_PORTS: Record<Exclude<Provider, 'sqlite'>, number> = {
+  postgres: 5432,
+  mysql: 3306,
+  mariadb: 3306,
+  sqlserver: 1433,
+};
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
 
@@ -38,7 +45,7 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
     .object({
       name: required,
       color: text,
-      provider: z.enum(['postgres', 'sqlite']),
+      provider: z.enum(PROVIDERS),
       host: text,
       port: z.union([z.number(), z.string()]),
       database: text,
@@ -75,7 +82,7 @@ export const getDefaultDbProfileForm = (name: string): DbProfileForm => ({
   color: DEFAULT_PROFILE_COLOR,
   provider: 'postgres',
   host: '',
-  port: DEFAULT_PG_PORT,
+  port: DEFAULT_PORTS.postgres,
   database: '',
   username: '',
   password: '',
@@ -93,7 +100,7 @@ export const toFormValues = (profile: DbProfile): DbProfileForm => {
     color: profile.color,
     provider: profile.provider,
     host: config.host ?? '',
-    port: config.port || DEFAULT_PG_PORT,
+    port: config.port || (profile.provider === 'sqlite' ? DEFAULT_PORTS.postgres : DEFAULT_PORTS[profile.provider]),
     database: config.database ?? '',
     username: config.username ?? '',
     password: '',

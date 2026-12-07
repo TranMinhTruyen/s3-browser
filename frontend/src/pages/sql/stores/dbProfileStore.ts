@@ -10,14 +10,29 @@ import type { DbProfileInput, DbProfileOutput } from '@wails/S3Browser/models';
 import { createAppStore } from '@/common/stores/createStore';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 
-export type Provider = 'sqlite' | 'postgres';
+export type Provider = 'sqlite' | 'postgres' | 'mysql' | 'mariadb' | 'sqlserver';
 export type SslMode = 'disable' | 'allow' | 'prefer' | 'require' | 'verify-ca' | 'verify-full';
 
 /** Key i18n (`dbType.*`, `form.dbType.*`) được đặt theo loại DB, không theo id của provider. */
-export const PROVIDER_LABEL_KEY: Record<Provider, 'sqlite' | 'postgresql'> = {
+export const PROVIDER_LABEL_KEY: Record<Provider, 'sqlite' | 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver'> = {
   sqlite: 'sqlite',
   postgres: 'postgresql',
+  mysql: 'mysql',
+  mariadb: 'mariadb',
+  sqlserver: 'sqlserver',
 };
+
+/** Database đăng nhập khi ô database để trống (khớp backend `defaultDatabases`). */
+export const DEFAULT_DATABASE: Record<Provider, string> = {
+  sqlite: '',
+  postgres: 'postgres',
+  mysql: 'information_schema',
+  mariadb: 'information_schema',
+  sqlserver: 'master',
+};
+
+/** Provider có nhiều database trên một server (mọi provider mạng). */
+export const isMultiDatabase = (provider: Provider) => provider !== 'sqlite';
 
 /** Profile kết nối database theo dữ liệu backend lưu (không bao giờ chứa mật khẩu). */
 export type DbProfile = {
@@ -56,8 +71,8 @@ interface DbProfileAction {
 
 const SCOPE = 'dbProfile';
 
-/** Database đăng nhập của profile PostgreSQL: ô database để trống thì dùng `postgres`. */
-export const loginDatabase = (profile: DbProfile) => profile.config.database || 'postgres';
+/** Database đăng nhập của profile nhiều database: ô database để trống thì dùng mặc định của provider. */
+export const loginDatabase = (profile: DbProfile) => profile.config.database || DEFAULT_DATABASE[profile.provider];
 
 let lastProfiles: DbProfileState['dbProfiles'] | null = null;
 let lastNames: Record<string, string> = {};

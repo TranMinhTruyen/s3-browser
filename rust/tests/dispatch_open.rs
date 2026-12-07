@@ -599,8 +599,9 @@ fn table_params(conn: u64) -> Value {
 
 #[test]
 fn schema_methods_are_rejected_on_unsupported_drivers_without_reaching_the_actor() {
-    // PostgreSQL nay hỗ trợ cây/thông tin/dòng table nên không nằm trong vòng lặp này.
-    for driver in NETWORK_DRIVERS.into_iter().filter(|d| *d != "postgres") {
+    // PostgreSQL, MySQL/MariaDB, SQL Server nay hỗ trợ cây/thông tin/dòng table (RG-N2-02: redis,
+    // mongodb vẫn bị chặn).
+    for driver in ["mongodb", "redis"] {
         let stub = Stub::new(driver, Behavior::Reply);
         for (method, params) in [
             ("schemaTree", json!({"connId": stub.conn})),
@@ -648,6 +649,26 @@ fn schema_methods_and_list_databases_reach_the_actor_for_the_postgres_driver() {
     let r = call("listDatabases", json!({"connId": stub.conn}));
     assert_eq!(err_code(&r), "cancelled");
     ok(&stub.close());
+}
+
+#[test]
+fn schema_methods_and_list_databases_reach_the_actor_for_mysql_mariadb_and_sqlserver() {
+    for driver in ["mysql", "mariadb", "sqlserver"] {
+        let stub = Stub::new(driver, Behavior::Reply);
+        let r = call("schemaTree", json!({"connId": stub.conn}));
+        assert_eq!(ok(&r)["schemas"], json!([]), "{driver}");
+        // Stub từ chối các lệnh còn lại bằng `cancelled`: chứng tỏ lệnh đã tới actor.
+        let r = call(
+            "tableInfo",
+            json!({"connId": stub.conn, "schema": "s3b", "table": "t"}),
+        );
+        assert_eq!(err_code(&r), "cancelled", "{driver} tableInfo");
+        let r = call("tableRows", table_params(stub.conn));
+        assert_eq!(err_code(&r), "cancelled", "{driver} tableRows");
+        let r = call("listDatabases", json!({"connId": stub.conn}));
+        assert_eq!(err_code(&r), "cancelled", "{driver} listDatabases");
+        ok(&stub.close());
+    }
 }
 
 #[test]

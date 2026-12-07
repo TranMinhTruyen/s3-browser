@@ -1,6 +1,6 @@
 import { acceptCompletion, autocompletion } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, redo } from '@codemirror/commands';
-import { PostgreSQL, SQLite, type SQLNamespace, StandardSQL, sql } from '@codemirror/lang-sql';
+import { MariaSQL, MSSQL, MySQL, PostgreSQL, SQLite, type SQLNamespace, StandardSQL, sql } from '@codemirror/lang-sql';
 import { bracketMatching, indentOnInput } from '@codemirror/language';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, tooltips } from '@codemirror/view';
@@ -8,7 +8,7 @@ import { memo, type RefObject, useEffect, useMemo, useRef } from 'react';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
 import { sqlEditorTheme } from '@/pages/sql/components/sqlEditor/sqlEditorTheme';
 
-export type SqlDialect = 'postgresql' | 'sqlite' | null;
+export type SqlDialect = 'postgresql' | 'sqlite' | 'mysql' | 'mariadb' | 'mssql' | null;
 
 type SqlEditorProps = {
   /** Được gán `EditorView` khi editor đã mount. */
@@ -26,7 +26,7 @@ type SqlEditorProps = {
   onDocChange?: (doc: string) => void;
 };
 
-const DIALECTS = { postgresql: PostgreSQL, sqlite: SQLite };
+const DIALECTS = { postgresql: PostgreSQL, sqlite: SQLite, mysql: MySQL, mariadb: MariaSQL, mssql: MSSQL };
 const getLanguage = (dialect: SqlDialect, schema?: SQLNamespace) =>
   sql({ dialect: dialect ? DIALECTS[dialect] : StandardSQL, schema });
 

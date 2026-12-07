@@ -1,7 +1,7 @@
 # Plan sprint-21
 
-- Trạng thái: SẴN SÀNG
-- Cập nhật: 2026-12-03
+- Trạng thái: SẴN SÀNG (branch 1–9 và 3b)
+- Cập nhật: 2026-12-04
 
 ## 0. Tóm tắt yêu cầu
 - R1: Nối Go/FE cho 5 DB mạng còn lại (MySQL, MariaDB, SQL Server, MongoDB, Redis; PostgreSQL đã nối ở sprint-20): config theo provider + TLS 6 chế độ + `caFile`, `ConnectDb`, cây mọi database kiểu Navicat (Redis db số), kết quả MongoDB một cột JSON / Redis RESP3, Fetch all/Refresh/Loaded rows, đo `elapsedMs` trang 10.000 dòng với DB local.
@@ -11,6 +11,7 @@
 - R5: Open/Save/Save as/kéo thả file query cho 7 DB (`.sql`; `.js`, `.mongodb`; `.redis`, `.txt`), bộ lọc hộp thoại theo nhóm, tên mặc định theo provider, giữ mọi hành vi file của sprint-20.
 - R6: Tab ERD theo schema (5 DB SQL) bằng `@xyflow/react` 13 + `elkjs` trong Web Worker, dữ liệu một lần gọi Rust.
 - R7: Hint editor theo DB: dialect đúng loại, schema/bảng/view/cột kèm kiểu (một lệnh Rust dùng chung R6, cache FE), MongoDB collection + lệnh, Redis tên lệnh.
+- R8 (thêm 2026-12-04, poll người dùng, ghi ở `logs/checkpoint.md`): nút Connect (PlugZap) ở thanh nút chế độ SQL (`SqlHeaderButtonGroup`, đang `notifyNoBackend`) mở modal kết nối giống S3 (`showConnectModal({mode:'connect'})`): nhập thông tin rồi kết nối ngay; thông tin nhập tay **luôn** lưu thành profile, mật khẩu chỉ lưu khi tick "Save password". Không làm: nút Import profile (FileUp), Export ở menu chuột phải (sprint-22).
 
 ## 1. Hiện trạng và phân tích tác động
 ### 1.1 Hiện trạng đã kiểm trong code
@@ -29,6 +30,7 @@
 - R5: Go lọc `.sql` ở [submodule_sql_file_mng.go:53,77,90-92,187](internal/modules/db/submodule_sql_file_mng.go); `ChooseSqlFiles()` không tham số, `ChooseSqlSavePathInput{FileName}` ([sql_file_input.go:3-6](models/db/sql_file_input.go)); FE `DEFAULT_FILE_NAME = 'query.sql'` ([sqlFile.ts:14](frontend/src/pages/sql/utils/sqlFile.ts)), toast `toast.skippedFiles` ghi ".sql" ([sqlTab.json:42](frontend/src/locales/en/pages/sql/sqlTab.json)); `s3b_file.dll` không ràng buộc đuôi.
 - R6: chưa có mã ERD; `@xyflow/react` 13.0.3 đã cài, chưa ai import; `elkjs` chưa có; không có lệnh Rust lấy cột + PK + FK cả schema; node `schema` của cây không có `data-*` cho menu ([DbTreeRow.tsx:87-88](frontend/src/pages/sql/navbar/DbTreeRow.tsx)). API `@xyflow/react` 13 và `elkjs` worker trên Vite 8/WebView2: chưa xác minh.
 - R7: [SqlEditor.tsx:11,28-30,97-103](frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx) chỉ `postgresql|sqlite`; `@codemirror/lang-sql` 6.10.0 có `MSSQL`, `MySQL`, `MariaSQL`; [SqlTabDetail.tsx:23-24,60-67](frontend/src/pages/sql/components/SqlTabDetail.tsx) `toNamespace` cột luôn `[]`, tên bảng không có schema. `SQLNamespace` nhận `Completion` có `detail` (kiểu cột) và `SQLConfig.defaultSchema` (lang-sql index.d.ts:125-162, điều tra bổ sung #1 mục 7). `@codemirror/lang-javascript`, `lang-json`, `elkjs` chưa cài.
+- R8 (investigation.md "Điều tra bổ sung #2 (2026-12-04): nút Connect SQL", mục 2.1–2.3, gọi tắt **IB2**): nút Connect gọi `notifyNoBackend` ([SqlHeaderButtonGroup.tsx:26](frontend/src/pages/sql/navbar/SqlHeaderButtonGroup.tsx)); `ConnectDb` chỉ nhận `DbProfileRefInput{ProfileId, Database}` ([db_profile_input.go:38-42](models/db/db_profile_input.go)) và `connect` lấy mật khẩu từ `profile.Secret` đã lưu ([submodule_conn_mng.go:140-144,190-240](internal/modules/db/submodule_conn_mng.go)) — không có đường mang mật khẩu nhập tay; `DbProfileModal` chỉ lưu, không connect, không có ô Save password, luôn gửi `secret` ([dbProfileSchema.ts:129](frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts)); `saveDbProfile` trả `boolean`, không trả id ([dbProfileStore.ts:143-154](frontend/src/pages/sql/stores/dbProfileStore.ts)). Mẫu S3: Go probe trước, lỗi thì không lưu, thành công mới `CreateProfile` rồi giữ kết nối theo id mới, secret chỉ lưu khi `SavePassword` ([submodule_connection_mng.go:112-148](internal/modules/bucket/submodule_connection_mng.go)); S3 có thêm chế độ `manualconnect` để nhập secret chưa lưu khi kết nối profile có sẵn ([ConnectModal.tsx:74-80](frontend/src/pages/s3/modals/connect/ConnectModal.tsx)). `ConnectModal` S3 không dùng lại được cho DB (IB2 2.3).
 - Hiện trạng bổ sung (điều tra bổ sung #1): `hold` ([common.rs:321-384](rust/src/drivers/common.rs)) nhả cursor khi có lệnh khác tới connection; MongoDB `authSource` cố định `admin`, `database` rỗng → `admin` ([mongodb/mod.rs:91-120](rust/src/drivers/mongodb/mod.rs)); Redis `database` phải là số ≥ 0 ([redis/mod.rs:69-104](rust/src/drivers/redis/mod.rs)); MySQL/SQL Server chưa có quote định danh, `table_info`; Mongo chưa có `ClientSession`/transaction, ghi theo `_id` khả thi bằng lệnh `insert/update/delete` (`Kind::Write`); `errorCodeMessage` map `invalidRequest`→DBE001 … `tableNotFound`→DBE007, còn lại→DBE008 ([submodule_native_mng.go:224-277](internal/modules/db/submodule_native_mng.go)).
 
 ### 1.2 Bảng tác động (symbol đang có bị sửa)
@@ -38,6 +40,7 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 |---|---|---|---|---|---|---|
 | `Cmd::supported_by`, `route` | rust/src/drivers/mod.rs:76, dispatch.rs:31-63 | hành vi (bật lệnh cho 4 driver, thêm `Cmd` mới) | `request` → FFI `s3b_call` → Go `callNative` | `rust/tests/unit/dispatch.rs`, `rust/tests/dispatch_open.rs` | trung bình | R1, R2, R7 (R6) |
 | actor `SchemaTree/TableInfo/TableRows/ListDatabases` (mysql, sqlserver, mongodb, redis) | actor.rs (mục 1.1) | hành vi (`unsupported` → cài thật) | `drivers::request` → Go `schemaTree`... → handler → `dbObjectSource.ts` | `rust/tests/unit/drivers/{mysql,mongodb,redis,sqlserver}/actor.rs` (đang assert `unsupported`, phải đổi theo plan) | trung bình | R1 |
+| `tls::install_provider`, `tls::provider` | rust/src/drivers/tls.rs:46-57 | chỉ nội bộ (thêm `#[allow(deprecated)]`, P-01) | investigation.md bổ sung #2 mục 5 | bổ sung #2 mục 6 | thấp | R1 (branch 2, N12, RG-N12-01) |
 | SQLite `table_rows` / `hold` | sqlite/actor.rs:119-126, common.rs | hành vi (tuỳ Q8) | `TableRows` → Go `openTableRows`/`fetchRows` → `useTableRows` | `rust/tests/sqlite_cursor.rs`, `rust/tests/unit/drivers/sqlite/actor.rs` | cao (đường đọc dòng) | R3 (B3) |
 | `first_statement` / cắt `MAX_ERROR_SQL` | sqlite/split.rs:40-71 | chỉ nội bộ | `actor::execute` → `ExecuteSql` | `rust/tests/unit/drivers/sqlite/split.rs` | thấp | R3 (Q8) |
 | `profileParams`, `validateConfig`, `prepare` | submodule_conn_mng.go:124; submodule_profile_mng.go:82,126 | hành vi (thêm provider; sqlite bỏ secret) | `connect` → `ConnectDb`; `saveDbProfile` → `Create/UpdateDbProfileById` → `DbProfileModal` | không (Go test tạm) | trung bình | R1, R3 (Q6) |
@@ -52,6 +55,12 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 | `SqlResultPanel` / `DataGrid` | sqlResult/SqlResultPanel.tsx; DataGrid.tsx:98,109 | hành vi (MongoDB JSON; làm tròn estimateSize) | tab SQL, tab Data | `sqlResult/*.test.tsx`, `dataGrid/DataGrid*.test.tsx` | trung bình | R1, R3 |
 | `estimateSize` các list S3 | ConnectionProfiles.tsx:217, BucketListView.tsx:237, ObjectListView.tsx:236, UploadFileList.tsx:178, HistoryModal.tsx:153 | chỉ nội bộ | các page S3 | test cùng tên trong `frontend/src/test/pages/s3/**` | thấp | R3 |
 | `SqlTab`, `openTableTab`, `closeProfileTables`, `serializeTabs`, `restoreTabs` | sqlTabStore.ts:21,302-343,549-601 | hành vi (tab ERD) | `DbProfiles`, `TabStrip`, `useSqlTabPersistence` | `stores/sqlTabStore*.test.ts` | trung bình | R6 |
+| `SqlHeaderButtonGroup` (nút Connect) | SqlHeaderButtonGroup.tsx:26 | hành vi (toast no-backend → mở modal) | IB2 2.3 dòng 1 | `SqlHeaderButtonGroup.test.tsx:40-48` (đổi theo R8), :31-38, :50-91 giữ | thấp | R8 (RG-F18-01) |
+| `DbProfiles.onClickConnect` | DbProfiles.tsx:89-96 | hành vi (profile mạng `hasSecret=false` → mở modal Connect, Q16) | IB2 2.1 dòng 2 | `DbProfiles.test.tsx:155-163,372-379` (chỉ đổi chuẩn bị) | trung bình | R8 (RG-F18-02, RG-F18-03) |
+| `DbProfileModal`, `dbProfileSchema` (`DbProfileForm`, thêm `toConnectDbInput`) | DbProfileModal.tsx:104,223-230,296-303; dbProfileSchema.ts:21-34,115 | hành vi (thêm chế độ connect; tạo/sửa giữ nguyên) | IB2 2.3 dòng 2–3; IB2 2.3 "File ảnh hưởng" | `DbProfileModal.test.tsx`, `dbProfileSchema.test.ts` | trung bình (branch 3 cũng sửa) | R8 (RG-F16-02, RG-F17-01..02) |
+| `dbProfileStore` (thêm `connectWithInput`; `saveDbProfile`/`connectDbProfile` không đổi) | dbProfileStore.ts:143,187 | chỉ thêm | IB2 2.3 dòng 4 | `dbProfileStore.test.ts:201-259,290-405` | thấp | R8 (RG-F16-01) |
+| `submoduleConnMng.connect`, `profileParams` (tách `configParams`, `attach`; hành vi theo profile id giữ nguyên) | submodule_conn_mng.go:121-148,190-240 | chỉ nội bộ | IB2 2.2 | không (Go test tạm) | trung bình (race `mains`) | R8 (RG-B7-01..02) |
+| `create`, `prepare`, `validateConfig`, `seal` (gọi lại, không sửa) | submodule_profile_mng.go:96-210 | không đổi | IB2 2.2 | không (Go test tạm) | thấp | R8 (RG-B7-03) |
 
 ### 1.3 Chọn Go/Rust
 | Chức năng | Lớp | Lý do |
@@ -80,6 +89,9 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 | Q10 | Cú pháp hint MongoDB (R7 viết theo mongosh, app chạy JSON runCommand) | A: gợi ý theo JSON runCommand<br>B: thêm cú pháp mongosh ở Rust và gợi ý theo đó | A | B: Rust dịch `db.<collection>.<method>(...)` sang runCommand; gợi ý collection sau `db.`, method sau `db.<collection>.`; planner quyết phần còn lại (mục 3) |
 | Q11 | Ngôn ngữ editor cho tab MongoDB/Redis | A: thêm `@codemirror/lang-json` tô màu MongoDB, Redis chữ thường<br>B: không thêm thư viện, cả hai chữ thường | A | (bỏ: thay bằng Q12) A (lang-json) mâu thuẫn Q10=B (câu mongosh không phải JSON) |
 | Q12 | Tô màu cú pháp tab MongoDB khi đã nhận cả mongosh (`db.users.find({age: 1})`) lẫn JSON runCommand; Redis chữ thường ở mọi phương án | A: thêm `@codemirror/lang-javascript` (tô đúng cả mongosh và JSON)<br>B: `@codemirror/lang-json` (chỉ JSON đúng, câu mongosh tô sai/đỏ)<br>C: không thêm thư viện, MongoDB chữ thường | A | A: `@codemirror/lang-javascript` cho MongoDB; Redis chữ thường, không tô màu (thay Q11) |
+| Q15 | R8: modal Connect DB có nút "Test connection" như S3 không (backend DB chưa có đường thử rồi đóng, không lưu) | A: không có, chỉ Cancel + Connect<br>B: có, Go mở thử rồi đóng, không lưu profile | A | B (2026-12-04): có Test connection, Go mở thử rồi đóng, không lưu profile |
+| Q16 | R8: profile DB mạng lưu **không** mật khẩu, lần sau bấm Connect trong danh sách profile | A: mở modal Connect điền sẵn profile để nhập mật khẩu (như S3 `manualconnect`), không tạo profile mới<br>B: giữ như hiện nay: kết nối bằng mật khẩu rỗng, DB cần mật khẩu thì báo DBE016; muốn lưu mật khẩu thì sửa profile | A | A (2026-12-04): mở modal Connect điền sẵn, không tạo profile mới, tick Save password thì lưu luôn |
+| Q17 | R8: ô "Save password" khi mở modal Connect | A: không tick sẵn (mật khẩu chỉ lưu khi người dùng chủ động tick)<br>B: tick sẵn (giống tạo profile hiện nay luôn lưu mật khẩu) | A | A (2026-12-04) |
 
 ## 3. Quyết định kỹ thuật
 
@@ -120,6 +132,14 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 - R6: dữ liệu ERD dùng `GetSchemaMetadata` với `schema` (không thêm lệnh); bảng ngoài schema được FK tham chiếu vẽ thành node "ghost" viền nét đứt; một edge cho mỗi cặp cột FK (`smoothstep`, mũi tên tới cột được tham chiếu); kích thước node cố định theo rem (16rem, header 2rem, hàng 1.5rem) để ELK tính trước khi vẽ, đổi cỡ giao diện thì xếp lại; `elkjs` qua `elkjs/lib/elk-api` + `elk-worker.min.js?url` (worker cổ điển, không đổi `vite.config.ts`); nút zoom/fit tự làm bằng `ActionIcon` + tooltip i18n thay `<Controls>` mặc định (nhãn tiếng Anh cố định); `@xyflow/react/style.css` import trong chunk lazy; `forceColorMode` theo `useComputedColorScheme` — căn cứ: reactflow.dev migrate-to-v13 (đã tra 2026-12-03), README kieler/elkjs (investigation bổ sung #1 mục 11).
 - R6 menu: "View ERD" ở node schema (SQLite, PostgreSQL, SQL Server) và node database đã mở của MySQL/MariaDB; MongoDB/Redis không có — căn cứ: investigation 10 #19, #20.
 - R4 làm cuối bởi `react-frontend` (như sprint-15), ảnh SQL chụp trên SQLite demo do script tạo (không cần Docker) — căn cứ: Q1, memory sprint-15.
+- P-01 (N12): rustls 0.23.48 deprecate `rustls::crypto::ring::default_provider` ("no support for post-quantum algorithms"); giữ provider `ring` và gắn `#[allow(deprecated)]` cấp hàm kèm comment ở `tls.rs` (2 hàm) và câu `let` ở `tests/mssql_provider.rs:105`. Không chuyển `aws_lc_rs` (thêm dependency build C `aws-lc-sys`, phải đồng bộ feature `tokio-rustls`/`mysql_async`/`tiberius`/`mongodb`, đổi hành vi TLS: ngoài phạm vi đã duyệt); feature `ring` không có hàm dựng provider thay thế không deprecated (`Ring`, `SUPPORTED_SIG_ALGS` private) — căn cứ: investigation.md bổ sung #2 mục 2-3, rustls nội bộ cũng gọi dưới `#[allow(deprecated)]`, `rust.md` mục Lệnh (clippy `--all-targets -D warnings`).
+- R8 thứ tự lưu/kết nối (IB2 Q-C2): theo đúng mẫu S3 `connectAction` (submodule_connection_mng.go:112-148): Go `validateConfig` → mở kết nối bằng thông tin nhập (mật khẩu lấy từ input, không từ DB app) → lỗi thì trả lỗi kết nối cũ (DBE016...), **không** lưu, modal giữ mở để sửa → thành công mới tạo profile (secret chỉ `seal` khi `savePassword`, không thì NULL) rồi giữ kết nối theo id mới; tạo profile lỗi thì đóng kết nối vừa mở và trả lỗi tạo profile. "Luôn lưu" hiểu là mọi lần Connect thành công đều tạo profile, không có tuỳ chọn bỏ lưu — căn cứ: yêu cầu "giống S3", tránh sinh profile rác mỗi lần gõ sai.
+- R8 đường mang mật khẩu nhập tay (IB2 Q-C1, Q-C3; Q15=B, Q16=A): thêm hai method Go `ConnectDbWithInput` và `TestDbConnection` cùng nhận `ConnectDbInput{Profile DbProfileInput, SavePassword}` (§4.2.5); `Profile.Id` rỗng = thông tin mới (tạo profile sau khi mở được), có id = profile đã lưu (Q16: Go dùng config đã lưu, chỉ lấy mật khẩu nhập, tick Save password thì chỉ cập nhật cột secret); trả profile để FE có id (không đổi `saveDbProfile`/`ConnectDb`); `ConnectDb` theo profile id giữ nguyên. Logic đặt ở `submoduleProfileMng` (đã giữ `conns`), `connMng` chỉ tách `configParams`/`attach` để dùng chung.
+- R8 Q16 phạm vi: chỉ Connect từ danh sách (`DbProfiles.onClickConnect`: double click, menu, nút item) mở modal khi profile mạng `hasSecret=false`; tự kết nối ở `SqlTabDetail`/`useSqlRunner` giữ nguyên `ConnectDb` — căn cứ: câu trả lời Q16 ghi "từ danh sách". Modal connect-profile khoá mọi ô trừ Password/Save password — căn cứ: Q16 "điền sẵn profile để nhập mật khẩu, không tạo profile mới".
+- R8 Test connection thành công: FE toast key mới `toast.testSucceeded` (không thêm message code Go) — căn cứ: S3 không có message thành công riêng ở Go cho thao tác này, CLAUDE.md §2. Mật khẩu không lưu chỉ nằm trong `mainConn.params` (RAM), đủ cho `OpenDatabase`/tab mở lại (IB2 2.2 dòng `mainConn.params`) — căn cứ: mẫu S3, CLAUDE.md §2 (không đổi chữ ký cũ có 6 nơi dùng `DbProfileRefInput`).
+- R8 modal (IB2 Q-C4, Q-C5, Q-C6): dùng lại `DbProfileModal` thêm chế độ `connect` (đã có đủ ô theo 7 provider, SQLite file, TLS, CA, tên mặc định `Connection No.<uuid>` và kiểm tên trùng V000013), không dựng modal mới; chế độ connect: tiêu đề mới, ô "Save password" (key mới `form.label.savePassword` = "Save password", chỉ hiện với provider mạng, bỏ tick sẵn theo Q17), nút Test connection + nút submit `common:button.connect`; SQLite connect bằng file, không có ô Save password. Chế độ tạo/sửa giữ nguyên (không có ô Save password) — căn cứ: yêu cầu chỉ nói nút Connect, CLAUDE.md §2.
+- R8 sau khi kết nối thành công: đóng modal, toast `sqlNavbar:toast.connected` như Connect trong danh sách (DbProfiles.tsx:93); không tự mở cây (Connect trong danh sách cũng không) — căn cứ: IB2 2.1.
+- R8 branch `SP-21/sql_connect_modal` đặt **3b** (ngay sau `mongo_redis_connect`, trước `table_data_commit`): cùng sửa `DbProfileModal`/`dbProfileSchema`/`dbProfileStore`/`dbProfileModal.json` với branch 2 (đã commit 5543b32) và 3, cần `Provider` 7 giá trị để ẩn/hiện Save password; branch 4–9 không chạm các file này (IB2 2.6). Giữ số 4–9 cũ để không đổi tham chiếu "(branch N)" trong plan.
 - Đo hiệu năng: trang 10.000 dòng 5 DB mạng (R1) và B3 do verifier đo bằng Docker (`test-env/db-bench.ps1`); số đo DB cài trên host là mục người dùng đo tay, gộp đợt đo đã hoãn của sprint-20 — căn cứ: mục đầu của phần này.
 
 ## 4. Hợp đồng giữa các lớp
@@ -282,6 +302,36 @@ type RedisCommandDoc struct { Name string `json:"name"`; Syntax string `json:"sy
 - Chạy trên connection cây (`dbConnOf`), timeout `metaTimeout`; lỗi: DBE014 (chưa kết nối), DBE017 (database chưa mở), DBE015 (quá hạn), mã Rust khác qua `failCall`.
 - Không có event mới trong sprint.
 
+#### 4.2.5 `ConnectDbWithInput`, `TestDbConnection` (branch 3b, R8)
+```go
+// models/db/db_profile_input.go; models/alias.go: ConnectDbInput = db.ConnectDbInput
+// ConnectDbInput là dữ liệu của modal Connect trong chế độ SQL.
+type ConnectDbInput struct {
+    // Profile.Id rỗng: thông tin mới, tạo hồ sơ sau khi kết nối được. Profile.Id có: hồ sơ đã lưu, chỉ dùng Profile.Secret.
+    Profile      DbProfileInput `json:"profile"`
+    // SavePassword lưu Profile.Secret (chỉ provider mạng, Secret khác rỗng). TestDbConnection bỏ qua.
+    SavePassword bool           `json:"savePassword"`
+}
+
+func (h *DbHandler) ConnectDbWithInput(ctx context.Context, input models.ConnectDbInput) models.Output[models.DbProfileOutput]
+func (h *DbHandler) TestDbConnection(ctx context.Context, input models.ConnectDbInput) models.Output[bool]
+```
+- TS: `ConnectDbWithInput`, `TestDbConnection` trong `@wails/S3Browser/internal/handlers/dbhandler`; class `ConnectDbInput` trong `@wails/S3Browser/models`.
+- Request mẫu: `{"profile":{"name":"Connection No.1","color":"#e7f5ff","provider":"postgres","config":{"host":"localhost","port":5432,"database":"","username":"app","sslMode":"prefer","caFile":""},"secret":"pw"},"savePassword":false}`; có id: `{"profile":{"id":"<uuid>","name":"Local","provider":"postgres","config":<config đã lưu>,"secret":"pw"},"savePassword":true}`.
+- Response `ConnectDbWithInput`: `Body` = `DbProfileOutput` của hồ sơ đã tạo/đã lưu (`hasSecret` theo kết quả lưu). `TestDbConnection`: `Body=true`.
+
+| Nhánh | `ConnectDbWithInput` | `TestDbConnection` |
+|---|---|---|
+| Id rỗng, config sai (`validateConfig`) | DBE010 `{name}`, không mở | như cột trái |
+| Id có, không tải được hồ sơ / đọc config / giải mã | DBE012; provider không hỗ trợ DBE001 | như cột trái |
+| Id có, hồ sơ đã kết nối | `Body` = hồ sơ, không mở thêm | vẫn mở thử riêng rồi đóng |
+| Mở kết nối lỗi | `failCall`: DBE016 `{database,host,port}` (mạng), lỗi SQLite như `ConnectDb`, DBE015 quá hạn; không ghi DB app | như cột trái |
+| Huỷ (ctx) | `Result=false` im lặng; đã mở thì đóng | như cột trái |
+| Mở được, Id rỗng | tạo hồ sơ (`secret` = mật khẩu khi `savePassword`, không thì NULL) → giữ kết nối theo id mới; tạo lỗi → đóng kết nối, DBE010 | đóng kết nối, `Body=true`, không ghi DB app |
+| Mở được, Id có | `savePassword` + secret khác rỗng + provider mạng → cập nhật cột secret (lỗi → đóng, DBE010); giữ kết nối | như ô trên |
+
+- Mật khẩu dùng để mở: Id rỗng → `profile.secret`; Id có → `profile.secret` nếu khác rỗng, không thì secret đã lưu. SQLite bỏ qua secret và `savePassword`. Timeout `metaTimeout`. Không có message code, event mới.
+
 ### 4.3 Message code mới (branch 4)
 | Mã | Loại | Nội dung en | Params |
 |---|---|---|---|
@@ -315,6 +365,12 @@ type RedisCommandDoc struct { Name string `json:"name"`; Syntax string `json:"sy
 | R6 (8) | `pages/sql/sqlTab.json` | `erd.loading` / `erd.loadError` / `erd.layoutError` / `erd.empty` | Loading diagram… / Cannot read the schema. / Cannot arrange the diagram. / No tables in this schema. | — |
 | R6 (8) | `pages/sql/sqlTab.json` | `erd.refresh` / `erd.fitView` / `erd.zoomIn` / `erd.zoomOut` | Refresh / Fit view / Zoom in / Zoom out | — |
 | R6 (8) | `pages/sql/sqlTab.json` | `erd.primaryKey` / `erd.foreignKey` | PK / FK | — |
+| R8 (3b) | `pages/sql/modals/dbProfileModal.json` | `title.connect` | Connect to database | — |
+| R8 (3b) | `pages/sql/modals/dbProfileModal.json` | `form.label.savePassword` | Save password | — |
+| R8 (3b) | `pages/sql/modals/dbProfileModal.json` | `form.button.testConnection` | Test connection | — |
+| R8 (3b) | `pages/sql/modals/dbProfileModal.json` | `toast.testSucceeded` | Connection test succeeded. | — |
+
+R8 dùng lại `common:button.connect` (nút Connect) và `sqlNavbar:toast.connected` (toast sau khi kết nối).
 
 R7 không có key mới (lỗi nạp hint không hiện chữ; danh sách lệnh Redis tiếng Anh như server trả).
 
@@ -327,8 +383,9 @@ Thứ tự bắt buộc (Q2=A): branch sau chỉ tách từ `origin/SP-21/releas
 | # | Branch | Yêu cầu | Task | RG | File plan | Phụ thuộc / dùng code của |
 |---|---|---|---|---|---|---|
 | 1 | SP-21/known_issues_low | R3 | N1, B1, F1, F2 | RG-N1-01..05, RG-B1-01..05, RG-F1-01..03, RG-F2-01 | [plan/known_issues_low.md](plan/known_issues_low.md) | — (đi trước vì cùng sửa `submodule_conn_mng.go`, `dbTreeStore.ts`, `sqlite/actor.rs` với R1/R2) |
-| 2 | SP-21/mysql_mssql_connect | R1 | N2, N3, B2, F3, F4 | RG-N2-01..02, RG-N3-01, RG-B2-01..03, RG-F3-01..02, RG-F4-01..03 | [plan/mysql_mssql_connect.md](plan/mysql_mssql_connect.md) | merge #1 |
+| 2 | SP-21/mysql_mssql_connect | R1 | N2, N3, N12, B2, F3, F4 | RG-N2-01..02, RG-N3-01, RG-N12-01, RG-B2-01..03, RG-F3-01..02, RG-F4-01..03 | [plan/mysql_mssql_connect.md](plan/mysql_mssql_connect.md) | merge #1 |
 | 3 | SP-21/mongo_redis_connect | R1 | N4, B3, F5, F6, F7 | RG-N4-01..02, RG-B3-01, RG-F5-01, RG-F6-01..03, RG-F7-01..02 | [plan/mongo_redis_connect.md](plan/mongo_redis_connect.md) | merge #2 (`multiDatabase`, `PROVIDERS`, `FLAT_PROVIDERS`) |
+| 3b | SP-21/sql_connect_modal | R8 | B7, F16, F17, F18 | RG-B7-01..03, RG-F16-01..02, RG-F17-01..02, RG-F18-01..03 | [plan/sql_connect_modal.md](plan/sql_connect_modal.md) | merge #3 (`Provider` 7 giá trị, `validateConfig` mongodb/redis, `DbProfileModal` sau branch 3) |
 | 4 | SP-21/table_data_commit | R2 | N5, N6, N7, B4, F8, F9 | RG-N5-01..02, RG-N6-01..02, RG-N7-01, RG-B4-01..02, RG-F8-01..02, RG-F9-01 | [plan/table_data_commit.md](plan/table_data_commit.md) | merge #3 (`table_info` MySQL/SQL Server, `JsonDocumentList`) |
 | 5 | SP-21/query_file_types | R5 | B5, F10 | RG-B5-01..02, RG-F10-01..03 | [plan/query_file_types.md](plan/query_file_types.md) | merge #4 (`Provider` 7 giá trị) |
 | 6 | SP-21/mongo_shell_syntax | R7 (Q10) | N8 | RG-N8-01..02 | [plan/mongo_shell_syntax.md](plan/mongo_shell_syntax.md) | merge #5 |
@@ -336,7 +393,7 @@ Thứ tự bắt buộc (Q2=A): branch sau chỉ tách từ `origin/SP-21/releas
 | 8 | SP-21/erd_view | R6 | F13, F14, F15 | RG-F15-01..04 | [plan/erd_view.md](plan/erd_view.md) | merge #7 (`schemaMetadata`, `GetSchemaMetadata`, `loadSchemaMetadata`) |
 | 9 | SP-21/sql_mode_docs | R4 | D1, D2, D3, D4 | RG-D1-01, RG-D2-01 | [plan/sql_mode_docs.md](plan/sql_mode_docs.md) | merge #8 (tài liệu mô tả UI cuối) |
 
-Tổng: 36 task (N 11, B 6, F 15, D 4), 65 kịch bản RG.
+Tổng: 41 task (N 12, B 7, F 18, D 4), 76 kịch bản RG.
 
 ## 6. Thứ tự thực hiện (tuần tự, xong branch này mới sang branch sau)
 Với từng branch theo bảng mục 5: tách branch từ `origin/SP-21/release` (git-flow) → task N → rust-tester (Docker `S3B_REQUIRE_DB=1` khi branch có test DB mạng) → task B → `go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts` → go-tester (test tạm, xoá sau khi chạy) → task F (branch 9: task D) → react-tester → verifier → code-reviewer → commit, push, PR vào `SP-21/release` (git-flow) → **chờ người dùng merge PR** → branch kế tiếp. Branch không có task của một lớp thì bỏ bước của lớp đó.
@@ -356,6 +413,10 @@ Với từng branch theo bảng mục 5: tách branch từ `origin/SP-21/release
 | 10 | Virtualize chiều cao động `JsonDocumentList` nhảy cuộn | medium | `measureElement` + overscan; test 3 cỡ ở branch 3 |
 | 11 | Ảnh tài liệu lệch UI nếu branch trước đổi nhãn sau khi viết | low | R4 làm cuối, nhãn chép từ locale của chính branch 9 |
 | 12 | Dependency mới `@codemirror/lang-javascript` (Q12=A): lệch bản `@codemirror/state`/`view` sinh hai bản state (lỗi `Unrecognized extension value`) hoặc phình bundle chính | low | F12 bước 4 cài bản 6 tương thích, kiểm `bun.lock` chỉ một bản `@codemirror/state`/`view`; verifier kiểm package nằm trong chunk lazy của `SqlWorkspace` (checklist branch 7) |
+| 14 | R8 sửa lại `DbProfileModal`/`dbProfileSchema`/`dbProfileStore` ngay sau branch 3 (cùng file, test `DbProfileModal.test.tsx` ≈55 case); thêm branch thứ 10 làm sprint dài hơn | medium | Branch 3b tách sau khi #3 merge (Q2=A), chế độ tạo/sửa không đổi và có RG riêng; R8 có thể chuyển sprint-22 nếu người dùng dừng sprint sớm |
+| 15 | Q16: profile mạng không cần mật khẩu (Redis/MongoDB không auth, PostgreSQL trust) lưu không secret nên mỗi lần Connect từ danh sách đều mở modal Connect | low | Modal cho Connect với mật khẩu trống (ô Password không bắt buộc); ghi vào report để người dùng xem lại sau test tay |
+| 16 | Modal bị đóng sau khi Go đã tạo profile nhưng trước khi FE nhận kết quả | low | Go kiểm huỷ ngay sau `open` (đóng kết nối, không tạo); FE thấy signal huỷ thì `loadDbProfiles` để danh sách khớp DB app |
+| 13 | rustls bản sau có thể bỏ hẳn `ring::default_provider` (sau deprecated 0.23.48); TLS chưa có nhóm trao đổi khoá hậu lượng tử | low | N12 chỉ gỡ cảnh báo; khi bump rustls lớn thì mở việc chuyển `aws_lc_rs` (cần người dùng duyệt dependency) |
 
 ## 8. Tiêu chí hoàn thành sprint
 - [ ] Unit test FE đạt Branches (C1) và Lines ≥ 95% cho từng file đã đổi; mọi `RG` pass; test hồi quy Go (tạm) và `cargo test` (Docker `S3B_REQUIRE_DB=1`, 0 skip) qua.
@@ -365,6 +426,7 @@ Với từng branch theo bảng mục 5: tách branch từ `origin/SP-21/release
 - [ ] R4: README, user guide + PDF, ARCHITECTURE có phần SQL đủ 7 ngôn ngữ, ảnh có ghi chú.
 - [ ] R5: Open/Save as/kéo thả `.sql`, `.js`, `.mongodb`, `.redis`, `.txt`; bộ lọc và tên mặc định theo provider; hành vi file sprint-20 giữ nguyên.
 - [ ] R6: "View ERD" vẽ bảng + FK (nhiều cột, tự tham chiếu, khác schema) cho 5 DB SQL; tải lazy; số đo 200 bảng có trong report.
+- [ ] R8: nút Connect chế độ SQL mở modal Connect; Test connection không lưu; Connect thành công tạo profile đang kết nối, mật khẩu chỉ lưu khi tick Save password (bỏ tick sẵn); Connect từ danh sách profile mạng chưa lưu mật khẩu mở modal điền sẵn để nhập mật khẩu; Create/Edit profile như cũ.
 - [ ] R7: gợi ý theo dialect + schema/bảng/cột kèm kiểu; MongoDB collection/method (mongosh chạy được); Redis lệnh + cú pháp; nạp lại sau Refresh/DDL; lỗi nạp không toast.
 
 ## 9. Lệch `CLAUDE.md` / `docs/conventions/` cần người dùng cập nhật
@@ -376,3 +438,6 @@ Với từng branch theo bảng mục 5: tách branch từ `origin/SP-21/release
 - 2026-12-03: tạo plan Pha 1 (CHỜ TRẢ LỜI Q1–Q11).
 - 2026-12-03: áp trả lời Q1–Q11 (Q11 mâu thuẫn Q10 → thêm Q12); Pha 2: thêm mục 3 (quyết định mới), 4–9, 9 file `plan/<slug>.md` (N1–N11, B1–B6, F1–F15, D1–D4, 65 RG). Trạng thái chờ Q12 (chỉ F12 bước 4).
 - 2026-12-03: áp trả lời Q12=A (thay Q11): MongoDB dùng `@codemirror/lang-javascript`, Redis chữ thường. Sửa: bảng câu hỏi (Q11 bỏ, Q12), mục 5 branch 7, mục 6, rủi ro #12; `plan/sql_editor_hints.md` F12 (bước 4, Phụ thuộc), dòng câu trả lời liên quan. Trạng thái SẴN SÀNG.
+- 2026-12-04: P-01 (rust-native báo, log `logs/mysql_mssql_connect/001-rust-native.md`; investigation bổ sung #2): thêm N12 + RG-N12-01 vào `plan/mysql_mssql_connect.md` (task, test được phép sửa `mssql_provider.rs:105` và 2 test `unsupported`, checklist); mục 1.2, 3, 5, 7. Tự quyết hướng (a) `#[allow(deprecated)]`, không poll.
+- 2026-12-04: thêm R8 (nút Connect chế độ SQL mở modal kết nối, poll người dùng; investigation "Điều tra bổ sung #2" nút Connect): mục 0, 1.1, 1.2 (4 dòng R8), Q15–Q17, mục 3 (5 quyết định R8: thứ tự lưu/kết nối, method Go mới, dùng lại `DbProfileModal`, sau kết nối, vị trí branch 3b), mục 5 (dòng 3b chờ Pha 2), rủi ro #14. Chờ Q15–Q17 rồi mới viết `plan/sql_connect_modal.md`, hợp đồng §4.2.5, §4.4 R8.
+- 2026-12-04: áp Q15=B, Q16=A, Q17=A (R8): trạng thái SẴN SÀNG; mục 1.2 (dòng R8 cấp RG, thêm `DbProfiles.onClickConnect`, tách `create`/`prepare` không sửa), mục 2, mục 3 (2 method Go, phạm vi Q16, toast test), §4.2.5 mới, §4.4 nhóm R8 (4 key), mục 5 dòng 3b (B7, F16–F18, 10 RG) và tổng, rủi ro #15–#16, mục 8 tiêu chí R8; tạo `plan/sql_connect_modal.md`.

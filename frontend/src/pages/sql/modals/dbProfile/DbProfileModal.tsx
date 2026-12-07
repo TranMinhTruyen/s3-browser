@@ -13,7 +13,6 @@ import ActionIcon from '@/components/buttons/ActionIcon';
 import Button from '@/components/buttons/Button';
 import CloseButton from '@/components/buttons/CloseButton';
 import FieldInput from '@/components/inputs/FieldInput';
-import SegmentedControl from '@/components/inputs/SegmentedControl';
 import SelectInput from '@/components/inputs/SelectInput';
 import SwitchInput from '@/components/inputs/SwitchInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
@@ -22,12 +21,22 @@ import {
   CA_FILE_MODES,
   createDbProfileSchema,
   type DbProfileForm,
+  DEFAULT_PORTS,
   getDefaultDbProfileForm,
+  PROVIDERS,
   SSL_MODES,
   toDbProfileInput,
   toFormValues,
 } from '@/pages/sql/modals/dbProfile/dbProfileSchema';
-import { type DbProfile, PROVIDER_LABEL_KEY, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import {
+  type DbProfile,
+  DEFAULT_DATABASE,
+  PROVIDER_LABEL_KEY,
+  type Provider,
+  useDbProfileStore,
+} from '@/pages/sql/stores/dbProfileStore';
+
+const DEFAULT_PORT_LIST: number[] = Object.values(DEFAULT_PORTS);
 
 type DbProfileModalProps = {
   /** Profile cần chỉnh sửa; nếu không có thì modal tạo profile mới. */
@@ -67,13 +76,23 @@ export default createMantineModal<DbProfileModalProps, false>(
     const provider = form.useWatchValue('provider');
     const sslMode = form.useWatchValue('sslMode');
 
-    form.watch('provider', () => form.clearErrors()); // errors of the other DB type no longer apply
+    form.watch('provider', ({ previousValue, value }) => {
+      form.clearErrors(); // errors of the other DB type no longer apply
+      const previous = previousValue as Provider;
+      const next = value as Provider;
+      if (next === 'sqlite') return;
+      // Đổi cổng mặc định của loại DB cũ sang loại mới; cổng người dùng đã gõ thì giữ nguyên.
+      const port = form.getValues().port;
+      // Loại cũ là SQLite: form mang cổng ẩn (của loại trước đó), nên coi cổng mặc định của loại mạng nào cũng là chưa gõ.
+      const isDefaultPort =
+        previous === 'sqlite' ? DEFAULT_PORT_LIST.includes(port as number) : port === DEFAULT_PORTS[previous];
+      if (port === '' || isDefaultPort) {
+        form.setFieldValue('port', DEFAULT_PORTS[next]);
+      }
+    });
 
     const providerOptions = useMemo(
-      () => [
-        { value: 'postgres', label: t(`form.dbType.${PROVIDER_LABEL_KEY.postgres}`) },
-        { value: 'sqlite', label: t(`form.dbType.${PROVIDER_LABEL_KEY.sqlite}`) },
-      ],
+      () => PROVIDERS.map(value => ({ value, label: t(`form.dbType.${PROVIDER_LABEL_KEY[value]}`) })),
       [t]
     );
 
@@ -134,9 +153,10 @@ export default createMantineModal<DbProfileModalProps, false>(
                     </Text>
                   )}
 
-                  <SegmentedControl
+                  <SelectInput
                     data={providerOptions}
-                    aria-label={t('form.label.dbType')}
+                    label={t('form.label.dbType')}
+                    allowDeselect={false}
                     disabled={locked}
                     key={form.key('provider')}
                     {...form.getInputProps('provider')}
@@ -159,7 +179,7 @@ export default createMantineModal<DbProfileModalProps, false>(
                     {...form.getInputProps('color')}
                   />
 
-                  {provider === 'postgres' ? (
+                  {provider !== 'sqlite' ? (
                     <>
                       <FieldInput
                         type="text"
@@ -186,7 +206,7 @@ export default createMantineModal<DbProfileModalProps, false>(
                         type="text"
                         label={t('form.label.database')}
                         placeholder={t('form.label.database')}
-                        description={t('form.description.database')}
+                        description={t('form.description.database', { database: DEFAULT_DATABASE[provider] })}
                         key={form.key('database')}
                         {...form.getInputProps('database')}
                       />

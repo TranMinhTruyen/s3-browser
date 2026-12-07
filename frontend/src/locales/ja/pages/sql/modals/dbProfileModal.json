@@ -22,7 +22,7 @@
       "readOnly": "変更は拒否されるため、ファイルは変更されません。",
       "disconnectToEdit": "ファイルパス、読み取り専用、データベースの種類を編集するには、接続を切断してください。",
       "keepPassword": "空のままにすると保存済みのパスワードを保持します。",
-      "database": "サインインに使用するデータベースで、接続時に開かれます。空のままにすると postgres を使用します。",
+      "database": "サインインに使用するデータベースで、接続時に開かれます。空のままにすると {{database}} を使用します。",
       "caFile": "空のままにすると Windows の証明書ストアを使用します。"
     },
     "sslMode": {
@@ -42,6 +42,9 @@
     },
     "dbType": {
       "postgresql": "PostgreSQL",
+      "mysql": "MySQL",
+      "mariadb": "MariaDB",
+      "sqlserver": "SQL Server",
       "sqlite": "SQLite"
     }
   },

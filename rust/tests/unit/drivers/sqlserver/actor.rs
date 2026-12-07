@@ -128,15 +128,6 @@ async fn drive_stops_waiting_when_the_cancel_arrives_later() {
     assert!(stale.load(Ordering::Acquire));
 }
 
-// ---- helper nhỏ ----
-
-#[test]
-fn schema_methods_are_invalid_request() {
-    let e = unsupported();
-    assert_eq!(e.code, INVALID_REQUEST);
-    assert_eq!(e.message, "method not supported by driver");
-}
-
 // ---- Held ----
 
 #[tokio::test]

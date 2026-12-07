@@ -31,6 +31,9 @@
   },
   "dbType": {
     "postgresql": "PostgreSQL",
+    "mysql": "MySQL",
+    "mariadb": "MariaDB",
+    "sqlserver": "SQL Server",
     "sqlite": "SQLite"
   },
   "toast": {

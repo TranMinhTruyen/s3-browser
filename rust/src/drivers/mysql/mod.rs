@@ -24,6 +24,8 @@
 
 /// Vòng lặp actor, chạy câu SQL, cursor.
 mod actor;
+/// Catalog: database, cây đối tượng, cấu trúc table.
+mod schema;
 /// Đổi cột và ô sang tên kiểu/chuỗi hiển thị.
 mod value;
 

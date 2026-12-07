@@ -2,7 +2,7 @@ import type { TreeNodeData } from '@mantine/core';
 import { CloseDatabase, OpenDatabase } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { createAppStore } from '@/common/stores/createStore';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
-import { type DbProfile, loginDatabase, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import { type DbProfile, loginDatabase, type Provider, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import {
   buildDatabaseNodes,
   buildTreeNodes,
@@ -14,15 +14,16 @@ import {
   loadSchemas,
 } from '@/pages/sql/utils/dbObjectSource';
 
-/** Một database của profile PostgreSQL đã mở: `loading` trong lúc mở và tải schema, `ready` khi đã có schema. */
+/** Một database của profile nhiều database đã mở: `loading` trong lúc mở và tải schema, `ready` khi đã có schema. */
 type DbDatabase = { status: 'loading' | 'ready'; schemas: DbSchema[]; tableNames: string[] };
 
 /**
  * Cây đối tượng của một profile. `nodes` rỗng cho đến khi `ready`; `tableNames` cung cấp dữ liệu gợi ý SQL của SQLite.
- * PostgreSQL: `databases` là mọi database trên server, `dbs` là các database đã mở (kèm schema và `tableNames` riêng).
+ * DB nhiều database: `databases` là mọi database trên server, `dbs` là các database đã mở (kèm schema và `tableNames` riêng).
  */
 type DbTree = {
   status: 'loading' | 'ready' | 'error';
+  provider: Provider;
   nodes: TreeNodeData[];
   tableNames: string[];
   databases: string[];
@@ -48,7 +49,7 @@ interface DbTreeAction {
   toggleProfile: (profileId: string) => void;
   toggleNode: (value: string) => void;
   selectNode: (value: string) => void;
-  /** Mở một database của profile PostgreSQL và tải schema của nó. Trả về true nếu database đã ở trạng thái sẵn sàng. */
+  /** Mở một database của profile nhiều database và tải schema của nó. Trả về true nếu database đã ở trạng thái sẵn sàng. */
   openDatabase: (profileId: string, database: string) => Promise<boolean>;
   /** Đóng database: backend đóng kết nối và con trỏ của nó, cây thu lại. Trả về false nếu backend từ chối. */
   closeDatabase: (profileId: string, database: string) => Promise<boolean>;
@@ -75,10 +76,10 @@ const abortProfileLoads = (profileId: string) => {
   }
 };
 
-/** Dựng lại các node của cây PostgreSQL từ danh sách database và các database đã mở. */
+/** Dựng lại các node của cây nhiều database từ danh sách database và các database đã mở. */
 const rebuild = (state: DbTreeState, profileId: string) => {
   const tree = state.trees[profileId];
-  if (tree) tree.nodes = buildDatabaseNodes(profileId, tree.databases, tree.dbs);
+  if (tree) tree.nodes = buildDatabaseNodes(profileId, tree.databases, tree.dbs, tree.provider);
 };
 
 /** Cây đối tượng của các profile database đã kết nối (state Accordion, node đã tải, node mở rộng và node được chọn). */
@@ -138,6 +139,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
           for (const node of nodes) state.expanded[node.value] ??= true;
           state.trees[profileId] = {
             status: schemas ? 'ready' : 'error',
+            provider: profile.provider,
             nodes,
             tableNames: schemas ? listTableNames(schemas) : [],
             databases: [],
@@ -183,10 +185,11 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
   };
 
   /** Cây đang tải, giữ danh sách database và các database đã mở của lần trước. */
-  const loadingTree = (profileId: string): DbTree => {
+  const loadingTree = (profileId: string, provider: Provider): DbTree => {
     const previous = get().trees[profileId];
     return {
       status: 'loading',
+      provider,
       nodes: [],
       tableNames: [],
       databases: previous?.databases ?? [],
@@ -206,7 +209,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
 
       const current = get().trees[profileId];
       const needsLoad = !current || (retryOnError === true && current.status === 'error');
-      const loading = needsLoad ? loadingTree(profileId) : null;
+      const loading = needsLoad ? loadingTree(profileId, profile.provider) : null;
       set(
         state => {
           state.opened[profileId] = true;
@@ -224,7 +227,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
       const profile = useDbProfileStore.getState().getDbProfileById(profileId);
       if (!profile?.isConnected) return;
       loads.get(profileId)?.abort();
-      const loading = loadingTree(profileId);
+      const loading = loadingTree(profileId, profile.provider);
       set(
         state => {
           state.trees[profileId] = loading;

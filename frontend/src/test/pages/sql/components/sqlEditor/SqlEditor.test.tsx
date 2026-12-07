@@ -1,6 +1,6 @@
 import { redo, undo } from '@codemirror/commands';
 import type { SQLNamespace } from '@codemirror/lang-sql';
-import { language } from '@codemirror/language';
+import { language, syntaxTree } from '@codemirror/language';
 import { Compartment } from '@codemirror/state';
 import { type EditorView, runScopeHandlers } from '@codemirror/view';
 import { act, createEvent, fireEvent, render } from '@testing-library/react';
@@ -72,6 +72,24 @@ describe('SqlEditor', () => {
     expect(view.state.facet(language)).toBeTruthy();
     rerender('sqlite');
     expect(viewRef.current).toBe(view);
+  });
+
+  it.each([
+    ['mssql', 'select [a] from t', true],
+    ['mssql', 'select `a` from t', false],
+    ['mysql', 'select `a` from t', true],
+    ['mysql', 'select [a] from t', false],
+    ['mariadb', 'select `a` from t', true],
+    ['mariadb', 'select [a] from t', false],
+    [null, 'select [a] from t', false],
+  ] as const)('configures the %s dialect: %s quoted identifier = %s', (dialect, source, quoted) => {
+    const { viewRef } = mount(dialect);
+    const view = viewRef.current as EditorView;
+    view.dispatch({ changes: { from: 0, insert: source } });
+
+    const names: string[] = [];
+    syntaxTree(view.state).iterate({ enter: node => void names.push(node.name) });
+    expect(names.includes('QuotedIdentifier')).toBe(quoted);
   });
 
   describe('language reconfigure (D31d)', () => {
