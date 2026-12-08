@@ -5,10 +5,12 @@ import { useTranslation } from 'react-i18next';
 import Button from '@/components/buttons/Button';
 import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
 import { type GridEdit, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
+import JsonDocumentList from '@/components/display/jsonList/JsonDocumentList';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import { useTableEdits } from '@/pages/sql/hooks/useTableEdits';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
+import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { setTableDirty } from '@/pages/sql/utils/dirtyTables';
 
 type TableDataViewProps = {
@@ -25,6 +27,8 @@ type TableDataViewProps = {
  */
 function TableDataView({ tabId, profileId, database, schema, table }: TableDataViewProps) {
   const { t, i18n } = useTranslation('tableStructure');
+  // Collection MongoDB chỉ đọc: danh sách JSON, không có nút sửa/commit.
+  const isMongo = useDbProfileStore(s => s.dbProfiles[profileId]?.provider === 'mongodb');
   const { columns, rows, hasMore, loading, loadingMore, fetchAll, loadMore, setFetchAllRows, refresh, resetKey } =
     useTableRows(tabId, profileId, database, schema, table);
   const { edits, changedCount, addRow, setCell, setCells, toggleDeleteRows, rollback } = useTableEdits(
@@ -107,41 +111,45 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
         <Button size="xs" color="gray" leftSection={<RefreshCw size="1rem" />} onClick={onClickRefresh}>
           {t('edit.refresh')}
         </Button>
-        <Button size="xs" leftSection={<Plus size="1rem" />} onClick={addRow}>
-          {t('edit.addRow')}
-        </Button>
-        <Button
-          size="xs"
-          color="red"
-          leftSection={restore ? <RotateCcw size="1rem" /> : <Trash2 size="1rem" />}
-          disabled={selectedRows.length === 0}
-          onClick={onClickDelete}
-        >
-          {restore ? t('edit.restoreRow') : t('edit.deleteRow')}
-        </Button>
-        {/* The span receives the hover: a disabled button sends no mouse events to the tooltip. */}
-        <Tooltip label={t('edit.commitUnsupported')} openDelay={300}>
-          <span style={{ display: 'inline-flex' }}>
-            <Button size="xs" leftSection={<Check size="1rem" />} disabled>
-              {t('edit.commit')}
+        {isMongo ? null : (
+          <>
+            <Button size="xs" leftSection={<Plus size="1rem" />} onClick={addRow}>
+              {t('edit.addRow')}
             </Button>
-          </span>
-        </Tooltip>
-        <Button size="xs" color="gray" leftSection={<Undo2 size="1rem" />} disabled={!dirty} onClick={rollback}>
-          {t('edit.rollback')}
-        </Button>
-        <Button
-          size="xs"
-          color="gray"
-          leftSection={<ChevronsLeftRight size="1rem" />}
-          disabled={columns.length === 0 || rows.length === 0}
-          onClick={onClickFitColumns}
-        >
-          {t('edit.fitColumns')}
-        </Button>
-        <Text size="xs" c="dimmed" ml="0.25rem">
-          {t('edit.changedRows', { total: changedCount })}
-        </Text>
+            <Button
+              size="xs"
+              color="red"
+              leftSection={restore ? <RotateCcw size="1rem" /> : <Trash2 size="1rem" />}
+              disabled={selectedRows.length === 0}
+              onClick={onClickDelete}
+            >
+              {restore ? t('edit.restoreRow') : t('edit.deleteRow')}
+            </Button>
+            {/* The span receives the hover: a disabled button sends no mouse events to the tooltip. */}
+            <Tooltip label={t('edit.commitUnsupported')} openDelay={300}>
+              <span style={{ display: 'inline-flex' }}>
+                <Button size="xs" leftSection={<Check size="1rem" />} disabled>
+                  {t('edit.commit')}
+                </Button>
+              </span>
+            </Tooltip>
+            <Button size="xs" color="gray" leftSection={<Undo2 size="1rem" />} disabled={!dirty} onClick={rollback}>
+              {t('edit.rollback')}
+            </Button>
+            <Button
+              size="xs"
+              color="gray"
+              leftSection={<ChevronsLeftRight size="1rem" />}
+              disabled={columns.length === 0 || rows.length === 0}
+              onClick={onClickFitColumns}
+            >
+              {t('edit.fitColumns')}
+            </Button>
+            <Text size="xs" c="dimmed" ml="0.25rem">
+              {t('edit.changedRows', { total: changedCount })}
+            </Text>
+          </>
+        )}
         {/* Rows already loaded stay in the grid; the checkbox is only live while there is more to read or a read runs. */}
         <Group gap="0.5rem" ml="auto" pr="0.5rem" wrap="nowrap">
           <Text size="xs" c="dimmed">
@@ -170,17 +178,27 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
         </Group>
       </Group>
       <div style={{ flex: 1, minHeight: 0 }}>
-        <DataGrid
-          ref={gridRef}
-          columns={columns}
-          rows={rows}
-          nullText={t('nullValue')}
-          copyLabels={copyLabels}
-          hasMore={hasMore}
-          loading={loadingMore}
-          onEndReached={loadMore}
-          edit={edit}
-        />
+        {isMongo ? (
+          <JsonDocumentList
+            rows={rows}
+            nullText={t('nullValue')}
+            hasMore={hasMore}
+            loading={loadingMore}
+            onEndReached={loadMore}
+          />
+        ) : (
+          <DataGrid
+            ref={gridRef}
+            columns={columns}
+            rows={rows}
+            nullText={t('nullValue')}
+            copyLabels={copyLabels}
+            hasMore={hasMore}
+            loading={loadingMore}
+            onEndReached={loadMore}
+            edit={edit}
+          />
+        )}
       </div>
       {loadingMore ? (
         <Text size="xs" c="dimmed" px="0.5rem" py="0.25rem" style={{ flexShrink: 0 }}>

@@ -170,7 +170,8 @@ func (m *Module) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
 	return m.profileMng.getAll()
 }
 
-// CreateDbProfile lưu hồ sơ mới. Provider là sqlite, postgres, mysql, mariadb hoặc sqlserver; mật khẩu lưu dạng mã hóa.
+// CreateDbProfile lưu hồ sơ mới. Provider là sqlite, postgres, mysql, mariadb, sqlserver, mongodb hoặc redis;
+// mật khẩu lưu dạng mã hóa.
 func (m *Module) CreateDbProfile(input models.DbProfileInput) models.Output[models.DbProfileOutput] {
 	return m.profileMng.create(input)
 }

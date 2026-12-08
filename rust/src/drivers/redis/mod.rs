@@ -1,9 +1,10 @@
 //! Driver Redis: mỗi connection là một actor tokio sở hữu một `MultiplexedConnection` của crate
 //! `redis`.
 //!
-//! Vị trí trong luồng: `drivers::open` gọi `open` ở file này; `drivers::request` gửi `Cmd` qua
-//! kênh tới `actor::run` của connection, actor chạy lệnh rồi trả kết quả ngược qua kênh (xem
-//! `drivers` về mô hình actor). Văn bản lệnh do `command` tách token, reply do `value` đổi
+//! Vị trí trong luồng: `dispatch::open` gọi `open` ở file này; `dispatch::ask` gửi `Cmd` qua
+//! kênh tới `drivers::actor::run` của connection, vòng đó gọi `impl Driver` ở `actor` rồi trả kết
+//! quả ngược qua kênh (xem `drivers::actor` về mô hình actor). Văn bản lệnh do `command` tách
+//! token, reply do `value` đổi
 //! thành bảng.
 //!
 //! `open`:
@@ -32,18 +33,19 @@
 //!   đã bọc TLS, compiler sinh sẵn bản riêng cho từng kiểu.
 //! - `tokio::time::timeout`: bọc một future, quá hạn thì bỏ nó và trả `Err(Elapsed)`.
 
-/// Vòng lặp actor, chạy lệnh, cursor.
-mod actor;
+/// impl Driver (chạy lệnh, cursor) của redis.
+pub(super) mod actor;
 /// Tách văn bản thành các lệnh Redis.
 pub mod command;
 /// Đổi reply của Redis thành bảng.
 pub mod value;
 
+use crate::context::NoInterrupt;
+use crate::drivers::actor::spawn_actor;
 use crate::drivers::tls;
 use crate::protocol::{
     DbError, DbResult, INVALID_REQUEST, OPEN_FAILED, OpenParams, OpenResult, TlsMode,
 };
-use crate::registry::{self, Interrupt};
 use redis::aio::MultiplexedConnection;
 use redis::{AsyncConnectionConfig, ErrorKind, ProtocolVersion, RedisConnectionInfo, RedisError};
 use rustls::pki_types::ServerName;
@@ -51,7 +53,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
-use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsConnector;
 
@@ -83,12 +84,10 @@ pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
     };
     let live = connect_any(&mut target, plan).await?;
 
-    let reg = registry::global();
-    let id = reg.next_conn_id();
-    let (tx, rx) = mpsc::channel(8);
-    reg.add_conn(id, DRIVER, tx, Arc::new(NoInterrupt));
-    tokio::spawn(actor::run(id, actor::Session::new(live, target), rx));
-    Ok(OpenResult { conn_id: id })
+    let session = actor::Session::new(live, target);
+    Ok(OpenResult {
+        conn_id: spawn_actor(DRIVER, session, Arc::new(NoInterrupt)),
+    })
 }
 
 /// Số DB từ `database` của `open`: trống = 0, còn lại phải là số nguyên không âm.
@@ -290,13 +289,6 @@ impl Drop for Live {
     fn drop(&mut self) {
         self.task.abort();
     }
-}
-
-/// Huỷ do actor tự làm (`select!` rồi thả connection), nên registry không cần ngắt gì thêm.
-struct NoInterrupt;
-
-impl Interrupt for NoInterrupt {
-    fn interrupt(&self) {}
 }
 
 #[cfg(test)]

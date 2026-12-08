@@ -1,7 +1,7 @@
 use super::*;
+use crate::context::Interrupt;
 use crate::drivers::Job;
 use crate::protocol::FetchParams;
-use crate::registry::Interrupt;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -174,7 +174,7 @@ fn registry_guard_removes_connection_on_drop_without_interrupting() {
             panic!("không được ngắt khi guard drop");
         }
     }
-    let reg = registry::global();
+    let reg = context::global();
     let id = reg.next_conn_id();
     let (tx, _rx) = mpsc::channel(1);
     reg.add_conn(id, "test", tx, Arc::new(Never));
@@ -485,7 +485,7 @@ impl Cursor for Fake {
             cancel.cancel();
         }
         if let Some(id) = self.registry_cancel {
-            registry::global().cancel(id);
+            context::global().cancel(id);
         }
         self.pages
             .pop_front()
@@ -748,7 +748,7 @@ async fn hold_marks_request_running_only_while_reading() {
             self.0.fetch_add(1, Ordering::SeqCst);
         }
     }
-    let reg = registry::global();
+    let reg = context::global();
     // Id cố định rất lớn: các test `hold` khác dùng connection id 1 (không đăng ký) và
     // `next_conn_id()` có thể cấp đúng id 1, khi đó `set_running(1, ..)` của chúng đè lên test này.
     let conn = u64::MAX - 1;

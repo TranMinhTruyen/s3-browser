@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -21,6 +22,8 @@ const (
 	providerMysql     = "mysql"
 	providerMariadb   = "mariadb"
 	providerSqlserver = "sqlserver"
+	providerMongodb   = "mongodb"
+	providerRedis     = "redis"
 )
 
 // defaultDatabases là database đăng nhập của từng provider mạng khi hồ sơ để trống ô database.
@@ -29,6 +32,8 @@ var defaultDatabases = map[string]string{
 	providerMysql:     "information_schema",
 	providerMariadb:   "information_schema",
 	providerSqlserver: "master",
+	providerMongodb:   "admin",
+	providerRedis:     "0",
 }
 
 // multiDatabase cho biết provider có nhiều database trên server (mọi provider trừ SQLite).
@@ -36,10 +41,13 @@ func multiDatabase(driver string) bool { return driver != providerSqlite }
 
 const maxPort = 65535
 
-// defaultSslMode là chế độ TLS khi hồ sơ postgres để trống (mặc định của libpq).
+// maxRedisDatabase là số db Redis lớn nhất được chấp nhận (khớp giới hạn của Rust).
+const maxRedisDatabase = 65535
+
+// defaultSslMode là chế độ TLS khi hồ sơ để trống (mặc định của libpq).
 const defaultSslMode = "prefer"
 
-// sslModes là các chế độ TLS của postgres được chấp nhận.
+// sslModes là các chế độ TLS của provider mạng được chấp nhận.
 var sslModes = map[string]struct{}{
 	"disable": {}, "allow": {}, "prefer": {}, "require": {}, "verify-ca": {}, "verify-full": {},
 }
@@ -100,12 +108,23 @@ func validateConfig(provider string, cfg models.DbProfileConfig) (models.DbProfi
 			return cfg, fmt.Errorf("%w: file path is required", errInvalidConfig)
 		}
 		return models.DbProfileConfig{FilePath: cfg.FilePath, ReadOnly: cfg.ReadOnly}, nil
-	case providerPostgres, providerMysql, providerMariadb, providerSqlserver:
-		if cfg.Host == "" || cfg.Username == "" {
+	case providerPostgres, providerMysql, providerMariadb, providerSqlserver, providerMongodb, providerRedis:
+		// MongoDB và Redis cho phép không có username (không bật xác thực / ACL).
+		optionalUser := provider == providerMongodb || provider == providerRedis
+		if cfg.Host == "" && optionalUser {
+			return cfg, fmt.Errorf("%w: host is required", errInvalidConfig)
+		}
+		if cfg.Host == "" || (cfg.Username == "" && !optionalUser) {
 			return cfg, fmt.Errorf("%w: host and username are required", errInvalidConfig)
 		}
 		if cfg.Port < 1 || cfg.Port > maxPort {
 			return cfg, fmt.Errorf("%w: port must be between 1 and %d", errInvalidConfig, maxPort)
+		}
+		if provider == providerRedis && cfg.Database != "" {
+			if n, err := strconv.Atoi(cfg.Database); err != nil || n < 0 || n > maxRedisDatabase {
+				return cfg, fmt.Errorf("%w: database must be a number between 0 and %d",
+					errInvalidConfig, maxRedisDatabase)
+			}
 		}
 		if cfg.SslMode == "" {
 			cfg.SslMode = defaultSslMode

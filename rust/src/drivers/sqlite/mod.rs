@@ -1,15 +1,15 @@
 //! Driver SQLite: mỗi connection là một actor tokio sở hữu `SqliteConnection`.
 //!
-//! Vị trí trong luồng: `drivers::open` gọi `open` ở file này; `drivers::request` gửi `Cmd`
-//! qua kênh tới `actor::run` của connection, actor chạy SQL (dùng `raw`, `schema`, `split`,
-//! `value`) rồi trả kết quả ngược qua kênh. Kiểu lệnh `Cmd`/`Job` và các hàm `close`/`request`
-//! dùng chung nằm ở `drivers`.
+//! Vị trí trong luồng: `dispatch::open` gọi `open` ở file này; `dispatch::ask` gửi `Cmd` qua kênh
+//! tới `drivers::actor::run` của connection, vòng đó gọi `impl Driver` ở `actor` (dùng `raw`,
+//! `schema`, `split`, `value`) rồi trả kết quả ngược qua kênh. Kiểu lệnh `Cmd`/`Job` dùng chung
+//! nằm ở `drivers`.
 //!
 //! Actor = một task chạy vòng lặp, là nơi *duy nhất* chạm vào connection; bên ngoài chỉ gửi
 //! tin nhắn (xem `drivers`).
 
-/// Vòng lặp actor và việc chạy câu SQL, cursor.
-mod actor;
+/// impl Driver (chạy câu SQL, cursor) của sqlite.
+pub(super) mod actor;
 /// Gọi SQLite C API (toàn bộ `unsafe` ở đây).
 pub(crate) mod raw;
 /// Đọc cấu trúc database (cây đối tượng, thông tin table).
@@ -19,15 +19,14 @@ mod split;
 /// Đổi giá trị ô sang chuỗi.
 mod value;
 
+use crate::drivers::actor::spawn_actor;
 use crate::protocol::{
     DbError, DbResult, INVALID_REQUEST, NOT_A_DATABASE, OPEN_FAILED, OpenParams, OpenResult,
 };
-use crate::registry;
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
 
 /// Tên driver trong `open.driver`.
 pub const DRIVER: &str = "sqlite";
@@ -91,11 +90,9 @@ pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
         Ok(mut h) => unsafe { raw::InterruptHandle::of(&mut h) },
         Err(e) => return Err(DbError::internal(e.to_string())),
     };
-    let reg = registry::global();
-    let id = reg.next_conn_id();
-    let (tx, rx) = mpsc::channel(8);
-    reg.add_conn(id, DRIVER, tx, Arc::new(interrupt));
     // `conn` được chuyển (move) vào actor; sau dòng này hàm `open` không còn dùng được nó.
-    tokio::spawn(actor::run(id, conn, rx));
-    Ok(OpenResult { conn_id: id })
+    let session = actor::Session::new(conn);
+    Ok(OpenResult {
+        conn_id: spawn_actor(DRIVER, session, Arc::new(interrupt)),
+    })
 }

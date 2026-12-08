@@ -57,7 +57,7 @@ fn prod_part(text: &str) -> &str {
     text.find("#[cfg(test)]").map_or(text, |i| &text[..i])
 }
 
-/// Hàm `extern "C"` phải bọc `catch_unwind`; không `unwrap()`/`expect(` ngoài test.
+/// Hàm `extern "C"` phải bọc `catch_unwind` (hoặc uỷ quyền cho `s3b_ffi::call`/`free`); không `unwrap()`/`expect(` ngoài test.
 pub fn rust_ffi(scope: &Scope) -> Row {
     let mut problems = Vec::new();
     for f in rust_prod(scope) {
@@ -74,7 +74,9 @@ pub fn rust_ffi(scope: &Scope) -> Row {
             let after = &rest[pos + 14..];
             let name: String = after.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
             let body = after.find('{').map(|b| block(&after[b..])).unwrap_or("");
-            if !body.contains("catch_unwind") {
+            // Uỷ quyền cho `s3b_ffi::call`/`free` cũng đạt: crate đó đã bọc `catch_unwind`.
+            let delegates = body.contains("s3b_ffi::call(") || body.contains("s3b_ffi::free(");
+            if !body.contains("catch_unwind") && !delegates {
                 let line = text[..text.len() - rest.len() + pos].lines().count();
                 problems.push(format!("{f}:{line}: extern \"C\" fn {name} không bọc catch_unwind"));
             }

@@ -1,9 +1,10 @@
 //! Actor của một connection Redis: nhận lệnh tuần tự, chạy từng lệnh Redis, giữ cursor (phần
 //! reply còn dòng) giữa các lệnh `fetch`.
 //!
-//! Vị trí trong luồng: `redis::open` spawn `run` cho mỗi connection; `drivers::request` gửi
-//! `Cmd` qua kênh `mpsc`; `run` chạy lệnh rồi trả kết quả qua kênh `oneshot` trong `Job`. Chỉ
-//! actor này dùng `Session` nên không cần khoá (giống `mongodb::actor`).
+//! Vị trí trong luồng: `redis::open` dựng actor bằng `drivers::actor::spawn_actor`; `dispatch::ask`
+//! gửi `Cmd` qua kênh `mpsc`; vòng `actor::run` nhận lệnh rồi gọi `impl Driver for Session` ở file
+//! này, kết quả trả qua kênh `oneshot` trong `Job`. Chỉ actor này dùng `Session` nên không cần
+//! khoá (giống `mongodb::actor`).
 //!
 //! Một request `execute` có thể chứa nhiều lệnh (mỗi dòng một lệnh, xem `command`), chạy lần lượt
 //! và dừng ở lệnh lỗi đầu tiên. Mỗi lệnh thành một `StatementResult` loại `rows` (Redis không có
@@ -25,19 +26,16 @@
 use super::command::{self, Command};
 use super::value::{self, Reply};
 use super::{Live, Target};
-use crate::drivers::Cmd;
+use crate::context::CancelSignal;
+use crate::drivers::actor::{Driver, Methods, Running};
 use crate::drivers::common::{
-    Cursor, Limits, Page, PageBuilder, RegistryGuard, cancelled, cursor_not_found, elapsed_ms,
-    hold, rows_statement, statement_error,
+    Cursor, Limits, Page, PageBuilder, cancelled, elapsed_ms, rows_statement, statement_error,
 };
 use crate::protocol::{
-    CANCELLED, DbError, DbResult, ExecuteResult, INVALID_REQUEST, OPEN_FAILED, SQL_ERROR,
-    StatementResult,
+    CANCELLED, DbError, DbResult, ListDatabasesResult, OPEN_FAILED, SQL_ERROR, StatementResult,
 };
-use crate::registry::{self, CancelSignal};
 use redis::ErrorKind;
 use std::time::Instant;
-use tokio::sync::mpsc;
 
 /// Connection đang mở cùng thông tin để nối lại.
 pub struct Session {
@@ -117,13 +115,44 @@ impl Session {
     }
 }
 
-/// Lỗi cho `method` chỉ SQLite hỗ trợ (cây đối tượng, thông tin table).
-fn unsupported() -> DbError {
-    DbError::new(INVALID_REQUEST, "method not supported by driver")
+/// Số db khi `CONFIG GET databases` không dùng được (mặc định của Redis).
+const DEFAULT_DATABASES: u32 = 16;
+/// Số db tối đa trả về (cũng là giới hạn ô số db của profile), chặn server báo số vô lý.
+const MAX_DATABASES: u32 = 65_536;
+
+/// Số db của server (`CONFIG GET databases`): trả `"0".."n-1"`. Lệnh lỗi (bị chặn trên server
+/// quản lý, ACL) hay giá trị không phải số dương thì dùng 16, không báo lỗi; chỉ huỷ mới là lỗi.
+async fn databases(session: &mut Session, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
+    let args = [b"CONFIG".to_vec(), b"GET".to_vec(), b"databases".to_vec()];
+    let count = match session.send(&args, cancel).await {
+        Ok(value) => database_count(&value),
+        Err(e) if e.code == CANCELLED => return Err(e),
+        Err(_) => None,
+    };
+    let count = count.unwrap_or(DEFAULT_DATABASES).min(MAX_DATABASES);
+    Ok(ListDatabasesResult {
+        databases: (0..count).map(|n| n.to_string()).collect(),
+    })
+}
+
+/// Giá trị `databases` trong reply của `CONFIG GET`: mảng phẳng `[tên, giá trị]` (RESP2) hoặc
+/// map (RESP3). `None` nếu thiếu hoặc không phải số dương.
+fn database_count(value: &redis::Value) -> Option<u32> {
+    let text = match value {
+        redis::Value::Array(items) => items.get(1)?,
+        redis::Value::Map(pairs) => &pairs.first()?.1,
+        _ => return None,
+    };
+    let text = match text {
+        redis::Value::BulkString(b) => std::str::from_utf8(b).ok()?,
+        redis::Value::SimpleString(s) => s.as_str(),
+        _ => return None,
+    };
+    text.parse::<u32>().ok().filter(|&n| n > 0)
 }
 
 /// Cursor đang mở của lệnh cuối: phần reply chưa đưa vào trang nào.
-struct Held {
+pub struct Held {
     id: u64,
     reply: Reply,
 }
@@ -161,98 +190,44 @@ impl Cursor for Held {
     }
 }
 
-/// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
-/// Nhận `session` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
-pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
-    // Tên bắt đầu bằng `_` vẫn giữ giá trị sống tới hết hàm để `Drop` chạy (gỡ conn khỏi registry)
-    // kể cả khi hàm kết thúc bất thường.
-    let _guard = RegistryGuard(id);
-    let mut next_cursor = 0u64;
-    // Lệnh đã lấy khỏi kênh trong `hold` nhưng chưa xử lý; xử lý ở vòng lặp kế tiếp.
-    let mut pending: Option<Cmd> = None;
-    loop {
-        let cmd = match pending.take() {
-            Some(cmd) => cmd,
-            None => match rx.recv().await {
-                Some(cmd) => cmd,
-                None => break,
-            },
-        };
-        let reg = registry::global();
-        let cmd = match cmd {
-            Cmd::Close(done) => {
-                reg.remove_conn(id, false);
-                // Thả connection (đóng TCP) rồi mới báo xong.
-                drop(session);
-                let _ = done.send(());
-                return;
-            }
-            other => other,
-        };
-        // Đánh dấu đang chạy rồi mới kiểm cờ huỷ (cùng lý do với `sqlite::actor`): hoặc ta thấy
-        // cờ và không chạy, hoặc `cancel` thấy `running` và gọi interrupt đúng request này.
-        if let Some((request_id, cancel)) = cmd.request() {
-            reg.set_running(id, request_id);
-            if cancel.is_cancelled() {
-                reg.set_running(id, 0);
-                cmd.reject_cancelled();
-                continue;
-            }
-        }
-        match cmd {
-            Cmd::Close(_) => {}
-            Cmd::Execute(job) => {
-                next_cursor += 1;
-                let limits = Limits::new(job.params.page_size, job.params.max_page_bytes);
-                let Executed { res, held } = execute(
-                    &mut session,
-                    &job.params.sql,
-                    limits,
-                    &job.cancel,
-                    next_cursor,
-                )
-                .await;
-                // Gỡ `running` TRƯỚC khi trả lời: từ đây `cancel` không còn tác dụng.
-                reg.set_running(id, 0);
-                // Cờ huỷ bật đúng lúc request vừa xong: bỏ cursor và báo `cancelled`.
-                let (res, held) = if held.is_some() && job.cancel.is_cancelled() {
-                    (Err(cancelled()), None)
-                } else {
-                    (res, held)
-                };
-                let _ = job
-                    .reply
-                    .send(res.map(|statements| ExecuteResult { statements }));
-                if let Some(held) = held {
-                    // `hold` giữ cursor tới khi hết dòng hoặc có lệnh khác tới (trả về qua
-                    // `pending`).
-                    pending = hold(id, held, &mut rx).await;
-                }
-            }
-            Cmd::Fetch(job) => {
-                // Cursor còn mở được xử lý trong `hold`; tới đây nghĩa là không có.
-                let _ = job.reply.send(Err(cursor_not_found()));
-                reg.set_running(id, 0);
-            }
-            Cmd::TableRows(job) => {
-                let _ = job.reply.send(Err(unsupported()));
-                reg.set_running(id, 0);
-            }
-            Cmd::SchemaTree(job) => {
-                let _ = job.reply.send(Err(unsupported()));
-                reg.set_running(id, 0);
-            }
-            Cmd::TableInfo(job) => {
-                let _ = job.reply.send(Err(unsupported()));
-                reg.set_running(id, 0);
-            }
-            Cmd::ListDatabases(job) => {
-                let _ = job.reply.send(Err(unsupported()));
-                reg.set_running(id, 0);
-            }
+/// Redis chỉ hỗ trợ `execute`, `fetch` và `listDatabases`; các lệnh khác dùng mặc định của `Driver`
+/// (`invalidRequest` "method not supported by driver").
+impl Driver for Session {
+    type Cursor<'a> = Held;
+    type RowsCursor<'a> = Held;
+
+    const METHODS: Methods = Methods {
+        list_databases: true,
+        ..Methods::NONE
+    };
+
+    async fn execute(
+        &mut self,
+        sql: &str,
+        limits: Limits,
+        cancel: &CancelSignal,
+        cursor_id: u64,
+        running: &Running,
+    ) -> (DbResult<Vec<StatementResult>>, Option<Held>) {
+        let Executed { res, held } = execute(self, sql, limits, cancel, cursor_id).await;
+        // Gỡ `running` TRƯỚC khi kiểm cờ huỷ: từ đây `cancel` không còn tác dụng.
+        running.done();
+        // Cờ huỷ bật đúng lúc request vừa xong: bỏ cursor và báo `cancelled`.
+        if held.is_some() && cancel.is_cancelled() {
+            (Err(cancelled()), None)
+        } else {
+            (res, held)
         }
     }
-    // Kênh đóng mà không có lệnh Close (registry bị gỡ): `session` bị thả ở cuối hàm.
+
+    async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
+        databases(self, cancel).await
+    }
+
+    /// Thả connection (đóng TCP) rồi mới báo xong.
+    async fn close(self) {
+        drop(self);
+    }
 }
 
 /// Kết quả của `execute`.

@@ -12,6 +12,7 @@
       "port": "連接埠",
       "database": "資料庫",
       "username": "使用者名稱",
+      "usernameOptional": "使用者名稱（選填）",
       "password": "密碼（選填）",
       "sslMode": "SSL 模式",
       "filePath": "資料庫檔案路徑",
@@ -23,6 +24,8 @@
       "disconnectToEdit": "請先中斷連線，再修改檔案路徑、唯讀模式和資料庫類型。",
       "keepPassword": "留空則保留已儲存的密碼。",
       "database": "用於登入的資料庫，連線時會自動開啟。留空則使用 {{database}}。",
+      "databaseMongo": "連線時開啟的資料庫。留空則使用 admin。登入一律使用 admin 資料庫。",
+      "databaseRedis": "連線時開啟的資料庫編號（0–65535）。留空則使用 0。",
       "caFile": "留空則使用 Windows 憑證存放區。"
     },
     "sslMode": {
@@ -45,7 +48,9 @@
       "mysql": "MySQL",
       "mariadb": "MariaDB",
       "sqlserver": "SQL Server",
-      "sqlite": "SQLite"
+      "sqlite": "SQLite",
+      "mongodb": "MongoDB",
+      "redis": "Redis"
     }
   },
   "toast": {

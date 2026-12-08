@@ -1,9 +1,9 @@
 //! Driver MySQL và MariaDB (cùng một giao thức, cùng một code): mỗi connection là một actor
 //! tokio sở hữu một `mysql_async::Conn`.
 //!
-//! Vị trí trong luồng: `drivers::open` gọi `open` ở file này; `drivers::request` gửi `Cmd` qua
-//! kênh tới `actor::run` của connection, actor chạy SQL rồi trả kết quả ngược qua kênh (xem
-//! `drivers` về mô hình actor). Dòng kết quả đọc bằng giao thức text của `mysql_async` rồi
+//! Vị trí trong luồng: `dispatch::open` gọi `open` ở file này; `dispatch::ask` gửi `Cmd` qua kênh
+//! tới `drivers::actor::run` của connection, vòng đó gọi `impl Driver` ở `actor` rồi trả kết quả
+//! ngược qua kênh (xem `drivers::actor` về mô hình actor). Dòng kết quả đọc bằng giao thức text của `mysql_async` rồi
 //! đổi trong `value`.
 //!
 //! `open` nối TCP (và TLS theo `tls.mode`), đăng ký connection vào registry cùng một
@@ -22,25 +22,25 @@
 //!   `sync/atomic` của Go).
 //! - `tokio::time::timeout`: bọc một future, quá hạn thì bỏ nó và trả `Err(Elapsed)`.
 
-/// Vòng lặp actor, chạy câu SQL, cursor.
-mod actor;
+/// impl Driver (chạy câu SQL, cursor) của mysql.
+pub(super) mod actor;
 /// Catalog: database, cây đối tượng, cấu trúc table.
 mod schema;
 /// Đổi cột và ô sang tên kiểu/chuỗi hiển thị.
 mod value;
 
+use crate::context::{CancelSignal, Interrupt};
+use crate::drivers::actor::spawn_actor;
 use crate::drivers::tls;
 use crate::protocol::{
     DbError, DbResult, INVALID_REQUEST, OPEN_FAILED, OpenParams, OpenResult, TlsMode, TlsParams,
 };
-use crate::registry::{self, Interrupt};
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Opts, OptsBuilder, SslOpts};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::runtime::Handle;
-use tokio::sync::mpsc;
 
 /// Tên driver MySQL trong `open.driver`.
 pub const DRIVER: &str = "mysql";
@@ -82,7 +82,7 @@ impl Shared {
     /// Thứ tự "bật `busy` rồi mới đọc cờ huỷ" khớp với `Registry::cancel` ("đặt cờ huỷ rồi mới
     /// đọc `busy` trong `interrupt`"): luôn có ít nhất một bên thấy bên kia, nên không có
     /// request bị huỷ mà vừa không chạy vừa không bị `KILL`.
-    pub(super) fn begin(&self, cancel: &registry::CancelSignal) -> DbResult<Op<'_>> {
+    pub(super) fn begin(&self, cancel: &CancelSignal) -> DbResult<Op<'_>> {
         self.seq.fetch_add(1, Ordering::SeqCst);
         self.busy.store(true, Ordering::SeqCst);
         let op = Op(self);
@@ -153,12 +153,9 @@ pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
         handle: Handle::current(),
     });
     let session = actor::Session::new(conn, shared.clone());
-    let reg = registry::global();
-    let id = reg.next_conn_id();
-    let (tx, rx) = mpsc::channel(8);
-    reg.add_conn(id, driver, tx, Arc::new(MySqlInterrupt(shared)));
-    tokio::spawn(actor::run(id, session, rx));
-    Ok(OpenResult { conn_id: id })
+    Ok(OpenResult {
+        conn_id: spawn_actor(driver, session, Arc::new(MySqlInterrupt(shared))),
+    })
 }
 
 /// Cấu hình TLS của `mysql_async` theo `tls.mode`; `None` = không dùng TLS (`disable`).

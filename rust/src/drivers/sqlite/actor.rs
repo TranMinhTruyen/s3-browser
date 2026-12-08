@@ -1,9 +1,10 @@
 //! Actor của một connection SQLite: nhận lệnh tuần tự, giữ cursor (câu SELECT đang mở) giữa các lệnh
 //! (tab SQL; tab Data đọc lại theo `OFFSET`, xem `PagedTable`).
 //!
-//! Vị trí trong luồng: `drivers::sqlite::open` spawn `run` cho mỗi connection; `request` gửi `Cmd`
-//! qua kênh `mpsc`; `run` chạy lệnh (gọi `schema`, `split`, `raw`, `value`) rồi trả kết quả qua
-//! kênh `oneshot` trong `Job`. Vì chỉ actor này chạm vào connection nên không cần khoá.
+//! Vị trí trong luồng: `drivers::sqlite::open` dựng actor bằng `drivers::actor::spawn_actor`;
+//! `dispatch::ask` gửi `Cmd` qua kênh `mpsc`; vòng `actor::run` nhận lệnh rồi gọi `impl Driver for
+//! Session` ở file này (dùng `schema`, `split`, `raw`, `value`), kết quả trả qua kênh `oneshot`
+//! trong `Job`. Vì chỉ actor này chạm vào connection nên không cần khoá.
 //!
 //! Hai khái niệm Rust xuất hiện nhiều:
 //! - `async`/`.await`: hàm có thể tạm dừng chờ I/O mà không chặn thread (tương tự goroutine).
@@ -15,27 +16,26 @@
 //! đường sqlx tốn thêm nhiều lần cấp phát và chuyển kiểu cho mỗi ô (xem `read_page`).
 
 use super::{raw, schema, split};
+use crate::context::CancelSignal;
+use crate::drivers::actor::{Driver, Methods, Running};
 use crate::drivers::common::{
-    Cursor, Limits, Page, PageBuilder, Peeked, RegistryGuard, affected_statement, cancelled,
-    cursor_not_found, hold, rows_statement, statement_error,
+    Cursor, Limits, Page, PageBuilder, Peeked, affected_statement, cancelled, rows_statement,
+    statement_error,
 };
-use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CANCELLED, DbError, DbResult, ExecuteResult, INVALID_REQUEST, SQL_ERROR, StatementResult,
-    TABLE_NOT_FOUND,
+    CANCELLED, DbError, DbResult, SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
+    TableInfoResult, TableParams, TableRowsParams,
 };
-use crate::registry::{self, CancelSignal};
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{AssertSqlSafe, Connection};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
-use tokio::sync::mpsc;
 
 /// Cursor của tab SQL (`execute`): câu SELECT đọc dần từng dòng (không nạp cả kết quả vào RAM). `stmt` mượn
 /// connection (`'c`, nó giữ luôn khoá handle) nên actor không dùng được connection cho tới khi
 /// bỏ cursor, đồng thời worker thread của sqlx không đụng vào handle trong lúc ta `step`.
 /// Vì vậy actor chuyển sang `hold` để chỉ phục vụ `fetch` cho tới khi cursor kết thúc.
-struct Held<'c> {
+pub struct Held<'c> {
     cursor_id: u64,
     stmt: raw::Stmt<'c>,
     /// Dòng (hoặc lỗi) đã đọc trước khi trang đầy, dùng làm đầu trang sau.
@@ -56,7 +56,7 @@ impl Cursor for Held<'_> {
 /// Cursor của tab Data (`tableRows`): không giữ câu SELECT mở giữa hai trang (câu mở giữ read
 /// transaction, connection khác ghi cùng file phải chờ `busy_timeout`). Mỗi trang prepare lại câu
 /// với `OFFSET`, đọc xong thì finalize ngay.
-struct PagedTable<'c> {
+pub struct PagedTable<'c> {
     cursor_id: u64,
     conn: &'c mut SqliteConnection,
     /// `SELECT * FROM <schema>.<table>` (tên đã `quote_ident`).
@@ -93,125 +93,88 @@ impl Cursor for PagedTable<'_> {
     }
 }
 
-/// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
-/// Nhận `conn` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
-pub async fn run(id: u64, mut conn: SqliteConnection, mut rx: mpsc::Receiver<Cmd>) {
-    // Tên bắt đầu bằng `_` vẫn giữ giá trị sống tới hết hàm để `Drop` chạy (gỡ conn khỏi registry)
-    // kể cả khi hàm kết thúc bất thường.
-    let _guard = RegistryGuard(id);
-    let mut next_cursor = 0u64;
-    // Lệnh đã lấy khỏi kênh trong `hold` nhưng chưa xử lý; xử lý ở vòng lặp kế tiếp.
-    let mut pending: Option<Cmd> = None;
-    loop {
-        let cmd = match pending.take() {
-            Some(cmd) => cmd,
-            None => match rx.recv().await {
-                Some(cmd) => cmd,
-                None => break,
-            },
-        };
-        let reg = registry::global();
-        // `Close` xử lý riêng vì nó kết thúc actor (`return`); các lệnh khác (`other`) đi tiếp.
-        let cmd = match cmd {
-            Cmd::Close(done) => {
-                reg.remove_conn(id, false);
-                let _ = conn.close().await;
-                let _ = done.send(());
-                return;
-            }
-            other => other,
-        };
-        // Đánh dấu đang chạy rồi mới kiểm cờ huỷ: `cancel` đặt cờ trước khi đọc `running`, nên
-        // hoặc ta thấy cờ (request xếp hàng đã bị huỷ thì không chạy), hoặc nó thấy `running`
-        // và interrupt đúng request này.
-        if let Some((request_id, cancel)) = cmd.request() {
-            reg.set_running(id, request_id);
-            if cancel.is_cancelled() {
-                reg.set_running(id, 0);
-                cmd.reject_cancelled();
-                continue;
-            }
-        }
-        match cmd {
-            Cmd::Close(_) => {}
-            Cmd::Execute(job) => {
-                next_cursor += 1;
-                let limits = Limits::new(job.params.page_size, job.params.max_page_bytes);
-                // `held` là `Some` khi còn dòng và cần giữ cursor; `&mut conn` mượn connection cho `execute`.
-                let (res, held) = execute(
-                    &mut conn,
-                    &job.params.sql,
-                    limits,
-                    job.cancel.flag(),
-                    next_cursor,
-                )
-                .await;
-                // Gỡ `running` TRƯỚC khi trả lời (xem `drop_cursor_if_cancelled`).
-                reg.set_running(id, 0);
-                let (res, held) = drop_cursor_if_cancelled(res, held, job.cancel.flag());
-                let _ = job
-                    .reply
-                    .send(res.map(|statements| ExecuteResult { statements }));
-                if let Some(held) = held {
-                    // `hold` giữ cursor tới khi hết dòng hoặc có lệnh khác tới (trả về qua `pending`).
-                    pending = hold(id, held, &mut rx).await;
-                }
-            }
-            Cmd::TableRows(job) => {
-                next_cursor += 1;
-                let (res, held) = table_rows(&mut conn, &job, next_cursor).await;
-                reg.set_running(id, 0);
-                let (res, held) = drop_cursor_if_cancelled(res, held, job.cancel.flag());
-                // Bỏ `Held` (finalize câu của trang đầu) trước khi trả lời; chỉ giữ `PagedTable`.
-                let more = held.map(|h| h.cursor_id);
-                let rows = res
-                    .as_ref()
-                    .ok()
-                    .and_then(|s| s.rows.as_ref())
-                    .map_or(0, |r| r.len() as u64);
-                let _ = job.reply.send(res);
-                if let Some(cursor_id) = more {
-                    let paged = PagedTable {
-                        cursor_id,
-                        conn: &mut conn,
-                        base_sql: table_sql(&job.params),
-                        offset: rows,
-                    };
-                    pending = hold(id, paged, &mut rx).await;
-                }
-            }
-            Cmd::Fetch(job) => {
-                // Cursor còn mở được xử lý trong `hold`; tới đây nghĩa là không có.
-                let _ = job.reply.send(Err(cursor_not_found()));
-                reg.set_running(id, 0);
-            }
-            Cmd::SchemaTree(job) => {
-                let res = schema::schema_tree(&mut conn).await;
-                let _ = job
-                    .reply
-                    .send(res.map_err(|e| e.into_db(job.cancel.flag())));
-                reg.set_running(id, 0);
-            }
-            Cmd::TableInfo(job) => {
-                let res =
-                    schema::table_info(&mut conn, &job.params.schema, &job.params.table).await;
-                let _ = job
-                    .reply
-                    .send(res.map_err(|e| e.into_db(job.cancel.flag())));
-                reg.set_running(id, 0);
-            }
-            // Không bao giờ tới đây: `drivers::request` đã chặn; chỉ để `match` đủ biến thể.
-            Cmd::ListDatabases(job) => {
-                let _ = job.reply.send(Err(DbError::new(
-                    INVALID_REQUEST,
-                    "method not supported by driver",
-                )));
-                reg.set_running(id, 0);
-            }
-        }
+/// Connection SQLite đang mở; là state của actor.
+pub struct Session {
+    conn: SqliteConnection,
+}
+
+impl Session {
+    pub fn new(conn: SqliteConnection) -> Self {
+        Self { conn }
     }
-    // Kênh đóng mà không có lệnh Close (registry bị gỡ): vẫn đóng connection cho sạch.
-    let _ = conn.close().await;
+}
+
+/// SQLite hỗ trợ `execute`, `fetch`, `tableRows`, `schemaTree`, `tableInfo`; `listDatabases` dùng
+/// mặc định của `Driver` (`invalidRequest`; `ask` đã chặn nó trước khi tới đây).
+impl Driver for Session {
+    type Cursor<'a> = Held<'a>;
+    type RowsCursor<'a> = PagedTable<'a>;
+
+    const METHODS: Methods = Methods {
+        table_rows: true,
+        schema_tree: true,
+        table_info: true,
+        ..Methods::NONE
+    };
+
+    async fn execute<'a>(
+        &'a mut self,
+        sql: &str,
+        limits: Limits,
+        cancel: &CancelSignal,
+        cursor_id: u64,
+        running: &Running,
+    ) -> (DbResult<Vec<StatementResult>>, Option<Held<'a>>) {
+        // `held` là `Some` khi còn dòng và cần giữ cursor; `&mut self.conn` mượn connection cho `execute`.
+        let (res, held) = execute(&mut self.conn, sql, limits, cancel.flag(), cursor_id).await;
+        // Gỡ `running` TRƯỚC khi kiểm cờ huỷ (xem `drop_cursor_if_cancelled`).
+        running.done();
+        drop_cursor_if_cancelled(res, held, cancel.flag())
+    }
+
+    async fn table_rows<'a>(
+        &'a mut self,
+        p: &TableRowsParams,
+        cancel: &CancelSignal,
+        cursor_id: u64,
+        running: &Running,
+    ) -> (DbResult<StatementResult>, Option<PagedTable<'a>>) {
+        let (res, held) = table_rows(&mut self.conn, p, cancel, cursor_id).await;
+        running.done();
+        let (res, held) = drop_cursor_if_cancelled(res, held, cancel.flag());
+        // Bỏ `Held` (finalize câu của trang đầu) trước khi trả lời; chỉ giữ `PagedTable`.
+        let more = held.map(|h| h.cursor_id);
+        let rows = res
+            .as_ref()
+            .ok()
+            .and_then(|s| s.rows.as_ref())
+            .map_or(0, |r| r.len() as u64);
+        let paged = more.map(|cursor_id| PagedTable {
+            cursor_id,
+            conn: &mut self.conn,
+            base_sql: table_sql(p),
+            offset: rows,
+        });
+        (res, paged)
+    }
+
+    async fn schema_tree(&mut self, cancel: &CancelSignal) -> DbResult<SchemaTreeResult> {
+        let res = schema::schema_tree(&mut self.conn).await;
+        res.map_err(|e| e.into_db(cancel.flag()))
+    }
+
+    async fn table_info(
+        &mut self,
+        p: &TableParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<TableInfoResult> {
+        let res = schema::table_info(&mut self.conn, &p.schema, &p.table).await;
+        res.map_err(|e| e.into_db(cancel.flag()))
+    }
+
+    async fn close(self) {
+        let _ = self.conn.close().await;
+    }
 }
 
 /// Xử lý race giữa `s3b_cancel` và lúc request vừa đọc xong trang: `cancel` có thể chạy sau khi
@@ -251,7 +214,7 @@ pub fn map_sqlx(e: sqlx::Error, cancel: &AtomicBool) -> DbError {
 ///
 /// Hàm đồng bộ (không `async`): `sqlite3_step` chặn thread cho tới khi có dòng, có thể rất lâu với
 /// câu nặng. `block_in_place` báo cho tokio chuyển các task khác sang thread khác trong lúc đó để
-/// không làm đói runtime (chỉ dùng được trên runtime multi-thread, đúng cái `runtime.rs` tạo).
+/// không làm đói runtime (chỉ dùng được trên runtime multi-thread, đúng cái `context::init` tạo).
 fn read_page(
     stmt: &mut raw::Stmt<'_>,
     peeked: &mut Option<Peeked>,
@@ -454,7 +417,7 @@ async fn changes(conn: &mut SqliteConnection) -> DbResult<i32> {
 }
 
 /// `SELECT * FROM <schema>.<table>`; tên được `quote_ident` nên không thể chèn SQL.
-fn table_sql(p: &crate::protocol::TableRowsParams) -> String {
+fn table_sql(p: &TableRowsParams) -> String {
     format!(
         "SELECT * FROM {}.{}",
         schema::quote_ident(&p.schema),
@@ -463,14 +426,14 @@ fn table_sql(p: &crate::protocol::TableRowsParams) -> String {
 }
 
 /// Trang đầu của tab Data chạy qua `execute` (có cột + `StatementResult`); trả kèm `Held` của
-/// câu đó, `run` bỏ nó rồi chuyển sang `PagedTable` cho các trang sau.
+/// câu đó, `Session::table_rows` bỏ nó rồi chuyển sang `PagedTable` cho các trang sau.
 /// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không thể chèn SQL.
 async fn table_rows<'c>(
     conn: &'c mut SqliteConnection,
-    job: &Job<crate::protocol::TableRowsParams, StatementResult>,
+    p: &TableRowsParams,
+    cancel: &CancelSignal,
     cursor_id: u64,
 ) -> (DbResult<StatementResult>, Option<Held<'c>>) {
-    let p = &job.params;
     match schema::table_exists(conn, &p.schema, &p.table).await {
         Ok(true) => {}
         Ok(false) => {
@@ -479,11 +442,11 @@ async fn table_rows<'c>(
                 None,
             );
         }
-        Err(e) => return (Err(e.into_db(job.cancel.flag())), None),
+        Err(e) => return (Err(e.into_db(cancel.flag())), None),
     }
     let sql = table_sql(p);
     let limits = Limits::new(p.page_size, p.max_page_bytes);
-    let (res, held) = execute(conn, &sql, limits, job.cancel.flag(), cursor_id).await;
+    let (res, held) = execute(conn, &sql, limits, cancel.flag(), cursor_id).await;
     // `and_then`: chỉ chạy closure khi `res` là `Ok`; lấy câu đầu tiên, lỗi của câu đó thành lỗi cả request.
     let first = res.and_then(|statements| {
         let first = statements.into_iter().next();

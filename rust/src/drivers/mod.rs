@@ -1,15 +1,17 @@
-//! Lớp dùng chung của mọi driver: kiểu lệnh (`Cmd`/`Job`), chọn driver theo `open`, gửi lệnh
-//! tới actor của connection và đóng connection.
+//! Lớp dùng chung của mọi driver: kiểu lệnh (`Cmd`/`Job`) và cổng `supported_by` chọn lệnh nào
+//! driver nào được nhận.
 //!
-//! Vị trí trong luồng: `dispatch` chỉ gọi `open`/`close`/`request` ở file này; các hàm đó chọn
-//! driver (`sqlite`...) rồi gửi `Cmd` qua kênh tới actor của connection. Phần code dùng chung
-//! cho nhiều driver (trang kết quả, `hold`, dựng `StatementResult`) nằm ở `common`.
+//! Vị trí trong luồng: `dispatch` (`open`/`close`/`ask`) gửi `Cmd` qua kênh `mpsc` tới actor của
+//! connection; `actor::run` nhận lệnh rồi gọi `impl Driver` của từng database (`sqlite`...). Phần
+//! code dùng chung cho nhiều driver (trang kết quả, `hold`, dựng `StatementResult`) nằm ở `common`.
 //!
 //! Actor = một task chạy vòng lặp, là nơi *duy nhất* chạm vào connection; bên ngoài chỉ gửi
 //! tin nhắn. Nhờ vậy không cần khoá quanh connection (giống mô hình goroutine + channel của Go).
 //! `mpsc` là kênh nhiều-gửi-một-nhận (như `chan`); `oneshot` là kênh dùng đúng một lần để
 //! trả kết quả cho người gửi lệnh.
 
+/// Vòng lặp actor chung và hợp đồng `Driver` của từng database.
+pub mod actor;
 /// Phần dùng chung: giới hạn trang, dựng kết quả, giữ cursor, hex.
 pub mod common;
 /// Đổi số ngày/micro giây/ticks sang chuỗi ngày giờ ISO.
@@ -22,7 +24,7 @@ pub mod mysql;
 pub mod postgres;
 /// Trình điều khiển Redis.
 pub mod redis;
-/// Tách một đoạn SQL thành từng câu (PostgreSQL, MySQL/MariaDB, SQL Server).
+/// Tách một đoạn SQL thành từng câu (PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB, Redis).
 pub mod split_sql;
 /// Trình điều khiển SQLite.
 pub mod sqlite;
@@ -31,12 +33,12 @@ pub mod sqlserver;
 /// Cấu hình TLS (rustls) cho các driver mạng.
 pub mod tls;
 
+use crate::context::CancelSignal;
 use crate::protocol::{
-    CONN_NOT_FOUND, DbError, DbResult, Empty, ExecuteParams, ExecuteResult, FetchParams,
-    FetchResult, INVALID_REQUEST, ListDatabasesResult, OpenParams, OpenResult, SchemaTreeResult,
-    StatementResult, TableInfoResult, TableParams, TableRowsParams,
+    DbResult, ExecuteParams, ExecuteResult, FetchParams, FetchResult, ListDatabasesResult,
+    SchemaTreeResult, StatementResult, TableInfoResult, TableParams, TableRowsParams,
 };
-use crate::registry::{self, CancelSignal};
+use actor::{Driver, Methods};
 use std::sync::Arc;
 use tokio::sync::oneshot;
 
@@ -62,7 +64,7 @@ pub enum Cmd {
     TableRows(Job<TableRowsParams, StatementResult>),
     SchemaTree(Job<(), SchemaTreeResult>),
     TableInfo(Job<TableParams, TableInfoResult>),
-    /// Liệt kê database của server (PostgreSQL, MySQL/MariaDB, SQL Server).
+    /// Liệt kê database của server (PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB, Redis).
     ListDatabases(Job<(), ListDatabasesResult>),
     /// Đóng connection; actor báo xong qua kênh này.
     Close(oneshot::Sender<()>),
@@ -82,29 +84,16 @@ impl Cmd {
         }
     }
 
-    /// Driver có hỗ trợ lệnh này không (`None` = không rõ driver, coi là hỗ trợ như trước đây).
-    /// Cây đối tượng, thông tin và dòng của table theo tên: SQLite, PostgreSQL, MySQL/MariaDB,
-    /// SQL Server; `listDatabases`: PostgreSQL, MySQL/MariaDB, SQL Server; các lệnh còn lại: mọi driver.
-    fn supported_by(&self, driver: Option<&str>) -> bool {
+    /// Driver có hỗ trợ lệnh này không, theo `Driver::METHODS` của driver đó (xem `methods_of`).
+    /// `None` (connection đã đóng) và tên lạ không hỗ trợ lệnh nào trong 4 lệnh có điều kiện
+    /// (`tableRows`, `schemaTree`, `tableInfo`, `listDatabases`); các lệnh còn lại: mọi driver.
+    pub fn supported_by(&self, driver: Option<&str>) -> bool {
+        let m = driver.map_or(Methods::NONE, methods_of);
         match self {
-            Cmd::TableRows(_) | Cmd::SchemaTree(_) | Cmd::TableInfo(_) => {
-                matches!(
-                    driver,
-                    Some(
-                        sqlite::DRIVER
-                            | postgres::DRIVER
-                            | mysql::DRIVER
-                            | mysql::MARIADB
-                            | sqlserver::DRIVER
-                    )
-                )
-            }
-            Cmd::ListDatabases(_) => {
-                matches!(
-                    driver,
-                    Some(postgres::DRIVER | mysql::DRIVER | mysql::MARIADB | sqlserver::DRIVER)
-                )
-            }
+            Cmd::TableRows(_) => m.table_rows,
+            Cmd::SchemaTree(_) => m.schema_tree,
+            Cmd::TableInfo(_) => m.table_info,
+            Cmd::ListDatabases(_) => m.list_databases,
             _ => true,
         }
     }
@@ -125,68 +114,19 @@ impl Cmd {
     }
 }
 
-/// Mở connection theo `p.driver`. Driver lạ là `invalidRequest`; driver mạng thiếu `host`
-/// cũng vậy.
-pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
-    match p.driver.as_str() {
-        sqlite::DRIVER => sqlite::open(p).await,
-        postgres::DRIVER => postgres::open(p).await,
-        mysql::DRIVER | mysql::MARIADB => mysql::open(p).await,
-        sqlserver::DRIVER => sqlserver::open(p).await,
-        mongodb::DRIVER => mongodb::open(p).await,
-        redis::DRIVER => redis::open(p).await,
-        _ => Err(DbError::new(INVALID_REQUEST, "unknown driver")),
+/// Danh sách lệnh của driver theo tên `open.driver` (MySQL và MariaDB dùng chung code).
+fn methods_of(driver: &str) -> Methods {
+    match driver {
+        sqlite::DRIVER => <sqlite::actor::Session as Driver>::METHODS,
+        postgres::DRIVER => <postgres::actor::PgActor as Driver>::METHODS,
+        mysql::DRIVER | mysql::MARIADB => <mysql::actor::Session as Driver>::METHODS,
+        sqlserver::DRIVER => <sqlserver::actor::Session as Driver>::METHODS,
+        mongodb::DRIVER => <mongodb::actor::Session as Driver>::METHODS,
+        redis::DRIVER => <redis::actor::Session as Driver>::METHODS,
+        _ => Methods::NONE,
     }
 }
 
-/// Đóng connection (và cursor đang mở). Id không còn thì coi như đã đóng.
-pub async fn close(conn_id: u64) -> DbResult<Empty> {
-    // Ngắt câu đang chạy để lệnh đóng không phải chờ; gỡ khỏi registry trước khi actor đóng connection.
-    if let Some(tx) = registry::global().remove_conn(conn_id, true) {
-        let (reply, done) = oneshot::channel();
-        if tx.send(Cmd::Close(reply)).await.is_ok() {
-            let _ = done.await;
-        }
-    }
-    Ok(Empty {})
-}
-
-/// Gửi một lệnh tới actor của `conn_id` rồi chờ kết quả; request được đăng ký để `s3b_cancel` huỷ được.
-/// `wrap` bọc `Job` thành đúng biến thể `Cmd` (ví dụ `Cmd::Execute`); `impl FnOnce` là một hàm/closure
-/// chỉ gọi được một lần. `guard` sống tới hết hàm nên request tự gỡ khỏi registry khi xong.
-pub async fn request<P, R>(
-    id: u64,
-    conn_id: u64,
-    params: P,
-    wrap: impl FnOnce(Job<P, R>) -> Cmd,
-) -> DbResult<R> {
-    let reg = registry::global();
-    let tx = reg
-        .conn_tx(conn_id)
-        .ok_or_else(|| DbError::new(CONN_NOT_FOUND, "connection is closed"))?;
-    let guard = reg.begin_request(id, conn_id);
-    // `close` có thể đã gỡ connection và huỷ request của nó giữa `conn_tx` và `begin_request`: request này
-    // đăng ký sau vòng huỷ nên không bị huỷ. Kiểm lại để không chạy tiếp (guard tự gỡ khi return).
-    if reg.conn_tx(conn_id).is_none() {
-        return Err(DbError::new(CONN_NOT_FOUND, "connection is closed"));
-    }
-    let (reply, rx) = oneshot::channel();
-    let cmd = wrap(Job {
-        id,
-        params,
-        cancel: guard.flag.clone(),
-        reply,
-    });
-    // Driver không hỗ trợ lệnh thì từ chối ngay, không gửi tới actor.
-    if !cmd.supported_by(reg.conn_driver(conn_id)) {
-        return Err(DbError::new(
-            INVALID_REQUEST,
-            "method not supported by driver",
-        ));
-    }
-    tx.send(cmd)
-        .await
-        .map_err(|_| DbError::internal("connection actor stopped"))?;
-    rx.await
-        .map_err(|_| DbError::internal("connection actor stopped"))?
-}
+#[cfg(test)]
+#[path = "../../tests/unit/drivers/mod.rs"]
+mod tests;

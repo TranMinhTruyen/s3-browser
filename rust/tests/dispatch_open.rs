@@ -2,15 +2,14 @@
 //! phải SQLite, hợp đồng huỷ với một actor giả của driver mạng, và JSON `open` cũ của SQLite.
 //!
 //! Actor giả đăng ký vào registry toàn cục như một driver mạng thật sẽ làm, nên test này kiểm
-//! đúng đường `ffi` -> `dispatch` -> `drivers::request` -> registry mà không cần server DB.
+//! đúng đường `ffi` -> `dispatch::ask` -> registry mà không cần server DB.
 
 mod common;
 
 use common::*;
+use s3b_db::context::{self, Interrupt};
 use s3b_db::drivers::{Cmd, common::cancelled};
 use s3b_db::protocol::{ExecuteResult, FetchResult, SchemaTreeResult};
-use s3b_db::registry::{self, Interrupt};
-use s3b_db::runtime;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc as std_mpsc};
@@ -523,14 +522,14 @@ impl Stub {
     /// Đăng ký một connection giả với driver `driver` và chạy actor của nó trên runtime chung.
     fn new(driver: &'static str, behavior: Behavior) -> Self {
         init();
-        let reg = registry::global();
+        let reg = context::global();
         let conn = reg.next_conn_id();
         let (tx, mut rx) = mpsc::channel::<Cmd>(8);
         let interrupts = Arc::new(Counting::default());
         reg.add_conn(conn, driver, tx, interrupts.clone());
         let (started_tx, started) = std_mpsc::channel();
         let actor_interrupts = interrupts.clone();
-        runtime::get().unwrap().spawn(async move {
+        context::runtime().unwrap().spawn(async move {
             while let Some(cmd) = rx.recv().await {
                 match cmd {
                     Cmd::Execute(job) => {
@@ -599,20 +598,21 @@ fn table_params(conn: u64) -> Value {
 
 #[test]
 fn schema_methods_are_rejected_on_unsupported_drivers_without_reaching_the_actor() {
-    // PostgreSQL, MySQL/MariaDB, SQL Server nay hỗ trợ cây/thông tin/dòng table (RG-N2-02: redis,
-    // mongodb vẫn bị chặn).
-    for driver in ["mongodb", "redis"] {
+    // PostgreSQL, MySQL/MariaDB, SQL Server hỗ trợ cây/thông tin/dòng table; N4 (SP-21) bật thêm
+    // cây/dòng cho MongoDB và `listDatabases` cho MongoDB, Redis. Còn bị chặn: `tableInfo` của
+    // MongoDB; `schemaTree`, `tableInfo`, `tableRows` của Redis.
+    let blocked = |method: &str, conn: u64| match method {
+        "schemaTree" => json!({"connId": conn}),
+        "tableInfo" => json!({"connId": conn, "schema": "public", "table": "t"}),
+        _ => table_params(conn),
+    };
+    for (driver, methods) in [
+        ("mongodb", &["tableInfo"][..]),
+        ("redis", &["schemaTree", "tableInfo", "tableRows"][..]),
+    ] {
         let stub = Stub::new(driver, Behavior::Reply);
-        for (method, params) in [
-            ("schemaTree", json!({"connId": stub.conn})),
-            (
-                "tableInfo",
-                json!({"connId": stub.conn, "schema": "public", "table": "t"}),
-            ),
-            ("tableRows", table_params(stub.conn)),
-            ("listDatabases", json!({"connId": stub.conn})),
-        ] {
-            let r = call(method, params);
+        for method in methods {
+            let r = call(method, blocked(method, stub.conn));
             assert_eq!(err_code(&r), "invalidRequest", "{driver} {method}");
             assert_eq!(
                 message(&r),
@@ -622,6 +622,25 @@ fn schema_methods_are_rejected_on_unsupported_drivers_without_reaching_the_actor
         }
         ok(&stub.close());
     }
+}
+
+#[test]
+fn schema_methods_reach_the_actor_for_mongodb_and_list_databases_for_redis() {
+    // Stub trả `cancelled` cho lệnh nó không làm: chứng tỏ lệnh đã tới actor, không bị chặn ở
+    // `supported_by` (chặn thì là `invalidRequest`).
+    let stub = Stub::new("mongodb", Behavior::Reply);
+    let r = call("schemaTree", json!({"connId": stub.conn}));
+    assert_eq!(ok(&r)["schemas"], json!([]));
+    let r = call("tableRows", table_params(stub.conn));
+    assert_eq!(err_code(&r), "cancelled", "mongodb tableRows");
+    let r = call("listDatabases", json!({"connId": stub.conn}));
+    assert_eq!(err_code(&r), "cancelled", "mongodb listDatabases");
+    ok(&stub.close());
+
+    let stub = Stub::new("redis", Behavior::Reply);
+    let r = call("listDatabases", json!({"connId": stub.conn}));
+    assert_eq!(err_code(&r), "cancelled", "redis listDatabases");
+    ok(&stub.close());
 }
 
 #[test]

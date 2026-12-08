@@ -6,6 +6,7 @@ import SqlResultPanel from '@/pages/sql/components/sqlResult/SqlResultPanel';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 import { statement } from '@/test/_helpers/sqlStatement';
 
+const jsonList = vi.hoisted(() => ({ calls: [] as Record<string, any>[] }));
 const grid = vi.hoisted(() => ({ calls: [] as Record<string, any>[], mounts: 0, unmounts: 0, fits: [] as string[] }));
 
 vi.mock('@/components/display/dataGrid/DataGrid', () => ({
@@ -27,13 +28,23 @@ vi.mock('@/components/display/dataGrid/DataGrid', () => ({
     );
   },
 }));
+vi.mock('@/components/display/jsonList/JsonDocumentList', () => ({
+  default: (props: Record<string, any>) => {
+    jsonList.calls.push(props);
+    return (
+      <button type="button" data-testid="json-list" onClick={props.onEndReached}>
+        {props.rows.length}
+      </button>
+    );
+  },
+}));
 vi.mock('@/pages/sql/components/sqlResult/SqlMessageList', () => ({
   default: (props: { statements: unknown[]; cancelled: boolean }) => (
     <div data-testid="messages">{`${props.statements.length}:${props.cancelled}`}</div>
   ),
 }));
 
-const base = { cancelled: false, running: false, loadingMore: false, onLoadMore: vi.fn() };
+const base = { provider: null, cancelled: false, running: false, loadingMore: false, onLoadMore: vi.fn() };
 const select = (index: number, extra = {}) => statement({ index, sql: `select ${index}`, ...extra });
 /** Mọi panel luôn được mount; chỉ panel đang chọn được hiển thị. */
 const shown = (id: string) => {
@@ -203,5 +214,76 @@ describe('SqlResultPanel', () => {
     renderWithProviders(<SqlResultPanel {...base} loadingMore statements={[select(0)]} />);
     expect(screen.queryByText('Loading more rows...')).not.toBeInTheDocument();
     expect(screen.queryByText(/Only the first/)).not.toBeInTheDocument();
+  });
+
+  describe('MongoDB result', () => {
+    const mongo = (extra = {}) => select(0, { rows: [['{"a":1}'], ['{"a":2}']], ...extra });
+
+    it('lists the documents instead of the grid and hides Fit columns', () => {
+      grid.calls.length = 0;
+      jsonList.calls.length = 0;
+      renderWithProviders(<SqlResultPanel {...base} provider="mongodb" statements={[mongo()]} />);
+      expect(shown('json-list')).toHaveTextContent('2');
+      expect(screen.queryByTestId('grid')).not.toBeInTheDocument();
+      expect(grid.calls).toHaveLength(0);
+      expect(screen.queryByRole('button', { name: 'Fit columns to data' })).not.toBeInTheDocument();
+      // Loaded rows và Fetch all vẫn có.
+      expect(screen.getByText('Loaded rows: 2')).toBeInTheDocument();
+      expect(screen.getByRole('checkbox')).toBeInTheDocument();
+    });
+
+    it('gives the list the NULL text, paging state and the load-more handler', async () => {
+      jsonList.calls.length = 0;
+      const onLoadMore = vi.fn();
+      renderWithProviders(
+        <SqlResultPanel
+          {...base}
+          provider="mongodb"
+          onLoadMore={onLoadMore}
+          statements={[mongo({ cursorId: 9, done: false })]}
+        />
+      );
+      expect(jsonList.calls.at(-1)).toMatchObject({ nullText: 'NULL', hasMore: true, loading: false });
+      await userEvent.click(shown('json-list'));
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['postgres', 'postgres' as const],
+      ['no provider', null],
+    ])('keeps the grid with Fit columns for %s', (_n, provider) => {
+      renderWithProviders(<SqlResultPanel {...base} provider={provider} statements={[select(0)]} />);
+      expect(shown('grid')).toBeInTheDocument();
+      expect(screen.queryByTestId('json-list')).not.toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Fit columns to data' }).length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('Fetch all', () => {
+    const more = () => [select(0, { cursorId: 9, done: false })];
+
+    it('reports the checkbox change of the last statement', async () => {
+      const onChangeFetchAll = vi.fn();
+      renderWithProviders(<SqlResultPanel {...base} statements={more()} onChangeFetchAll={onChangeFetchAll} />);
+      await userEvent.click(screen.getByRole('checkbox'));
+      expect(onChangeFetchAll).toHaveBeenCalledWith(true);
+    });
+
+    it('ignores the change without a handler', async () => {
+      renderWithProviders(<SqlResultPanel {...base} statements={more()} />);
+      await userEvent.click(screen.getByRole('checkbox'));
+      expect(screen.getByRole('checkbox')).not.toBeDisabled();
+    });
+
+    it('is checked and shows a loader while it keeps loading', () => {
+      renderWithProviders(<SqlResultPanel {...base} fetchAll loadingMore statements={more()} />);
+      expect(screen.getByRole('checkbox')).toBeChecked();
+      expect(document.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+    });
+
+    it('is disabled for a result without more rows or while loading', () => {
+      renderWithProviders(<SqlResultPanel {...base} statements={[select(0)]} />);
+      expect(screen.getByRole('checkbox')).toBeDisabled();
+    });
   });
 });

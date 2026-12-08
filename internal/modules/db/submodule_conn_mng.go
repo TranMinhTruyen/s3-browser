@@ -126,7 +126,7 @@ func (m *submoduleConnMng) profileParams(profile sqlc.DbProfile) (openParams, er
 	switch profile.Provider {
 	case providerSqlite:
 		return openParams{Driver: providerSqlite, Path: cfg.FilePath, ReadOnly: cfg.ReadOnly}, nil
-	case providerPostgres, providerMysql, providerMariadb, providerSqlserver:
+	case providerPostgres, providerMysql, providerMariadb, providerSqlserver, providerMongodb, providerRedis:
 		p := openParams{
 			Driver: profile.Provider, Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
 			Tls: &tlsParams{Mode: cfg.SslMode, CaFile: cfg.CaFile},

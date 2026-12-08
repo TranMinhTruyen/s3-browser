@@ -10,11 +10,11 @@
 //! kiểu cột của PostgreSQL nên cột `name`/`"char"` được ép `::text` trong SQL.
 
 use super::actor::or_cancel_retry;
+use crate::context::CancelSignal;
 use crate::protocol::{
     ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
     NamedOn, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
 };
-use crate::registry::CancelSignal;
 use std::collections::HashMap;
 use tokio_postgres::types::FromSql;
 use tokio_postgres::{Client, Row};

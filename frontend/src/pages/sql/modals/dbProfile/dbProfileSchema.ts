@@ -7,15 +7,28 @@ export const SSL_MODES: SslMode[] = ['disable', 'allow', 'prefer', 'require', 'v
 /** Chế độ TLS cần file CA: chỉ ở các chế độ này backend dùng `caFile`. */
 export const CA_FILE_MODES: SslMode[] = ['verify-ca', 'verify-full'];
 /** Thứ tự hiển thị trong ô chọn loại DB. */
-export const PROVIDERS = ['postgres', 'mysql', 'mariadb', 'sqlserver', 'sqlite'] as const satisfies readonly Provider[];
+export const PROVIDERS = [
+  'postgres',
+  'mysql',
+  'mariadb',
+  'sqlserver',
+  'sqlite',
+  'mongodb',
+  'redis',
+] as const satisfies readonly Provider[];
+/** Provider bắt buộc username (MongoDB, Redis cho phép để trống). */
+const USERNAME_REQUIRED: ReadonlySet<Provider> = new Set<Provider>(['postgres', 'mysql', 'mariadb', 'sqlserver']);
 export const DEFAULT_PORTS: Record<Exclude<Provider, 'sqlite'>, number> = {
   postgres: 5432,
   mysql: 3306,
   mariadb: 3306,
   sqlserver: 1433,
+  mongodb: 27017,
+  redis: 6379,
 };
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
+const MAX_REDIS_DATABASE = 65535;
 
 /** Giá trị form; `port` là chuỗi trong lúc người dùng nhập vào NumberInput. */
 export type DbProfileForm = {
@@ -67,7 +80,13 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
         return;
       }
       if (!value.host) fail('host', 'V000001');
-      if (!value.username) fail('username', 'V000001');
+      if (!value.username && USERNAME_REQUIRED.has(value.provider)) fail('username', 'V000001');
+      // Database của Redis là số thứ tự 0..65535.
+      if (value.provider === 'redis' && value.database) {
+        const index = Number(value.database);
+        if (!/^\d+$/.test(value.database) || index > MAX_REDIS_DATABASE)
+          fail('database', `V000003:0,${MAX_REDIS_DATABASE}`);
+      }
 
       const port = value.port === '' ? Number.NaN : Number(value.port);
       if (value.port === '') fail('port', 'V000001');

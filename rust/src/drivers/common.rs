@@ -13,11 +13,11 @@
 //! - `#[cfg(feature = "...")]`: đoạn code chỉ được biên dịch khi bật feature, bản phát hành
 //!   không chứa nó.
 
+use crate::context::{self, CancelSignal};
 use crate::drivers::Cmd;
 use crate::protocol::{
     CANCELLED, CURSOR_NOT_FOUND, Column, DbError, DbResult, FetchResult, SQL_ERROR, StatementResult,
 };
-use crate::registry::{self, CancelSignal};
 use std::future::Future;
 use std::time::Instant;
 use tokio::sync::mpsc;
@@ -171,7 +171,7 @@ pub struct RegistryGuard(pub u64);
 /// `Drop` chạy tự động khi giá trị bị huỷ, giống `defer` của Go.
 impl Drop for RegistryGuard {
     fn drop(&mut self) {
-        registry::global().remove_conn(self.0, false);
+        context::global().remove_conn(self.0, false);
     }
 }
 
@@ -323,7 +323,7 @@ pub async fn hold<C: Cursor>(
     mut cursor: C,
     rx: &mut mpsc::Receiver<Cmd>,
 ) -> Option<Cmd> {
-    let reg = registry::global();
+    let reg = context::global();
     loop {
         // Kênh đóng (`None`): bỏ cursor rồi thoát.
         let Some(cmd) = rx.recv().await else {

@@ -21,7 +21,7 @@ import type { Provider } from '@/pages/sql/stores/dbProfileStore';
 export type DbSchema = SchemaTreeOutput['schemas'][number];
 
 export type NodeKind = 'database' | 'schema' | 'group' | 'table' | 'view' | 'index' | 'trigger';
-type GroupKind = 'tables' | 'views' | 'indexes' | 'triggers';
+type GroupKind = 'tables' | 'collections' | 'views' | 'indexes' | 'triggers';
 
 /** Trạng thái của node database (DB nhiều database): chưa mở, đang mở, hoặc đã mở và có schema. */
 type DbNodeState = 'closed' | 'loading' | 'ready';
@@ -37,6 +37,10 @@ export type NodeMeta = {
   name: string;
   group?: GroupKind;
   state?: DbNodeState;
+  /** Chữ hiển thị khi khác `name` (db Redis hiện `dbN`). */
+  label?: string;
+  /** Node lá của database: không mở/đóng được (db Redis). */
+  leaf?: true;
 };
 
 const SEP = '\u001f';
@@ -60,7 +64,12 @@ const leaf = (profileId: string, path: string[], meta: NodeMeta): TreeNodeData =
   nodeProps: meta,
 });
 
-const schemaNode = (profileId: string, database: string | null, schema: DbSchema): TreeNodeData => {
+const schemaNode = (
+  profileId: string,
+  database: string | null,
+  schema: DbSchema,
+  provider: Provider | null
+): TreeNodeData => {
   const { name } = schema;
   const path = [database ?? '', name];
   const group = (id: GroupKind, kind: NodeKind, names: string[]): TreeNodeData => ({
@@ -73,37 +82,42 @@ const schemaNode = (profileId: string, database: string | null, schema: DbSchema
     value: nodeValue(profileId, ...path),
     label: name,
     nodeProps: { kind: 'schema', database, schema: name, name } satisfies NodeMeta,
-    children: [
-      group('tables', 'table', schema.tables ?? []),
-      group('views', 'view', schema.views ?? []),
-      group(
-        'indexes',
-        'index',
-        (schema.indexes ?? []).map(item => item.name)
-      ),
-      group(
-        'triggers',
-        'trigger',
-        (schema.triggers ?? []).map(item => item.name)
-      ),
-    ],
+    children:
+      provider === 'mongodb'
+        ? [group('collections', 'table', schema.tables ?? []), group('views', 'view', schema.views ?? [])]
+        : [
+            group('tables', 'table', schema.tables ?? []),
+            group('views', 'view', schema.views ?? []),
+            group(
+              'indexes',
+              'index',
+              (schema.indexes ?? []).map(item => item.name)
+            ),
+            group(
+              'triggers',
+              'trigger',
+              (schema.triggers ?? []).map(item => item.name)
+            ),
+          ],
   };
 };
 
 /** Provider không có tầng schema: nhóm đối tượng nằm ngay dưới database. */
-const FLAT_PROVIDERS: ReadonlySet<Provider> = new Set<Provider>(['mysql', 'mariadb']);
+const FLAT_PROVIDERS: ReadonlySet<Provider> = new Set<Provider>(['mysql', 'mariadb', 'mongodb']);
 
 /**
  * Cây của profile: schema ở cấp trên cùng (SQLite `main`), hoặc một node database phía trên chúng (DB nhiều database).
- * `flat`: bỏ node schema, nhóm của schema đầu tiên làm con trực tiếp của database (MySQL/MariaDB).
+ * `flat`: bỏ node schema, nhóm của schema đầu tiên làm con trực tiếp của database (MySQL/MariaDB/MongoDB).
+ * `provider` chọn các nhóm của schema (MongoDB: Collections và Views).
  */
 export const buildTreeNodes = (
   profileId: string,
   database: string | null,
   schemas: DbSchema[],
-  flat = false
+  flat = false,
+  provider: Provider | null = null
 ): TreeNodeData[] => {
-  const nodes = schemas.map(schema => schemaNode(profileId, database, schema));
+  const nodes = schemas.map(schema => schemaNode(profileId, database, schema, provider));
   if (database === null) return nodes;
   return [
     {
@@ -114,6 +128,9 @@ export const buildTreeNodes = (
     },
   ];
 };
+
+/** Chữ hiển thị của database: Redis đánh số nên hiện `dbN`, provider khác hiện đúng tên. */
+export const databaseLabel = (provider: Provider, name: string): string => (provider === 'redis' ? `db${name}` : name);
 
 /** Các database đã mở trên cây, theo tên: đang tải hoặc đã có schema. */
 type OpenDatabases = Partial<Record<string, { status: 'loading' | 'ready'; schemas: DbSchema[] }>>;
@@ -132,13 +149,29 @@ export const buildDatabaseNodes = (
   provider: Provider
 ): TreeNodeData[] =>
   databases.map(database => {
+    if (provider === 'redis') {
+      // Redis chỉ có db đánh số, không có schema: node lá, không mở/đóng.
+      return {
+        value: databaseNodeValue(profileId, database),
+        label: databaseLabel(provider, database),
+        nodeProps: {
+          kind: 'database',
+          database,
+          schema: '',
+          name: database,
+          state: 'ready',
+          leaf: true,
+          label: databaseLabel(provider, database),
+        } satisfies NodeMeta,
+      };
+    }
     const entry = dbs[database];
     if (entry?.status === 'ready') {
       // Trong `set` của immer entry là draft (proxy mới mỗi lần): khoá cache theo bản gốc; entry mới gán là object thường.
       const key = isDraft(entry) ? original(entry) : entry;
       let node = key && readyNodes.get(key);
       if (!node) {
-        node = buildTreeNodes(profileId, database, entry.schemas, FLAT_PROVIDERS.has(provider))[0];
+        node = buildTreeNodes(profileId, database, entry.schemas, FLAT_PROVIDERS.has(provider), provider)[0];
         if (key) readyNodes.set(key, node);
       }
       return node;

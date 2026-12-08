@@ -20,16 +20,19 @@ import {
 } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
-import { databaseOfNode } from '@/pages/sql/utils/dbObjectSource';
+import { databaseLabel, databaseOfNode } from '@/pages/sql/utils/dbObjectSource';
 import { DEFAULT_FIND_OPTIONS, escapeRegExp, type FindOptions } from '@/pages/sql/utils/findReplace';
 import { formatEditorSql } from '@/pages/sql/utils/sqlFormat';
 
+/** `null`: không phải SQL (MongoDB, Redis) nên không tô màu/gợi ý theo phương ngữ SQL. */
 const PROVIDER_DIALECT: Record<Provider, SqlDialect> = {
   sqlite: 'sqlite',
   postgres: 'postgresql',
   mysql: 'mysql',
   mariadb: 'mariadb',
   sqlserver: 'mssql',
+  mongodb: null,
+  redis: null,
 };
 
 /** Không gian gợi ý tự động của các bảng và view trong cây đối tượng (không gồm cột); undefined cho đến khi tải xong cây. */
@@ -79,10 +82,13 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
   const schema = useMemo(() => toNamespace(tableNames), [tableNames]);
   const databaseOptions = useMemo(
     () =>
-      effectiveDb === null
+      effectiveDb === null || !provider
         ? null
-        : (databases?.length ? databases : [effectiveDb]).map(name => ({ name, value: name })),
-    [effectiveDb, databases]
+        : (databases?.length ? databases : [effectiveDb]).map(value => ({
+            name: databaseLabel(provider, value),
+            value,
+          })),
+    [effectiveDb, databases, provider]
   );
   const editorRef = useRef<EditorView | null>(null);
   const [initialDoc] = useState(() => useSqlTabStore.getState().queryByTab[tabId] ?? '');
@@ -158,13 +164,14 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
   // Ctrl+Q: định dạng phần đang chọn hoặc toàn bộ văn bản. Không làm gì nếu văn bản rỗng.
   const onFormatShortcut = useCallback(async () => {
     const view = editorRef.current;
-    if (!view) return;
+    // Formatter SQL làm hỏng lệnh JSON của MongoDB và lệnh Redis.
+    if (!view || provider === 'mongodb' || provider === 'redis') return;
     const result = await formatEditorSql(view, dialect);
     if (!result) return;
     if (result.ok)
       toast.success(t(result.scope === 'all' ? 'toast.formatAll' : 'toast.formatSelection', { ns: 'sqlTab' }));
     else toast.error(t('toast.formatError', { ns: 'sqlTab', message: result.message }));
-  }, [dialect, t]);
+  }, [dialect, provider, t]);
 
   // Ctrl+F: nếu đang chọn một dòng thì dùng dòng đó làm từ khóa (escape khi bật regex); nhấn lại chỉ focus ô Find.
   const onFindShortcut = useCallback(() => {
@@ -285,6 +292,7 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
         <Splitter.Pane defaultSize="40%" min="10%">
           <SqlResultPanel
             key={runId}
+            provider={provider}
             statements={statements}
             cancelled={cancelled}
             running={running}

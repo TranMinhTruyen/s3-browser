@@ -20,6 +20,7 @@
   },
   "tree": {
     "tables": "Bảng",
+    "collections": "Collection",
     "views": "View",
     "indexes": "Chỉ mục",
     "triggers": "Trigger",
@@ -34,7 +35,9 @@
     "mysql": "MySQL",
     "mariadb": "MariaDB",
     "sqlserver": "SQL Server",
-    "sqlite": "SQLite"
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "Tính năng này cần backend cơ sở dữ liệu, hiện chưa có.",

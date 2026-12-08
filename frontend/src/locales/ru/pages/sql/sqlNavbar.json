@@ -20,6 +20,7 @@
   },
   "tree": {
     "tables": "Таблицы",
+    "collections": "Коллекции",
     "views": "Представления",
     "indexes": "Индексы",
     "triggers": "Триггеры",
@@ -34,7 +35,9 @@
     "mysql": "MySQL",
     "mariadb": "MariaDB",
     "sqlserver": "SQL Server",
-    "sqlite": "SQLite"
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "Для этой функции нужен серверный модуль базы данных, который пока недоступен.",

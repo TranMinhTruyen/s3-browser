@@ -987,17 +987,13 @@ mongo! {
 
     // ---- phương thức chỉ SQLite có ----
 
-    fn schema_methods_are_invalid_request_for_mongodb(s: &Server) {
+    fn table_info_is_invalid_request_for_mongodb(s: &Server) {
+        // N4 (SP-21) bật schemaTree/tableRows/listDatabases cho MongoDB (xem `mongo_schema.rs`);
+        // chỉ `tableInfo` còn bị chặn.
         let c = s.conn();
-        for (method, params) in [
-            ("schemaTree", json!({"connId": c.id})),
-            ("tableInfo", json!({"connId": c.id, "schema": "s", "table": "t"})),
-            ("tableRows", json!({"connId": c.id, "schema": "s", "table": "t", "pageSize": 10, "maxPageBytes": MAX_BYTES})),
-        ] {
-            let r = call(method, params);
-            assert_eq!(err_code(&r), "invalidRequest", "{method}: {r}");
-            assert_eq!(r["error"]["message"], "method not supported by driver", "{method}");
-        }
+        let r = call("tableInfo", json!({"connId": c.id, "schema": "s", "table": "t"}));
+        assert_eq!(err_code(&r), "invalidRequest", "tableInfo: {r}");
+        assert_eq!(r["error"]["message"], "method not supported by driver");
         assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
     }
 

@@ -6,7 +6,9 @@ import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import TableDataView from '@/pages/sql/components/tableStructure/TableDataView';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
+import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
+import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
@@ -47,6 +49,18 @@ vi.mock('@/components/display/dataGrid/DataGrid', () => ({
   },
 }));
 
+const jsonList = vi.hoisted(() => ({ props: undefined as undefined | Record<string, any> }));
+vi.mock('@/components/display/jsonList/JsonDocumentList', () => ({
+  default: (props: Record<string, any>) => {
+    jsonList.props = props;
+    return (
+      <button type="button" data-testid="json-list" onClick={props.onEndReached}>
+        {props.rows.length}
+      </button>
+    );
+  },
+}));
+
 const useRowsMock = vi.mocked(useTableRows);
 const loadMore = vi.fn();
 const setFetchAllRows = vi.fn();
@@ -74,6 +88,7 @@ const renderView = (database: string | null = null) =>
 beforeEach(() => {
   vi.clearAllMocks();
   state();
+  useDbProfileStore.getState().reset();
 });
 
 describe('TableDataView', () => {
@@ -386,6 +401,56 @@ describe('TableDataView', () => {
       await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
       expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Delete row' })).toBeDisabled();
+    });
+  });
+
+  describe('profile provider', () => {
+    const useProfile = (provider: 'sqlite' | 'mongodb' | 'postgres') =>
+      useDbProfileStore.setState({
+        dbProfiles: toProfileMap(
+          provider === 'sqlite' ? sqliteProfile('p1') : pgProfile('p1', { provider } as Record<string, unknown>)
+        ),
+      });
+
+    it.each(['sqlite', 'postgres'] as const)('keeps the grid and every edit control for %s', provider => {
+      useProfile(provider);
+      renderView();
+      expect(screen.getByTestId('grid')).toBeInTheDocument();
+      expect(screen.queryByTestId('json-list')).not.toBeInTheDocument();
+      for (const name of ['Refresh', 'Add row', 'Delete row', 'Commit', 'Rollback', 'Fit columns to data']) {
+        expect(screen.getByRole('button', { name })).toBeInTheDocument();
+      }
+      expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
+      expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
+    });
+
+    it('keeps the grid when the profile is not loaded', () => {
+      renderView();
+      expect(screen.getByTestId('grid')).toBeInTheDocument();
+    });
+
+    it('lists the documents of a MongoDB collection without edit controls', () => {
+      useProfile('mongodb');
+      renderView();
+      expect(screen.getByTestId('json-list')).toHaveTextContent('1');
+      expect(screen.queryByTestId('grid')).not.toBeInTheDocument();
+      for (const name of ['Add row', 'Delete row', 'Commit', 'Rollback', 'Fit columns to data']) {
+        expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      }
+      expect(screen.queryByText(/Changed rows/)).not.toBeInTheDocument();
+      // Refresh, Loaded rows và Fetch all vẫn có.
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+      expect(screen.getByText('Loaded rows: 1')).toBeInTheDocument();
+      expect(screen.getByRole('checkbox')).toBeInTheDocument();
+    });
+
+    it('gives the MongoDB list the NULL text and paging state, and loads the next page at its end', () => {
+      useProfile('mongodb');
+      state({ loadingMore: true });
+      renderView();
+      expect(jsonList.props).toMatchObject({ nullText: 'NULL', hasMore: true, loading: true });
+      fireEvent.click(screen.getByTestId('json-list'));
+      expect(loadMore).toHaveBeenCalledTimes(1);
     });
   });
 });

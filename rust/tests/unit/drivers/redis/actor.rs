@@ -1,12 +1,17 @@
 use super::super::tests::{Answer, Fake, session_for};
 use super::*;
-use crate::drivers::Job;
-use crate::protocol::{ExecuteParams, FetchParams, FetchResult, TableParams, TableRowsParams};
+use crate::context::{self, CancelSignal};
+use crate::drivers::actor::{run, unsupported};
+use crate::drivers::{Cmd, Job};
+use crate::protocol::{
+    ExecuteParams, ExecuteResult, FetchParams, FetchResult, INVALID_REQUEST, TableParams,
+    TableRowsParams,
+};
 use serde_json::{Value as Json, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 
 /// Server giả có vài lệnh dựng sẵn cho các test dưới đây.
 async fn fake_db() -> Fake {
@@ -702,7 +707,7 @@ struct Rig {
 impl Rig {
     async fn start(fake: &Fake) -> Self {
         let session = session_for(fake, 0).await;
-        let id = registry::global().next_conn_id();
+        let id = context::global().next_conn_id();
         let (tx, rx) = mpsc::channel(8);
         Self {
             tx,
@@ -928,4 +933,141 @@ async fn a_close_while_a_cursor_is_open_still_completes() {
     assert!(cursor_of(&res).is_some());
     rig.close().await;
     fake.wait_closed(1).await;
+}
+
+// ---- databases / database_count (listDatabases) ----
+
+fn bulk(s: &str) -> redis::Value {
+    redis::Value::BulkString(s.as_bytes().to_vec())
+}
+
+#[test]
+fn database_count_reads_resp2_array_and_resp3_map() {
+    let arr = redis::Value::Array(vec![bulk("databases"), bulk("32")]);
+    assert_eq!(database_count(&arr), Some(32));
+    let map = redis::Value::Map(vec![(bulk("databases"), bulk("5"))]);
+    assert_eq!(database_count(&map), Some(5));
+    let simple = redis::Value::Array(vec![
+        bulk("databases"),
+        redis::Value::SimpleString("7".into()),
+    ]);
+    assert_eq!(database_count(&simple), Some(7));
+}
+
+#[test]
+fn database_count_rejects_missing_zero_negative_and_non_numeric() {
+    assert_eq!(database_count(&redis::Value::Array(vec![])), None);
+    assert_eq!(
+        database_count(&redis::Value::Array(vec![bulk("databases")])),
+        None
+    );
+    assert_eq!(database_count(&redis::Value::Map(vec![])), None);
+    assert_eq!(database_count(&redis::Value::Nil), None);
+    assert_eq!(database_count(&redis::Value::Int(16)), None);
+    for bad in ["0", "-3", "abc", "", "1.5", "99999999999999999999"] {
+        let v = redis::Value::Array(vec![bulk("databases"), bulk(bad)]);
+        assert_eq!(database_count(&v), None, "{bad:?}");
+    }
+    let not_text = redis::Value::Array(vec![bulk("databases"), redis::Value::Int(4)]);
+    assert_eq!(database_count(&not_text), None);
+}
+
+async fn list_databases_with(answer: &'static str) -> DbResult<Vec<String>> {
+    let fake = Fake::start(move |cmd| {
+        if cmd[0].eq_ignore_ascii_case("CONFIG") {
+            assert!(cmd[1].eq_ignore_ascii_case("GET"));
+            assert_eq!(cmd[2], "databases");
+            Some(Answer::raw(answer))
+        } else {
+            None
+        }
+    })
+    .await;
+    let mut rig = Rig::start(&fake).await;
+    let (job, rx) = rig.job((), live_cancel());
+    rig.tx.send(Cmd::ListDatabases(job)).await.unwrap();
+    let res = rx.await.expect("actor trả lời").map(|r| r.databases);
+    rig.close().await;
+    res
+}
+
+#[tokio::test]
+async fn list_databases_uses_the_server_count() {
+    let r = list_databases_with("*2\r\n$9\r\ndatabases\r\n$1\r\n3\r\n").await;
+    assert_eq!(r.expect("ok"), ["0", "1", "2"]);
+}
+
+#[tokio::test]
+async fn list_databases_falls_back_to_16_when_config_is_denied_or_odd() {
+    let want: Vec<String> = (0..16).map(|n| n.to_string()).collect();
+    for reply in [
+        "-NOPERM this user has no permissions to run the 'config' command\r\n",
+        "-ERR unknown command 'CONFIG'\r\n",
+        "*0\r\n",
+        "*2\r\n$9\r\ndatabases\r\n$1\r\n0\r\n",
+        "*2\r\n$9\r\ndatabases\r\n$3\r\nabc\r\n",
+        "$-1\r\n",
+    ] {
+        let r = list_databases_with(reply).await.expect("không báo lỗi");
+        assert_eq!(r, want, "{reply:?}");
+    }
+}
+
+#[tokio::test]
+async fn list_databases_caps_an_absurd_server_count() {
+    let r = list_databases_with("*2\r\n$9\r\ndatabases\r\n$10\r\n4000000000\r\n").await;
+    let r = r.expect("ok");
+    assert_eq!(r.len(), 65_536);
+    assert_eq!(r.last().map(String::as_str), Some("65535"));
+}
+
+#[tokio::test]
+async fn list_databases_when_cancelled_is_an_error_not_the_fallback() {
+    let fake = Fake::start(|cmd| {
+        cmd[0]
+            .eq_ignore_ascii_case("CONFIG")
+            .then_some(Answer::Hang)
+    })
+    .await;
+    let mut rig = Rig::start(&fake).await;
+    let (job, rx) = rig.job((), cancelled_signal());
+    rig.tx.send(Cmd::ListDatabases(job)).await.unwrap();
+    let e = err_of(rx.await.expect("actor trả lời").map(|r| r.databases));
+    assert_eq!(e.code, crate::protocol::CANCELLED);
+    rig.close().await;
+}
+
+/// Gọi thẳng `databases` (không qua actor) để chắc chắn đi tới nhánh `CANCELLED` của nó: xoá nhánh
+/// thì lỗi huỷ rơi vào `Err(_) => None` và hàm trả 16 db thay vì `cancelled`.
+#[tokio::test]
+async fn databases_reports_cancelled_instead_of_the_default_count() {
+    let fake = Fake::start(|cmd| {
+        cmd[0]
+            .eq_ignore_ascii_case("CONFIG")
+            .then_some(Answer::Hang)
+    })
+    .await;
+    let mut s = session_for(&fake, 0).await;
+    let e = err_of(databases(&mut s, &cancelled_signal()).await);
+    assert_eq!(e.code, crate::protocol::CANCELLED);
+}
+
+/// Huỷ khi `CONFIG GET` đang chờ reply (server không trả lời) cũng là `cancelled`.
+#[tokio::test]
+async fn databases_cancelled_while_config_get_is_pending() {
+    let fake = Fake::start(|cmd| {
+        cmd[0]
+            .eq_ignore_ascii_case("CONFIG")
+            .then_some(Answer::Hang)
+    })
+    .await;
+    let mut s = session_for(&fake, 0).await;
+    let cancel = live_cancel();
+    let trigger = cancel.clone();
+    tokio::spawn(async move {
+        tokio::task::yield_now().await;
+        trigger.cancel();
+    });
+    let e = err_of(databases(&mut s, &cancel).await);
+    assert_eq!(e.code, crate::protocol::CANCELLED);
 }

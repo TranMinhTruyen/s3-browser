@@ -20,6 +20,7 @@
   },
   "tree": {
     "tables": "Tabellen",
+    "collections": "Sammlungen",
     "views": "Ansichten",
     "indexes": "Indizes",
     "triggers": "Trigger",
@@ -34,7 +35,9 @@
     "mysql": "MySQL",
     "mariadb": "MariaDB",
     "sqlserver": "SQL Server",
-    "sqlite": "SQLite"
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "Diese Funktion benötigt das Datenbank-Backend, das noch nicht verfügbar ist.",

@@ -12,6 +12,7 @@
       "port": "Port",
       "database": "Database",
       "username": "Username",
+      "usernameOptional": "Username (optional)",
       "password": "Password (optional)",
       "sslMode": "SSL mode",
       "filePath": "Database file path",
@@ -23,6 +24,8 @@
       "disconnectToEdit": "Disconnect to edit the file path, read-only mode and database type.",
       "keepPassword": "Leave empty to keep the saved password.",
       "database": "Database used to sign in; it opens on Connect. Leave empty to use {{database}}.",
+      "databaseMongo": "Database opened on Connect. Leave empty to use admin. Sign-in always uses the admin database.",
+      "databaseRedis": "Database number opened on Connect (0–65535). Leave empty to use 0.",
       "caFile": "Leave empty to use the Windows certificate store."
     },
     "sslMode": {
@@ -45,7 +48,9 @@
       "mysql": "MySQL",
       "mariadb": "MariaDB",
       "sqlserver": "SQL Server",
-      "sqlite": "SQLite"
+      "sqlite": "SQLite",
+      "mongodb": "MongoDB",
+      "redis": "Redis"
     }
   },
   "toast": {

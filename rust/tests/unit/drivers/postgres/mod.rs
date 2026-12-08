@@ -542,7 +542,7 @@ async fn a_cancelled_request_stops_waiting_for_the_gate() {
     let gate = Arc::new(CancelGate::default());
     let (_tx, t) = waiting_task();
     gate.track(t);
-    let cancel = crate::registry::CancelSignal::new();
+    let cancel = crate::context::CancelSignal::new();
     cancel.cancel();
     let t0 = tokio::time::Instant::now();
     tokio::select! {
@@ -559,7 +559,7 @@ async fn a_cancelled_request_stops_waiting_for_the_gate() {
 async fn an_uncancelled_request_waits_for_the_gate() {
     let gate = Arc::new(CancelGate::default());
     gate.track(sleeping_task(3));
-    let cancel = crate::registry::CancelSignal::new();
+    let cancel = crate::context::CancelSignal::new();
     let t0 = tokio::time::Instant::now();
     tokio::select! {
         biased;

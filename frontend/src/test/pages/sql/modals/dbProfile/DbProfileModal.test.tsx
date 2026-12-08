@@ -85,6 +85,9 @@ const field = (label: RegExp) => screen.getByLabelText(label, { selector: 'input
 const nameInput = () => field(/^Profile name/);
 const title = (name: string) => screen.queryByRole('heading', { name });
 const typeField = () => field(/^Database type/);
+/** Dấu * của nhãn (Mantine `withAsterisk`). */
+const hasAsterisk = (input: HTMLElement) =>
+  input.closest('.mantine-InputWrapper-root')?.querySelector('.mantine-InputWrapper-required') != null;
 
 async function pickType(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(typeField());
@@ -212,6 +215,102 @@ describe('DbProfileModal', () => {
       expect(
         screen.getByText(`Database used to sign in; it opens on Connect. Leave empty to use ${database}.`)
       ).toBeInTheDocument();
+    });
+
+    it.each([
+      ['MongoDB', '27017'],
+      ['Redis', '6379'],
+    ])('sets the default port of %s', async (name, port) => {
+      const { user } = await open();
+      await pickType(user, name);
+
+      expect(typeField()).toHaveValue(name);
+      expect(field(/^Port/)).toHaveValue(port);
+      expect(screen.queryByLabelText(/^Database file path/)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['MongoDB', 'Database opened on Connect. Leave empty to use admin. Sign-in always uses the admin database.'],
+      ['Redis', 'Database number opened on Connect (0–65535). Leave empty to use 0.'],
+    ])('describes the database of %s with its own text', async (name, text) => {
+      const { user } = await open();
+      await pickType(user, name);
+
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.queryByText(/Database used to sign in/)).not.toBeInTheDocument();
+    });
+
+    it.each(['MongoDB', 'Redis'])('labels the username of %s as optional and not required', async name => {
+      const { user } = await open();
+      await pickType(user, name);
+
+      expect(hasAsterisk(field(/^Username \(optional\)/))).toBe(false);
+      expect(screen.queryByLabelText(/^Username(?! \(optional\))/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the username required (no "optional") for PostgreSQL and MySQL', async () => {
+      const { user } = await open();
+      expect(hasAsterisk(field(/^Username/))).toBe(true);
+      expect(screen.queryByLabelText(/^Username \(optional\)/)).not.toBeInTheDocument();
+      await pickType(user, 'MySQL');
+      expect(hasAsterisk(field(/^Username/))).toBe(true);
+      expect(screen.queryByLabelText(/^Username \(optional\)/)).not.toBeInTheDocument();
+    });
+
+    it('saves a Redis profile without a username through CreateDbProfile', async () => {
+      callIPCMock.mockResolvedValue(
+        pgOutput({ provider: 'redis', config: { host: 'r.local', port: 6379, database: '2', username: '' } }) as never
+      );
+      const { user } = await open();
+      await pickType(user, 'Redis');
+      await user.click(field(/^Host/));
+      await user.paste('r.local');
+      await user.click(field(/^Database(?! type)/));
+      await user.paste('2');
+
+      await user.click(screen.getByRole('button', { name: 'Create profile' }));
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalled());
+      expect(callIPCMock).toHaveBeenCalledWith(CreateDbProfile, [
+        expect.objectContaining({
+          provider: 'redis',
+          config: expect.objectContaining({ host: 'r.local', port: 6379, database: '2', username: '' }),
+        }),
+      ]);
+    });
+
+    it('rejects a Redis database that is not a number and does not save', async () => {
+      const { user } = await open();
+      await pickType(user, 'Redis');
+      await user.click(field(/^Host/));
+      await user.paste('r.local');
+      await user.click(field(/^Database(?! type)/));
+      await user.paste('x');
+
+      await user.click(screen.getByRole('button', { name: 'Create profile' }));
+
+      expect(await screen.findByText(/must be between 0 and 65535/)).toBeInTheDocument();
+      expect(callIPCMock).not.toHaveBeenCalled();
+    });
+
+    it('saves a MongoDB profile without a username through CreateDbProfile', async () => {
+      callIPCMock.mockResolvedValue(
+        pgOutput({ provider: 'mongodb', config: { host: 'm.local', port: 27017, database: '', username: '' } }) as never
+      );
+      const { user } = await open();
+      await pickType(user, 'MongoDB');
+      await user.click(field(/^Host/));
+      await user.paste('m.local');
+
+      await user.click(screen.getByRole('button', { name: 'Create profile' }));
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalled());
+      expect(callIPCMock).toHaveBeenCalledWith(CreateDbProfile, [
+        expect.objectContaining({
+          provider: 'mongodb',
+          config: expect.objectContaining({ host: 'm.local', port: 27017, username: '' }),
+        }),
+      ]);
     });
 
     it.each([

@@ -7,12 +7,12 @@ package db
 type DbProfileConfig struct {
 	FilePath string `json:"filePath,omitempty"` // sqlite
 	ReadOnly bool   `json:"readOnly,omitempty"` // sqlite
-	Host     string `json:"host,omitempty"`     // mạng: postgres, mysql, mariadb, sqlserver
-	Port     int    `json:"port,omitempty"`     // mạng: postgres, mysql, mariadb, sqlserver
-	Database string `json:"database,omitempty"` // mạng: postgres, mysql, mariadb, sqlserver
-	Username string `json:"username,omitempty"` // mạng: postgres, mysql, mariadb, sqlserver
-	SslMode  string `json:"sslMode,omitempty"`  // mạng: postgres, mysql, mariadb, sqlserver
-	CaFile   string `json:"caFile,omitempty"`   // mạng: postgres, mysql, mariadb, sqlserver
+	Host     string `json:"host,omitempty"`     // mạng: postgres, mysql, mariadb, sqlserver, mongodb, redis
+	Port     int    `json:"port,omitempty"`     // mạng: postgres, mysql, mariadb, sqlserver, mongodb, redis
+	Database string `json:"database,omitempty"` // mạng; Redis: số db 0..65535
+	Username string `json:"username,omitempty"` // mạng; tuỳ chọn với mongodb, redis
+	SslMode  string `json:"sslMode,omitempty"`  // mạng: postgres, mysql, mariadb, sqlserver, mongodb, redis
+	CaFile   string `json:"caFile,omitempty"`   // mạng: postgres, mysql, mariadb, sqlserver, mongodb, redis
 }
 
 // DbProfileInput là dữ liệu biểu mẫu để tạo hoặc cập nhật hồ sơ cơ sở dữ liệu. Id rỗng khi tạo mới. Secret là mật khẩu
