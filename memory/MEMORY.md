@@ -5,10 +5,11 @@
 ## 1. Trạng thái hiện tại (cập nhật 2026-12-09)
 
 - **Sprint-21** (nối 5 DB mạng, Commit dữ liệu bảng, connect modal SQL, loại file query, cú pháp mongosh, gợi ý editor, ERD, tài liệu SQL): **đang làm B4**, 9 branch tuần tự (`sprints/sprint-21/plan.md` mục 5), branch sau chỉ tách khi PR branch trước đã merge (Q2). Trạng thái chi tiết: `sprints/sprint-21/logs/checkpoint.md`.
-  - Xong: #1 (PR #65), #2 (PR #66) đã merge; #3 `mongo_redis_connect` (N4, N13 refactor Rust, B3, F5-F7) PR #67; R10 (Mongo Grid/Tree/JSON kiểu Navicat, N15 canonical EJSON, F19-F22, Q32-Q42) thêm vào #67, verify + review ĐẠT, commit 4054e8a đã push vào #67 (2026-12-09); chờ người dùng merge #67.
+  - Xong: #1 (PR #65), #2 (PR #66) đã merge; #3 `mongo_redis_connect` (N4, N13 refactor Rust, B3, F5-F7) PR #67; R10 (Mongo Grid/Tree/JSON kiểu Navicat, N15 canonical EJSON) trong #67; #67 đã merge (2350d56, 2026-12-09).
   - Tiếp theo: 3b `sql_connect_modal`, `table_data_commit`, `query_file_types`, `mongo_shell_syntax`, `sql_editor_hints`, `erd_view`, `sql_mode_docs`.
-  - Branch 4 `table_data_commit` thêm N14: bật WAL SQLite khi mở (Q26-Q30, chưa duyệt plan). Docs lệch sau N13/N15/R10 đã đồng bộ 2026-12-09 (ARCHITECTURE 7 ngôn ngữ, xlsx, `rust.md`, agent rust-native), chưa commit.
+  - Branch 4 `table_data_commit` thêm N14: bật WAL SQLite khi mở (Q26-Q30, chưa duyệt plan).
   - Chuyển sang sprint-22: Import profile (FileUp) ở `SqlHeaderButtonGroup`, Export trong menu chuột phải profile SQL.
+- Từ 2026-12-09: planner được chia task trong một branch thành nhóm song song (không chung file, không phụ thuộc kết quả), mỗi agent code kèm tester (`process.md`, planner bước 13b).
 - Từ 2026-12-07: mọi branch có kịch bản verify Playwright (`sprints/sprint-NN/verify/<slug>/`, `docs/conventions/testing.md` mục Verify Playwright). Sprint-21 đang viết bù cho #1, #2.
 - **Release**: stable mới nhất `1.0.1` (`master`); beta mới nhất `1.1.0-beta.20` (sprint-20 DONE một phần, chờ người dùng merge PR docs rồi PR `SP-20/release` → `staging`). Chỉ build Windows.
 - **Hoãn**: đo hiệu năng sprint-20 (R1 đo lại, R2, R3) — đo một lần khi chức năng SQL hoàn thiện (`sprints/sprint-20/measurements.md`).

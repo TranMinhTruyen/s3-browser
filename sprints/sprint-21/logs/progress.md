@@ -54,4 +54,5 @@
 | 2026-12-09 | SP-21/mongo_redis_connect | R10 | verifier | 029-verifier.md | ĐẠT: verify --require-db PASS (1 timeout vitest flaky ConnectModal.auth, chạy lại PASS), Playwright VF-MRC-01..23 ĐẠT, M1-M3 MANUAL |
 | 2026-12-09 | SP-21/mongo_redis_connect | R10 | git-flow | 031-git-flow.md | DỪNG: git add bị auto-mode classifier từ chối, chưa commit/push; sprint docs + memory theo luật đi SP-21/sprint_docs, không vào branch feature |
 | 2026-12-09 | SP-21/mongo_redis_connect | R10 | git-flow | 032-git-flow.md | XONG: commit 4054e8a (37 file frontend/, rust/), push vào PR #67; body PR chưa thêm R10 (gh pr edit ngoài quyền git-flow) |
+| 2026-12-09 | SP-21/mongo_redis_connect | 5c | người dùng | - | merge PR #67 (squash 2350d56) gồm R10, sửa cỡ chữ JSON, docs, luật song song, sprint docs; tiếp: 3b sql_connect_modal |
 <!-- end -->

@@ -2,11 +2,11 @@
 - Cập nhật: 2026-12-08
 - Giai đoạn: B4
 - Branch đang làm: SP-21/mongo_redis_connect (đã tách từ e15a61e)
-- Bước hiện tại: R10 XONG, commit 4054e8a đã push vào PR #67 (032); chờ người dùng merge #67; verifier vòng 5 ĐẠT (029); planner đã ghi Q42 + VF-MRC-22/23; code-reviewer vòng 4 ĐẠT (030); react-tester XONG (028), react-frontend XONG (027); code-reviewer vòng 3 CHƯA ĐẠT (026: B4, P1, P2, B5, T4, C2, Q8, Q9)
+- Bước hiện tại: PR #67 đã merge (squash 2350d56, 2026-12-09) gồm cả R10, sửa cỡ chữ JSON theo cỡ giao diện, docs đồng bộ, luật agent song song, sprint docs + memory; chờ tách branch 3b.
 - Mở (thấp): Q10, Q11 trong 030 (không chặn)
 - Mở (thấp): spec Playwright VF-MRC-14..21 chỉ chạy 1 cỡ, plan ghi 3 cỡ; scenario.md bảng trạng thái lệch (Q25)
 - Mở (thấp): đường nhập Mongo đổi số âm nhỏ (-7) thành Int64, số dương nhỏ thành Int32 (có từ trước N15); xét khi làm N7 branch 4
-- Bước tiếp theo: người dùng merge PR #67 (agent không merge) -> branch 3b sql_connect_modal. Sprint docs + memory chưa commit (đi SP-21/sprint_docs). Body PR #67 chưa có mục R10.
+- Bước tiếp theo: 5a git-flow tách SP-21/sql_connect_modal từ origin/SP-21/release (3b, R8: B7, F16-F18). Plan chưa có mục "Thứ tự chạy" nên chạy tuần tự, trừ khi planner bổ sung nhóm song song.
 - Câu hỏi đang chờ: không
 - 2026-12-09 Q43: git-flow commit R10 bị classifier chặn -> người dùng chọn gọi lại và tự duyệt quyền; sprint docs + memory đi SP-21/sprint_docs theo luật
 - 2026-12-09 Q42=A: thêm setCellValues vào useTableEdits.ts (nới cấm sửa của plan R10), TableDataView truyền onSetDocs; DataGrid/GridEdit/change set không đổi
@@ -45,7 +45,7 @@
 |---|---|---|---|---|---|---|---|
 | SP-21/known_issues_low | ĐÃ MERGE | N RT B GT F FT V R C P | rust=812aca787f79 go=ffa4108470ee fe=ad3a3d4fdd48 | 2/3 ĐẠT | code-reviewer:016, verifier:015 | ef20987 | #65 merged |
 | SP-21/mysql_mssql_connect | ĐÃ MERGE | N RT B GT F FT V R C P | - | 3/3 ĐẠT | code-reviewer:019 | 5543b32 | #66 merged |
-| SP-21/mongo_redis_connect | ĐANG LÀM | N RT B GT F FT V R C P, R10 mở lại | - | 2/3 ĐẠT | verifier:018 ĐẠT | 86ffc11 | #67 (KHÔNG merge, thêm R10) |
+| SP-21/mongo_redis_connect | XONG | N RT B GT F FT V R C P, R10 xong | - | 4/3 ĐẠT | verifier:029 ĐẠT | 2350d56 | #67 MERGED |
 
 ## Việc mở
 - Verifier 018 N-01 (low, flaky): lần đầu VF-MRC-11 "database is locked" (nghi tab/app còn sót từ lần verifier bị dừng), chạy lại PASS; sẽ hết khi N14 WAL. N-02 báo nhầm: spec sửa lần cuối 10:39 (planner V-01/V-02), không đổi trong lúc chạy.
