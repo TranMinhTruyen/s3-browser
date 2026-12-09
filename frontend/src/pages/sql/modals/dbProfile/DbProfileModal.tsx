@@ -19,6 +19,7 @@ import SelectInput from '@/components/inputs/SelectInput';
 import SwitchInput from '@/components/inputs/SwitchInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import { INFO_BG_COLOR } from '@/components/modals/modalColors';
+import { MODAL_CHROME_HEIGHT } from '@/components/modals/modalLayout';
 import {
   CA_FILE_MODES,
   createDbProfileSchema,
@@ -183,7 +184,14 @@ export default createMantineModal<DbProfileModalProps, false>(
 
             <Divider />
 
-            <Modal.Body p="1rem">
+            {/* Header và footer cố định, chỉ thân cuộn; không đặt trần px vì chiều cao thay đổi theo provider/mode. */}
+            <Modal.Body
+              p="1rem"
+              style={{
+                overflow: 'auto',
+                maxHeight: `calc(100dvh - 2 * var(--modal-y-offset) - ${MODAL_CHROME_HEIGHT})`,
+              }}
+            >
               <Paper withBorder p="md">
                 <Stack gap="sm">
                   {locked && provider === 'sqlite' && (

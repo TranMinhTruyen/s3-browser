@@ -1287,6 +1287,28 @@ describe('DbProfileModal', () => {
     });
   });
 
+  describe('body scroll layout', () => {
+    const MAX_HEIGHT = 'calc(100dvh - 2 * var(--modal-y-offset) - 6.5rem)';
+    const bodyOf = () => nameInput().closest<HTMLElement>('.mantine-Modal-body') as HTMLElement;
+
+    it.each([
+      ['create', undefined, 'Create profile'],
+      ['edit', { profile: stagingPg }, 'Update profile'],
+      ['connect', { mode: 'connect' as const }, 'Connect'],
+    ])('%s: only the body scrolls, capped by the viewport minus the modal chrome', async (_mode, props, action) => {
+      await open(props as Props);
+
+      const body = bodyOf();
+      expect(body).not.toBeNull();
+      expect(body.style.overflow).toBe('auto');
+      expect(body.style.maxHeight).toBe(MAX_HEIGHT);
+      // Header và footer cố định nên nút hành động nằm ngoài vùng cuộn.
+      const button = screen.getByRole('button', { name: action });
+      expect(body).not.toContainElement(button);
+      expect(body.parentElement).toContainElement(button);
+    });
+  });
+
   describe('dismiss', () => {
     it('Cancel closes without saving and resolves false', async () => {
       const { user, result } = await open();
