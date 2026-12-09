@@ -17,11 +17,11 @@ Ký hiệu task: theo `plan/mysql_mssql_connect.md`.
 
 | ID | Task | Điều kiện | Bước | Mong đợi | Chế độ |
 |---|---|---|---|---|---|
-| VF-MMC-01 | F3 | không cần Docker | SQL mode → nút `sqlNavbar:tooltip.createProfile` → mở combobox `dbProfileModal:form.label.dbType` | Giá trị đầu = `form.dbType.postgresql`, Port = `5432`; 5 option theo thứ tự PostgreSQL, MySQL, MariaDB, SQL Server, SQLite | auto-ui |
+| VF-MMC-01 | F3 | không cần Docker | SQL mode → nút `sqlNavbar:tooltip.createProfile` → mở combobox `dbProfileModal:form.label.dbType` | Giá trị đầu = `form.dbType.postgresql`, Port = `5432`; 7 option theo thứ tự PostgreSQL, MySQL, MariaDB, SQL Server, SQLite, MongoDB, Redis (MongoDB, Redis thêm ở branch #3) | auto-ui |
 | VF-MMC-02 | F3, B2 | không | Lần lượt chọn MySQL, MariaDB, SQL Server, PostgreSQL | Port 3306/3306/1433/5432; mô tả `form.description.database` với `{{database}}` = `information_schema`/`information_schema`/`master`/`postgres` | auto-ui |
 | VF-MMC-03 | F3 | không | MySQL, gõ Port `13306` → MariaDB → SQL Server → PostgreSQL | Port giữ `13306` | auto-ui |
 | VF-MMC-04 | F3 (Q14=A) | không | (a) MySQL → SQLite → SQL Server; (b) PostgreSQL, Port `15432` → SQLite → MySQL; (c) tạo hồ sơ SQLite `VF Q14 SQLite` (file rỗng `out/data/mmc.sqlite`), menu chuột phải `contextMenu.edit` → chọn MySQL; sau đó Cancel và xoá hồ sơ | (a) `1433`; (b) `15432`; (c) `3306` | auto-ui |
-| VF-MMC-05 | F3 | không | Ở cỡ small, medium, large: mở form, mở dropdown loại | Modal body không tràn ngang (`scrollWidth <= clientWidth`); đủ 5 option, mỗi option nằm trong listbox và chữ không bị cắt. Ảnh `VF-MMC-05-<size>.png` | auto-ui |
+| VF-MMC-05 | F3 | không | Ở cỡ small, medium, large: mở form, mở dropdown loại | Modal body không tràn ngang (`scrollWidth <= clientWidth`); đủ 7 option, mỗi option nằm trong listbox và chữ không bị cắt. Ảnh `VF-MMC-05-<size>.png` | auto-ui |
 | VF-MMC-06 | F3 | không | MySQL, chỉ nhập tên, bấm `form.button.create` | Modal vẫn mở; ô Host `aria-invalid="true"` | auto-ui |
 
 ### Hồi quy SQLite / PostgreSQL

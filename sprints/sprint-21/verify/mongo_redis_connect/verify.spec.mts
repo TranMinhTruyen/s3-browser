@@ -1102,7 +1102,7 @@ test.describe('MongoDB (N4, F6, F7)', () => {
       await shot(page, `VF-MRC-22-${size}-form`, [
         { target: form, text: `1. Cỡ ${size}: form thêm field nằm trọn trong hàng ${rowHeight}px, khung 600px` },
       ]);
-      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.setViewportSize({ width: 1920, height: 1080 });
       await form.locator('[data-add-cancel]').click();
 
       // (3) Nút xoá field hiện khi hover, cột kiểu không bị đẩy.

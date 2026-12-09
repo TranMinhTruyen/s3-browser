@@ -17,7 +17,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { outputFolder: './e2e/.run/report', open: 'never' }]],
   use: {
     baseURL: `http://localhost:${port}`,
-    viewport: { width: 1280, height: 800 },
+    viewport: { width: 1920, height: 1080 },
     locale: 'en-US',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
