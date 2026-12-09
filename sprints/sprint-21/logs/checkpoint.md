@@ -1,10 +1,15 @@
 # Checkpoint sprint-21
-- Cập nhật: 2026-12-07
+- Cập nhật: 2026-12-08
 - Giai đoạn: B4
-- Branch đang làm: SP-21/mongo_redis_connect (sắp tách)
-- Bước hiện tại: docs — git-flow branch SP-21/sprint_docs — CHỜ NGƯỜI DÙNG (git-flow từ chối: luật branch chỉ cho ` M` với memory/*.md và build/config.yml; checkpoint.md/progress.md là ` M`). Chưa tạo branch nào.
-- Bước tiếp theo: 5d — rust-native — task native của plan/mongo_redis_connect.md
-- Câu hỏi đang chờ: Q20 — luật git-flow `branch` chặn ` M` dưới sprints/sprint-21/logs/. Phương án: A (Recommended) người dùng sửa .claude/agents/git-flow.md cho phép ` M` dưới sprints/sprint-NN/ khi branch là sprint_docs; B người dùng tự đưa 2 file log ra ngoài working tree (hoặc tự git checkout/commit), rồi tách branch, sau đó đưa lại; C người dùng tự tạo branch bằng git switch -c (file đi theo), orchestrator làm tiếp từ 5d.
+- Branch đang làm: SP-21/mongo_redis_connect (đã tách từ e15a61e)
+- Bước hiện tại: R10 XONG, commit 4054e8a đã push vào PR #67 (032); chờ người dùng merge #67; verifier vòng 5 ĐẠT (029); planner đã ghi Q42 + VF-MRC-22/23; code-reviewer vòng 4 ĐẠT (030); react-tester XONG (028), react-frontend XONG (027); code-reviewer vòng 3 CHƯA ĐẠT (026: B4, P1, P2, B5, T4, C2, Q8, Q9)
+- Mở (thấp): Q10, Q11 trong 030 (không chặn)
+- Mở (thấp): spec Playwright VF-MRC-14..21 chỉ chạy 1 cỡ, plan ghi 3 cỡ; scenario.md bảng trạng thái lệch (Q25)
+- Mở (thấp): đường nhập Mongo đổi số âm nhỏ (-7) thành Int64, số dương nhỏ thành Int32 (có từ trước N15); xét khi làm N7 branch 4
+- Bước tiếp theo: người dùng merge PR #67 (agent không merge) -> branch 3b sql_connect_modal. Sprint docs + memory chưa commit (đi SP-21/sprint_docs). Body PR #67 chưa có mục R10.
+- Câu hỏi đang chờ: không
+- 2026-12-09 Q43: git-flow commit R10 bị classifier chặn -> người dùng chọn gọi lại và tự duyệt quyền; sprint docs + memory đi SP-21/sprint_docs theo luật
+- 2026-12-09 Q42=A: thêm setCellValues vào useTableEdits.ts (nới cấm sửa của plan R10), TableDataView truyền onSetDocs; DataGrid/GridEdit/change set không đổi
 
 ## Yêu cầu thêm 2026-12-04 (người dùng, poll)
 - R-connect mới: nút Connect (PlugZap) ở SqlHeaderButtonGroup.tsx (hiện notifyNoBackend) mở modal connect giống S3 (showConnectModal mode connect, ConnectModal.tsx); thông tin nhập tay LUÔN lưu thành profile, mật khẩu chỉ lưu khi tick "Save password"; sửa Go (ConnectDb hiện chỉ nhận DbProfileRefInput) + FE. Làm trong sprint-21 branch mới; Q2=A: chưa tách branch khi #66 chưa merge. Đang: investigator bổ sung rồi planner (Q15, hợp đồng Go-FE, vị trí branch). KHÔNG tách branch/sửa code.
@@ -13,6 +18,18 @@
 - Việc chuyển sprint sau (sprint-22): nút Import profile (FileUp) ở SqlHeaderButtonGroup và Export trong menu chuột phải profile SQL.
 
 ## Quyết định đã chốt
+- 2026-12-09 R10 plan (planner: N15, F19-F22, RG-N15/F19/F22, VF-MRC-05..07 viết lại + 14..18; sửa F9/N7 branch 4): Q36=A chỉ sửa ô lá; Q37=A chế độ xem riêng từng tab; Q38=A hợp khoá đã tải; Q39=C nút mở rộng ở CẢ tiêu đề cột và trong ô (khác đề xuất); Q40=A giữ kiểu BSON; Q41=B THÊM nút "+" thêm field và xoá field (khác đề xuất). Người dùng DUYỆT plan R10, làm trong branch 3 (PR #67 lớn, plan > ngân sách: chấp nhận).
+- 2026-12-08 R10 (sau investigation-5.md): Q32=A branch 3 làm 3 chế độ xem + trạng thái sửa (ô, thêm/xoá, rollback, đánh dấu thay đổi), Commit khoá, branch 4 làm lệnh commit + nối; Q33=A Rust phát canonical EJSON ($numberInt/$numberLong...) cho Mongo, FE hiển thị gọn ở JSON; Q34=A Array mở rộng thành cột tags.0, tags.1..., Tree "(Array) N items"; Q35=A component lưới Mongo riêng, không sửa DataGrid SQL.
+- 2026-12-08 R10 (người dùng, yêu cầu mới, có ảnh Navicat): dữ liệu MongoDB có 3 chế độ xem Grid + Tree + JSON (nút chuyển góc dưới phải), mặc định Grid; Grid: field là document lồng có nút mở rộng -> thêm cột con (vd _id.productId) cho cả cột, bấm lại thu gọn, mở từng cấp; tab Data: Grid và Tree SỬA ĐƯỢC giống Navicat, JSON chỉ xem; kết quả tab SQL: chỉ xem. Q31: làm trong branch 3 SP-21/mongo_redis_connect TRƯỚC khi merge PR #67 (PR #67 sẽ thêm commit). Ranh giới với table_data_commit (Q4 Mongo Commit) chờ planner làm rõ.
+- 2026-12-08 Q29=im lặng giữ như cũ khi không bật được WAL; Q30=bỏ qua WAL với đường dẫn UNC (\ hoặc //). Trùng phương án A plan đã viết (N14 trong plan/table_data_commit.md), không cần sửa plan; ghi câu trả lời vào bảng Q khi gọi planner lần sau.
+- 2026-12-08 Q26=A bật WAL khi mở SQLite, chỉ khi file chưa WAL và không read-only; Q27 gộp vào branch table_data_commit (không làm ở branch 3); Q28 có test hồi quy "tab SQL giữ Execute cursor + ghi từ connection khác" và đo sqlite_perf trước/sau. Điều tra: investigation.md "Điều tra bổ sung #4" (investigator append bằng cat >>, lệch vai trò chỉ-đọc Bash, đã báo người dùng).
+- 2026-12-08 Q24 (rủi ro #20, SQLite "database is locked" khi tab khác giữ cursor đọc, hành vi cũ): SỬA NGAY trong sprint-21 -> investigator bổ sung (#4) rồi planner chọn branch/task. Q25: bảng kết quả verify chỉ ghi trong log verifier, scenario.md để trống bảng (người dùng tự chỉnh testing.md nếu cần).
+- 2026-12-08 P1 (log 003): chấp nhận Driver::finish_execute (mặc định rỗng), planner ghi vào plan.md §4.1.5 + plan/mongo_redis_connect.md. P5: sửa tool s3b-check ngay trong branch này để nhận ffi.rs uỷ quyền s3b_ffi::call/free là đã bọc catch_unwind.
+- 2026-12-08 Người dùng (poll session chính): DUYỆT plan N13; Docker Desktop đã restart, test-env Redis chạy (Q23 xác nhận) -> rust-tester chạy Redis thật.
+- 2026-12-07 Planner R-refactor (SẴN SÀNG, chờ duyệt): task N13 sau N4; giữ cổng supported_by trước actor (bảng từ Driver::METHODS) để không đổi hành vi; catch_unwind quanh block_on giữ __panic = JSON internal rc=0; D7 thống nhất set_running(0) trước reply; D2 close() khi kênh đóng. Rủi ro #17 GAT/Send, #18 open trong block_on trên thread Go, #19 plan >20KB. Cần báo người dùng sửa: docs/conventions/rust.md dòng 11 và 48, docs/ARCHITECTURE.md:214-219 + 6 bản dịch. Thiếu verify/mongo_redis_connect/.
+- 2026-12-07 Q21=1 giữ test đã sửa table_info_is_invalid_request_for_mongodb (báo reviewer); Q22=1 doc Cmd::supported_by lệch code với None: để lại, ghi Vấn đề còn lại (refactor có thể bỏ supported_by); Q23=1 người dùng restart Docker Desktop, chưa xác nhận.
+- 2026-12-07 R-refactor (người dùng): refactor rust/src trong branch này, không đổi hành vi/hợp đồng JSON, test cũ pass. Hướng: ffi->dispatch->actor::run<D: Driver>->impl Driver (4 lớp); bỏ dispatch::call, ffi tự block_on (giữ catch_unwind, kiểm __panic/__panic_outer); gộp route+request thành dispatch với ask(conn_id, params, Cmd); trait Driver (execute, table_rows, schema_tree, table_info, list_databases, close, ready) thay Cmd::supported_by, future Send như trait Cursor; hook cho SQLite PagedTable, MySQL is_broken, loop SQL Server; gộp runtime.rs+registry.rs thành context.rs (Context{runtime,conns}), giữ match p.driver, spawn_actor(d) chung, không HashMap<dyn>; giữ actor/mpsc/oneshot/cursor trên stack; thêm rust/README.md; generic không dyn ở đường nóng. Plan bổ sung xong thì DỪNG chờ người dùng duyệt. docs/conventions/rust.md dòng 11 (phân lớp) và 48 (runtime) sẽ lệch: báo người dùng tự sửa.
+- 2026-12-07 Q20=A: git-flow branch/release cho phép `??` hoặc ` M` dưới sprints/sprint-NN/ (commit e15a61e trên SP-21/release); Q19 bị Q20 thay, không cần commit docs trước.
 - 2026-12-07 Q19=2: commit docs (checkpoint.md, progress.md) ở SP-21/sprint_docs trước, working tree sạch rồi mới tách mongo_redis_connect; không để checkpoint/progress ở trạng thái sửa chưa commit trước lúc tách branch.
 - 2026-12-07 Q18=A: người dùng xác nhận trực tiếp (poll session chính) ngoại lệ Q13 áp dụng cho checkpoint.md, progress.md và mọi thay đổi dưới sprints/sprint-21/ (kể cả file đã track bị sửa); đi theo sang branch mới, chỉ commit ở SP-21/sprint_docs. Verify bù #1, #2: chọn A, KHÔNG chạy verifier, chỉ giữ thư mục verify đã viết.
 - 2026-12-04 R8: Q15=CÓ Test connection (Go mở thử rồi đóng, không lưu); Q16=mở modal Connect điền sẵn profile để nhập mật khẩu (không tạo profile mới, tick Save password thì lưu); Q17=Save password không tick sẵn.
@@ -28,7 +45,11 @@
 |---|---|---|---|---|---|---|---|
 | SP-21/known_issues_low | ĐÃ MERGE | N RT B GT F FT V R C P | rust=812aca787f79 go=ffa4108470ee fe=ad3a3d4fdd48 | 2/3 ĐẠT | code-reviewer:016, verifier:015 | ef20987 | #65 merged |
 | SP-21/mysql_mssql_connect | ĐÃ MERGE | N RT B GT F FT V R C P | - | 3/3 ĐẠT | code-reviewer:019 | 5543b32 | #66 merged |
-| SP-21/mongo_redis_connect | ĐANG LÀM | - | - | 0/3 | - | - | - |
+| SP-21/mongo_redis_connect | ĐANG LÀM | N RT B GT F FT V R C P, R10 mở lại | - | 2/3 ĐẠT | verifier:018 ĐẠT | 86ffc11 | #67 (KHÔNG merge, thêm R10) |
 
 ## Việc mở
-- không có
+- Verifier 018 N-01 (low, flaky): lần đầu VF-MRC-11 "database is locked" (nghi tab/app còn sót từ lần verifier bị dừng), chạy lại PASS; sẽ hết khi N14 WAL. N-02 báo nhầm: spec sửa lần cuối 10:39 (planner V-01/V-02), không đổi trong lúc chạy.
+- Low T3 (log 019): đổi tên test rust/tests/unit/drivers/redis/actor.rs:1025 thành list_databases_cancelled_before_running_is_rejected (rust-tester), không chặn. Có sẵn: assert t0.elapsed() < 2s ở rust/tests/mysql.rs:550 flaky khi máy tải nặng.
+- Branch 4 table_data_commit: trước khi tách, gọi planner (1) ghi Q29/Q30 vào bảng Q, (2) viết bù case verify Commit R2 (N5-F9) ở verify/table_data_commit/ (mới có VF-TDC-01), (3) cân nhắc plan 36,6 KB > 20 KB. Người dùng duyệt plan N14 khi bắt đầu branch 4. Planner dùng sed -i sửa spec (lệch vai trò Bash chỉ đọc), đã báo người dùng.
+- Review vòng 1 (log 010): chặn C1 (react-frontend+react-tester: provider bắt buộc), T1 (rust-tester: nhánh CANCELLED redis databases); low Q1-Q4 rust-native, Q5 react-frontend, Q6 go-backend, Q7 tool (session chính), T2 react-tester. Giao sau khi verifier vòng 2 (011) xong để không làm app reload giữa Playwright.
+- P5 (session chính 2026-12-08): đã sửa tools/s3b-check/src/checks.rs (rust_ffi: thân uỷ quyền `s3b_ffi::` coi là đã bọc catch_unwind); cargo test 5/5 + clippy tool PASS, FFI an toàn PASS trên code thật (build debug ở scratchpad). Đã rebuild release, verify --only rust --skip-tests: FFI/fmt/clippy/build PASS. XONG.

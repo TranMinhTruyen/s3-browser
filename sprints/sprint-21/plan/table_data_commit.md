@@ -1,8 +1,9 @@
 # Plan SP-21/table_data_commit (R2)
 
-- Thứ tự: branch 4/9. Tách từ `origin/SP-21/release` sau khi PR `SP-21/mongo_redis_connect` đã merge (Q2). Dùng `JsonDocumentList` (branch 3), `table_info` MySQL/SQL Server (branch 2).
-- Hợp đồng dùng: `plan.md` §4.1.2 (`commit`), §4.2.2 (`CommitTableChanges`), §4.3 (DBE023–DBE026, DBW001, DBS001, C000018), §4.4 nhóm R2.
-- Câu trả lời liên quan: Q4=B (thêm MongoDB: replace/insert/delete theo `_id`, transaction khi replica set/mongos), Q5=A (read-only chỉ SQLite), Q6=A (toast), Q7=B (hỏi khi có xoá, kèm số lượng).
+- Thứ tự: branch 4/9. Tách từ `origin/SP-21/release` sau khi PR `SP-21/mongo_redis_connect` đã merge (Q2). Dùng trạng thái sửa MongoDB ở Grid/Tree (`components/display/mongoView/**`, branch 3 R10 F19–F22: mỗi thay đổi là cả document canonical trong `useTableEdits` cột `document`), `table_info` MySQL/SQL Server (branch 2).
+- Hợp đồng dùng: `plan.md` §4.1.2 (`commit`), §4.1.6 (document MongoDB canonical), §4.2.2 (`CommitTableChanges`), §4.3 (DBE023–DBE026, DBW001, DBS001, C000018), §4.4 nhóm R2.
+- Câu trả lời liên quan: Q4=B (thêm MongoDB: replace/insert/delete theo `_id`, transaction khi replica set/mongos), Q5=A (read-only chỉ SQLite), Q6=A (toast), Q7=B (hỏi khi có xoá, kèm số lượng), Q26=A (SQLite bật WAL khi mở, chỉ khi file chưa WAL và connection không read-only), Q27 (làm ở branch này), Q28 (test cursor + ghi/Commit chéo connection, đo `sqlite_perf`), Q29=A, Q30=A (N14 bước 1–2 đúng như đã viết), Q32=A, Q33=A (R10: branch 3 làm trạng thái sửa Mongo + canonical EJSON, branch này làm lệnh commit + nối).
+- Nền code: sau N13 (branch 3): `rust/src/drivers/sqlite/mod.rs` đã ở kiến trúc `drivers/actor.rs` + `context.rs`; N14 chỉ sửa `sqlite/mod.rs`.
 
 ## Task native (rust-native)
 
@@ -11,12 +12,13 @@
 - File:
   - `rust/src/protocol/mod.rs` (sửa), `rust/src/dispatch.rs` (sửa), `rust/src/drivers/mod.rs` (sửa)
   - `rust/src/drivers/commit.rs` (tạo: phần dùng chung, thuần, không chạm mạng)
-  - `rust/src/drivers/sqlite/actor.rs`, `rust/src/drivers/sqlite/mod.rs` (sửa: truyền `read_only` vào actor)
+  - `rust/src/drivers/actor.rs` (sửa: `Methods.commit`, method trait `commit`, nhánh `run`; kiến trúc sau N13, `plan.md` §4.1.5)
+  - `rust/src/drivers/sqlite/actor.rs`, `rust/src/drivers/sqlite/mod.rs` (sửa: field `read_only` của `sqlite::actor::Session`)
   - `rust/src/drivers/postgres/actor.rs` (sửa)
 - Bước thực hiện:
   1. `protocol/mod.rs`: hằng `READ_ONLY = "readOnly"`; struct `CommitParams`, `RowUpdate`, `RowDelete`, `CommitResult`, `CommitFailure` đúng JSON ở `plan.md` §4.1.2 (`changes` là map tên cột → `Option<String>`, duyệt theo thứ tự `columns`).
-  2. `drivers/mod.rs`: `Cmd::Commit(Job<CommitParams, CommitResult>)`; thêm vào `request()`, `reject_cancelled()`; `supported_by`: `Commit` cho `sqlite | postgres | mysql | mariadb | sqlserver | mongodb` (bảng `plan.md` §4.1). Mọi actor phải có nhánh `Cmd::Commit` (driver chưa làm ở task này trả `invalidRequest` "method not supported by driver" như nhánh `ListDatabases` của SQLite; N6/N7 thay bằng cài thật).
-  3. `dispatch.rs` `route`: `"commit"` → parse `CommitParams` → `drivers::request(id, conn_id, p, Cmd::Commit)`.
+  2. (theo `plan.md` §4.1.5, kiến trúc sau N13) `drivers/mod.rs`: `Cmd::Commit(Job<CommitParams, CommitResult>)`; thêm vào `request()`, `reject_cancelled()`, `supported_by` (`Commit → m.commit`). `drivers/actor.rs`: `Methods.commit: bool`; method trait `fn commit(&mut self, p: &CommitParams, cancel: &CancelSignal) -> impl Future<Output = DbResult<CommitResult>> + Send` mặc định `Err(unsupported())`; nhánh `Cmd::Commit` trong `run` theo mẫu metadata (`res = driver.commit(..)` → `set_running(id, 0)` → `after_command` → reply). `commit: true` trong `METHODS` của sqlite, postgres (task này), mysql/mariadb, sqlserver (N6), mongodb (N7); redis giữ mặc định.
+  3. `dispatch.rs` `route`: `"commit"` → parse `CommitParams` → `ask(id, conn_id, p, Cmd::Commit)`.
   4. `commit.rs`: `enum Dialect { Sqlite, Postgres, MySql, SqlServer }` với `quote_ident` (SQLite/PG `"x"` nhân đôi `"`, MySQL backtick, SQL Server `[x]` nhân đôi `]`) và placeholder (`?`, `$n`, `?`, `@Pn`). `fn plan(dialect, p: &CommitParams, table_columns: &[ColumnInfo]) -> Result<Vec<Planned>, DbError>` (`Planned { kind: &'static str, key: String, sql: String, params: Vec<Param> }`, `enum Param { Null, Text(String), Bytes(Vec<u8>) }`):
      - Kiểm (`invalidRequest`): `columns` rỗng; mỗi `original`/`inserts[i]` khác độ dài `columns`; khoá trong `changes` không có trong `columns`; tên trong `columns` không có trong `table_columns`.
      - Cột khoá = cột có `pk > 0` theo thứ tự `pk`; không có PK → mọi cột trong `columns`. WHERE: mỗi cột khoá `col = <param>`, giá trị gốc `None` → `col IS NULL` (không param).
@@ -26,7 +28,7 @@
      - PostgreSQL: mọi placeholder viết `CAST($n AS <ty>)` với `<ty>` = `ColumnInfo.ty` của cột.
      - `key` (cho thông báo): `c=v` của cột khoá (UPDATE/DELETE) hoặc các cột khác `None` (INSERT), nối `", "`, `None` → `NULL`, mỗi giá trị cắt 50 ký tự, cả chuỗi cắt 200 ký tự (ranh giới ký tự) kèm `…`; INSERT toàn `None` → `DEFAULT VALUES`.
   5. Chạy (mỗi driver): đọc `table_info` của chính driver (`schema`, `table`; không có → `tableNotFound`), `commit::plan`, rồi `BEGIN` → chạy từng câu, số dòng ảnh hưởng phải đúng 1 (khác 1 → `CommitFailure { kind, key, message: "expected 1 row, matched <n>" }`) → lỗi DB → `CommitFailure { message: <thông báo DB> }` → khi có failure: `ROLLBACK`, trả `Ok(CommitResult { applied: 0, total, transaction: true, failure: Some(..) })`; hết câu: `COMMIT`, trả `applied = total`. Huỷ (`cancel`) giữa chừng → `ROLLBACK`, trả `cancelled`. `total = 0` → trả `applied 0` không mở transaction.
-  6. SQLite: `run` nhận thêm `read_only: bool` (từ `OpenParams.read_only` ở `sqlite::open`); `Cmd::Commit` khi `read_only` → `Err(DbError::new(READ_ONLY, "connection is read-only"))` trước mọi câu. Transaction `BEGIN IMMEDIATE`; bind bằng sqlx (`Text` → `&str`, `Bytes` → `&[u8]`, `Null` → `Option::<&str>::None`); số dòng = `rows_affected()`.
+  6. SQLite: `sqlite::actor::Session` thêm field `read_only: bool` (gán từ `OpenParams.read_only` ở `sqlite::open` khi dựng `Session`); `commit` khi `read_only` → `Err(DbError::new(READ_ONLY, "connection is read-only"))` trước mọi câu. Transaction `BEGIN IMMEDIATE`; bind bằng sqlx (`Text` → `&str`, `Bytes` → `&[u8]`, `Null` → `Option::<&str>::None`); số dòng = `rows_affected()`.
   7. PostgreSQL: transaction của `tokio-postgres`; câu chuẩn bị bằng `prepare_typed` với mọi tham số kiểu `TEXT`; số dòng từ `execute`.
   8. Lệnh `Commit` tới actor đang `hold` cursor → `hold` bỏ cursor như mọi lệnh khác (không đổi `common.rs`).
 - Dùng lại: `sqlite::schema::table_info`, `postgres::schema::table_info`, `quote_ident` sẵn có, `common::hex` (dạng `0x..`), `CancelSignal`.
@@ -53,8 +55,8 @@
 - Mục tiêu: replace/insert/delete document theo `_id`; transaction khi server là replica set hoặc mongos; standalone chạy lần lượt, dừng ở lỗi đầu tiên.
 - File: `rust/src/drivers/mongodb/actor.rs` (sửa), `rust/src/drivers/mongodb/commit.rs` (tạo)
 - Bước thực hiện:
-  1. Kiểm: `columns == ["document"]` (khác → `invalidRequest`); `schema` = database, `table` = collection.
-  2. Mỗi thay đổi đọc JSON bằng đúng cách `command.rs` đọc document (`serde_json` → `Document`, Extended JSON). `_id` lấy từ document gốc (`original[0]`); thiếu `_id` → failure "document has no _id". JSON mới sai → failure "invalid JSON: <lỗi>". Ô insert `None`/chuỗi rỗng → document rỗng `{}`.
+  1. Kiểm: `columns == ["document"]` (khác → `invalidRequest`); `schema` = database, `table` = collection. Hợp đồng giữ nguyên sau R10: FE gửi `columns` = `["document"]`, `original[0]`, `changes.document`, `inserts[i][0]` là chuỗi canonical Extended JSON của **cả document** (`plan.md` §4.1.6).
+  2. Mỗi thay đổi đọc JSON bằng đúng cách `command.rs` đọc document (`serde_json` → `Document`, Extended JSON) và phải giữ kiểu canonical: `{"$numberInt":"5"}` → Int32, `{"$numberLong":"9007199254740993"}` → Int64 (đủ chính xác), `{"$numberDouble":"2.0"}` → Double, `{"$date":{"$numberLong":"…"}}` → Date. Trước khi viết phần ghi: thêm test round-trip (đọc chuỗi canonical → `Document` → `ejson::document_to_string` ra đúng chuỗi ban đầu) cho 4 kiểu trên; đường đọc của `command.rs` không giữ kiểu → dừng, báo planner (rủi ro #24). `_id` lấy từ document gốc (`original[0]`); thiếu `_id` → failure "document has no _id". JSON mới sai → failure "invalid JSON: <lỗi>". Ô insert `None`/chuỗi rỗng → document rỗng `{}`.
   3. Lệnh: delete → `{"delete": c, "deletes": [{"q": {"_id": id}, "limit": 1}]}`; update (thay cả document) → `{"update": c, "updates": [{"q": {"_id": id}, "u": <doc mới>, "multi": false, "upsert": false}]}`; insert → `{"insert": c, "documents": [<doc>]}`. Kết quả: có `writeErrors` → failure `writeErrors[0].errmsg`; `n != 1` → failure "expected 1 document, matched <n>". Thứ tự: deletes → updates → inserts. `key` = `_id=<Extended JSON gọn của _id>` (insert: `_id` của doc nếu có, không thì `{}`), cắt 200 ký tự.
   4. Dò kiểu server mỗi lần commit: `{"hello": 1}` trên `admin`; có `setName` (chuỗi) hoặc `msg == "isdbgrid"` → dùng transaction: `Client::start_session`, `ClientSession::start_transaction`, mỗi lệnh `Database::run_command(doc).session(&mut session)`, failure → `abort_transaction`, trả `applied 0, transaction true`; hết lệnh → `commit_transaction` (lỗi commit → `Err(sqlError)` với thông báo server). Không phải → chạy lần lượt không session, dừng ở failure đầu tiên, trả `applied = số lệnh đã thành công trước đó, transaction false`.
   5. Huỷ giữa chừng: transaction → abort, trả `cancelled`; standalone → dừng, trả `cancelled` (lệnh đã chạy giữ nguyên).
@@ -63,7 +65,25 @@
 - Hành vi cũ phải giữ: `execute`, `tableRows` MongoDB như branch 3 (RG-N7-01).
 - Không được làm: không đổi `command.rs` (branch `mongo_shell_syntax` sửa file này), `ejson.rs`; không cache kiểu server.
 - Phụ thuộc: N5.
-- Tiêu chí xong: Docker mongo (standalone): sửa 1 + xoá 1 + thêm 1 → `applied 3`; lệnh thứ 2 lỗi (`_id` bị đổi trong JSON) → `applied 1, transaction false`, document đầu đã đổi; mongo khởi tạo replica set 1 node (test dựng bằng `rs.initiate` trong test hoặc container riêng — rust-tester ghi rõ cách dựng) → lỗi lệnh 2 → `applied 0, transaction true`, không document nào đổi.
+- Tiêu chí xong: round-trip canonical Int32/Int64/Double/Date đạt (bước 2); Docker mongo (standalone): sửa 1 + xoá 1 + thêm 1 → `applied 3`, field Int32/Int64 không sửa vẫn giữ kiểu (`$type` trên server); replace bằng document thiếu một field và thêm một field mới so với bản gốc (thêm/xoá field ở Tree/Grid, Q41=B) → field thiếu mất, field mới có trên server; lệnh thứ 2 lỗi (`_id` bị đổi trong JSON) → `applied 1, transaction false`, document đầu đã đổi; mongo khởi tạo replica set 1 node (test dựng bằng `rs.initiate` trong test hoặc container riêng — rust-tester ghi rõ cách dựng) → lỗi lệnh 2 → `applied 0, transaction true`, không document nào đổi.
+
+### N14: SQLite bật WAL khi mở connection ghi (rủi ro #20; Q26=A, Q27, Q28)
+- Mục tiêu: lệnh ghi (UPDATE/INSERT/Commit) ở một tab không còn chờ `busy_timeout` 5 giây rồi báo `database is locked` khi tab SQL khác còn giữ cursor Execute (`Held`, investigation bổ sung #4 F4–F7) trên cùng file, bằng cách chuyển file sang WAL ở lần mở connection không read-only.
+- File: `rust/src/drivers/sqlite/mod.rs` (sửa)
+- Bước thực hiện:
+  0. Trước khi sửa: chạy mốc đo **trước** (mục Hiệu năng), chép min/trung vị/max `elapsedMs` và thời gian `s3b_call` vào log của task.
+  1. `sqlite/mod.rs`: thêm `async fn ensure_wal(conn: &mut SqliteConnection)` (import `sqlx::sqlite::SqliteConnection`), không trả `Result`:
+     a. `sqlx::query_scalar::<_, String>("PRAGMA journal_mode").persistent(false).fetch_one(&mut *conn)`; `Err` → return.
+     b. Kết quả `eq_ignore_ascii_case("wal")` → return (file đã WAL: không ghi gì vào file).
+     c. `sqlx::query_scalar::<_, String>("PRAGMA journal_mode=WAL")` cùng cách gọi. Mọi kết quả đều bỏ qua, không log, không trả về FFI (Q29, đề xuất A): `Ok("wal")` = đã chuyển; `Ok` giá trị khác (DB `:memory:` trả `memory`) hoặc `Err` (`SQLITE_BUSY` khi connection/tiến trình khác đang đọc file ở rollback mode — đổi sang WAL cần khoá EXCLUSIVE không chờ được bằng busy handler, comment sqlx `options/mod.rs:180-184`; `SQLITE_READONLY` khi file/media chỉ đọc; lỗi IO khi không tạo được `-wal`/`-shm`) = giữ mode cũ, connection chạy như trước N14. Lần mở connection sau (tab mới) tự thử lại.
+     Doc comment của hàm ghi: WAL cho reader không chặn writer (cursor tab SQL giữ read transaction giữa các trang); WAL lưu trong header file (mọi ứng dụng khác thấy, Q26 đã chấp nhận); SQLite tạo `<file>-wal`, `<file>-shm` cạnh file và checkpoint + xoá `-wal` khi connection cuối đóng; thất bại thì giữ mode cũ.
+  2. `open` (mod.rs:59): ngay **sau** khối kiểm `PRAGMA schema_version` (:77, file đã chắc là SQLite, nhánh lỗi đã đóng `conn`) và **trước** `conn.lock_handle()` (:87): `if !p.read_only && !is_unc(path) { ensure_wal(&mut conn).await; }`. Thêm `fn is_unc(path: &str) -> bool { path.starts_with(r"\\") || path.starts_with("//") }` (Q30, đề xuất A: share mạng dạng UNC giữ rollback vì WAL không an toàn khi nhiều máy cùng mở file qua mạng; ổ mạng đã map ký tự `Z:` không phân biệt được bằng chuỗi, đi qua nhánh thường). Cuối `mod.rs` thêm `#[cfg(test)] #[path = "../../../tests/unit/drivers/sqlite/mod.rs"] mod tests;` (cùng mẫu `actor.rs:465-466`, pitfall 2026-11-22 `[rust]`) để rust-tester test `is_unc`.
+  3. Sửa comment mod.rs:64 thành: không ép `foreign_keys`; `journal_mode` không đặt ở options mà ở `ensure_wal` (lý do: sqlx chạy pragma của options lúc connect nên `SQLITE_BUSY` khi đổi mode làm hỏng cả `open`, và options không có điều kiện "chưa WAL / không read-only").
+- Dùng lại: cách gọi `sqlx::query(..).persistent(false).fetch_one(&mut conn)` của khối `schema_version` (mod.rs:77-84); `p.read_only` của `OpenParams` (không cần field `read_only` của N5).
+- Hiệu năng: `open` thêm 1 PRAGMA đọc (file đã WAL) hoặc 2 PRAGMA (lần chuyển đầu); không chạm đường đọc dòng (`Held::next_page`, `PagedTable`). Mốc đo: `cargo test --release --target x86_64-pc-windows-msvc -- --ignored sqlite_perf --nocapture` (bản release, không debugger), trước (bước 0) và sau (rust-tester); ngưỡng: trung vị `elapsedMs` và trung vị thời gian `s3b_call` sau ≤ trước × 1,05. Vượt ngưỡng → dừng, báo planner kèm hai bảng số.
+- Hành vi cũ phải giữ: lỗi `open` (`invalidRequest` thiếu path, `openFailed` file không có — không tạo file, `notADatabase`) (RG-N14-01); connection read-only không đổi file, không tạo `-wal`/`-shm` (RG-N14-02); read-only mở được file đã WAL và đọc cursor (RG-N14-03); mọi test SQLite sẵn có và golden giữ nguyên (RG-N14-04).
+- Không được làm: không dùng `SqliteConnectOptions::journal_mode` (`options/mod.rs:319`); không đặt `synchronous`, `wal_autocheckpoint`, `locking_mode`; không đổi `BUSY_TIMEOUT`, `foreign_keys`, `sqlite/actor.rs`, `raw.rs`, `drivers/common.rs` (`hold`), `PagedTable`; không chuyển file về `DELETE` khi đóng; không thêm mã lỗi/cảnh báo FFI, không sửa Go/FE.
+- Tiêu chí xong: case mới N14 (mục Test) pass; file `DELETE` mở bằng connection ghi → `PRAGMA journal_mode` trả `wal`; tab A giữ cursor 25.000 dòng, connection B `UPDATE` 5 dòng → `rowsAffected 5` dưới 1 giây (trước N14: ~5 giây rồi `sqlError` "database is locked"); số đo `sqlite_perf` trong ngưỡng.
 
 ## Task backend (go-backend)
 
@@ -104,7 +124,7 @@
   2. `TableDataView.tsx`: lấy thêm `getChangeSet`; `readOnly` = profile `sqlite` có `config.readOnly` (selector hẹp); state `committing`; `AbortController` trong ref, abort khi unmount.
   3. `onClickCommit` (`useCallback`): `cs = getChangeSet()`; `total = updates + inserts + deletes`; `deletes > 0` → `ConfirmModal.show({ type: 'warning', confirmCode: 'C000018', params: { total, count: deletes } })`, từ chối → return. `setCommitting(true)` → `await commitTableChanges(...)` → nếu `signal.aborted` → return (không set state). `ok` hoặc (`provider === 'mongodb'` và `applied > 0`) → `rollback()`, `setSelectedRows([])`, `refresh()`. Không thì giữ nguyên thay đổi. Cuối cùng `setCommitting(false)`.
   4. Nút Commit (dòng 123-129): `disabled = !dirty || readOnly || committing || loadingMore`, `loading = committing`, `onClick = onClickCommit`. Chỉ khi `readOnly` mới bọc `Tooltip` (span `inline-flex` như hiện tại) với `edit.commitReadOnly`; bỏ `edit.commitUnsupported`. Trong lúc `committing`: Refresh, Add row, Delete, Rollback `disabled`.
-  5. i18n 7 ngôn ngữ (§4.4 nhóm R2, §4.3): `edit.commitReadOnly`, `edit.invalidJson`; xoá key `edit.commitUnsupported` khỏi 7 file; `C000018` vào `confirmModal.json`; DBE023–DBE026, DBW001, DBS001 vào `ipcMessage.json` nhóm `db`.
+  5. i18n 7 ngôn ngữ (§4.4 nhóm R2, §4.3): `edit.commitReadOnly` (`edit.invalidJson` đã bỏ, không thêm); xoá key `edit.commitUnsupported` khỏi 7 file; `C000018` vào `confirmModal.json`; DBE023–DBE026, DBW001, DBS001 vào `ipcMessage.json` nhóm `db`.
 - Dùng lại: `ConfirmModal`, `callIPC` (`rejectAction` nhận `Output` kèm `body`), `useTableEdits.getChangeSet` (useTableEdits.ts:120-130), `useTableRows.refresh`, `setTableDirty`.
 - Hiệu năng: payload tỉ lệ số dòng đổi; không copy `rows`.
 - Hành vi cũ phải giữ: sửa ô/thêm/xoá/rollback/refresh (C000014)/dirty khi đóng tab như cũ (RG-F8-01, RG-F8-02); profile mạng không read-only (Q5=A).
@@ -113,23 +133,20 @@
 - UI 3 cỡ: nút dùng wrapper `Button size="xs"` sẵn có; không thêm phần tử kích thước cố định.
 - Tiêu chí xong: sửa 2 ô + thêm 1 dòng → Commit (không hỏi) → toast "Committed 3 change(s)." → lưới nạp lại, "Changed rows: 0"; có xoá 2 dòng → hỏi "… 2 row(s) will be deleted." → Huỷ thì không gọi IPC; lỗi → toast DBE02x, thay đổi giữ nguyên; profile SQLite read-only → Commit khoá, tooltip "The profile is read-only.".
 
-### F9: Sửa document MongoDB trong `JsonDocumentList` (R2, Q4)
-- Mục tiêu: tab Data collection MongoDB sửa/thêm/xoá document trước khi Commit.
-- File:
-  - `frontend/src/components/display/jsonList/JsonDocumentList.tsx` (sửa), `JsonDocumentList.module.css` (sửa)
-  - `frontend/src/pages/sql/components/tableStructure/TableDataView.tsx` (sửa)
+### F9: Commit collection MongoDB từ trạng thái sửa Grid/Tree (R2, Q4; viết lại 2026-12-08 do R10)
+- Mục tiêu: nút Commit của tab Data collection MongoDB ghi các thay đổi đã làm ở Grid/Tree (branch 3 R10), cùng luồng F8. Bản F9 cũ (sửa JSON trong `JsonDocumentList`) bỏ: R10 cho JSON chỉ xem (Q32=A).
+- File: `frontend/src/pages/sql/components/tableStructure/TableDataView.tsx` (sửa, cùng lần sửa của F8)
 - Bước thực hiện:
-  1. Props thêm `edit?: GridEdit` (type từ `components/display/dataGrid/useGridEdit`) và `invalidJsonText?: string`. Có `edit`: danh sách = `edit.newRows` (trên cùng, index 0..newCount-1) rồi các dòng đã tải; gutter: dòng mới hiện `edit.labels.rowNew`, dòng đã tải hiện số thứ tự (index + 1), dòng sửa/xoá thêm chữ `labels.rowEdited`/`labels.rowDeleted` (màu `var(--mantine-color-yellow-6)`/`var(--mantine-color-red-6)`); dòng xoá `opacity: 0.5` và `readOnly`.
-  2. Giá trị hiển thị: dòng mới = `newRows[i][0]`; dòng đã tải có sửa = `edit.edited.get(index)?.get(0)`, không sửa = giá trị gốc (format thụt lề như branch 3). `JsonInput` không `readOnly` (trừ dòng xoá), `validationError={invalidJsonText}`, state nháp cục bộ theo hàng; `onBlur` → `edit.onSetCell(gridRow, 0, nháp === bảnFormatGốc ? giáTrịGốc : (nháp === '' ? null : nháp))` (không đổi gì thì không tạo thay đổi).
-  3. Chọn dòng bằng click gutter: click thường → `[row]`; Ctrl/Cmd+click → thêm/bỏ dòng; Shift+click → khoảng từ dòng neo; gọi `edit.onSelectionChange`; gutter được chọn có nền `var(--mantine-color-blue-light)` và `aria-selected`.
-  4. `TableDataView.tsx` khi `mongodb`: hiện lại Add row, Delete/Restore, Commit, Rollback, Changed rows (Fit columns vẫn ẩn), truyền `edit` và `invalidJsonText={t('edit.invalidJson')}` cho `JsonDocumentList`; Commit dùng đúng luồng F8.
-- Dùng lại: `GridEdit`, `isAllDeletedLoaded`, `useTableEdits` (một cột `document`).
-- Hiệu năng: state nháp chỉ ở hàng đang mount; cập nhật `edits` khi blur (không mỗi phím).
-- Hành vi cũ phải giữ: chế độ chỉ đọc của kết quả tab SQL MongoDB như branch 3 (RG-F9-01).
-- Không được làm: không đổi `useGridEdit.ts`, `DataGrid.tsx`.
+  1. `TableDataView.tsx` sau R10 đã hiện Add row, Delete/Restore, Commit, Rollback, Changed rows cho MongoDB (chỉ ẩn Fit columns) và truyền `edit` cho `MongoDocumentView`. F8 bước 4 áp cho mọi provider có Commit, nên với MongoDB: Commit bật khi `dirty`, không có `readOnly` (Q5=A), bỏ tooltip `edit.commitUnsupported` như F8.
+  2. `onClickCommit` (F8 bước 3) không có nhánh riêng cho MongoDB ngoài điều kiện nạp lại `provider === 'mongodb' && applied > 0`; `toCommitInput` gửi nguyên `columns` (`["document"]`) và chuỗi document lấy từ `getChangeSet()` (không parse/format lại ở FE; `inserts[i][0]` `null` giữ `null`, N7 coi là `{}`). Thêm/xoá field của branch 3 (Q41=B) đã nằm trong chuỗi cả document nên change set không đổi dạng, không có nhánh riêng.
+  3. Trong lúc `committing`, truyền `edit={undefined}` cho `MongoDocumentView` (Grid/Tree thành chỉ xem, không mở editor) cùng lúc các nút bị khoá theo F8 bước 4; xong thì truyền lại `edit`.
+- Dùng lại: luồng F8 (`tableCommit.ts`, `ConfirmModal` C000018 khi có xoá), `getChangeSet` (useTableEdits.ts:120-130), `MongoDocumentView` (branch 3).
+- Hiệu năng: không chạm đường nóng (payload = số document đổi).
+- Hành vi cũ phải giữ: kết quả tab SQL MongoDB chỉ xem ở cả 3 chế độ (RG-F9-01); trạng thái sửa Grid/Tree của branch 3 (sửa ô, thêm/xoá, Rollback, Refresh hỏi C000014) không đổi.
+- Không được làm: không sửa `components/display/mongoView/**`, `JsonDocumentList.tsx`, `useTableEdits.ts`, `useGridEdit.ts`, `DataGrid.tsx`; không dựng lại document ở `tableCommit.ts`.
 - Phụ thuộc: F8.
-- UI 3 cỡ: gutter rộng `3rem`; chữ trạng thái `size="xs"` cho xuống dòng trong gutter; khung JSON co theo chiều ngang.
-- Tiêu chí xong: sửa document → blur → "Changed rows: 1"; sửa rồi trả lại đúng nội dung → "Changed rows: 0"; Add row → khung trống trên cùng; chọn 2 dòng Shift+click → Delete → 2 dòng mờ; Commit → toast thành công, nạp lại.
+- UI 3 cỡ: không thêm phần tử mới.
+- Tiêu chí xong: Grid sửa `qty` (Int32) 5 → 6 → Commit → toast "Committed 1 change(s).", lưới nạp lại hiện 6, Tree cột kiểu vẫn `Int32`; xoá 2 document → hỏi "… 2 row(s) will be deleted."; Add row nhập `name` → Commit → document mới có `_id` server sinh; trong lúc commit double-click ô không mở editor.
 
 ## Test
 
@@ -138,41 +155,56 @@
 |---|---|---|---|
 | N5 | rust-tester | `rust/tests/unit/drivers/commit.rs` (unit `plan`), `rust/tests/sqlite_commit.rs`, `rust/tests/postgres_commit.rs` (Docker) | quote từng dialect; PK nhiều cột; không PK + `IS NULL`; INSERT chỉ cột khác NULL, DEFAULT VALUES; thứ tự delete→update→insert; hex BLOB/bytea; lỗi validate → `invalidRequest`; rollback khi lỗi câu 3; "matched 2"; read-only; huỷ |
 | N6 | rust-tester | `rust/tests/mysql_commit.rs`, `rust/tests/mssql_commit.rs` (Docker) | như N5; UPDATE giá trị không đổi dạng chữ khác vẫn đếm khớp |
-| N7 | rust-tester | `rust/tests/mongo_commit.rs` (Docker standalone + replica set 1 node) | replace/insert/delete; thiếu `_id`; JSON sai; standalone dừng giữa chừng `applied`; replica set rollback |
+| N7 | rust-tester | `rust/tests/mongo_commit.rs` (Docker standalone + replica set 1 node), unit round-trip ở `rust/tests/unit/drivers/mongodb/commit.rs` | round-trip canonical Int32/Int64 (9007199254740993)/Double (`2.0`)/Date; replace giữ kiểu field không sửa; replace/insert/delete; thiếu `_id`; JSON sai; standalone dừng giữa chừng `applied`; replica set rollback |
+| N14 | rust-tester | `rust/tests/sqlite_wal.rs` (tạo; file tạm, không Docker) qua `s3b_call`/`dispatch` như `sqlite_cursor.rs` | (a) file `DELETE` (tạo bằng sqlx thuần) → `open` ghi → `execute "PRAGMA journal_mode"` trả `wal`; `close` → `<file>-wal` không còn (chờ ≤ 2 giây), mở lại bằng sqlx thuần vẫn `wal`. (b) file đã WAL → `open` thành công, vẫn `wal`. (c) Q28: bảng `items` 25.000 dòng `(id, name='item-<id>')`; conn A `execute "SELECT id, name FROM items ORDER BY id"` pageSize 10.000 → có `cursorId`; conn B `UPDATE items SET name = 'changed' WHERE id IN (1, 15000)` → `rowsAffected 2`, đo thời gian < 1.000 ms, không lỗi; A `fetch` trang 2 → dòng `id 15000` vẫn `item-15000` (snapshot của cursor); A chạy lại SELECT → `changed`. (d) Q28 (sau N5): như (c) nhưng conn B `commit` 1 update theo PK → `applied 1`, `failure` null, < 1.000 ms. (e) fallback Q29: connection sqlx thuần giữ `BEGIN; SELECT` (read transaction) trên file `DELETE` → `open` ghi thành công, mode vẫn `delete`, `execute SELECT 1` chạy; ghi thời gian `open` vào log. (f) fallback: file đặt thuộc tính chỉ đọc (`set_permissions` readonly, khôi phục khi dọn) → `open` không read-only thành công, SELECT chạy, không có `-wal`. (g) Q30: `is_unc` với `\\srv\s\a.db`, `//srv/s/a.db` → true; `C:\a.db`, `a.db` → false (unit, tạo `rust/tests/unit/drivers/sqlite/mod.rs`, nạp qua `#[path]` của N14 bước 2) |
 | B4 | go-tester | `submodule_query_mng_regression_test.go` (tạm) | thành công/failure 3 kind/DBW001/readOnly/input rỗng/tab đóng im lặng |
 | F8 | react-tester | `test/pages/sql/utils/tableCommit.test.ts`, `tableStructure/TableDataView.test.tsx` | `toCommitInput` (đảo inserts, không `rowIndex`, `database` null); confirm khi có xoá (huỷ/đồng ý); ok → rollback + refresh; fail giữ edits; Mongo fail `applied>0` → reload; read-only khoá + tooltip; unmount giữa chừng không set state |
-| F9 | react-tester | `JsonDocumentList.test.tsx`, `TableDataView.test.tsx` | hiển thị dòng mới/sửa/xoá; blur không đổi → không thay đổi; chọn click/Ctrl/Shift; Mongo hiện nút sửa |
+| F9 | react-tester | `TableDataView.test.tsx` (provider `mongodb`, mock `callIPC`) | Commit bật khi dirty; `CommitTableChangesInput` có `columns ['document']` và chuỗi document đúng bằng chuỗi `getChangeSet` (không format lại), kể cả document đã thêm/xoá field (Q41=B); có xoá → C000018; fail `applied>0` → rollback + refresh; trong lúc commit `MongoDocumentView` nhận `edit` undefined |
 
 ### Test hồi quy
 | Mã | Tester | Đối tượng (qua nơi gọi) | Chuẩn bị | Thao tác (hành vi cũ) | Mong đợi cũ |
 |---|---|---|---|---|---|
-| RG-N5-01 | rust-tester | `dispatch::route` | — | method lạ; `open`/`execute`/`tableRows` SQLite | `invalidRequest` "unknown method"; kết quả như cũ |
+| RG-N5-01 | rust-tester | `dispatch::route` → `dispatch::ask` | — | method lạ; `open`/`execute`/`tableRows` SQLite | `invalidRequest` "unknown method"; kết quả như cũ |
 | RG-N5-02 | rust-tester | `tableRows` → `commit` → `fetch` cùng conn SQLite | bảng 25.000 dòng | `tableRows`, `commit` 1 thay đổi, `fetch` cursor cũ | `fetch` cũ → `cursorNotFound` (cursor bị bỏ như mọi lệnh khác); `tableRows` mới chạy được |
 | RG-N6-01 | rust-tester | `execute` MySQL `UPDATE t SET v=v` | Docker mysql | chạy trong tab SQL | `rowsAffected` như cũ (0) |
 | RG-N6-02 | rust-tester | test sẵn có `rust/tests/mssql*.rs` | Docker mssql | — | pass nguyên trạng |
 | RG-N7-01 | rust-tester | `execute`/`tableRows` MongoDB | Docker mongo | lệnh JSON | như branch 3 |
+| RG-N14-01 | rust-tester | `dispatch::open` SQLite (test sẵn có `dispatch_open.rs`, `sqlite_exec.rs`) | file không tồn tại; file văn bản; JSON thiếu `path` | `open` | `openFailed` (file không được tạo), `notADatabase`, `invalidRequest` "missing path" như cũ |
+| RG-N14-02 | rust-tester | `open` read-only (Q5) | file `DELETE` 1.000 dòng | `open` `readOnly: true`, SELECT, `close` | đọc được; sau đó sqlx thuần báo mode `delete`; không có `-wal`, `-shm` |
+| RG-N14-03 | rust-tester | `read_only_connection_reads_rows_with_cursor` (`sqlite_cursor.rs:937`) + biến thể file đã WAL | file đã chuyển WAL bởi connection ghi rồi đóng | `open` read-only, `execute` 25.000 dòng, `fetch` tới hết | đủ 25.000 dòng, `done` |
+| RG-N14-04 | rust-tester | mọi test SQLite sẵn có | — | `cargo test` (không Docker) | `sqlite_cursor.rs`, `sqlite_table_rows.rs`, `sqlite_golden.rs`, `sqlite_exec.rs`, `sqlite_schema.rs`, `unit/drivers/sqlite/**` pass nguyên trạng (golden không đổi byte) |
 | RG-B4-01 | go-tester | `executeSql`, `openTableRows` | native giả | gọi như cũ | output như cũ |
 | RG-B4-02 | go-tester | `errorCodeMessage` | mã `sqlError`, `tableNotFound`, `internal` | map | DBE006, DBE007, DBE008 |
 | RG-F8-01 | react-tester | `TableDataView` + `useTableEdits` | rows 3 dòng | sửa ô, thêm dòng, xoá, Rollback | `Changed rows` đúng; Rollback về 0 |
 | RG-F8-02 | react-tester | `TableDataView` Refresh khi dirty | dirty | Refresh | hỏi C000014, đồng ý → rollback + refresh |
-| RG-F9-01 | react-tester | `SqlResultPanel` Mongo | provider `mongodb` | render | `JsonDocumentList` chỉ đọc, không gutter chọn |
+| RG-F9-01 | react-tester | `SqlResultPanel` Mongo | provider `mongodb`, 2 document | render; double-click ô Grid; chuyển Tree, double-click node lá; chuyển JSON | `MongoDocumentView` mặc định Grid, không mở editor ở Grid/Tree, JSON `readOnly`; không có nút Commit |
 
+- Thứ tự rust-tester: case N14 (d) cần N5 xong; case (a)–(c), (e)–(g) và RG-N14-* chạy ngay sau N14.
 - Test cũ phải pass nguyên trạng: `test/pages/sql/hooks/useTableEdits.test.ts`, `hooks/useTableRows.test.tsx`, `utils/dirtyTables.test.ts`, `stores/sqlTabStore.dirty.test.ts`, `components/display/dataGrid/DataGrid*.test.tsx`, `tableStructure/TableStructureDetail.data.test.tsx`; Rust: mọi test hiện có của 6 driver.
-- Test cũ được phép sửa theo plan: `test/pages/sql/components/tableStructure/TableDataView.test.tsx`: case assert Commit luôn khoá + tooltip `edit.commitUnsupported` → Commit bật khi dirty (R2); `rust/tests/unit/dispatch.rs`, `rust/tests/unit/protocol/mod.rs`: thêm biến thể/method mới (không sửa assert cũ).
+- Test cũ được phép sửa theo plan: `test/pages/sql/components/tableStructure/TableDataView.test.tsx`: case assert Commit luôn khoá + tooltip `edit.commitUnsupported` (SQL và MongoDB, case R10 của branch 3) → Commit bật khi dirty (R2); `rust/tests/unit/dispatch.rs`, `rust/tests/unit/protocol/mod.rs`: thêm biến thể/method mới (không sửa assert cũ).
 
 ## Checklist verifier
-- [ ] coverage include: `tableCommit.ts`, `TableDataView.tsx`, `useTableEdits.ts`, `JsonDocumentList.tsx`.
+- [ ] coverage include: `tableCommit.ts`, `TableDataView.tsx`, `useTableEdits.ts`.
 - [ ] Docker + `S3B_REQUIRE_DB=1 cargo test` tuần tự: commit 6 driver, 0 skip; replica set Mongo chạy thật (ghi cách dựng).
 - [ ] `go-tester` regression; bindings sinh lại: `CommitTableChanges` có trong `frontend/bindings/.../dbhandler`, model `CommitTableChangesInput/Output` có class; `tsc --noEmit` pass.
-- [ ] Message DBE023–DBE026, DBW001, DBS001 và `C000018`, `edit.commitReadOnly`, `edit.invalidJson` đủ 7 ngôn ngữ; `edit.commitUnsupported` không còn ở cả 7 file.
+- [ ] Message DBE023–DBE026, DBW001, DBS001 và `C000018`, `edit.commitReadOnly` đủ 7 ngôn ngữ; không có key `edit.invalidJson`; `edit.commitUnsupported` không còn ở cả 7 file.
+- [ ] N14: `cargo test --test sqlite_wal` (không Docker) và RG-N14-01..04 pass; bảng số `sqlite_perf` trước (log rust-native bước 0) / sau, trung vị `elapsedMs` và `s3b_call` ≤ +5%.
+- [ ] Verify Playwright VF-TDC-01 pass; chạy lại VF-MRC-11 (`verify/mongo_redis_connect`) vẫn pass.
+
+## Verify Playwright
+- Kịch bản: [verify/table_data_commit/scenario.md](../verify/table_data_commit/scenario.md), spec `verify/table_data_commit/verify.spec.mts`; case: VF-TDC-01 (N14); case Commit R2 (N5–F9) chưa viết. Docker profile: không cần cho VF-TDC-01.
 
 ## Checklist review
 - [ ] bất biến: mọi `callIPC` mới kiểm `signal.aborted` sau `await` trước khi set state; transaction luôn kết thúc (commit hoặc rollback) trên mọi nhánh kể cả huỷ; tên định danh qua `quote_ident`, giá trị qua tham số (không nối chuỗi giá trị vào SQL); không log giá trị ô.
 - [ ] hành vi cũ phải đọc lại: RG-N5-01..02, RG-N6-01..02, RG-N7-01, RG-B4-01..02, RG-F8-01..02, RG-F9-01.
 - [ ] rủi ro: UPDATE/DELETE trúng nhiều dòng (bảng không PK) — phải lỗi + rollback; MySQL "matched" khác "affected"; Mongo standalone ghi một phần (DBW001 + nạp lại); commit trong lúc Fetch all (nút khoá).
-- [ ] không được đổi: `common.rs`, `command.rs`, `useTableRows.ts`, `DataGrid.tsx`, `useGridEdit.ts`, `tabConnOf`.
+- [ ] N14: `ensure_wal` chỉ chạy khi `!p.read_only && !is_unc(path)`, sau kiểm `schema_version`, trước `lock_handle`; chỉ đổi khi mode hiện tại khác `wal`; mọi lỗi của hai PRAGMA bị nuốt (không `?`, không `unwrap`), `open` không bao giờ thất bại vì WAL; không có `journal_mode` trong `SqliteConnectOptions`; RG-N14-01..04.
+- [ ] rủi ro N14: cursor giữ lâu làm `-wal` lớn dần (checkpoint không vượt reader) — chấp nhận, ghi trong rủi ro #20; snapshot của cursor tab SQL không thấy ghi mới (chủ ý, `plan.md` §3).
+- [ ] Mongo: chuỗi document trong `CommitTableChangesInput` là chuỗi nguyên từ `getChangeSet` (canonical, `plan.md` §4.1.6), FE không `JSON.parse`/`Number()` lại; N7 giữ kiểu Int32/Int64/Double/Date (test round-trip).
+- [ ] không được đổi: `common.rs`, `command.rs`, `useTableRows.ts`, `DataGrid.tsx`, `useGridEdit.ts`, `components/display/mongoView/**`, `JsonDocumentList.tsx`, `tabConnOf`; N14 không đổi `sqlite/actor.rs`, `raw.rs`, `BUSY_TIMEOUT`.
 
 ## Tiêu chí xong của branch
 - [ ] SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB: sửa/thêm/xoá → Commit → toast thành công, dữ liệu nạp lại, `Changed rows` 0.
 - [ ] Lỗi một câu: toast có thông báo DB và khoá dòng gây lỗi, DB không đổi (MongoDB standalone: thêm cảnh báo DBW001, lưới nạp lại).
 - [ ] Có xoá → hỏi kèm số dòng; profile SQLite read-only → không Commit được.
+- [ ] SQLite: tab SQL giữ kết quả 25.000 dòng (trang đầu 10.000), tab khác UPDATE/Commit → xong ngay (< 1 giây ở Rust, < 4,5 giây qua UI), không `database is locked`; file chuyển WAL, đóng kết nối thì `-wal` biến mất (VF-TDC-01).

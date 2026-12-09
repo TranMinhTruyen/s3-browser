@@ -167,7 +167,7 @@ sequenceDiagram
   FE->>M: ExecuteSql(input) (binding)
   M->>N: callNativeRaw(ctx, "execute", params)
   N->>F: s3b_call(request JSON), syscall without cgo
-  F->>D: dispatch::call (tokio, block_on)
+  F->>D: block_on(dispatch::dispatch)
   D->>A: Cmd::Execute (mpsc channel)
   A-->>D: ExecuteResult (oneshot channel)
   D-->>F: {"ok":true,"result":{...}}
@@ -208,15 +208,15 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- Các method: `open`, `close`, `execute`, `fetch`, `schemaTree`, `tableInfo`, `tableRows`.
+- Các method: `open`, `close`, `execute`, `fetch`, `schemaTree`, `listDatabases`, `tableInfo`, `tableRows`.
 - Mã lỗi ổn định, được `errorCodeMessage` (`submodule_native_mng.go`) đổi sang message: `invalidRequest` `DBE001`, `openFailed` `DBE002`, `notADatabase` `DBE003`, `connNotFound` `DBE004`, `cursorNotFound` `DBE005`, `sqlError` `DBE006` (hiện cùng câu lệnh, không hiện toast), `tableNotFound` `DBE007`, mã khác `DBE008`. `cancelled` trả `Result=false` im lặng. Nạp lỗi là `DBE009`, Go hết thời gian chờ là `DBE015`. Mã mới cần key trong 7 file `ipcMessage.json`.
 
 **Bên trong Rust**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
 
-- `dispatch::call` chạy mỗi request thành một task trên tokio runtime đa luồng duy nhất (`runtime.rs`) và chờ bằng `block_on`, vì với Go thì `s3b_call` là hàm đồng bộ. Panic trong task thành lỗi `internal`.
-- `dispatch` parse request và chọn nhánh theo `method`. Lỗi parse không bao giờ lặp lại giá trị sai, nên mật khẩu không thể lọt vào message.
-- Mỗi kết nối là một **actor**: một tokio task duy nhất giữ kết nối. Nó nhận lệnh (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `Close`) qua kênh `mpsc` và trả lời qua kênh `oneshot`, nên không cần khoá quanh kết nối (giống goroutine + channel trong Go).
-- `registry.rs` ánh xạ `connId` tới kênh của actor, và `id` của request tới kết nối cùng `CancelSignal` của nó.
+- `ffi::call` chạy mỗi request bằng `block_on` trên tokio runtime multi-thread duy nhất (`context.rs`), ngay trên thread Go đang gọi, vì `s3b_call` là hàm đồng bộ với Go. Hai lớp `catch_unwind` biến panic thành lỗi `internal`.
+- `dispatch` parse request rồi chọn xử lý theo `method`: `open` và `close` làm trực tiếp, lệnh khác đi qua `ask`, hàm này từ chối lệnh driver không hỗ trợ trước khi tới actor. Lỗi parse không bao giờ lặp lại giá trị sai, nên mật khẩu không lọt vào message.
+- Mỗi connection là một **actor**: một task tokio duy nhất sở hữu connection. Vòng lặp dùng chung là `drivers::actor::run<D: Driver>` (huỷ, cursor, trạng thái đang chạy, trả lời), mỗi database chỉ cài trait `Driver` trong `drivers/<db>/actor.rs`. Lệnh (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `ListDatabases`, `Close`) đến qua kênh `mpsc` và được trả lời qua kênh `oneshot`, nên không cần khoá quanh connection (giống goroutine với channel trong Go). Đường đi của một request và các bước thêm lệnh nằm ở `rust/README.md`.
+- `context.rs` giữ các biến toàn cục: runtime, bảng `connId` -> kênh của actor, và bảng `id` của request -> connection cùng `CancelSignal`.
 - Mỗi database dùng driver mức thấp nhất, ghi thẳng các dòng thành chuỗi JSON với capacity cấp sẵn:
 
 | Database | Driver Rust |
@@ -225,7 +225,7 @@ sequenceDiagram
 | PostgreSQL | `tokio-postgres` |
 | MySQL / MariaDB | `mysql_async` |
 | SQL Server | `tiberius` |
-| MongoDB | `mongodb` (đọc BSON thô) |
+| MongoDB | `mongodb` (đọc BSON thô, ghi thành Extended JSON v2 canonical để giữ kiểu Int32/Int64/Double/Date) |
 | Redis | `redis` |
 
 **Go không decode kết quả**
@@ -246,12 +246,12 @@ sequenceDiagram
 **Hiện trạng**
 
 - Rust đã có driver cho SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB và Redis, đã test với server thật.
-- Hiện Go chỉ mở **SQLite** (`openParams{"sqlite", path, readOnly}` trong `submodule_conn_mng.go`).
-- Profile PostgreSQL lưu được (`db_profiles`), nhưng kết nối, cây đối tượng và dữ liệu của nó ở frontend vẫn là mock (`frontend/src/pages/sql/mock`). Các database mạng khác chưa có trên giao diện.
+- Go mở được mọi provider: `sqlite` (file) và các database mạng `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis` (`profileParams` trong `submodule_conn_mng.go`).
+- Kết quả MongoDB là một cột `document` dạng Extended JSON canonical. Frontend hiện nó dạng Grid, Tree hoặc JSON (`components/display/mongoView`).
 
 **Thêm một khả năng mới**
 
-1. Rust: kiểu params và kết quả trong `protocol`, một nhánh trong `dispatch::route`, một biến thể `Cmd`, phần xử lý trong từng driver, test bằng `cargo test`.
+1. Rust: kiểu params và kết quả trong `protocol`, rồi các bước ở `rust/README.md` ("Thêm một lệnh mới"): một biến thể `Cmd`, một method của `Driver`, các driver hỗ trợ, một nhánh trong `dispatch::route`, test bằng `cargo test`.
 2. Go: struct params và lời gọi `callNative[T]` (kết quả nhỏ) hoặc `callNativeRaw` (dữ liệu dòng), mã lỗi mới đổi sang `DBE...` có key ở 7 ngôn ngữ, rồi method của module, handler và sinh lại binding.
 3. Không bao giờ làm tạm công việc đó ở Go: Go chỉ là cầu nối.
 
@@ -302,7 +302,7 @@ Các danh sách lớn (object, bucket, uploader, lịch sử, danh sách file) �
 
 ### 3.8 Chế độ SQL
 
-`SqlWorkspace` (`pages/sql`) gồm navbar profile với cây đối tượng (`dbTreeStore`) và `SqlTabPage` với các tab SQL (`sqlTabStore`): editor CodeMirror, Run (Ctrl+E) và Cancel, Find/Replace, và khung kết quả (mỗi câu SELECT một tab cùng tab Messages, dữ liệu hiện trong `DataGrid` có virtualize). `useSqlRunner` gọi `ExecuteSql`, tải các trang sau bằng `FetchRows` khi cuộn, và gọi `CloseDbTab` khi đóng tab hoặc đổi profile của tab. Mở một bảng sẽ hiện cấu trúc và dữ liệu của nó (`useTableRows`, `OpenTableRows`). Profile nằm trong `dbProfileStore` (`sqlite` hoặc `postgres`).
+`SqlWorkspace` (`pages/sql`) gồm navbar profile với cây đối tượng (`dbTreeStore`) và `SqlTabPage` với các tab SQL (`sqlTabStore`): editor CodeMirror, Run (Ctrl+E) và Cancel, Find/Replace, và khung kết quả (mỗi câu SELECT một tab cùng tab Messages, dữ liệu hiện trong `DataGrid` có virtualize). `useSqlRunner` gọi `ExecuteSql`, tải các trang sau bằng `FetchRows` khi cuộn, và gọi `CloseDbTab` khi đóng tab hoặc đổi profile của tab. Mở một bảng sẽ hiện cấu trúc và dữ liệu của nó (`useTableRows`, `OpenTableRows`). Profile nằm trong `dbProfileStore` (`sqlite`, `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis`). Kết quả và dữ liệu bảng MongoDB dùng `MongoDocumentView`: Grid (mặc định), Tree và JSON; Grid và Tree sửa được ở tab Data, JSON và kết quả tab SQL chỉ xem.
 
 ### 3.9 Cài đặt, theme và cập nhật
 

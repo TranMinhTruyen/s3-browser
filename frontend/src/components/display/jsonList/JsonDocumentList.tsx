@@ -1,7 +1,9 @@
-import { Text } from '@mantine/core';
+import { type MantineSize, Text } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useEffect, useMemo, useRef } from 'react';
+import type { UiSizeKey } from '@/common/cnst/settingConst';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+import { useSettingStore } from '@/common/stores/settingStore';
 import gridClasses from '@/components/display/dataGrid/DataGrid.module.css';
 import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
 import classes from '@/components/display/jsonList/JsonDocumentList.module.css';
@@ -14,6 +16,8 @@ const ESTIMATED_ROW_PX = 120;
 const MAX_ROWS = 15;
 /** Bắt đầu tải khi hàng cuối đang hiển thị còn cách cuối danh sách đã tải khoảng này. */
 const END_THRESHOLD = 20;
+/** Cỡ chữ JSON theo cỡ giao diện, nhỏ nhất là sm (xs khó đọc với nội dung nhiều dòng). */
+const JSON_SIZE: Record<UiSizeKey, MantineSize> = { small: 'sm', medium: 'md', large: 'lg' };
 
 type JsonRowProps = {
   index: number;
@@ -22,15 +26,16 @@ type JsonRowProps = {
   /** Trạng thái sửa của document (chỉ hiện, không sửa ở đây) cùng nhãn của nó. */
   state?: 'New' | 'Edited' | 'Deleted';
   stateLabel?: string;
+  size: MantineSize;
 };
 
 /** Một document: số thứ tự và khung JSON chỉ đọc. Chỉ hàng đang mount mới format. */
-const JsonRow = memo(function JsonRow({ index, raw, nullText, state, stateLabel }: JsonRowProps) {
+const JsonRow = memo(function JsonRow({ index, raw, nullText, state, stateLabel, size }: JsonRowProps) {
   const value = useMemo(() => (raw === null ? nullText : formatRelaxed(raw)), [raw, nullText]);
   return (
     <>
       <Text
-        size="xs"
+        size={size}
         c="dimmed"
         title={stateLabel}
         className={state ? `${classes.gutter} ${gridClasses[`index${state}`]}` : classes.gutter}
@@ -39,7 +44,7 @@ const JsonRow = memo(function JsonRow({ index, raw, nullText, state, stateLabel 
       </Text>
       <FieldInput
         type="json"
-        size="xs"
+        size={size}
         className={classes.json}
         readOnly
         autosize
@@ -78,6 +83,7 @@ function JsonDocumentList({
   const scrollRef = useRef<HTMLDivElement>(null);
   const requestedAt = useRef(-1);
   const scale = useUiScale();
+  const size = useSettingStore(s => JSON_SIZE[s.draft.size]);
   const newRows = edit?.newRows;
   const newCount = newRows?.length ?? 0;
 
@@ -134,6 +140,7 @@ function JsonDocumentList({
                 nullText={nullText}
                 state={state}
                 stateLabel={state ? edit?.labels[`row${state}`] : undefined}
+                size={size}
               />
             </div>
           );

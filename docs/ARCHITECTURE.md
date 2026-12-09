@@ -167,7 +167,7 @@ sequenceDiagram
   FE->>M: ExecuteSql(input) (binding)
   M->>N: callNativeRaw(ctx, "execute", params)
   N->>F: s3b_call(request JSON), syscall without cgo
-  F->>D: dispatch::call (tokio, block_on)
+  F->>D: block_on(dispatch::dispatch) on the Go thread
   D->>A: Cmd::Execute (mpsc channel)
   A-->>D: ExecuteResult (oneshot channel)
   D-->>F: {"ok":true,"result":{...}}
@@ -208,15 +208,15 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- Methods: `open`, `close`, `execute`, `fetch`, `schemaTree`, `tableInfo`, `tableRows`.
+- Methods: `open`, `close`, `execute`, `fetch`, `schemaTree`, `listDatabases`, `tableInfo`, `tableRows`.
 - Error codes are stable and mapped by `errorCodeMessage` (`submodule_native_mng.go`): `invalidRequest` `DBE001`, `openFailed` `DBE002`, `notADatabase` `DBE003`, `connNotFound` `DBE004`, `cursorNotFound` `DBE005`, `sqlError` `DBE006` (shown with the statement, not as a toast), `tableNotFound` `DBE007`, any other code `DBE008`. `cancelled` returns `Result=false` silently. A failed load is `DBE009`, a Go timeout `DBE015`. New codes need keys in the 7 `ipcMessage.json` files.
 
 **Inside Rust**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
 
-- `dispatch::call` runs each request as a task on the single multi-thread tokio runtime (`runtime.rs`) and waits for it with `block_on`, because `s3b_call` is synchronous for Go. A panic inside the task becomes the error `internal`.
-- `dispatch` parses the request and routes it by `method`. Parse errors never repeat the bad value, so a password cannot leak into a message.
-- Each connection is an **actor**: one tokio task that alone owns the connection. It receives commands (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `Close`) on an `mpsc` channel and answers on a `oneshot` channel, so no lock is needed around the connection (like a goroutine with a channel in Go).
-- `registry.rs` maps `connId` to the channel of its actor, and a request `id` to its connection and `CancelSignal`.
+- `ffi::call` runs each request with `block_on` on the single multi-thread tokio runtime (`context.rs`), on the calling Go thread, because `s3b_call` is synchronous for Go. Two layers of `catch_unwind` turn a panic into the error `internal`.
+- `dispatch` parses the request and routes it by `method`: `open` and `close` directly, every other command through `ask`, which rejects a command the driver does not support before it reaches the actor. Parse errors never repeat the bad value, so a password cannot leak into a message.
+- Each connection is an **actor**: one tokio task that alone owns the connection. The loop is shared, `drivers::actor::run<D: Driver>` (cancel, cursor, running state, reply), and each database only implements the `Driver` trait in `drivers/<db>/actor.rs`. Commands (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `ListDatabases`, `Close`) arrive on an `mpsc` channel and are answered on a `oneshot` channel, so no lock is needed around the connection (like a goroutine with a channel in Go). The path of a request and the steps to add a command are in `rust/README.md`.
+- `context.rs` holds the globals: the runtime, the map from `connId` to the channel of its actor, and from a request `id` to its connection and `CancelSignal`.
 - Each database uses its lowest-level driver, which writes the rows straight to JSON text with capacity allocated up front:
 
 | Database | Rust driver |
@@ -225,7 +225,7 @@ sequenceDiagram
 | PostgreSQL | `tokio-postgres` |
 | MySQL / MariaDB | `mysql_async` |
 | SQL Server | `tiberius` |
-| MongoDB | `mongodb` (raw BSON) |
+| MongoDB | `mongodb` (raw BSON, written as canonical Extended JSON v2 so Int32/Int64/Double/Date keep their type) |
 | Redis | `redis` |
 
 **Results are not decoded in Go**
@@ -246,12 +246,12 @@ sequenceDiagram
 **Current status**
 
 - Rust has drivers for SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB and Redis, tested against real servers.
-- Go opens only **SQLite** for now (`openParams{"sqlite", path, readOnly}` in `submodule_conn_mng.go`).
-- PostgreSQL profiles can be saved (`db_profiles`), but their connect, object tree and rows in the frontend are still mocks (`frontend/src/pages/sql/mock`). The other network databases are not in the UI yet.
+- Go opens every provider: `sqlite` (a file) and the network databases `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis` (`profileParams` in `submodule_conn_mng.go`).
+- A MongoDB result is one `document` column of canonical Extended JSON. The frontend shows it as Grid, Tree or JSON (`components/display/mongoView`).
 
 **Adding a capability**
 
-1. Rust: params and result types in `protocol`, a branch in `dispatch::route`, a `Cmd` variant, the work in each driver, tests with `cargo test`.
+1. Rust: params and result types in `protocol`, then the steps in `rust/README.md` ("Thêm một lệnh mới"): a `Cmd` variant, a `Driver` method, the drivers that support it, a branch in `dispatch::route`, tests with `cargo test`.
 2. Go: a params struct and a call with `callNative[T]` (small result) or `callNativeRaw` (rows), new error codes mapped to `DBE...` with keys in the 7 languages, then the module method, the handler and regenerated bindings.
 3. Never do the work in Go as a shortcut: Go stays a bridge.
 
@@ -302,7 +302,7 @@ Large lists (objects, buckets, uploader, history, file lists) are virtualized wi
 
 ### 3.8 SQL mode
 
-`SqlWorkspace` (`pages/sql`) has the profile navbar with the object tree (`dbTreeStore`) and `SqlTabPage` with the SQL tabs (`sqlTabStore`): a CodeMirror editor, Run (Ctrl+E) and Cancel, Find/Replace, and the result panel (one tab per SELECT plus Messages, rows in the virtualized `DataGrid`). `useSqlRunner` calls `ExecuteSql`, loads the next pages with `FetchRows` while scrolling, and calls `CloseDbTab` when a tab is closed or changes profile. Opening a table shows its structure and its data (`useTableRows`, `OpenTableRows`). Profiles are in `dbProfileStore` (`sqlite` or `postgres`).
+`SqlWorkspace` (`pages/sql`) has the profile navbar with the object tree (`dbTreeStore`) and `SqlTabPage` with the SQL tabs (`sqlTabStore`): a CodeMirror editor, Run (Ctrl+E) and Cancel, Find/Replace, and the result panel (one tab per SELECT plus Messages, rows in the virtualized `DataGrid`). `useSqlRunner` calls `ExecuteSql`, loads the next pages with `FetchRows` while scrolling, and calls `CloseDbTab` when a tab is closed or changes profile. Opening a table shows its structure and its data (`useTableRows`, `OpenTableRows`). Profiles are in `dbProfileStore` (`sqlite`, `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis`). MongoDB results and table data use `MongoDocumentView`: Grid (default), Tree and JSON; Grid and Tree are editable in the Data tab, JSON and SQL results are view-only.
 
 ### 3.9 Settings, theme and updates
 

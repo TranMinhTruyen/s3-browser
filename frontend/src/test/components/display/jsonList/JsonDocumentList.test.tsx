@@ -1,5 +1,8 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { UiSizeKey } from '@/common/cnst/settingConst';
+import { DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
+import { useSettingStore } from '@/common/stores/settingStore';
 import JsonDocumentList from '@/components/display/jsonList/JsonDocumentList';
 import { makeGridEdit } from '@/test/_helpers/dataGrid';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
@@ -40,11 +43,18 @@ vi.mock('@tanstack/react-virtual', () => ({
 }));
 
 const docs = (n: number) => Array.from({ length: n }, (_, i) => [`{"n":${i}}`]);
+const setSize = (size: UiSizeKey) => act(() => useSettingStore.setState(s => ({ draft: { ...s.draft, size } })));
+/** Mantine ghi cỡ ở data-size của số thứ tự (Text) và của khung JSON (root của JsonInput). */
+const sizes = () => ({
+  num: screen.getByText('1').getAttribute('data-size'),
+  json: box(0).closest('[data-size].mantine-JsonInput-root')?.getAttribute('data-size'),
+});
 const box = (i: number) => screen.getAllByRole('textbox')[i] as HTMLTextAreaElement;
 
 describe('JsonDocumentList', () => {
   // Trả lại giá trị mặc định dù test fail giữa chừng.
   afterEach(() => {
+    useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS } });
     mocks.scale = 1;
     mocks.visible = undefined;
   });
@@ -56,6 +66,26 @@ describe('JsonDocumentList', () => {
     expect(box(1).value).toBe('[]');
     expect(screen.getByText('1')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['small', 'sm'],
+    ['medium', 'md'],
+    ['large', 'lg'],
+  ] as const)('renders the JSON box and the number at Mantine size %s -> %s', (size, mantine) => {
+    setSize(size);
+    renderWithProviders(<JsonDocumentList rows={docs(1)} nullText="NULL" />);
+    expect(sizes()).toEqual({ num: mantine, json: mantine });
+  });
+
+  it('updates the size while mounted when the UI size changes', () => {
+    setSize('small');
+    renderWithProviders(<JsonDocumentList rows={docs(1)} nullText="NULL" />);
+    expect(sizes()).toEqual({ num: 'sm', json: 'sm' });
+    setSize('large');
+    expect(sizes()).toEqual({ num: 'lg', json: 'lg' });
+    setSize('medium');
+    expect(sizes()).toEqual({ num: 'md', json: 'md' });
   });
 
   it('keeps a value that is not valid JSON as it is', () => {

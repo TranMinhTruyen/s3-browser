@@ -207,7 +207,7 @@ const heading = (ws, r, c, text) => {
       ],
       [
         'Hiện trạng SQL',
-        'Go mới mở SQLite. Driver Rust cho PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB, Redis đã có nhưng chưa nối vào UI; PostgreSQL ở FE còn là mock.',
+        'Go mở được mọi provider: sqlite và các DB mạng postgres, mysql, mariadb, sqlserver, mongodb, redis. Kết quả MongoDB hiện dạng Grid, Tree hoặc JSON (mongoView).',
       ],
     ]
   );
@@ -367,7 +367,7 @@ const heading = (ws, r, c, text) => {
     [0, 1, 'ExecuteSql(input) qua binding'],
     [1, 2, 'callNativeRaw(ctx, "execute", params)'],
     [2, 3, 's3b_call(JSON) bằng syscall.SyscallN'],
-    [3, 4, 'dispatch::call: spawn task, block_on'],
+    [3, 4, 'ffi::call: block_on(dispatch) trên thread của Go'],
     [4, 5, 'Cmd::Execute qua kênh mpsc'],
     [5, 4, 'ExecuteResult qua kênh oneshot', true],
     [4, 3, '{"ok":true,"result":{...}}', true],
@@ -441,7 +441,7 @@ const heading = (ws, r, c, text) => {
     2,
     10,
     27,
-    'dispatch.rs\nparse JSON, chọn nhánh theo method; lỗi parse không lặp lại giá trị (không lộ mật khẩu)',
+    'dispatch.rs\nparse JSON, route theo method; open/close trực tiếp, lệnh khác qua ask (từ chối lệnh driver không hỗ trợ); lỗi parse không lặp lại giá trị (không lộ mật khẩu)',
     'rust'
   );
   box(
@@ -450,7 +450,7 @@ const heading = (ws, r, c, text) => {
     29,
     10,
     43,
-    'runtime.rs\nmột tokio runtime đa luồng cho cả DLL; spawn + block_on, panic trong task -> internal',
+    'ffi.rs + context.rs\nmột tokio runtime đa luồng cho cả DLL; ffi block_on trên thread của Go, 2 lớp catch_unwind: panic -> internal',
     'rust'
   );
   arrowDown(ws, 11, 14, 'Cmd qua kênh mpsc', 27);
@@ -460,10 +460,10 @@ const heading = (ws, r, c, text) => {
     2,
     14,
     27,
-    'Actor của từng connection\nmột tokio task duy nhất giữ connection; nhận Cmd::Execute / Fetch / TableRows / SchemaTree / TableInfo / Close; trả qua oneshot',
+    'Actor của từng connection\nmột tokio task duy nhất giữ connection; vòng lặp chung drivers::actor::run<D: Driver>, mỗi DB cài trait Driver; nhận Cmd::Execute / Fetch / TableRows / SchemaTree / TableInfo / ListDatabases / Close; trả qua oneshot',
     'rust'
   );
-  box(ws, 12, 29, 14, 43, 'registry.rs\nconnId -> kênh của actor\nrequest id -> connection + CancelSignal', 'rust');
+  box(ws, 12, 29, 14, 43, 'context.rs (registry)\nconnId -> kênh của actor\nrequest id -> connection + CancelSignal', 'rust');
   arrowDown(ws, 15, 14, 'đọc dòng thô, ghi thẳng ra JSON', 27);
   heights(ws, 4, 15, 18);
 
@@ -472,7 +472,7 @@ const heading = (ws, r, c, text) => {
     ['PostgreSQL', 'tokio-postgres'],
     ['MySQL / MariaDB', 'mysql_async'],
     ['SQL Server', 'tiberius'],
-    ['MongoDB', 'mongodb (BSON thô)'],
+    ['MongoDB', 'mongodb (BSON thô -> Extended JSON canonical)'],
     ['Redis', 'redis'],
   ];
   drivers.forEach(([db, lib], i) => box(ws, 16, 2 + i * 7, 18, 7 + i * 7, `${db}\n${lib}`, 'rust'));

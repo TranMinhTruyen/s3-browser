@@ -167,7 +167,7 @@ sequenceDiagram
   FE->>M: ExecuteSql(input) (binding)
   M->>N: callNativeRaw(ctx, "execute", params)
   N->>F: s3b_call(request JSON), syscall without cgo
-  F->>D: dispatch::call (tokio, block_on)
+  F->>D: block_on(dispatch::dispatch)
   D->>A: Cmd::Execute (mpsc channel)
   A-->>D: ExecuteResult (oneshot channel)
   D-->>F: {"ok":true,"result":{...}}
@@ -208,15 +208,15 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- Методы: `open`, `close`, `execute`, `fetch`, `schemaTree`, `tableInfo`, `tableRows`.
+- Методы: `open`, `close`, `execute`, `fetch`, `schemaTree`, `listDatabases`, `tableInfo`, `tableRows`.
 - Коды ошибок стабильны; `errorCodeMessage` (`submodule_native_mng.go`) превращает их в сообщения: `invalidRequest` `DBE001`, `openFailed` `DBE002`, `notADatabase` `DBE003`, `connNotFound` `DBE004`, `cursorNotFound` `DBE005`, `sqlError` `DBE006` (показывается вместе с оператором, а не всплывающим уведомлением), `tableNotFound` `DBE007`, любой другой код `DBE008`. `cancelled` молча возвращает `Result=false`. Ошибка загрузки — `DBE009`, тайм-аут на стороне Go — `DBE015`. Для новых кодов нужны ключи во всех 7 файлах `ipcMessage.json`.
 
 **Внутри Rust**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
 
-- `dispatch::call` запускает каждый запрос как задачу в единственном многопоточном runtime tokio (`runtime.rs`) и ждёт её через `block_on`, потому что для Go функция `s3b_call` синхронная. Panic внутри задачи превращается в ошибку `internal`.
-- `dispatch` разбирает запрос и направляет его по `method`. Ошибки разбора никогда не повторяют неверное значение, поэтому пароль не может попасть в сообщение.
-- Каждое подключение — это **актор**: одна задача tokio, которая единолично владеет подключением. Она получает команды (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `Close`) по каналу `mpsc` и отвечает по каналу `oneshot`, поэтому блокировка вокруг подключения не нужна (как goroutine с channel в Go).
-- `registry.rs` сопоставляет `connId` с каналом актора, а `id` запроса — с его подключением и `CancelSignal`.
+- `ffi::call` выполняет каждый запрос через `block_on` на единственном многопоточном рантайме tokio (`context.rs`) прямо в вызывающем потоке Go, потому что `s3b_call` для Go синхронна. Два слоя `catch_unwind` превращают панику в ошибку `internal`.
+- `dispatch` разбирает запрос и направляет его по `method`: `open` и `close` напрямую, любую другую команду через `ask`, которая отклоняет команду, не поддерживаемую драйвером, до того как она дойдёт до актора. Ошибки разбора никогда не повторяют неверное значение, поэтому пароль не попадает в сообщение.
+- Каждое соединение — **актор**: одна задача tokio, которая единолично владеет соединением. Цикл общий, `drivers::actor::run<D: Driver>` (отмена, курсор, состояние выполнения, ответ), а каждая база данных только реализует трейт `Driver` в `drivers/<db>/actor.rs`. Команды (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `ListDatabases`, `Close`) приходят по каналу `mpsc`, ответ идёт по каналу `oneshot`, поэтому блокировка вокруг соединения не нужна (как горутина с каналом в Go). Путь запроса и шаги добавления команды описаны в `rust/README.md`.
+- `context.rs` хранит глобальные значения: рантайм, соответствие `connId` каналу его актора и `id` запроса его соединению и `CancelSignal`.
 - Для каждой БД используется самый низкоуровневый драйвер, который пишет строки сразу в текст JSON с заранее выделенной ёмкостью:
 
 | База данных | Драйвер Rust |
@@ -225,7 +225,7 @@ sequenceDiagram
 | PostgreSQL | `tokio-postgres` |
 | MySQL / MariaDB | `mysql_async` |
 | SQL Server | `tiberius` |
-| MongoDB | `mongodb` (сырой BSON) |
+| MongoDB | `mongodb` (сырой BSON, записывается как канонический Extended JSON v2, чтобы Int32/Int64/Double/Date сохраняли тип) |
 | Redis | `redis` |
 
 **Go не декодирует результаты**
@@ -246,12 +246,12 @@ sequenceDiagram
 **Текущее состояние**
 
 - В Rust есть драйверы для SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB и Redis, проверенные на реальных серверах.
-- Пока Go открывает только **SQLite** (`openParams{"sqlite", path, readOnly}` в `submodule_conn_mng.go`).
-- Профили PostgreSQL можно сохранять (`db_profiles`), но подключение, дерево объектов и строки для них во фронтенде пока заглушки (`frontend/src/pages/sql/mock`). Других сетевых БД в интерфейсе пока нет.
+- Go открывает любой провайдер: `sqlite` (файл) и сетевые базы данных `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis` (`profileParams` в `submodule_conn_mng.go`).
+- Результат MongoDB — один столбец `document` в каноническом Extended JSON. Фронтенд показывает его как Grid, Tree или JSON (`components/display/mongoView`).
 
 **Добавление новой возможности**
 
-1. Rust: типы параметров и результата в `protocol`, ветка в `dispatch::route`, вариант `Cmd`, реализация в каждом драйвере, тесты через `cargo test`.
+1. Rust: типы параметров и результата в `protocol`, затем шаги из `rust/README.md` ("Thêm một lệnh mới"): вариант `Cmd`, метод `Driver`, драйверы, которые его поддерживают, ветка в `dispatch::route`, тесты через `cargo test`.
 2. Go: структура параметров и вызов через `callNative[T]` (небольшой результат) или `callNativeRaw` (строки), новые коды ошибок, сопоставленные с `DBE...`, с ключами на 7 языках, затем метод модуля, обработчик и заново сгенерированные привязки.
 3. Никогда не делайте эту работу в Go ради упрощения: Go остаётся мостом.
 
@@ -302,7 +302,7 @@ const body = await callIPC(GetListObject, [input], { scope: `${SCOPE}/load`, sig
 
 ### 3.8 Режим SQL
 
-`SqlWorkspace` (`pages/sql`) состоит из панели профилей с деревом объектов (`dbTreeStore`) и `SqlTabPage` с вкладками SQL (`sqlTabStore`): редактор CodeMirror, Run (Ctrl+E) и Cancel, Find/Replace и панель результатов (по вкладке на каждый SELECT плюс Messages, строки в виртуализированном `DataGrid`). `useSqlRunner` вызывает `ExecuteSql`, при прокрутке подгружает следующие страницы через `FetchRows` и вызывает `CloseDbTab`, когда вкладку закрывают или меняют её профиль. При открытии таблицы показываются её структура и данные (`useTableRows`, `OpenTableRows`). Профили хранятся в `dbProfileStore` (`sqlite` или `postgres`).
+`SqlWorkspace` (`pages/sql`) состоит из панели профилей с деревом объектов (`dbTreeStore`) и `SqlTabPage` с вкладками SQL (`sqlTabStore`): редактор CodeMirror, Run (Ctrl+E) и Cancel, Find/Replace и панель результатов (по вкладке на каждый SELECT плюс Messages, строки в виртуализированном `DataGrid`). `useSqlRunner` вызывает `ExecuteSql`, при прокрутке подгружает следующие страницы через `FetchRows` и вызывает `CloseDbTab`, когда вкладку закрывают или меняют её профиль. При открытии таблицы показываются её структура и данные (`useTableRows`, `OpenTableRows`). Профили хранятся в `dbProfileStore` (`sqlite`, `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis`). Результаты и данные таблиц MongoDB используют `MongoDocumentView`: Grid (по умолчанию), Tree и JSON; Grid и Tree редактируются на вкладке Data, JSON и результаты SQL только для просмотра.
 
 ### 3.9 Настройки, тема и обновления
 
