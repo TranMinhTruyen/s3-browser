@@ -61,11 +61,18 @@ describe('CA_FILE_MODES', () => {
 
 describe('PROVIDERS / DEFAULT_PORTS', () => {
   it('lists the providers in display order', () => {
-    expect(PROVIDERS).toEqual(['postgres', 'mysql', 'mariadb', 'sqlserver', 'sqlite']);
+    expect(PROVIDERS).toEqual(['postgres', 'mysql', 'mariadb', 'sqlserver', 'sqlite', 'mongodb', 'redis']);
   });
 
   it('gives each network provider its default port', () => {
-    expect(DEFAULT_PORTS).toEqual({ postgres: 5432, mysql: 3306, mariadb: 3306, sqlserver: 1433 });
+    expect(DEFAULT_PORTS).toEqual({
+      postgres: 5432,
+      mysql: 3306,
+      mariadb: 3306,
+      sqlserver: 1433,
+      mongodb: 27017,
+      redis: 6379,
+    });
   });
 });
 
@@ -138,6 +145,37 @@ describe('createDbProfileSchema', () => {
   it.each([1, 65535, '5432'])('accepts port %j', port => {
     expect(errors(pg({ port }))).toEqual({});
   });
+
+  describe('MongoDB and Redis', () => {
+    it.each(['mongodb', 'redis'] as const)('accepts %s without a username but still requires the host', provider => {
+      expect(errors(pg({ provider, username: '', database: '' }))).toEqual({});
+      expect(errors(pg({ provider, username: '', database: '', host: ' ' }))).toEqual({ host: 'V000001' });
+    });
+
+    it.each(['postgres', 'mysql', 'mariadb', 'sqlserver'] as const)('still requires a username for %s', provider => {
+      expect(errors(pg({ provider, username: '' }))).toEqual({ username: 'V000001' });
+    });
+
+    it.each(['', '0', '15', '65535', '007', ' 3 '])('accepts the Redis database %j', database => {
+      expect(errors(pg({ provider: 'redis', database }))).toEqual({});
+    });
+
+    it.each(['x', '-1', '1.5', '65536', '1e3'])('rejects the Redis database %j', database => {
+      expect(errors(pg({ provider: 'redis', database }))).toEqual({ database: 'V000003:0,65535' });
+    });
+
+    it('does not check the database number for MongoDB and PostgreSQL', () => {
+      expect(errors(pg({ provider: 'mongodb', database: 'admin' }))).toEqual({});
+      expect(errors(pg({ database: 'x' }))).toEqual({});
+    });
+
+    it('reports a bad Redis database together with a bad port', () => {
+      expect(errors(pg({ provider: 'redis', database: 'x', port: 0 }))).toEqual({
+        database: 'V000003:0,65535',
+        port: 'V000003:1,65535',
+      });
+    });
+  });
 });
 
 describe('toFormValues', () => {
@@ -173,6 +211,8 @@ describe('toFormValues', () => {
     ['mariadb', 3306],
     ['sqlserver', 1433],
     ['postgres', 5432],
+    ['mongodb', 27017],
+    ['redis', 6379],
   ] as const)('uses the default port of %s when the profile has none', (provider, port) => {
     expect(toFormValues({ ...saved, provider, config: { host: 'h' } }).port).toBe(port);
   });
@@ -251,6 +291,19 @@ describe('toDbProfileInput', () => {
       secret: 'pw',
     });
   });
+
+  it.each(['mongodb', 'redis'] as const)(
+    'sends a %s profile through the network branch with an empty username',
+    provider => {
+      const input = toDbProfileInput(pg({ provider, username: '', database: '0', port: 6379, password: 'pw' }), 'id5');
+      expect(input).toMatchObject({
+        id: 'id5',
+        provider,
+        config: { host: 'localhost', port: 6379, database: '0', username: '' },
+        secret: 'pw',
+      });
+    }
+  );
 
   it.each(['mariadb', 'sqlserver'] as const)('keeps the provider %s and sends a secret', provider => {
     const input = toDbProfileInput(pg({ provider }));

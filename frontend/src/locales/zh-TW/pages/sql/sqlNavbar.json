@@ -20,6 +20,7 @@
   },
   "tree": {
     "tables": "資料表",
+    "collections": "集合",
     "views": "檢視表",
     "indexes": "索引",
     "triggers": "觸發程序",
@@ -34,7 +35,9 @@
     "mysql": "MySQL",
     "mariadb": "MariaDB",
     "sqlserver": "SQL Server",
-    "sqlite": "SQLite"
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "此功能需要資料庫後端，目前尚無法使用。",

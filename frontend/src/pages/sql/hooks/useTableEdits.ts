@@ -89,6 +89,41 @@ export function useTableEdits(rows: Row[], columns: string[], resetKey: string) 
     [setCells]
   );
 
+  /**
+   * Đặt giá trị khác nhau cho ô cột `col` của nhiều hàng bằng một lần cập nhật (O(số hàng)); cùng luật với `setCells`:
+   * giá trị trùng dữ liệu đã tải xóa thay đổi, hàng đã xóa chỉ đọc.
+   */
+  const setCellValues = useCallback(
+    (values: ReadonlyMap<number, string | null>, col: number) => {
+      setEdits(prev => {
+        const newCount = prev.newRows.length;
+        let newRows = prev.newRows;
+        let edited = prev.edited as Map<number, ReadonlyMap<number, string | null>>;
+        for (const [row, value] of values) {
+          if (row < newCount) {
+            if (col >= newRows[row].length || newRows[row][col] === value) continue;
+            if (newRows === prev.newRows) newRows = prev.newRows.slice();
+            newRows[row] = newRows[row].with(col, value);
+            continue;
+          }
+          const index = row - newCount;
+          if (!rows[index] || prev.deleted.has(index) || col >= rows[index].length) continue;
+          const before = edited.get(index);
+          if (before?.get(col) === value && before.has(col)) continue;
+          if (!before?.has(col) && value === rows[index][col]) continue;
+          const cells = new Map(before);
+          if (value === rows[index][col]) cells.delete(col);
+          else cells.set(col, value);
+          if (edited === prev.edited) edited = new Map(prev.edited);
+          if (cells.size > 0) edited.set(index, cells);
+          else edited.delete(index);
+        }
+        return newRows === prev.newRows && edited === prev.edited ? prev : { ...prev, newRows, edited };
+      });
+    },
+    [rows]
+  );
+
   /** Xóa các hàng trong grid (hàng mới sẽ biến mất); nếu mọi hàng đều đã bị đánh dấu xóa thì khôi phục chúng. */
   const toggleDeleteRows = useCallback((gridRows: number[]) => {
     setEdits(prev => {
@@ -129,5 +164,5 @@ export function useTableEdits(rows: Row[], columns: string[], resetKey: string) 
     return { updates, inserts: edits.newRows, deletes };
   }, [edits, rows, columns]);
 
-  return { edits, changedCount, addRow, setCell, setCells, toggleDeleteRows, rollback, getChangeSet };
+  return { edits, changedCount, addRow, setCell, setCells, setCellValues, toggleDeleteRows, rollback, getChangeSet };
 }

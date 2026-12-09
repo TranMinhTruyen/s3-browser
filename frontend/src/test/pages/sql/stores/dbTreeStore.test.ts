@@ -828,3 +828,114 @@ describe('MySQL, MariaDB and SQL Server trees', () => {
     ]);
   });
 });
+
+describe('MongoDB tree', () => {
+  const connect = async () => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('mg', {
+          provider: 'mongodb',
+          isConnected: true,
+          config: { host: 'h', port: 27017, database: 'app', username: '' },
+        })
+      ),
+    });
+    callIPCMock.mockImplementation(((binding: unknown) =>
+      Promise.resolve(
+        binding === ListDatabases
+          ? { databases: ['other'] }
+          : binding === GetSchemaTree
+            ? { schemas: [{ name: 'app', tables: ['users'], views: ['v1'] }] }
+            : true
+      )) as never);
+    await tree().openProfile('mg');
+    await vi.waitFor(() => expect(tree().trees.mg?.dbs.app?.status).toBe('ready'));
+  };
+
+  it('lists every database, opens the login one and shows Collections and Views under it', async () => {
+    await connect();
+
+    expect(tree().trees.mg?.provider).toBe('mongodb');
+    expect(tree().trees.mg?.databases).toEqual(['app', 'other']);
+    const database = tree().trees.mg?.nodes.find(n => n.label === 'app');
+    expect(database?.children?.map(g => (g.nodeProps as { group: string }).group)).toEqual(['collections', 'views']);
+    expect(database?.children?.[0].children?.map(c => c.label)).toEqual(['users']);
+    expect(tree().trees.mg?.nodes.find(n => n.label === 'other')?.children).toBeUndefined();
+  });
+});
+
+describe('Redis tree', () => {
+  const connect = async (database = '0') => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('rd', {
+          provider: 'redis',
+          isConnected: true,
+          config: { host: 'h', port: 6379, database, username: '' },
+        })
+      ),
+    });
+    callIPCMock.mockImplementation(((binding: unknown) =>
+      Promise.resolve(binding === ListDatabases ? { databases: ['0', '1', '3'] } : true)) as never);
+    await tree().openProfile('rd');
+    await vi.waitFor(() => expect(tree().trees.rd?.status).toBe('ready'));
+  };
+
+  it('shows the listed dbs as leaf nodes labeled dbN and does not open the login database', async () => {
+    await connect('3');
+
+    expect(tree().trees.rd?.databases).toEqual(['0', '1', '3']);
+    expect(tree().trees.rd?.dbs).toEqual({});
+    expect(tree().trees.rd?.nodes.map(n => n.label)).toEqual(['db0', 'db1', 'db3']);
+    expect(tree().trees.rd?.nodes.every(n => n.children === undefined)).toBe(true);
+    expect(callIPCMock.mock.calls.map(c => c[0])).toEqual([ListDatabases]);
+  });
+
+  it('keeps the dbs across a refresh without opening any of them', async () => {
+    await connect();
+    await tree().refreshProfile('rd');
+    await vi.waitFor(() => expect(callIPCMock.mock.calls.filter(c => c[0] === ListDatabases)).toHaveLength(2));
+
+    expect(tree().trees.rd?.status).toBe('ready');
+    expect(tree().trees.rd?.nodes.map(n => n.label)).toEqual(['db0', 'db1', 'db3']);
+    expect(callIPCMock.mock.calls.some(c => c[0] === OpenDatabase)).toBe(false);
+  });
+
+  it('shows an error without nodes when the listing fails', async () => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('rd', { provider: 'redis', isConnected: true, config: { host: 'h', port: 6379, database: '0' } })
+      ),
+    });
+    callIPCMock.mockResolvedValue(null as never);
+    await tree().openProfile('rd');
+    await vi.waitFor(() => expect(tree().trees.rd?.status).toBe('error'));
+
+    expect(tree().trees.rd?.databases).toEqual([]);
+    expect(tree().trees.rd?.nodes).toEqual([]);
+  });
+
+  it('writes nothing when the tree was removed before the listing came back', async () => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('rd', { provider: 'redis', isConnected: true, config: { host: 'h', port: 6379, database: '0' } })
+      ),
+    });
+    const call = deferred();
+    const pending = tree().openProfile('rd');
+    useDbTreeStore.setState({ trees: {} });
+    call.resolve({ databases: ['0'] });
+    await pending;
+
+    expect(tree().trees.rd).toBeUndefined();
+  });
+
+  it('openDatabase returns true at once without calling the backend', async () => {
+    await connect();
+    callIPCMock.mockClear();
+
+    expect(await tree().openDatabase('rd', '3')).toBe(true);
+    expect(callIPCMock).not.toHaveBeenCalled();
+    expect(tree().trees.rd?.dbs).toEqual({});
+  });
+});

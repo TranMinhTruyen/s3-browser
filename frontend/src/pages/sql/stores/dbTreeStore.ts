@@ -156,6 +156,21 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
     if (controller.signal.aborted) return;
 
     loads.delete(profileId);
+    if (profile.provider === 'redis') {
+      // Redis: db đánh số là node lá, không có schema để mở nên không tự mở database đăng nhập.
+      set(
+        state => {
+          const tree = state.trees[profileId];
+          if (!tree) return;
+          tree.status = names ? 'ready' : 'error';
+          tree.databases = names ?? [];
+          rebuild(state, profileId);
+        },
+        undefined,
+        `${SCOPE}/loaded`
+      );
+      return;
+    }
     // Database đăng nhập chỉ tự mở ở lần tải đầu; làm mới không mở lại database người dùng đã đóng.
     const first = get().trees[profileId]?.databases.length === 0;
     const loginDb = loginDatabase(profile);
@@ -270,6 +285,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
     openDatabase: async (profileId, database) => {
       const profile = useDbProfileStore.getState().getDbProfileById(profileId);
       const tree = get().trees[profileId];
+      if (tree?.provider === 'redis') return true;
       if (!profile?.isConnected || !tree || tree.dbs[database]) return tree?.dbs[database]?.status === 'ready';
 
       const key = databaseNodeValue(profileId, database);

@@ -4,9 +4,10 @@
 //! Ngoài chạy SQL, actor còn đọc catalog (`schema`): danh sách database, cây đối tượng, cấu trúc
 //! và dòng của table theo tên.
 //!
-//! Vị trí trong luồng: `postgres::open` spawn `run` cho mỗi connection; `drivers::request` gửi
-//! `Cmd` qua kênh `mpsc`; `run` chạy lệnh rồi trả kết quả qua kênh `oneshot` trong `Job`. Chỉ
-//! actor này chạm vào `Client` nên không cần khoá (giống `sqlite::actor`).
+//! Vị trí trong luồng: `postgres::open` dựng actor bằng `drivers::actor::spawn_actor`;
+//! `dispatch::ask` gửi `Cmd` qua kênh `mpsc`; vòng `actor::run` nhận lệnh rồi gọi `impl Driver for
+//! PgActor` ở file này, kết quả trả qua kênh `oneshot` trong `Job`. Chỉ actor này chạm vào `Client`
+//! nên không cần khoá (giống `sqlite::actor`).
 //!
 //! Dòng kết quả không bị nạp hết vào RAM: `tokio-postgres` đọc dòng từ server vào một kênh có
 //! giới hạn (khi đầy, nó ngừng đọc socket và TCP tự báo server chậm lại), nên cursor chỉ là
@@ -26,24 +27,23 @@
 use super::schema;
 use super::value::{Decoder, cell, decoder_for};
 use super::{CancelGate, CancelTarget, error_text};
+use crate::context::CancelSignal;
+use crate::drivers::actor::{Driver, Methods, Running};
 use crate::drivers::common::{
-    Cursor, Limits, Page, PageBuilder, Peeked, RegistryGuard, affected_statement, cancelled,
-    cursor_not_found, first_words, hold, is_cancel_safe, millis_between, rows_statement,
-    statement_error, track_tx,
+    Cursor, Limits, Page, PageBuilder, Peeked, affected_statement, cancelled, first_words,
+    is_cancel_safe, millis_between, rows_statement, statement_error, track_tx,
 };
 use crate::drivers::split_sql::{Dialect, split};
-use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CANCELLED, Column, DbError, DbResult, ExecuteResult, INTERNAL, SQL_ERROR, StatementResult,
-    TABLE_NOT_FOUND, TableRowsParams,
+    CANCELLED, Column, DbError, DbResult, INTERNAL, ListDatabasesResult, SQL_ERROR,
+    SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams,
+    TableRowsParams,
 };
-use crate::registry::{self, CancelSignal};
 use futures_util::{FutureExt, Stream, StreamExt};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{FromSql, Type};
@@ -93,7 +93,7 @@ enum Source {
 }
 
 /// Cursor đang mở của một câu có dòng.
-struct Held {
+pub struct Held {
     cursor_id: u64,
     source: Source,
     /// Huỷ phía server khi bỏ cursor còn dòng có an toàn không (xem `is_cancel_safe`).
@@ -332,123 +332,85 @@ impl Cursor for Held {
     }
 }
 
-/// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
-/// Nhận `session`, `conn_task` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
-pub async fn run(
-    id: u64,
-    mut session: Session,
-    conn_task: JoinHandle<()>,
-    mut rx: mpsc::Receiver<Cmd>,
-) {
-    // Tên bắt đầu bằng `_` vẫn giữ giá trị sống tới hết hàm để `Drop` chạy (gỡ conn khỏi registry)
-    // kể cả khi hàm kết thúc bất thường.
-    let _guard = RegistryGuard(id);
-    let mut next_cursor = 0u64;
-    // Lệnh đã lấy khỏi kênh trong `hold` nhưng chưa xử lý; xử lý ở vòng lặp kế tiếp.
-    let mut pending: Option<Cmd> = None;
-    loop {
-        let cmd = match pending.take() {
-            Some(cmd) => cmd,
-            None => match rx.recv().await {
-                Some(cmd) => cmd,
-                None => break,
-            },
-        };
-        let reg = registry::global();
-        let cmd = match cmd {
-            Cmd::Close(done) => {
-                reg.remove_conn(id, false);
-                shutdown(session, conn_task).await;
-                let _ = done.send(());
-                return;
-            }
-            other => other,
-        };
-        // Đánh dấu đang chạy rồi mới kiểm cờ huỷ (cùng lý do với `sqlite::actor`): hoặc ta thấy
-        // cờ và không chạy, hoặc `cancel` thấy `running` và gửi yêu cầu huỷ đúng request này.
-        if let Some((request_id, cancel)) = cmd.request() {
-            reg.set_running(id, request_id);
-            if cancel.is_cancelled() {
-                reg.set_running(id, 0);
-                cmd.reject_cancelled();
-                continue;
-            }
-        }
-        // `CancelRequest` chạy trên connection riêng nên có thể tới server SAU khi câu bị huỷ đã
-        // xong và huỷ nhầm câu của lệnh này. Chờ các yêu cầu huỷ đã gửi xong rồi mới chạy lệnh
-        // (server xử lý tuần tự nên lệnh sau xếp hàng sau câu bị huỷ). Phản hồi `cancelled` của
-        // request cũ đã trả từ trước, nên chỉ lệnh kế tiếp phải đợi. Đặt sau `set_running` để
-        // mọi `interrupt` của request trước chắc chắn đã đăng ký vào `gate`.
-        // Request bị huỷ khi đang chờ thì thôi chờ: lệnh bên dưới sẽ trả `cancelled` ngay
-        // (`or_cancel` kiểm huỷ trước), và `s3b_cancel`/Close không phải đợi tới `CANCEL_TIMEOUT`.
-        if let Some((_, cancel)) = cmd.request() {
-            tokio::select! {
-                biased;
-                () = cancel.cancelled() => {}
-                () = session.gate.settle() => {}
-            }
-        }
-        match cmd {
-            Cmd::Close(_) => {}
-            Cmd::Execute(job) => {
-                next_cursor += 1;
-                let limits = Limits::new(job.params.page_size, job.params.max_page_bytes);
-                let (res, held) = execute(
-                    &mut session,
-                    &job.params.sql,
-                    limits,
-                    &job.cancel,
-                    next_cursor,
-                    false,
-                )
-                .await;
-                // Gỡ `running` TRƯỚC khi trả lời: từ đây `cancel` không gửi yêu cầu huỷ nữa.
-                reg.set_running(id, 0);
-                let (res, held) = drop_if_cancelled(res, held, &job.cancel).await;
-                let _ = job
-                    .reply
-                    .send(res.map(|statements| ExecuteResult { statements }));
-                if let Some(held) = held {
-                    // `hold` giữ cursor tới khi hết dòng hoặc có lệnh khác tới (trả về qua `pending`).
-                    pending = hold(id, held, &mut rx).await;
-                }
-            }
-            Cmd::Fetch(job) => {
-                // Cursor còn mở được xử lý trong `hold`; tới đây nghĩa là không có.
-                let _ = job.reply.send(Err(cursor_not_found()));
-                reg.set_running(id, 0);
-            }
-            Cmd::TableRows(job) => {
-                next_cursor += 1;
-                let (res, held) = table_rows(&mut session, &job, next_cursor).await;
-                reg.set_running(id, 0);
-                let (res, held) = drop_if_cancelled(res, held, &job.cancel).await;
-                let _ = job.reply.send(res);
-                if let Some(held) = held {
-                    pending = hold(id, held, &mut rx).await;
-                }
-            }
-            Cmd::SchemaTree(job) => {
-                let res = schema::schema_tree(&session.client, &job.cancel).await;
-                reg.set_running(id, 0);
-                let _ = job.reply.send(res);
-            }
-            Cmd::TableInfo(job) => {
-                let p = &job.params;
-                let res =
-                    schema::table_info(&session.client, &job.cancel, &p.schema, &p.table).await;
-                reg.set_running(id, 0);
-                let _ = job.reply.send(res);
-            }
-            Cmd::ListDatabases(job) => {
-                let res = schema::list_databases(&session.client, &job.cancel).await;
-                reg.set_running(id, 0);
-                let _ = job.reply.send(res);
-            }
+/// State của actor PostgreSQL: connection (`Session`) và task nền của `tokio-postgres` (task đó mới
+/// là thứ đọc/ghi socket).
+pub struct PgActor {
+    pub session: Session,
+    pub conn_task: JoinHandle<()>,
+}
+
+/// PostgreSQL hỗ trợ đủ cả 4 lệnh không bắt buộc.
+impl Driver for PgActor {
+    type Cursor<'a> = Held;
+    type RowsCursor<'a> = Held;
+
+    const METHODS: Methods = Methods {
+        table_rows: true,
+        schema_tree: true,
+        table_info: true,
+        list_databases: true,
+    };
+
+    /// `CancelRequest` chạy trên connection riêng nên có thể tới server SAU khi câu bị huỷ đã
+    /// xong và huỷ nhầm câu của lệnh này. Chờ các yêu cầu huỷ đã gửi xong rồi mới chạy lệnh
+    /// (server xử lý tuần tự nên lệnh sau xếp hàng sau câu bị huỷ). Phản hồi `cancelled` của
+    /// request cũ đã trả từ trước, nên chỉ lệnh kế tiếp phải đợi. `run` gọi sau `set_running` để
+    /// mọi `interrupt` của request trước chắc chắn đã đăng ký vào `gate`.
+    /// Request bị huỷ khi đang chờ thì thôi chờ: lệnh bên dưới sẽ trả `cancelled` ngay
+    /// (`or_cancel` kiểm huỷ trước), và `s3b_cancel`/Close không phải đợi tới `CANCEL_TIMEOUT`.
+    async fn ready(&mut self, cancel: &CancelSignal) {
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => {}
+            () = self.session.gate.settle() => {}
         }
     }
-    // Kênh đóng mà không có lệnh Close (registry bị gỡ): vẫn đóng connection cho sạch.
-    shutdown(session, conn_task).await;
+
+    async fn execute(
+        &mut self,
+        sql: &str,
+        limits: Limits,
+        cancel: &CancelSignal,
+        cursor_id: u64,
+        running: &Running,
+    ) -> (DbResult<Vec<StatementResult>>, Option<Held>) {
+        let (res, held) = execute(&mut self.session, sql, limits, cancel, cursor_id, false).await;
+        // Gỡ `running` TRƯỚC khi kiểm cờ huỷ: từ đây `cancel` không gửi yêu cầu huỷ nữa.
+        running.done();
+        drop_if_cancelled(res, held, cancel).await
+    }
+
+    async fn table_rows(
+        &mut self,
+        p: &TableRowsParams,
+        cancel: &CancelSignal,
+        cursor_id: u64,
+        running: &Running,
+    ) -> (DbResult<StatementResult>, Option<Held>) {
+        let (res, held) = table_rows(&mut self.session, p, cancel, cursor_id).await;
+        running.done();
+        drop_if_cancelled(res, held, cancel).await
+    }
+
+    async fn schema_tree(&mut self, cancel: &CancelSignal) -> DbResult<SchemaTreeResult> {
+        schema::schema_tree(&self.session.client, cancel).await
+    }
+
+    async fn table_info(
+        &mut self,
+        p: &TableParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<TableInfoResult> {
+        schema::table_info(&self.session.client, cancel, &p.schema, &p.table).await
+    }
+
+    async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
+        schema::list_databases(&self.session.client, cancel).await
+    }
+
+    async fn close(self) {
+        shutdown(self.session, self.conn_task).await;
+    }
 }
 
 /// Đóng connection: thả `Client` (kênh yêu cầu đóng nên connection task gửi `Terminate` rồi
@@ -467,11 +429,11 @@ async fn shutdown(session: Session, mut conn_task: JoinHandle<()>) {
 /// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không chèn được SQL.
 async fn table_rows(
     session: &mut Session,
-    job: &Job<TableRowsParams, StatementResult>,
+    p: &TableRowsParams,
+    cancel: &CancelSignal,
     cursor_id: u64,
 ) -> (DbResult<StatementResult>, Option<Held>) {
-    let p = &job.params;
-    match schema::find_relation(&session.client, &job.cancel, &p.schema, &p.table).await {
+    match schema::find_relation(&session.client, cancel, &p.schema, &p.table).await {
         Ok(Some(_)) => {}
         Ok(None) => {
             return (
@@ -487,7 +449,7 @@ async fn table_rows(
         schema::quote_ident(&p.table)
     );
     let limits = Limits::new(p.page_size, p.max_page_bytes);
-    let (res, held) = execute(session, &sql, limits, &job.cancel, cursor_id, true).await;
+    let (res, held) = execute(session, &sql, limits, cancel, cursor_id, true).await;
     // Lấy câu đầu tiên; lỗi của câu đó thành lỗi cả request.
     let first = res.and_then(|statements| match statements.into_iter().next() {
         Some(s) => match s.error {

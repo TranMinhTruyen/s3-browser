@@ -96,6 +96,9 @@ export default createMantineModal<DbProfileModalProps, false>(
       [t]
     );
 
+    const usernameOptional = provider === 'mongodb' || provider === 'redis';
+    const usernameKey = usernameOptional ? 'form.label.usernameOptional' : 'form.label.username';
+
     // Khi chỉnh sửa, chỉ giữ mật khẩu đã lưu nếu provider không thay đổi.
     const showKeepPassword = !!profile?.hasSecret && provider === profile.provider;
 
@@ -206,16 +209,22 @@ export default createMantineModal<DbProfileModalProps, false>(
                         type="text"
                         label={t('form.label.database')}
                         placeholder={t('form.label.database')}
-                        description={t('form.description.database', { database: DEFAULT_DATABASE[provider] })}
+                        description={
+                          provider === 'mongodb'
+                            ? t('form.description.databaseMongo')
+                            : provider === 'redis'
+                              ? t('form.description.databaseRedis')
+                              : t('form.description.database', { database: DEFAULT_DATABASE[provider] })
+                        }
                         key={form.key('database')}
                         {...form.getInputProps('database')}
                       />
 
                       <FieldInput
                         type="text"
-                        label={t('form.label.username')}
-                        placeholder={t('form.label.username')}
-                        withAsterisk
+                        label={t(usernameKey)}
+                        placeholder={t(usernameKey)}
+                        withAsterisk={!usernameOptional}
                         key={form.key('username')}
                         {...form.getInputProps('username')}
                       />

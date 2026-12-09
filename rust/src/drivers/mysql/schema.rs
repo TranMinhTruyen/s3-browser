@@ -12,11 +12,11 @@
 
 use super::Shared;
 use super::actor::{broken, drive};
+use crate::context::CancelSignal;
 use crate::protocol::{
     ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
     NamedOn, SQL_ERROR, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
 };
-use crate::registry::CancelSignal;
 use mysql_async::prelude::{FromRow, Queryable};
 use mysql_async::{Conn, Row};
 use std::collections::HashMap;

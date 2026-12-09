@@ -1,0 +1,118 @@
+/* Cây document MongoDB. Kích thước dùng rem; chiều cao hàng 2rem khớp `Math.round(32 * scale)` của virtualizer. */
+.root {
+  position: relative;
+  height: 100%;
+  overflow: auto;
+  font-size: var(--mantine-font-size-sm);
+  background-color: var(--mantine-color-body);
+}
+
+.root:focus {
+  outline: none;
+}
+
+.canvas {
+  position: relative;
+  width: 100%;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  height: 2rem;
+  padding-right: 0.5rem;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.toggle {
+  display: inline-flex;
+  flex: 0 0 1rem;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  transition: transform 120ms;
+}
+
+.open {
+  transform: rotate(90deg);
+}
+
+.key {
+  flex: 0 1 auto;
+  max-width: 50%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.valueEditing {
+  height: 1.5rem;
+  padding-inline: 0.25rem;
+  background-color: var(--mantine-color-body);
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+.type {
+  flex: 0 0 6rem;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+  text-align: right;
+}
+
+/* Nút xoá field chỉ hiện khi hover hàng hoặc nút được focus; ẩn/hiện bằng CSS nên hover không re-render. */
+.rowAction {
+  flex: 0 0 auto;
+  visibility: hidden;
+}
+
+.row:hover .rowAction,
+.rowAction:focus-visible {
+  visibility: visible;
+}
+
+.addForm {
+  display: flex;
+  flex: 1;
+  gap: 0.25rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.addName,
+.addValue {
+  box-sizing: border-box;
+  height: 1.75rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.addName {
+  flex: 0 0 8rem;
+  width: 8rem;
+}
+
+.addValue {
+  flex: 1;
+  min-width: 0;
+}
+
+.addValue:disabled {
+  opacity: 0.5;
+}

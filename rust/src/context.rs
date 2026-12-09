@@ -1,8 +1,12 @@
-//! Registry connection (`connId` -> kênh tới actor + cách ngắt câu đang chạy) và
-//! registry request (`id` -> `connId` + tín hiệu huỷ) cho `s3b_cancel`.
+//! Trạng thái toàn cục của DLL: tokio runtime duy nhất, registry connection và registry request
+//! (phục vụ `s3b_cancel`).
 //!
-//! Vị trí trong luồng: `drivers::*` đăng ký connection/request vào đây; `ffi::s3b_cancel`
-//! tra ngược theo `id` để phát tín hiệu huỷ và ngắt câu đang chạy.
+//! Vị trí trong luồng: `ffi::s3b_init` gọi `init` tạo runtime; `ffi::call` lấy `runtime()` để chạy
+//! request; `dispatch` và `drivers::actor` đăng ký connection/request vào `global()`, còn
+//! `ffi::s3b_cancel` tra ngược theo `id` để phát tín hiệu huỷ và ngắt câu đang chạy.
+//!
+//! Runtime là bộ chạy các tác vụ async (giống scheduler goroutine của Go); chỉ có một cho cả DLL,
+//! không tạo mới mỗi lần gọi. Registry dùng được trước `s3b_init` (tạo lười), như trước đây.
 //!
 //! Dữ liệu dùng chung giữa nhiều thread nên bọc trong `Mutex` (khoá, giống `sync.Mutex` nhưng
 //! dữ liệu nằm *bên trong* khoá nên không thể quên lock) và `Arc` (con trỏ đếm tham chiếu để
@@ -12,6 +16,7 @@ use crate::drivers::Cmd;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use tokio::runtime::{Builder, Runtime};
 use tokio::sync::{Notify, mpsc};
 
 /// Tín hiệu huỷ của một request: một cờ để code đồng bộ (SQLite, vòng đọc dòng) kiểm giữa các
@@ -106,10 +111,57 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Registry duy nhất của tiến trình, tạo lười ở lần gọi đầu.
+/// Toàn bộ trạng thái toàn cục của DLL, tạo lười ở lần gọi đầu (xem `context`).
+struct Context {
+    /// `OnceLock` chỉ cho gán đúng một lần (giống `sync.Once` của Go) và đọc an toàn từ nhiều
+    /// thread sau đó; rỗng cho tới khi `s3b_init` gọi `init`.
+    runtime: OnceLock<Runtime>,
+    conns: Registry,
+}
+
+/// Context duy nhất của tiến trình. `&'static` nghĩa là sống suốt đời chương trình.
+fn context() -> &'static Context {
+    static CONTEXT: OnceLock<Context> = OnceLock::new();
+    CONTEXT.get_or_init(|| Context {
+        runtime: OnceLock::new(),
+        conns: Registry::default(),
+    })
+}
+
+/// Tạo runtime nếu chưa có; gọi nhiều lần vô hại.
+/// Trả `Err(thông báo)` nếu hệ điều hành không cho tạo thread. `Result` là cách Rust trả lỗi
+/// thay cho exception: caller buộc phải xử lý `Ok`/`Err`.
+pub fn init() -> Result<(), String> {
+    let slot = &context().runtime;
+    if slot.get().is_some() {
+        return Ok(());
+    }
+    let rt = Builder::new_multi_thread()
+        .enable_all()
+        .thread_name("s3b-db")
+        .build()
+        .map_err(|e| e.to_string())?;
+    // Hai luồng init đồng thời: bản thua bị drop, bản thắng được dùng.
+    let _ = slot.set(rt);
+    Ok(())
+}
+
+/// Runtime đã tạo, hoặc `None` nếu `s3b_init` chưa được gọi.
+pub fn runtime() -> Option<&'static Runtime> {
+    context().runtime.get()
+}
+
+/// Registry duy nhất của tiến trình.
 pub fn global() -> &'static Registry {
-    static REGISTRY: OnceLock<Registry> = OnceLock::new();
-    REGISTRY.get_or_init(Registry::default)
+    &context().conns
+}
+
+/// Cài `Interrupt` không làm gì, cho driver tự huỷ bằng `CancelSignal` (thả connection hoặc
+/// `select!`) nên registry không cần ngắt thêm.
+pub struct NoInterrupt;
+
+impl Interrupt for NoInterrupt {
+    fn interrupt(&self) {}
 }
 
 impl Registry {
@@ -233,5 +285,5 @@ impl Drop for RequestGuard {
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/registry.rs"]
+#[path = "../tests/unit/context.rs"]
 mod tests;

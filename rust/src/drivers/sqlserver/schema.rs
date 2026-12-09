@@ -12,11 +12,11 @@
 
 use super::Conn;
 use super::actor::drive;
+use crate::context::CancelSignal;
 use crate::protocol::{
     ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
     NamedOn, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
 };
-use crate::registry::CancelSignal;
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use tiberius::FromSql;

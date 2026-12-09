@@ -12,6 +12,7 @@
       "port": "ポート",
       "database": "データベース",
       "username": "ユーザー名",
+      "usernameOptional": "ユーザー名（任意）",
       "password": "パスワード（任意）",
       "sslMode": "SSL モード",
       "filePath": "データベースファイルのパス",
@@ -23,6 +24,8 @@
       "disconnectToEdit": "ファイルパス、読み取り専用、データベースの種類を編集するには、接続を切断してください。",
       "keepPassword": "空のままにすると保存済みのパスワードを保持します。",
       "database": "サインインに使用するデータベースで、接続時に開かれます。空のままにすると {{database}} を使用します。",
+      "databaseMongo": "接続時に開かれるデータベースです。空のままにすると admin を使用します。サインインには常に admin データベースが使用されます。",
+      "databaseRedis": "接続時に開かれるデータベース番号です（0～65535）。空のままにすると 0 を使用します。",
       "caFile": "空のままにすると Windows の証明書ストアを使用します。"
     },
     "sslMode": {
@@ -45,7 +48,9 @@
       "mysql": "MySQL",
       "mariadb": "MariaDB",
       "sqlserver": "SQL Server",
-      "sqlite": "SQLite"
+      "sqlite": "SQLite",
+      "mongodb": "MongoDB",
+      "redis": "Redis"
     }
   },
   "toast": {

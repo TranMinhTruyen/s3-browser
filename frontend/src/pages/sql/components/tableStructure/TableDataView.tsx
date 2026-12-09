@@ -5,10 +5,12 @@ import { useTranslation } from 'react-i18next';
 import Button from '@/components/buttons/Button';
 import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
 import { type GridEdit, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
+import MongoDocumentView from '@/components/display/mongoView/MongoDocumentView';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import { useTableEdits } from '@/pages/sql/hooks/useTableEdits';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
+import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { setTableDirty } from '@/pages/sql/utils/dirtyTables';
 
 type TableDataViewProps = {
@@ -22,12 +24,15 @@ type TableDataViewProps = {
 /**
  * Các hàng của bảng trong grid có thể chỉnh sửa; tải trang tiếp theo khi cuộn gần cuối. Thay đổi, hàng mới
  * và hàng bị xóa vẫn ở trạng thái chờ (Rollback loại bỏ chúng); Commit bị tắt cho đến khi backend hỗ trợ ghi dữ liệu.
+ * Collection MongoDB dùng `MongoDocumentView` (Grid/Tree/JSON) với cùng trạng thái sửa, mỗi document là một "hàng" một cột.
  */
 function TableDataView({ tabId, profileId, database, schema, table }: TableDataViewProps) {
   const { t, i18n } = useTranslation('tableStructure');
+  // Collection MongoDB: document hiện ở Grid/Tree/JSON, sửa dùng chung trạng thái chờ với bảng SQL.
+  const isMongo = useDbProfileStore(s => s.dbProfiles[profileId]?.provider === 'mongodb');
   const { columns, rows, hasMore, loading, loadingMore, fetchAll, loadMore, setFetchAllRows, refresh, resetKey } =
     useTableRows(tabId, profileId, database, schema, table);
-  const { edits, changedCount, addRow, setCell, setCells, toggleDeleteRows, rollback } = useTableEdits(
+  const { edits, changedCount, addRow, setCell, setCells, setCellValues, toggleDeleteRows, rollback } = useTableEdits(
     rows,
     columns,
     resetKey
@@ -70,6 +75,12 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
       onSelectionChange: setSelectedRows,
     }),
     [edits, labels, setCell, setCells, toggleDeleteRows]
+  );
+
+  // Document Mongo nằm ở cột 0 của mỗi hàng.
+  const onSetDocs = useCallback(
+    (values: ReadonlyMap<number, string | null>) => setCellValues(values, 0),
+    [setCellValues]
   );
 
   const fetchAllId = useId();
@@ -130,15 +141,17 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
         <Button size="xs" color="gray" leftSection={<Undo2 size="1rem" />} disabled={!dirty} onClick={rollback}>
           {t('edit.rollback')}
         </Button>
-        <Button
-          size="xs"
-          color="gray"
-          leftSection={<ChevronsLeftRight size="1rem" />}
-          disabled={columns.length === 0 || rows.length === 0}
-          onClick={onClickFitColumns}
-        >
-          {t('edit.fitColumns')}
-        </Button>
+        {isMongo ? null : (
+          <Button
+            size="xs"
+            color="gray"
+            leftSection={<ChevronsLeftRight size="1rem" />}
+            disabled={columns.length === 0 || rows.length === 0}
+            onClick={onClickFitColumns}
+          >
+            {t('edit.fitColumns')}
+          </Button>
+        )}
         <Text size="xs" c="dimmed" ml="0.25rem">
           {t('edit.changedRows', { total: changedCount })}
         </Text>
@@ -170,17 +183,30 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
         </Group>
       </Group>
       <div style={{ flex: 1, minHeight: 0 }}>
-        <DataGrid
-          ref={gridRef}
-          columns={columns}
-          rows={rows}
-          nullText={t('nullValue')}
-          copyLabels={copyLabels}
-          hasMore={hasMore}
-          loading={loadingMore}
-          onEndReached={loadMore}
-          edit={edit}
-        />
+        {isMongo ? (
+          <MongoDocumentView
+            rows={rows}
+            nullText={t('nullValue')}
+            copyLabels={copyLabels}
+            hasMore={hasMore}
+            loading={loadingMore}
+            onEndReached={loadMore}
+            edit={edit}
+            onSetDocs={onSetDocs}
+          />
+        ) : (
+          <DataGrid
+            ref={gridRef}
+            columns={columns}
+            rows={rows}
+            nullText={t('nullValue')}
+            copyLabels={copyLabels}
+            hasMore={hasMore}
+            loading={loadingMore}
+            onEndReached={loadMore}
+            edit={edit}
+          />
+        )}
       </div>
       {loadingMore ? (
         <Text size="xs" c="dimmed" px="0.5rem" py="0.25rem" style={{ flexShrink: 0 }}>

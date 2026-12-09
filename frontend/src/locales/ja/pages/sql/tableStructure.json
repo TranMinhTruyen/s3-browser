@@ -58,5 +58,26 @@
     "rowNew": "新しい行",
     "rowEdited": "編集された行",
     "rowDeleted": "削除される行"
+  },
+  "mongo": {
+    "view": {
+      "label": "表示",
+      "grid": "グリッド",
+      "tree": "ツリー",
+      "json": "JSON"
+    },
+    "documentSummary": "(ドキュメント) {{count}} フィールド",
+    "arraySummary": "(配列) {{count}} 件",
+    "expand": "展開",
+    "collapse": "折りたたむ",
+    "invalidValue": "「{{value}}」は有効な {{type}} 値ではありません。",
+    "addField": "フィールドを追加",
+    "deleteField": "フィールドを削除",
+    "fieldName": "フィールド名",
+    "fieldValue": "値",
+    "fieldType": "型",
+    "cancel": "キャンセル",
+    "invalidFieldName": "フィールド名は空にできず、\"$\" で始めることもできません。",
+    "fieldExists": "フィールド「{{name}}」は既に存在します。"
   }
 }

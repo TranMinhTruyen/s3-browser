@@ -12,6 +12,7 @@ import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 import {
   buildDatabaseNodes,
   buildTreeNodes,
+  databaseLabel,
   databaseNodeValue,
   databaseOfNode,
   fetchTableRows,
@@ -170,7 +171,74 @@ describe('buildDatabaseNodes', () => {
   });
 });
 
+describe('databaseLabel', () => {
+  it.each([
+    ['redis', '3', 'db3'],
+    ['redis', '0', 'db0'],
+    ['postgres', 'app', 'app'],
+    ['mongodb', 'admin', 'admin'],
+    ['mysql', '3', '3'],
+  ] as const)('labels %s database %s as %s', (provider, name, label) => {
+    expect(databaseLabel(provider, name)).toBe(label);
+  });
+});
+
+describe('buildDatabaseNodes for Redis', () => {
+  it('builds a ready leaf node per db, labeled dbN, without children, ignoring opened entries', () => {
+    const nodes = buildDatabaseNodes(
+      'p1',
+      ['0', '3'],
+      { '3': { status: 'ready', schemas: [schema as never] } },
+      'redis'
+    );
+    expect(nodes).toEqual([
+      {
+        value: `p1${SEP}0`,
+        label: 'db0',
+        nodeProps: { kind: 'database', database: '0', schema: '', name: '0', state: 'ready', leaf: true, label: 'db0' },
+      },
+      {
+        value: `p1${SEP}3`,
+        label: 'db3',
+        nodeProps: { kind: 'database', database: '3', schema: '', name: '3', state: 'ready', leaf: true, label: 'db3' },
+      },
+    ]);
+    expect(nodes[1].children).toBeUndefined();
+  });
+});
+
+describe('buildDatabaseNodes for MongoDB', () => {
+  it('shows Collections and Views under the ready database, without a schema node', () => {
+    const nodes = buildDatabaseNodes(
+      'p1',
+      ['app'],
+      { app: { status: 'ready', schemas: [{ name: 'app', tables: ['users'], views: ['v1'] } as never] } },
+      'mongodb'
+    );
+    const groups = nodes[0].children ?? [];
+    expect(groups.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['collections', 'views']);
+    expect(groups[0].children?.[0].nodeProps).toEqual({ kind: 'table', database: 'app', schema: 'app', name: 'users' });
+    expect(groups[1].children?.[0].nodeProps).toMatchObject({ kind: 'view', name: 'v1' });
+  });
+});
+
 describe('buildTreeNodes', () => {
+  it('uses the Collections and Views groups for the MongoDB provider and four groups for the others', () => {
+    const mongo = buildTreeNodes('p1', 'app', [schema as never], true, 'mongodb')[0].children ?? [];
+    expect(mongo.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['collections', 'views']);
+    expect(mongo.map(g => g.children?.map(c => c.label))).toEqual([
+      ['a', 'b'],
+      ['v', 'a'],
+    ]);
+    const sql = buildTreeNodes('p1', 'app', [schema as never], true, 'mysql')[0].children ?? [];
+    expect(sql.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['tables', 'views', 'indexes', 'triggers']);
+  });
+
+  it('treats missing MongoDB lists as empty', () => {
+    const groups = buildTreeNodes('p1', 'app', [{ name: 'app' } as never], true, 'mongodb')[0].children ?? [];
+    expect(groups.map(g => g.children)).toEqual([[], []]);
+  });
+
   it('puts the schemas at the top for SQLite, each with four groups', () => {
     const nodes = buildTreeNodes('p1', null, [schema as never]);
 

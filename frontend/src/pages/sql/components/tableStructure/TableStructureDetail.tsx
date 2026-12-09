@@ -10,6 +10,7 @@ import { loadTableInfo } from '@/pages/sql/utils/dbObjectSource';
 import { toColumnRows, toConstraintRows, toForeignKeyRows, toIndexRows } from '@/pages/sql/utils/tableInfoRows';
 
 const TABS = ['data', 'column', 'index', 'constraint', 'fk', 'source'] as const;
+const DATA_ONLY_TABS = ['data'] as const;
 const GRID_TABS = ['column', 'index', 'constraint', 'fk'] as const;
 type GridTab = (typeof GRID_TABS)[number];
 
@@ -93,6 +94,8 @@ function TableStructureDetail({ tabId }: TableStructureDetailProps) {
     return () => controller.abort();
   }, [infoRequested, loading, profileId, database, schema, table, provider, tableKey]);
 
+  // Collection MongoDB không có cấu trúc bảng: chỉ có tab Data.
+  const dataOnly = provider === 'mongodb';
   const yes = t('yes');
   const no = t('no');
   const copyLabels = useMemo(() => ({ copy: t('edit.copy'), copyWithHeaders: t('edit.copyWithHeaders') }), [t]);
@@ -132,7 +135,7 @@ function TableStructureDetail({ tabId }: TableStructureDetailProps) {
         style={{ flexDirection: 'column' }}
       >
         <Tabs.List style={{ flexShrink: 0, flexWrap: 'nowrap', overflowX: 'auto' }}>
-          {TABS.map(key => (
+          {(dataOnly ? DATA_ONLY_TABS : TABS).map(key => (
             <Tabs.Tab key={key} value={key}>
               {t(`tab.${key}`)}
             </Tabs.Tab>
@@ -142,7 +145,7 @@ function TableStructureDetail({ tabId }: TableStructureDetailProps) {
         <Tabs.Panel value="data" flex={1} style={{ minHeight: 0 }}>
           <TableDataView tabId={tabId} profileId={profileId} database={database} schema={schema} table={table} />
         </Tabs.Panel>
-        {GRID_TABS.map(key => (
+        {(dataOnly ? [] : GRID_TABS).map(key => (
           <Tabs.Panel key={key} value={key} flex={1} style={{ minHeight: 0 }}>
             {isOpened(key) && (
               <InfoPanel loading={loading} loaded={!!grids}>
@@ -158,15 +161,17 @@ function TableStructureDetail({ tabId }: TableStructureDetailProps) {
             )}
           </Tabs.Panel>
         ))}
-        <Tabs.Panel value="source" flex={1} style={{ minHeight: 0 }}>
-          {isOpened('source') && (
-            <InfoPanel loading={loading} loaded={!!info}>
-              <Code block m="0.5rem" style={{ height: 'calc(100% - 1rem)', overflow: 'auto' }}>
-                {info?.ddl ?? t('noSource')}
-              </Code>
-            </InfoPanel>
-          )}
-        </Tabs.Panel>
+        {!dataOnly && (
+          <Tabs.Panel value="source" flex={1} style={{ minHeight: 0 }}>
+            {isOpened('source') && (
+              <InfoPanel loading={loading} loaded={!!info}>
+                <Code block m="0.5rem" style={{ height: 'calc(100% - 1rem)', overflow: 'auto' }}>
+                  {info?.ddl ?? t('noSource')}
+                </Code>
+              </InfoPanel>
+            )}
+          </Tabs.Panel>
+        )}
       </Tabs>
     </Paper>
   );

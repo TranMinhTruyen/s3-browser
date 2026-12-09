@@ -10,16 +10,21 @@ import type { DbProfileInput, DbProfileOutput } from '@wails/S3Browser/models';
 import { createAppStore } from '@/common/stores/createStore';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 
-export type Provider = 'sqlite' | 'postgres' | 'mysql' | 'mariadb' | 'sqlserver';
+export type Provider = 'sqlite' | 'postgres' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'redis';
 export type SslMode = 'disable' | 'allow' | 'prefer' | 'require' | 'verify-ca' | 'verify-full';
 
 /** Key i18n (`dbType.*`, `form.dbType.*`) được đặt theo loại DB, không theo id của provider. */
-export const PROVIDER_LABEL_KEY: Record<Provider, 'sqlite' | 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver'> = {
+export const PROVIDER_LABEL_KEY: Record<
+  Provider,
+  'sqlite' | 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver' | 'mongodb' | 'redis'
+> = {
   sqlite: 'sqlite',
   postgres: 'postgresql',
   mysql: 'mysql',
   mariadb: 'mariadb',
   sqlserver: 'sqlserver',
+  mongodb: 'mongodb',
+  redis: 'redis',
 };
 
 /** Database đăng nhập khi ô database để trống (khớp backend `defaultDatabases`). */
@@ -29,6 +34,8 @@ export const DEFAULT_DATABASE: Record<Provider, string> = {
   mysql: 'information_schema',
   mariadb: 'information_schema',
   sqlserver: 'master',
+  mongodb: 'admin',
+  redis: '0',
 };
 
 /** Provider có nhiều database trên một server (mọi provider mạng). */

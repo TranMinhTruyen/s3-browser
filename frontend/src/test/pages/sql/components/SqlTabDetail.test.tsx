@@ -840,4 +840,83 @@ describe('SqlTabDetail', () => {
       expect(() => act(() => props().onDocChange())).not.toThrow();
     });
   });
+
+  describe('MongoDB and Redis profiles', () => {
+    const useNet = (provider: 'mongodb' | 'redis', database = '') =>
+      useDbProfileStore.setState({
+        dbProfiles: toProfileMap(
+          pgProfile('nosql', { provider, name: 'NoSQL', isConnected: true, config: { host: 'h', port: 1, database } })
+        ),
+      });
+    const seedTree = (provider: 'mongodb' | 'redis', databases: string[]) =>
+      useDbTreeStore.setState({
+        trees: { nosql: { status: 'ready', provider, nodes: [], tableNames: [], databases, dbs: {} } },
+      });
+    const pickers = () => screen.getAllByRole('button').filter(b => b.getAttribute('aria-haspopup') === 'listbox');
+
+    it.each(['mongodb', 'redis'] as const)('gives the editor no SQL dialect for %s', provider => {
+      useNet(provider);
+      renderDetail('nosql');
+      expect(screen.getByTestId('editor')).toHaveAttribute('data-dialect', 'null');
+    });
+
+    it.each(['mongodb', 'redis'] as const)('does not format with Ctrl+Q for %s', async provider => {
+      useNet(provider);
+      renderDetail('nosql');
+      await props().onFormat();
+      expect(formatEditorSql).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('still formats with Ctrl+Q for a PostgreSQL profile', async () => {
+      vi.mocked(formatEditorSql).mockResolvedValue({ ok: true, scope: 'all' });
+      renderDetail('mock-pg-local');
+      await props().onFormat();
+      expect(formatEditorSql).toHaveBeenCalledWith(view(), 'postgresql');
+    });
+
+    it('shows the MongoDB database by its own name', () => {
+      useNet('mongodb');
+      renderDetail('nosql');
+      expect(pickers()[1]).toHaveTextContent('admin');
+    });
+
+    it('shows Redis databases as dbN, defaults to db0 and runs on the chosen number', async () => {
+      useNet('redis');
+      seedTree('redis', ['0', '3']);
+      renderDetail('nosql');
+      const user = userEvent.setup();
+
+      expect(pickers()[1]).toHaveTextContent('db0');
+      await user.click(pickers()[1]);
+      const options = (await screen.findAllByRole('option', { hidden: true })).map(o => o.textContent);
+      expect(options).toEqual(expect.arrayContaining(['db0', 'db3']));
+
+      await user.click(await screen.findByRole('option', { name: 'db3', hidden: true }));
+      expect(useSqlTabStore.getState().tabList[tabId()].database).toBe('3');
+      expect(pickers()[1]).toHaveTextContent('db3');
+    });
+
+    it('falls back to the login database as the only option before the Redis list loads', async () => {
+      useNet('redis', '5');
+      renderDetail('nosql');
+      expect(pickers()[1]).toHaveTextContent('db5');
+    });
+
+    it.each([
+      ['mongodb', 'mongodb'],
+      ['redis', 'redis'],
+      ['postgres', 'mock-pg-local'],
+    ] as const)('gives the result panel the %s provider', (provider, id) => {
+      if (provider !== 'postgres') useNet(provider);
+      renderDetail(provider === 'postgres' ? id : 'nosql');
+      expect((result.props as { provider: string }).provider).toBe(provider);
+    });
+
+    it('gives the result panel no provider before a profile is chosen', () => {
+      renderDetail();
+      expect((result.props as { provider?: string | null }).provider ?? null).toBeNull();
+    });
+  });
 });

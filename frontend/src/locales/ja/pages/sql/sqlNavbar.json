@@ -20,6 +20,7 @@
   },
   "tree": {
     "tables": "テーブル",
+    "collections": "コレクション",
     "views": "ビュー",
     "indexes": "インデックス",
     "triggers": "トリガー",
@@ -34,7 +35,9 @@
     "mysql": "MySQL",
     "mariadb": "MariaDB",
     "sqlserver": "SQL Server",
-    "sqlite": "SQLite"
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "この機能にはデータベースのバックエンドが必要ですが、まだ利用できません。",

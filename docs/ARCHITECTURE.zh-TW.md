@@ -167,7 +167,7 @@ sequenceDiagram
   FE->>M: ExecuteSql(input) (binding)
   M->>N: callNativeRaw(ctx, "execute", params)
   N->>F: s3b_call(request JSON), syscall without cgo
-  F->>D: dispatch::call (tokio, block_on)
+  F->>D: block_on(dispatch::dispatch)
   D->>A: Cmd::Execute (mpsc channel)
   A-->>D: ExecuteResult (oneshot channel)
   D-->>F: {"ok":true,"result":{...}}
@@ -208,15 +208,15 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- 方法：`open`、`close`、`execute`、`fetch`、`schemaTree`、`tableInfo`、`tableRows`。
+- 方法：`open`、`close`、`execute`、`fetch`、`schemaTree`、`listDatabases`、`tableInfo`、`tableRows`。
 - 錯誤碼是固定的，由 `errorCodeMessage` (`submodule_native_mng.go`) 轉換為訊息：`invalidRequest` `DBE001`、`openFailed` `DBE002`、`notADatabase` `DBE003`、`connNotFound` `DBE004`、`cursorNotFound` `DBE005`、`sqlError` `DBE006` (與陳述式一起顯示，不跳出通知)、`tableNotFound` `DBE007`，其他代碼為 `DBE008`。`cancelled` 會靜默傳回 `Result=false`。載入失敗為 `DBE009`，Go 端逾時為 `DBE015`。新代碼需要在 7 個 `ipcMessage.json` 中加入鍵。
 
 **Rust 內部**：`ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
 
-- `dispatch::call` 把每個請求當作工作，在唯一的多執行緒 tokio 執行階段 (`runtime.rs`) 上執行，並以 `block_on` 等待，因為對 Go 而言 `s3b_call` 是同步函式。工作中的 panic 會變成錯誤 `internal`。
-- `dispatch` 剖析請求並依 `method` 分派。剖析錯誤絕不會重複錯誤的值，因此密碼不會洩漏到訊息中。
-- 每個連線都是一個 **actor**：只有一個 tokio 工作擁有該連線。它透過 `mpsc` 通道接收命令 (`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`Close`)，並透過 `oneshot` 通道回覆，因此連線周圍不需要鎖 (類似 Go 的 goroutine + channel)。
-- `registry.rs` 把 `connId` 對應到 actor 的通道，把請求 `id` 對應到它的連線與 `CancelSignal`。
+- `ffi::call` 在唯一的多執行緒 tokio 執行環境 (`context.rs`) 上用 `block_on` 執行每個請求，直接在呼叫它的 Go 執行緒上執行，因為 `s3b_call` 對 Go 是同步的。兩層 `catch_unwind` 把 panic 轉成錯誤 `internal`。
+- `dispatch` 解析請求並依 `method` 分派：`open` 和 `close` 直接處理，其他命令都經過 `ask`，它會在命令到達 actor 之前拒絕驅動不支援的命令。解析錯誤絕不重複錯誤的值，因此密碼不會洩漏到訊息中。
+- 每個連線是一個 **actor**：一個獨占該連線的 tokio 任務。迴圈是共用的 `drivers::actor::run<D: Driver>`（取消、游標、執行狀態、回覆），每個資料庫只需在 `drivers/<db>/actor.rs` 中實作 `Driver` trait。命令（`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`ListDatabases`、`Close`）經由 `mpsc` 通道到達，並經由 `oneshot` 通道回覆，所以連線不需要鎖（就像 Go 中帶 channel 的 goroutine）。請求的路徑與新增命令的步驟見 `rust/README.md`。
+- `context.rs` 保存全域值：執行環境、`connId` 到其 actor 通道的對應，以及請求 `id` 到其連線與 `CancelSignal` 的對應。
 - 每種資料庫使用最底層的驅動程式，預先配置容量，把資料列直接寫成 JSON 文字：
 
 | 資料庫 | Rust 驅動程式 |
@@ -225,7 +225,7 @@ sequenceDiagram
 | PostgreSQL | `tokio-postgres` |
 | MySQL / MariaDB | `mysql_async` |
 | SQL Server | `tiberius` |
-| MongoDB | `mongodb` (原始 BSON) |
+| MongoDB | `mongodb`（原始 BSON，寫成 canonical Extended JSON v2，讓 Int32/Int64/Double/Date 保留型別） |
 | Redis | `redis` |
 
 **Go 不解碼結果**
@@ -246,12 +246,12 @@ sequenceDiagram
 **目前狀態**
 
 - Rust 已有 SQLite、PostgreSQL、MySQL、MariaDB、SQL Server、MongoDB 與 Redis 的驅動程式，並已用真實伺服器測試。
-- 目前 Go 只開啟 **SQLite** (`submodule_conn_mng.go` 中的 `openParams{"sqlite", path, readOnly}`)。
-- PostgreSQL 設定檔可以儲存 (`db_profiles`)，但它在前端的連線、物件樹與資料列仍是模擬資料 (`frontend/src/pages/sql/mock`)。其他網路資料庫尚未出現在介面中。
+- Go 可以開啟所有 provider：`sqlite`（檔案）以及網路資料庫 `postgres`、`mysql`、`mariadb`、`sqlserver`、`mongodb`、`redis`（`submodule_conn_mng.go` 中的 `profileParams`）。
+- MongoDB 的結果是一個 canonical Extended JSON 的 `document` 欄。前端以 Grid、Tree 或 JSON 顯示它（`components/display/mongoView`）。
 
 **新增一項功能**
 
-1. Rust：在 `protocol` 中加入參數與結果型別，在 `dispatch::route` 中加入分支，加入 `Cmd` 變體，在每個驅動程式中實作，並以 `cargo test` 測試。
+1. Rust：在 `protocol` 中加入參數與結果型別，然後依 `rust/README.md`（"Thêm một lệnh mới"）的步驟：一個 `Cmd` 變體、一個 `Driver` 方法、支援它的驅動、`dispatch::route` 中的一個分支，以及用 `cargo test` 測試。
 2. Go：參數結構，以及用 `callNative[T]` (小型結果) 或 `callNativeRaw` (資料列) 呼叫；新錯誤碼對應為 `DBE...` 並加入 7 種語言的鍵；接著是模組方法、handler，並重新產生繫結。
 3. 不要為了省事在 Go 中做這些工作：Go 始終只是橋樑。
 
@@ -302,7 +302,7 @@ Store 以 `createAppStore(creator, name)` 建立 (zustand + immer，開發環境
 
 ### 3.8 SQL 模式
 
-`SqlWorkspace` (`pages/sql`) 由含物件樹 (`dbTreeStore`) 的設定檔導覽列，以及含 SQL 分頁 (`sqlTabStore`) 的 `SqlTabPage` 組成：CodeMirror 編輯器、Run (Ctrl+E) 與 Cancel、Find/Replace，以及結果面板 (每個 SELECT 一個分頁，另有 Messages 分頁，資料列顯示在虛擬化的 `DataGrid` 中)。`useSqlRunner` 呼叫 `ExecuteSql`，捲動時以 `FetchRows` 載入後續頁面，並在關閉分頁或變更分頁的設定檔時呼叫 `CloseDbTab`。開啟資料表會顯示其結構與資料 (`useTableRows`、`OpenTableRows`)。設定檔位於 `dbProfileStore` (`sqlite` 或 `postgres`)。
+`SqlWorkspace` (`pages/sql`) 由含物件樹 (`dbTreeStore`) 的設定檔導覽列，以及含 SQL 分頁 (`sqlTabStore`) 的 `SqlTabPage` 組成：CodeMirror 編輯器、Run (Ctrl+E) 與 Cancel、Find/Replace，以及結果面板 (每個 SELECT 一個分頁，另有 Messages 分頁，資料列顯示在虛擬化的 `DataGrid` 中)。`useSqlRunner` 呼叫 `ExecuteSql`，捲動時以 `FetchRows` 載入後續頁面，並在關閉分頁或變更分頁的設定檔時呼叫 `CloseDbTab`。開啟資料表會顯示其結構與資料 (`useTableRows`、`OpenTableRows`)。設定檔位於 `dbProfileStore` (`sqlite`, `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis`)。 MongoDB 的結果與資料表資料使用 `MongoDocumentView`：Grid（預設）、Tree 與 JSON；Grid 與 Tree 在 Data 分頁中可編輯，JSON 與 SQL 結果僅供檢視。
 
 ### 3.9 設定、佈景主題與更新
 

@@ -1,4 +1,6 @@
 use super::*;
+use crate::context;
+use crate::context::Interrupt;
 use crate::drivers::Cmd;
 use crate::protocol::CANCELLED;
 use redis::ServerErrorKind;
@@ -636,7 +638,7 @@ async fn open_registers_the_connection_and_close_removes_it() {
         .await
         .expect("mở được")
         .conn_id;
-    let reg = registry::global();
+    let reg = context::global();
     assert_eq!(reg.conn_driver(id), Some(DRIVER));
     assert!(reg.conn_tx(id).is_some());
     close(id).await;
@@ -656,7 +658,7 @@ async fn two_opens_get_different_connection_ids_and_separate_sockets() {
 }
 
 async fn close(id: u64) {
-    let tx = registry::global().conn_tx(id).expect("connection còn");
+    let tx = context::global().conn_tx(id).expect("connection còn");
     let (done, wait) = oneshot::channel();
     tx.send(Cmd::Close(done)).await.expect("gửi Close");
     wait.await.expect("actor báo xong");

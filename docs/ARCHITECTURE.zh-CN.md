@@ -167,7 +167,7 @@ sequenceDiagram
   FE->>M: ExecuteSql(input) (binding)
   M->>N: callNativeRaw(ctx, "execute", params)
   N->>F: s3b_call(request JSON), syscall without cgo
-  F->>D: dispatch::call (tokio, block_on)
+  F->>D: block_on(dispatch::dispatch)
   D->>A: Cmd::Execute (mpsc channel)
   A-->>D: ExecuteResult (oneshot channel)
   D-->>F: {"ok":true,"result":{...}}
@@ -208,15 +208,15 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- 方法：`open`、`close`、`execute`、`fetch`、`schemaTree`、`tableInfo`、`tableRows`。
+- 方法：`open`、`close`、`execute`、`fetch`、`schemaTree`、`listDatabases`、`tableInfo`、`tableRows`。
 - 错误码是固定的，由 `errorCodeMessage` (`submodule_native_mng.go`) 转换为消息：`invalidRequest` `DBE001`、`openFailed` `DBE002`、`notADatabase` `DBE003`、`connNotFound` `DBE004`、`cursorNotFound` `DBE005`、`sqlError` `DBE006` (与语句一起显示，不弹出提示)、`tableNotFound` `DBE007`，其他代码为 `DBE008`。`cancelled` 静默返回 `Result=false`。加载失败为 `DBE009`，Go 侧超时为 `DBE015`。新代码需要在 7 个 `ipcMessage.json` 中添加键。
 
 **Rust 内部**：`ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
 
-- `dispatch::call` 把每个请求作为任务运行在唯一的多线程 tokio 运行时 (`runtime.rs`) 上，并用 `block_on` 等待，因为对 Go 来说 `s3b_call` 是同步函数。任务中的 panic 会变成错误 `internal`。
-- `dispatch` 解析请求并按 `method` 分发。解析错误从不重复错误的值，因此密码不会泄露到消息中。
-- 每个连接都是一个 **actor**：只有一个 tokio 任务持有该连接。它通过 `mpsc` 通道接收命令 (`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`Close`)，并通过 `oneshot` 通道回复，因此连接周围不需要锁 (类似 Go 中的 goroutine + channel)。
-- `registry.rs` 把 `connId` 映射到 actor 的通道，把请求 `id` 映射到它的连接和 `CancelSignal`。
+- `ffi::call` 在唯一的多线程 tokio 运行时 (`context.rs`) 上用 `block_on` 运行每个请求，直接在调用它的 Go 线程上执行，因为 `s3b_call` 对 Go 是同步的。两层 `catch_unwind` 把 panic 变成错误 `internal`。
+- `dispatch` 解析请求并按 `method` 分派：`open` 和 `close` 直接处理，其他命令都经过 `ask`，它会在命令到达 actor 之前拒绝驱动不支持的命令。解析错误从不重复错误的值，因此密码不会泄漏到消息中。
+- 每个连接是一个 **actor**：一个独占该连接的 tokio 任务。循环是共用的 `drivers::actor::run<D: Driver>`（取消、游标、运行状态、回复），每个数据库只需在 `drivers/<db>/actor.rs` 中实现 `Driver` trait。命令（`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`ListDatabases`、`Close`）通过 `mpsc` 通道到达，并通过 `oneshot` 通道回复，所以连接不需要锁（就像 Go 中带 channel 的 goroutine）。请求的路径和添加命令的步骤见 `rust/README.md`。
+- `context.rs` 保存全局值：运行时、`connId` 到其 actor 通道的映射，以及请求 `id` 到其连接和 `CancelSignal` 的映射。
 - 每种数据库使用最底层的驱动，预先分配容量，把行直接写成 JSON 文本：
 
 | 数据库 | Rust 驱动 |
@@ -225,7 +225,7 @@ sequenceDiagram
 | PostgreSQL | `tokio-postgres` |
 | MySQL / MariaDB | `mysql_async` |
 | SQL Server | `tiberius` |
-| MongoDB | `mongodb` (原始 BSON) |
+| MongoDB | `mongodb`（原始 BSON，写成 canonical Extended JSON v2，使 Int32/Int64/Double/Date 保留类型） |
 | Redis | `redis` |
 
 **Go 不解码结果**
@@ -246,12 +246,12 @@ sequenceDiagram
 **当前状态**
 
 - Rust 已有 SQLite、PostgreSQL、MySQL、MariaDB、SQL Server、MongoDB 和 Redis 的驱动，并已用真实服务器测试。
-- 目前 Go 只打开 **SQLite** (`submodule_conn_mng.go` 中的 `openParams{"sqlite", path, readOnly}`)。
-- PostgreSQL 配置文件可以保存 (`db_profiles`)，但它在前端的连接、对象树和行数据仍是模拟数据 (`frontend/src/pages/sql/mock`)。其他网络数据库尚未出现在界面中。
+- Go 可以打开所有 provider：`sqlite`（文件）以及网络数据库 `postgres`、`mysql`、`mariadb`、`sqlserver`、`mongodb`、`redis`（`submodule_conn_mng.go` 中的 `profileParams`）。
+- MongoDB 的结果是一个 canonical Extended JSON 的 `document` 列。前端以 Grid、Tree 或 JSON 显示它（`components/display/mongoView`）。
 
 **新增一项能力**
 
-1. Rust：在 `protocol` 中添加参数和结果类型，在 `dispatch::route` 中添加分支，添加 `Cmd` 变体，在每个驱动中实现，并用 `cargo test` 测试。
+1. Rust：在 `protocol` 中添加参数和结果类型，然后按 `rust/README.md`（"Thêm một lệnh mới"）的步骤：一个 `Cmd` 变体、一个 `Driver` 方法、支持它的驱动、`dispatch::route` 中的一个分支，以及用 `cargo test` 测试。
 2. Go：参数结构体，以及用 `callNative[T]` (小结果) 或 `callNativeRaw` (行数据) 调用；新错误码映射为 `DBE...` 并添加 7 种语言的键；然后是模块方法、handler，并重新生成绑定。
 3. 不要图省事在 Go 中做这些工作：Go 始终只是桥梁。
 
@@ -302,7 +302,7 @@ Store 通过 `createAppStore(creator, name)` 创建 (zustand + immer，开发环
 
 ### 3.8 SQL 模式
 
-`SqlWorkspace` (`pages/sql`) 由带对象树 (`dbTreeStore`) 的配置文件导航栏和包含 SQL 标签页 (`sqlTabStore`) 的 `SqlTabPage` 组成：CodeMirror 编辑器、Run (Ctrl+E) 和 Cancel、Find/Replace，以及结果面板 (每条 SELECT 一个标签页，外加 Messages 标签页，行显示在虚拟化的 `DataGrid` 中)。`useSqlRunner` 调用 `ExecuteSql`，滚动时用 `FetchRows` 加载后续页面，并在关闭标签页或更改标签页的配置文件时调用 `CloseDbTab`。打开一张表会显示其结构和数据 (`useTableRows`、`OpenTableRows`)。配置文件在 `dbProfileStore` 中 (`sqlite` 或 `postgres`)。
+`SqlWorkspace` (`pages/sql`) 由带对象树 (`dbTreeStore`) 的配置文件导航栏和包含 SQL 标签页 (`sqlTabStore`) 的 `SqlTabPage` 组成：CodeMirror 编辑器、Run (Ctrl+E) 和 Cancel、Find/Replace，以及结果面板 (每条 SELECT 一个标签页，外加 Messages 标签页，行显示在虚拟化的 `DataGrid` 中)。`useSqlRunner` 调用 `ExecuteSql`，滚动时用 `FetchRows` 加载后续页面，并在关闭标签页或更改标签页的配置文件时调用 `CloseDbTab`。打开一张表会显示其结构和数据 (`useTableRows`、`OpenTableRows`)。配置文件在 `dbProfileStore` 中 (`sqlite`, `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis`)。 MongoDB 的结果和表数据使用 `MongoDocumentView`：Grid（默认）、Tree 和 JSON；Grid 和 Tree 在 Data 标签页中可编辑，JSON 和 SQL 结果仅可查看。
 
 ### 3.9 设置、主题与更新
 

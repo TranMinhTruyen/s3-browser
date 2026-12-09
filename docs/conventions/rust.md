@@ -8,7 +8,7 @@
 - Go load DLL **không dùng cgo** (`golang.org/x/sys/windows`, `CGO_ENABLED=0`), bằng đường dẫn tuyệt đối cạnh exe (`LOAD_LIBRARY_SEARCH_APPLICATION_DIR`). Lớp gọi DLL nằm trong `internal/modules/db`, do `go-backend` viết.
 - Luồng: React → `callIPC` → binding Go → `modules/db` → `s3b_call` (JSON) → Rust. Frontend không biết Rust tồn tại.
 - **Mọi việc với DB người dùng kết nối do Rust làm** (kết nối, chạy SQL/lệnh, tách câu, metadata/cây object, phân trang, chuyển kiểu dữ liệu, export/import, huỷ) để ưu tiên tối đa hiệu năng. `modules/db` của Go chỉ là interface: kiểm input, gửi request, map lỗi sang message, chuyển kết quả Rust trả về cho FE; không mở connection, không chạy hay phân tích SQL, không xử lý lại từng dòng dữ liệu. Thiếu khả năng nào thì thêm `method` bên Rust, không làm tạm ở Go. Ngoại lệ: DB nội bộ của app (xem mục Driver).
-- Phân lớp Rust: `ffi.rs` (chỉ hàm export) → `dispatch.rs` (theo `method`) → `drivers/<db>.rs`; kiểu JSON trong `protocol`.
+- Phân lớp Rust (4 lớp, sơ đồ và file trong `rust/README.md`): `ffi.rs` (chỉ hàm export; `block_on` + `catch_unwind`) → `dispatch.rs` (`route` theo `method`; `open`/`close`, lệnh khác qua `ask` gửi `Cmd` tới actor) → `drivers::actor::run<D: Driver>` (vòng lặp chung: huỷ, cursor, `set_running`, `after_command`) → `impl Driver` trong `drivers/<db>/actor.rs`. Toàn cục (runtime, registry `connId`/`id`, `CancelSignal`) ở `context.rs`; kiểu JSON trong `protocol`. Thêm lệnh mới theo mục "Thêm một lệnh mới" của `rust/README.md`.
 - Comment Rust viết bằng **tiếng Việt**, cho người mới học Rust: mỗi file mở đầu bằng `//!` nói file làm gì và nằm ở đâu trong luồng Go → `ffi` → `dispatch` → driver; mọi struct/enum/fn có `///`; khái niệm Rust (ownership/borrow, lifetime, `Arc`/`Mutex`, `Result`/`?`, trait, async/await, `unsafe` kèm `// SAFETY:`, `catch_unwind`) giải thích ngắn ở chỗ dùng đầu tiên trong file, so với Go khi giúp dễ hiểu. Comment nói "vì sao", không đọc lại từng dòng code. File trong `rust/tests/unit/` được miễn `//!` (file nguồn đi kèm đã có).
 
 ## Hợp đồng FFI
@@ -42,10 +42,10 @@
   | PostgreSQL | `tokio-postgres` |
   | MySQL / MariaDB | `mysql_async` |
   | SQL Server | `tiberius` |
-  | MongoDB | `mongodb` (đọc BSON thô) |
+  | MongoDB | `mongodb` (đọc BSON thô, ghi thẳng Extended JSON v2 **canonical** ở `drivers/mongodb/ejson.rs` để FE giữ kiểu Int32/Int64/Double/Date) |
   | Redis | `redis` |
 
-- Runtime `tokio` multi_thread; gọi C API chặn thread thì bọc `block_in_place`. Go chuyển nguyên JSON kết quả của Rust ra FE (model `models/db` có `MarshalJSON`, xem tag `wailsgen` ở `go.md` mục Lệnh), không decode lại.
+- Một runtime `tokio` multi_thread duy nhất, tạo ở `s3b_init` (`context::init`); `ffi` chạy request bằng `block_on` ngay trên thread Go gọi, không tạo runtime mỗi lần gọi; gọi C API chặn thread thì bọc `block_in_place`. Go chuyển nguyên JSON kết quả của Rust ra FE (model `models/db` có `MarshalJSON`, xem tag `wailsgen` ở `go.md` mục Lệnh), không decode lại.
 - Mỗi tab một connection riêng; kết quả trả theo trang qua `cursorId`, không đọc cả kết quả vào RAM; export ghi thẳng ra file.
 - SQL Server: bỏ cursor lớn thì đóng TCP và nối lại; chỉ báo "connection was reset" khi phiên cũ đã đổi trạng thái (`USE`, `SET`, `#temp`, `EXECUTE AS`, `sp_*`, `BEGIN TRAN`/`DISTRIBUTED`), phiên sạch nối lại im lặng. TLS `disable` dùng `EncryptionLevel::Off` + `trust_cert()` (dữ liệu không mã hoá, bước đăng nhập vẫn mã hoá).
 - Không log secret hay dữ liệu truy vấn. SQLite của app (profile, setting) vẫn ở Go `modernc.org/sqlite`.

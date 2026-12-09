@@ -109,7 +109,10 @@ fn message(r: &Value) -> &str {
 }
 
 fn ping(c: &Conn) {
-    assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+    assert_eq!(
+        c.doc(r#"{"ping":1}"#)["ok"],
+        json!({"$numberDouble": "1.0"})
+    );
 }
 
 /// `open` chạy ở thread riêng để nhiều lần chờ-hết-hạn chạy song song.

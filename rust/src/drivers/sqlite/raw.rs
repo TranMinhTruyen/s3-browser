@@ -1,7 +1,7 @@
 //! Mọi `unsafe` gọi SQLite C API nằm ở file này.
 //!
 //! Vị trí trong luồng: `actor` dùng `prepare_next`/`total_changes` để chạy từng câu và `Stmt` để
-//! đọc dòng kết quả trực tiếp từ SQLite (nhanh hơn đi qua sqlx); `registry` giữ `InterruptHandle`
+//! đọc dòng kết quả trực tiếp từ SQLite (nhanh hơn đi qua sqlx); `context` (registry) giữ `InterruptHandle`
 //! để huỷ câu đang chạy.
 //!
 //! `unsafe` là chỗ compiler không kiểm được tính đúng đắn (gọi hàm C, con trỏ thô); người viết
@@ -12,9 +12,9 @@
 //! sqlx đang không dùng handle trong lúc ta gọi.
 
 use super::value;
+use crate::context::Interrupt;
 use crate::drivers::common::hex;
 use crate::protocol::Column;
-use crate::registry::Interrupt;
 use libsqlite3_sys as ffi;
 use sqlx::sqlite::LockedSqliteHandle;
 use std::ffi::{CStr, c_char, c_int, c_void};

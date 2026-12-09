@@ -1,4 +1,6 @@
 use super::*;
+use crate::drivers::actor::unsupported;
+use crate::protocol::INVALID_REQUEST;
 use mongodb::bson::{doc, oid::ObjectId};
 
 // ---- written: số document bị ảnh hưởng ----
@@ -124,7 +126,7 @@ fn reply_row_is_compact_extended_json() {
     let text = reply_row(&doc! {"ok": 1.0, "id": oid, "n": 3_i64}).unwrap();
     assert_eq!(
         text,
-        r#"{"ok":1.0,"id":{"$oid":"507f1f77bcf86cd799439011"},"n":3}"#
+        r#"{"ok":{"$numberDouble":"1.0"},"id":{"$oid":"507f1f77bcf86cd799439011"},"n":{"$numberLong":"3"}}"#
     );
 }
 

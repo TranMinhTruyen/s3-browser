@@ -1,8 +1,8 @@
 //! Driver SQL Server: mỗi connection là một actor tokio sở hữu một `tiberius::Client`.
 //!
-//! Vị trí trong luồng: `drivers::open` gọi `open` ở file này; `drivers::request` gửi `Cmd` qua
-//! kênh tới `actor::run` của connection, actor chạy SQL rồi trả kết quả ngược qua kênh (xem
-//! `drivers` về mô hình actor). Dòng kết quả do `tiberius` giải mã TDS rồi đổi trong `value`.
+//! Vị trí trong luồng: `dispatch::open` gọi `open` ở file này; `dispatch::ask` gửi `Cmd` qua kênh
+//! tới `drivers::actor::run` của connection, vòng đó gọi `impl Driver` ở `actor` rồi trả kết quả
+//! ngược qua kênh (xem `drivers::actor` về mô hình actor). Dòng kết quả do `tiberius` giải mã TDS rồi đổi trong `value`.
 //!
 //! `open` nối TCP (bật `TCP_NODELAY`), đăng nhập bằng tài khoản SQL (`sa`...), thương lượng
 //! packet TDS lớn nhất (32767 byte) để trang lớn cần ít vòng đọc hơn, và mã hoá theo `tls.mode`.
@@ -21,25 +21,25 @@
 //! - `Compat`: `tiberius` dùng trait I/O của crate `futures`, tokio dùng trait riêng; `compat_write`
 //!   bọc `TcpStream` để hai bên nói chuyện được với nhau.
 
-/// Vòng lặp actor, chạy câu SQL, cursor.
-mod actor;
+/// impl Driver (chạy câu SQL, cursor) của sqlserver.
+pub(super) mod actor;
 /// Catalog: database, cây đối tượng, cấu trúc table.
 mod schema;
 /// Đổi cột và ô sang tên kiểu/chuỗi hiển thị.
 mod value;
 
+use crate::context::NoInterrupt;
+use crate::drivers::actor::spawn_actor;
 use crate::drivers::tls;
 use crate::protocol::{
     DbError, DbResult, INVALID_REQUEST, OPEN_FAILED, OpenParams, OpenResult, TlsMode,
 };
-use crate::registry::{self, Interrupt};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 use tiberius::error::Error as TdsError;
 use tiberius::{AuthMethod, Client, Config, EncryptionLevel};
 use tokio::net::TcpStream;
-use tokio::sync::mpsc;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
 /// Tên driver SQL Server trong `open.driver`.
@@ -79,12 +79,9 @@ pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
         .map_err(|_| DbError::new(OPEN_FAILED, "connection timed out"))??;
 
     let session = actor::Session::new(client, config);
-    let reg = registry::global();
-    let id = reg.next_conn_id();
-    let (tx, rx) = mpsc::channel(8);
-    reg.add_conn(id, DRIVER, tx, Arc::new(NoInterrupt));
-    tokio::spawn(actor::run(id, session, rx));
-    Ok(OpenResult { conn_id: id })
+    Ok(OpenResult {
+        conn_id: spawn_actor(DRIVER, session, Arc::new(NoInterrupt)),
+    })
 }
 
 /// Các `Config` để thử lần lượt, theo thứ tự của libpq (giống driver PostgreSQL và MySQL):
@@ -195,13 +192,6 @@ pub(super) fn error_text(e: &TdsError) -> String {
         ),
         other => other.to_string(),
     }
-}
-
-/// Huỷ do actor tự làm (`select!` trên tín hiệu huỷ), nên registry không cần ngắt gì thêm.
-struct NoInterrupt;
-
-impl Interrupt for NoInterrupt {
-    fn interrupt(&self) {}
 }
 
 #[cfg(test)]

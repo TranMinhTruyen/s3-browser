@@ -1,8 +1,8 @@
 //! Driver MongoDB: mỗi connection là một actor tokio sở hữu một `mongodb::Client`.
 //!
-//! Vị trí trong luồng: `drivers::open` gọi `open` ở file này; `drivers::request` gửi `Cmd` qua
-//! kênh tới `actor::run` của connection, actor chạy lệnh rồi trả kết quả ngược qua kênh (xem
-//! `drivers` về mô hình actor). Văn bản lệnh do `command` đọc, document kết quả do `ejson` ghi
+//! Vị trí trong luồng: `dispatch::open` gọi `open` ở file này; `dispatch::ask` gửi `Cmd` qua kênh
+//! tới `drivers::actor::run` của connection, vòng đó gọi `impl Driver` ở `actor` rồi trả kết quả
+//! ngược qua kênh (xem `drivers::actor` về mô hình actor). Văn bản lệnh do `command` đọc, document kết quả do `ejson` ghi
 //! thành JSON.
 //!
 //! `open` dựng `ClientOptions` bằng code (không qua chuỗi URI, nên mật khẩu không bao giờ nằm
@@ -36,18 +36,21 @@
 //! - `Drop`: hàm `drop` chạy tự động khi giá trị ra khỏi phạm vi (kể cả khi lỗi hay panic), như
 //!   `defer` của Go nhưng gắn vào kiểu dữ liệu; `RootsFile` dùng nó để luôn xoá file tạm.
 
-/// Vòng lặp actor, chạy lệnh, cursor.
-mod actor;
+/// impl Driver (chạy lệnh, cursor) của mongodb.
+pub(super) mod actor;
 /// Đọc văn bản người dùng thành các lệnh Extended JSON.
 pub mod command;
 /// Ghi document BSON thô thành Extended JSON gọn.
 pub mod ejson;
+/// Danh sách database, cây collection/view, kiểm collection tồn tại.
+mod schema;
 
+use crate::context::NoInterrupt;
+use crate::drivers::actor::spawn_actor;
 use crate::drivers::tls;
 use crate::protocol::{
     DbError, DbResult, INVALID_REQUEST, OPEN_FAILED, OpenParams, OpenResult, TlsMode,
 };
-use crate::registry::{self, Interrupt};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use mongodb::Client;
@@ -61,7 +64,6 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
 
 /// Tên driver MongoDB trong `open.driver`.
 pub const DRIVER: &str = "mongodb";
@@ -95,12 +97,9 @@ pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
             .filter(|d| !d.is_empty())
             .unwrap_or_else(|| ADMIN_DB.to_owned()),
     };
-    let reg = registry::global();
-    let id = reg.next_conn_id();
-    let (tx, rx) = mpsc::channel(8);
-    reg.add_conn(id, DRIVER, tx, Arc::new(NoInterrupt));
-    tokio::spawn(actor::run(id, session, rx));
-    Ok(OpenResult { conn_id: id })
+    Ok(OpenResult {
+        conn_id: spawn_actor(DRIVER, session, Arc::new(NoInterrupt)),
+    })
 }
 
 /// Các `ClientOptions` để thử lần lượt, theo thứ tự của libpq (giống driver PostgreSQL, MySQL và
@@ -313,13 +312,6 @@ fn error_text(e: &MongoError) -> String {
         ErrorKind::Command(c) => format!("{} ({}): {}", c.code_name, c.code, c.message),
         other => other.to_string(),
     }
-}
-
-/// Huỷ do actor tự làm (`select!` trên tín hiệu huỷ), nên registry không cần ngắt gì thêm.
-struct NoInterrupt;
-
-impl Interrupt for NoInterrupt {
-    fn interrupt(&self) {}
 }
 
 #[cfg(test)]

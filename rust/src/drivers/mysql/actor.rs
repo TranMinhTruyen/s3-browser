@@ -1,9 +1,10 @@
 //! Actor của một connection MySQL/MariaDB: nhận lệnh tuần tự, chạy từng câu SQL, giữ cursor
 //! (result set của câu cuối còn dữ liệu) giữa các lệnh `fetch`.
 //!
-//! Vị trí trong luồng: `mysql::open` spawn `run` cho mỗi connection; `drivers::request` gửi
-//! `Cmd` qua kênh `mpsc`; `run` chạy lệnh rồi trả kết quả qua kênh `oneshot` trong `Job`. Chỉ
-//! actor này chạm vào `Conn` nên không cần khoá (giống `postgres::actor`).
+//! Vị trí trong luồng: `mysql::open` dựng actor bằng `drivers::actor::spawn_actor`; `dispatch::ask`
+//! gửi `Cmd` qua kênh `mpsc`; vòng `actor::run` nhận lệnh rồi gọi `impl Driver for Session` ở file
+//! này, kết quả trả qua kênh `oneshot` trong `Job`. Chỉ actor này chạm vào `Conn` nên không cần
+//! khoá (giống `postgres::actor`).
 //!
 //! Mỗi câu chạy bằng `query_iter` (giao thức text) và trả `QueryResult`: đó chính là cursor,
 //! mỗi trang đọc tiếp từ nó, không nạp cả kết quả vào RAM. Một câu có thể sinh nhiều result set
@@ -26,18 +27,18 @@
 
 use super::value::{Kind, column_kind, convert_row, type_name};
 use super::{Shared, error_text, kill_query, schema};
+use crate::context::CancelSignal;
+use crate::drivers::actor::{Driver, Methods, Running};
 use crate::drivers::common::{
-    Cursor, Limits, Page, PageBuilder, Peeked, RegistryGuard, affected_statement, cancelled,
-    cursor_not_found, hold, is_cancel_safe, millis_between, rows_statement, statement_error,
-    track_tx,
+    Cursor, Limits, Page, PageBuilder, Peeked, affected_statement, cancelled, is_cancel_safe,
+    millis_between, rows_statement, statement_error, track_tx,
 };
 use crate::drivers::split_sql::{Dialect, split};
-use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CANCELLED, CONN_NOT_FOUND, Column, DbError, DbResult, ExecuteResult, SQL_ERROR,
-    StatementResult, TABLE_NOT_FOUND, TableRowsParams,
+    CANCELLED, CONN_NOT_FOUND, Column, DbError, DbResult, ListDatabasesResult, SQL_ERROR,
+    SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams,
+    TableRowsParams,
 };
-use crate::registry::{self, CancelSignal};
 use futures_util::FutureExt;
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, QueryResult, TextProtocol};
@@ -45,7 +46,6 @@ use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
 
 /// Đợi lệnh `COM_QUIT` gửi xong tối đa bao lâu khi đóng, quá hạn thì bỏ connection.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -130,7 +130,7 @@ fn affected(n: u64) -> i64 {
 }
 
 /// Cursor đang mở của một result set có dòng.
-struct Held<'c> {
+pub struct Held<'c> {
     cursor_id: u64,
     /// Kết quả đang đọc dở; `None` sau khi `abandon` lấy đi.
     qr: Option<QueryResult<'c, 'static, TextProtocol>>,
@@ -238,116 +238,68 @@ impl Cursor for Held<'_> {
     }
 }
 
-/// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
-/// Nhận `session` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
-pub async fn run(id: u64, mut session: Session, mut rx: mpsc::Receiver<Cmd>) {
-    // Tên bắt đầu bằng `_` vẫn giữ giá trị sống tới hết hàm để `Drop` chạy (gỡ conn khỏi registry)
-    // kể cả khi hàm kết thúc bất thường.
-    let _guard = RegistryGuard(id);
-    let mut next_cursor = 0u64;
-    // Lệnh đã lấy khỏi kênh trong `hold` nhưng chưa xử lý; xử lý ở vòng lặp kế tiếp.
-    let mut pending: Option<Cmd> = None;
-    loop {
-        let cmd = match pending.take() {
-            Some(cmd) => cmd,
-            None => match rx.recv().await {
-                Some(cmd) => cmd,
-                None => break,
-            },
-        };
-        let reg = registry::global();
-        let cmd = match cmd {
-            Cmd::Close(done) => {
-                reg.remove_conn(id, false);
-                shutdown(session).await;
-                let _ = done.send(());
-                return;
-            }
-            other => other,
-        };
-        // Đánh dấu đang chạy rồi mới kiểm cờ huỷ (cùng lý do với `sqlite::actor`): hoặc ta thấy
-        // cờ và không chạy, hoặc `cancel` thấy `running` và gọi interrupt đúng request này.
-        if let Some((request_id, cancel)) = cmd.request() {
-            reg.set_running(id, request_id);
-            if cancel.is_cancelled() {
-                reg.set_running(id, 0);
-                cmd.reject_cancelled();
-                continue;
-            }
-        }
-        match cmd {
-            Cmd::Close(_) => {}
-            Cmd::Execute(job) => {
-                if session.shared.is_broken() {
-                    reg.set_running(id, 0);
-                    let _ = job.reply.send(Err(broken()));
-                    continue;
-                }
-                next_cursor += 1;
-                let limits = Limits::new(job.params.page_size, job.params.max_page_bytes);
-                let (res, held) = execute(
-                    &mut session,
-                    &job.params.sql,
-                    limits,
-                    &job.cancel,
-                    next_cursor,
-                )
-                .await;
-                // Gỡ `running` TRƯỚC khi trả lời: từ đây `cancel` không gọi interrupt nữa.
-                reg.set_running(id, 0);
-                let (res, held) = drop_if_cancelled(res, held, &job.cancel).await;
-                let _ = job
-                    .reply
-                    .send(res.map(|statements| ExecuteResult { statements }));
-                if let Some(held) = held {
-                    // `hold` giữ cursor tới khi hết dòng hoặc có lệnh khác tới (trả về qua `pending`).
-                    pending = hold(id, held, &mut rx).await;
-                }
-            }
-            Cmd::Fetch(job) => {
-                // Cursor còn mở được xử lý trong `hold`; tới đây nghĩa là không có.
-                let _ = job.reply.send(Err(cursor_not_found()));
-                reg.set_running(id, 0);
-            }
-            Cmd::TableRows(job) => {
-                next_cursor += 1;
-                let (res, held) = table_rows(&mut session, &job, next_cursor).await;
-                reg.set_running(id, 0);
-                let (res, held) = drop_if_cancelled(res, held, &job.cancel).await;
-                let _ = job.reply.send(res);
-                if let Some(held) = held {
-                    pending = hold(id, held, &mut rx).await;
-                }
-            }
-            Cmd::SchemaTree(job) => {
-                let res =
-                    schema::schema_tree(&mut session.conn, &session.shared, &job.cancel).await;
-                reg.set_running(id, 0);
-                let _ = job.reply.send(res);
-            }
-            Cmd::TableInfo(job) => {
-                let p = &job.params;
-                let res = schema::table_info(
-                    &mut session.conn,
-                    &session.shared,
-                    &job.cancel,
-                    &p.schema,
-                    &p.table,
-                )
-                .await;
-                reg.set_running(id, 0);
-                let _ = job.reply.send(res);
-            }
-            Cmd::ListDatabases(job) => {
-                let res =
-                    schema::list_databases(&mut session.conn, &session.shared, &job.cancel).await;
-                reg.set_running(id, 0);
-                let _ = job.reply.send(res);
-            }
-        }
+/// MySQL và MariaDB hỗ trợ đủ cả 4 lệnh không bắt buộc.
+impl Driver for Session {
+    type Cursor<'a> = Held<'a>;
+    type RowsCursor<'a> = Held<'a>;
+
+    const METHODS: Methods = Methods {
+        table_rows: true,
+        schema_tree: true,
+        table_info: true,
+        list_databases: true,
+    };
+
+    /// Connection đã hỏng thì từ chối `execute` ngay (schema và `tableRows` kiểm riêng ở `schema.rs`).
+    fn refuse_execute(&self) -> Option<DbError> {
+        self.shared.is_broken().then(broken)
     }
-    // Kênh đóng mà không có lệnh Close (registry bị gỡ): vẫn đóng connection cho sạch.
-    shutdown(session).await;
+
+    async fn execute<'a>(
+        &'a mut self,
+        sql: &str,
+        limits: Limits,
+        cancel: &CancelSignal,
+        cursor_id: u64,
+        running: &Running,
+    ) -> (DbResult<Vec<StatementResult>>, Option<Held<'a>>) {
+        let (res, held) = execute(self, sql, limits, cancel, cursor_id).await;
+        // Gỡ `running` TRƯỚC khi kiểm cờ huỷ: từ đây `cancel` không gọi interrupt nữa.
+        running.done();
+        drop_if_cancelled(res, held, cancel).await
+    }
+
+    async fn table_rows<'a>(
+        &'a mut self,
+        p: &TableRowsParams,
+        cancel: &CancelSignal,
+        cursor_id: u64,
+        running: &Running,
+    ) -> (DbResult<StatementResult>, Option<Held<'a>>) {
+        let (res, held) = table_rows(self, p, cancel, cursor_id).await;
+        running.done();
+        drop_if_cancelled(res, held, cancel).await
+    }
+
+    async fn schema_tree(&mut self, cancel: &CancelSignal) -> DbResult<SchemaTreeResult> {
+        schema::schema_tree(&mut self.conn, &self.shared, cancel).await
+    }
+
+    async fn table_info(
+        &mut self,
+        p: &TableParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<TableInfoResult> {
+        schema::table_info(&mut self.conn, &self.shared, cancel, &p.schema, &p.table).await
+    }
+
+    async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
+        schema::list_databases(&mut self.conn, &self.shared, cancel).await
+    }
+
+    async fn close(self) {
+        shutdown(self).await;
+    }
 }
 
 /// Lỗi khi connection đã hỏng (xem `Shared::broken`): người dùng cần mở lại connection.
@@ -359,14 +311,14 @@ pub(super) fn broken() -> DbError {
 /// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không chèn được SQL.
 async fn table_rows<'s>(
     session: &'s mut Session,
-    job: &Job<TableRowsParams, StatementResult>,
+    p: &TableRowsParams,
+    cancel: &CancelSignal,
     cursor_id: u64,
 ) -> (DbResult<StatementResult>, Option<Held<'s>>) {
-    let p = &job.params;
     match schema::table_kind(
         &mut session.conn,
         &session.shared,
-        &job.cancel,
+        cancel,
         &p.schema,
         &p.table,
     )
@@ -387,7 +339,7 @@ async fn table_rows<'s>(
         schema::quote_ident(&p.table)
     );
     let limits = Limits::new(p.page_size, p.max_page_bytes);
-    let (res, held) = execute(session, &sql, limits, &job.cancel, cursor_id).await;
+    let (res, held) = execute(session, &sql, limits, cancel, cursor_id).await;
     // Lấy câu đầu tiên; lỗi của câu đó thành lỗi cả request.
     let first = res.and_then(|statements| match statements.into_iter().next() {
         Some(s) => match s.error {

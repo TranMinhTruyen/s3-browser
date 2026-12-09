@@ -78,6 +78,12 @@ Bên gọi đưa đường dẫn thư mục sprint (ví dụ `sprints/sprint-03/
     - Tên `SP-NN/<slug>`: `NN` hai chữ số như `sprint-NN`; `<slug>` tiếng Anh, snake_case, chỉ `a-z0-9_`, tối đa 40 ký tự, không trùng trong sprint, không dùng `release`, `sprint_docs`. Kiểm `git ls-remote --heads origin 'SP-NN/*'` để không trùng branch đã có.
     - Mỗi branch có một file `plan/<slug>.md` (xem **Mẫu plan theo branch**).
     - Mỗi branch tách từ `SP-NN/release` khi tới lượt, không chờ PR trước merge, nên task của một branch **không được phụ thuộc** code của branch khác. Hai yêu cầu phụ thuộc nhau hoặc cùng sửa một đoạn code thì việc gộp branch là câu hỏi ở Pha 1.
+13b. Chia **nhóm chạy** cho task trong từng branch (ghi ở mục **Thứ tự chạy**). Mặc định tuần tự; chỉ đưa các task vào cùng một nhóm song song khi chắc chắn thoả **cả** các điều kiện:
+    - Không chung file nào, kể cả file dùng chung: locale i18n, message code, `alias.go`, `go.mod`, `Cargo.toml`, `package.json`, lockfile, code sinh (`frontend/bindings/**`, `internal/pkg/db/sqlc/**`).
+    - Không task nào cần kết quả của task kia: task B dùng "API cho Go" mới hoặc đổi của task N thì chờ N; task F dùng binding, model hay event mới hoặc đổi thì chờ B và bước sinh bindings. Hợp đồng đã chốt ở `plan.md` §4 chưa đủ để chạy song song khi task sau cần code thật để build hoặc test.
+    - Task B có sinh lại bindings hoặc sqlc không cùng nhóm với task F nào (lệnh sinh ghi đè `frontend/bindings/**` khi FE đang type-check).
+    - Mỗi task trong nhóm đi kèm tester của lớp mình (cặp `rust-native` → `rust-tester`, `go-backend` → `go-tester`, `react-frontend` → `react-tester`); hai task cùng lớp chỉ chung nhóm khi file test của chúng cũng không chung.
+    Ghi kèm lý do ngắn vì sao các task trong nhóm không đụng nhau. Không chắc thì để tuần tự.
 14. Sprint có hơn khoảng 10 task: ghi cảnh báo ở Rủi ro và đề xuất tách sprint.
 15. Chạy **Tự kiểm plan**, sửa cho tới khi đạt, rồi ghi `plan.md` (trạng thái `SẴN SÀNG`) và từng `plan/<slug>.md`.
 
@@ -166,6 +172,7 @@ Subagent không có tool poll, nên câu hỏi phải viết sẵn để orchest
 - [ ] Mỗi tiêu chí chấp nhận trong `requirement.md` khớp với ít nhất một task và một tiêu chí hoàn thành.
 - [ ] Task UI có ghi cách giữ đúng ở 3 cỡ giao diện.
 - [ ] Mỗi branch có `verify/<slug>/scenario.md` + `verify.spec.mts` với ít nhất 1 case `auto-ui`; tên `test()` bắt đầu bằng case ID; runtime chỉ import qua `frontend/e2e/fixtures`; ảnh bước chụp bằng `annotatedShot` (viền đỏ + chữ đánh số bước); biome và oxlint sạch.
+- [ ] Mỗi `plan/<slug>.md` có mục **Thứ tự chạy**; mọi nhóm song song thoả đủ điều kiện ở bước 13b (không chung file, không phụ thuộc kết quả, không sinh bindings cùng lúc FE chạy) và có ghi lý do.
 - [ ] Các branch độc lập; mỗi task thuộc đúng một branch và nằm trong đúng `plan/<slug>.md` của branch đó; `plan.md` không chứa task, RG hay checklist.
 - [ ] Mỗi `plan/<slug>.md` tự đủ cho agent của branch: task tham chiếu hợp đồng bằng mục `plan.md` §4.x, không chép lại; không tham chiếu task của branch khác.
 - [ ] Mọi điều ghi trong Hiện trạng lấy từ `investigation.md` (hoặc dòng đã `Read` theo báo cáo), hoặc đánh dấu "chưa xác minh".
@@ -222,8 +229,8 @@ Mọi agent đều đọc mục 4 (hợp đồng), nên giữ `plan.md` ngắn: 
 |---|---|---|---|---|
 | SP-NN/<slug> | R1 | N1, B1, F1 | RG-B1-01 | [plan/<slug>.md](plan/<slug>.md) |
 
-## 6. Thứ tự thực hiện (tuần tự, xong branch này mới sang branch sau)
-Với từng branch: tách branch từ `origin/SP-NN/release` (git-flow) → task N → rust-tester → task B → `go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts` (và `go tool sqlc generate` nếu có) → go-tester (test tạm, xoá sau khi chạy) → task F → react-tester → verifier → code-reviewer → commit, push, PR vào `SP-NN/release` (git-flow).
+## 6. Thứ tự thực hiện (xong branch này mới sang branch sau)
+Với từng branch: tách branch từ `origin/SP-NN/release` (git-flow) → các nhóm chạy theo mục "Thứ tự chạy" của `plan/<slug>.md` (mặc định tuần tự: task N → rust-tester → task B → `go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts` (và `go tool sqlc generate` nếu có) → go-tester (test tạm, xoá sau khi chạy) → task F → react-tester) → verifier → code-reviewer → commit, push, PR vào `SP-NN/release` (git-flow).
 
 ## 7. Rủi ro
 | # | Rủi ro | Mức độ (low/medium/high/critical) | Cách giảm thiểu |
@@ -251,6 +258,11 @@ Một file cho mỗi branch, tự đủ cho các agent của branch đó. Agent 
 
 - Hợp đồng dùng: `plan.md` §4.1, §4.3 (không chép lại)
 - Câu trả lời liên quan: Q1=A, Q3=B
+
+## Thứ tự chạy
+- Nhóm 1 (song song): N1 (rust-native → rust-tester) ‖ F1 (react-frontend → react-tester) — không đụng nhau vì: <F1 chỉ sửa UI, không dùng binding mới; không chung file>
+- Nhóm 2 (tuần tự): B1 → sinh bindings → go-tester → F2 → react-tester
+- Hoặc: tuần tự toàn bộ (N → rust-tester → B → bindings → go-tester → F → react-tester)
 
 ## Task native (rust-native)
 ### N1: <tên> (R1)

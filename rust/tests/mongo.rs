@@ -50,9 +50,7 @@ fn all_ids(c: &Conn, db: &str, coll: &str) -> Vec<i64> {
 
 /// Số document của `db.coll`.
 fn count(c: &Conn, db: &str, coll: &str) -> i64 {
-    c.doc(&cmd("count", json!(coll), json!({}), Some(db)))["n"]
-        .as_i64()
-        .unwrap()
+    int_of(&c.doc(&cmd("count", json!(coll), json!({}), Some(db)))["n"])
 }
 
 /// Lệnh `find` chậm: mỗi document khớp `$where` ngủ 6 giây. `comment` để nhận ra ở `$currentOp`.
@@ -71,7 +69,7 @@ mongo! {
         let r = s.open("disable");
         let id = ok(&r)["connId"].as_u64().unwrap();
         let r = exec(id, r#"{"ping":1}"#);
-        assert_eq!(st(&r, 0)["rows"], json!([["{\"ok\":1.0}"]]));
+        assert_eq!(st(&r, 0)["rows"], json!([["{\"ok\":{\"$numberDouble\":\"1.0\"}}"]]));
         ok(&call("close", json!({"connId": id})));
         assert_eq!(err_code(&exec(id, r#"{"ping":1}"#)), "connNotFound");
         // Đóng lần hai vẫn trả mã ổn định (không panic).
@@ -96,14 +94,14 @@ mongo! {
         // `$db` không được lọt vào lệnh gửi server (server từ chối key lạ ở vài lệnh) và `sql` giữ nguyên.
         let r = c.exec(r#"{"ping":1,"$db":"local"}"#);
         assert_eq!(st(&r, 0)["sql"], r#"{"ping":1,"$db":"local"}"#);
-        assert_eq!(st(&r, 0)["rows"], json!([["{\"ok\":1.0}"]]));
+        assert_eq!(st(&r, 0)["rows"], json!([["{\"ok\":{\"$numberDouble\":\"1.0\"}}"]]));
     }
 
     fn without_a_username_the_connection_does_not_authenticate(s: &Server) {
         for over in [json!({"username": null, "password": null}), json!({"username": "", "password": s.wrong_password()})] {
             let c = s.conn_with("disable", over);
             // `ping` không cần quyền, lệnh đọc dữ liệu thì cần.
-            assert_eq!(st(&c.exec(r#"{"ping":1}"#), 0)["rows"], json!([["{\"ok\":1.0}"]]));
+            assert_eq!(st(&c.exec(r#"{"ping":1}"#), 0)["rows"], json!([["{\"ok\":{\"$numberDouble\":\"1.0\"}}"]]));
             let r = c.exec(r#"{"listDatabases":1}"#);
             let x = st(&r, 0);
             assert_eq!(code_of(x), "sqlError", "{x}");
@@ -165,7 +163,7 @@ mongo! {
         assert_eq!(x["done"], false);
         assert!(x["cursorId"].is_u64());
         assert!(x["elapsedMs"].is_u64() && x["firstRowMs"].is_u64(), "{x}");
-        assert_eq!(x["rows"][0], json!(["{\"_id\":0,\"v\":0,\"pad\":\"\"}"]));
+        assert_eq!(x["rows"][0], json!(["{\"_id\":{\"$numberInt\":\"0\"},\"v\":{\"$numberInt\":\"0\"},\"pad\":\"\"}"]));
         for key in x.as_object().unwrap().keys() {
             assert!(!key.contains('_'), "key không camelCase: {key}");
         }
@@ -180,7 +178,7 @@ mongo! {
             let r = c.exec(text);
             assert_eq!(statements(&r).len(), 0, "{text:?}: {r}");
         }
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     fn statement_sql_is_the_trimmed_text_of_that_command(s: &Server) {
@@ -201,7 +199,7 @@ mongo! {
         assert_eq!(x["done"], true);
         assert!(x["cursorId"].is_null());
         assert_eq!(rows_len(x), 1);
-        assert_eq!(parse_cell(&x["rows"][0][0]), json!({"n": 4, "ok": 1.0}));
+        assert_eq!(parse_cell(&x["rows"][0][0]), json!({"n": {"$numberInt": "4"}, "ok": {"$numberDouble": "1.0"}}));
         let build = c.doc(r#"{"buildInfo":1}"#);
         assert!(build["version"].as_str().unwrap().contains('.'));
         assert!(c.doc(r#"{"listDatabases":1}"#)["databases"].is_array());
@@ -213,7 +211,7 @@ mongo! {
             json!({"query": {"_id": 1}, "update": {"$set": {"v": -1}}, "new": true}),
             Some(&db),
         );
-        assert_eq!(c.doc(&fam)["value"]["v"], -1);
+        assert_eq!(c.doc(&fam)["value"]["v"], json!({"$numberLong": "-1"}));
     }
 
     fn several_commands_run_in_order_and_each_has_its_own_statement(s: &Server) {
@@ -233,10 +231,10 @@ mongo! {
             assert_eq!(x["sql"], text[i]);
         }
         assert_eq!(st(&r, 0)["rowsAffected"], 3);
-        assert_eq!(docs_of(&r, 1)[0]["n"], 3);
+        assert_eq!(int_of(&docs_of(&r, 1)[0]["n"]), 3);
         assert_eq!(ids(&st(&r, 2)["rows"]), vec![1, 2, 3]);
         assert_eq!(st(&r, 3)["rowsAffected"], 2);
-        assert_eq!(docs_of(&r, 4)[0]["n"], 1);
+        assert_eq!(int_of(&docs_of(&r, 4)[0]["n"]), 1);
     }
 
     // ---- lỗi ----
@@ -250,7 +248,7 @@ mongo! {
         assert_eq!(x["sql"], r#"{"nosuchcmd":1}"#);
         // Lỗi nằm trong statement, không làm hỏng response hay connection.
         assert_eq!(ok(&r)["statements"].as_array().unwrap().len(), 1);
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
         // Lỗi cú pháp lệnh server khác: lệnh sai tham số.
         let r = c.exec(r#"{"find":5}"#);
         assert_eq!(code_of(st(&r, 0)), "sqlError", "{r}");
@@ -402,7 +400,7 @@ mongo! {
             }
             assert!(last.len() as u64 <= page, "{label}");
         }
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     fn a_result_that_fits_in_one_page_is_done_without_a_cursor(s: &Server) {
@@ -439,7 +437,7 @@ mongo! {
         assert_eq!(ok(&f)["done"], true, "{f}");
         // Cursor đã hết thì `fetch` tiếp là `cursorNotFound`, connection vẫn dùng được.
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     fn exact_page_size_is_done_in_the_first_page_for_any_server_batch_size(s: &Server) {
@@ -454,7 +452,7 @@ mongo! {
             assert_eq!(x["done"], true, "{extra}: {x}");
             assert!(x["cursorId"].is_null(), "{extra}: {x}");
         }
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     fn without_a_user_batch_size_page_size_documents_finish_with_no_idle_cursor(s: &Server) {
@@ -629,7 +627,7 @@ mongo! {
         }
         let r = c.exec(r#"{"":1}"#);
         assert_eq!(message_of(st(&r, 0)), "CommandNotFound (59): no such command: ''");
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     fn a_cursor_killed_on_the_server_gives_a_server_error_once_then_cursor_not_found(s: &Server) {
@@ -663,7 +661,7 @@ mongo! {
         assert_eq!(err_code(&f), "sqlError", "{f}");
         assert!(f["error"]["message"].as_str().unwrap().starts_with("CursorNotFound (43)"), "{f}");
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
         assert_eq!(all_ids(&c, &db, "c").len(), 10);
     }
 
@@ -700,7 +698,7 @@ mongo! {
         assert_eq!(err_code(&f), "sqlError", "{f}");
         assert!(f["error"]["message"].as_str().unwrap().starts_with("CursorNotFound (43)"), "{f}");
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
         // Nhánh `fill` lỗi `bad_reply` (Q1) không dựng được: cần server trả batch sai định dạng, mà
         // test dùng MongoDB thật nên không có cách ép server làm vậy.
     }
@@ -786,7 +784,7 @@ mongo! {
         assert_eq!(r["error"]["message"], "cursor is closed");
         assert_eq!(err_code(&fetch(987_654_321, 1)), "connNotFound");
         assert_eq!(err_code(&exec(987_654_321, r#"{"ping":1}"#)), "connNotFound");
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     fn a_new_execute_abandons_the_previous_cursor_and_the_server_closes_it(s: &Server) {
@@ -797,7 +795,7 @@ mongo! {
         let r = c.exec_page(&find_sorted(&db, "c", json!({})), 10, MAX_BYTES);
         let cursor = st(&r, 0)["cursorId"].as_u64().unwrap();
         assert_eq!(monitor.idle_cursors(&db, "c"), 1, "cursor phải đang mở ở server");
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
         wait_until_no_cursors(&monitor, &db, "c");
     }
@@ -882,7 +880,7 @@ mongo! {
         assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
         // Connection dùng được ngay sau đó, kể cả khi server còn đang chạy câu cũ.
         let t1 = Instant::now();
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
         assert!(t1.elapsed() < Duration::from_secs(5), "{:?}", t1.elapsed());
         assert_eq!(all_ids(&c, &db, "c"), vec![0, 1]);
     }
@@ -901,7 +899,7 @@ mongo! {
         let r = t.join().unwrap();
         // Huỷ trả lỗi cho cả request, không trả kết quả riêng của lệnh `ping` đầu.
         assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     fn cancel_during_fetch_returns_cancelled_drops_the_cursor_and_the_server_closes_it(s: &Server) {
@@ -945,7 +943,7 @@ mongo! {
         let r = t.join().unwrap();
         assert_eq!(err_code(&r), "cancelled", "{r}");
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
         // Sau khi câu chậm ở server kết thúc, cursor không còn sót.
         wait_until_gone(&monitor, &m);
         wait_until_no_cursors(&monitor, &db, "c");
@@ -960,9 +958,9 @@ mongo! {
             "execute",
             json!({"connId": c.id, "sql": "{\"ping\":1}", "pageSize": 10, "maxPageBytes": MAX_BYTES}),
         );
-        assert_eq!(st(&r, 0)["rows"], json!([["{\"ok\":1.0}"]]));
+        assert_eq!(st(&r, 0)["rows"], json!([["{\"ok\":{\"$numberDouble\":\"1.0\"}}"]]));
         cancel(id);
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     fn cancelling_one_connection_leaves_the_others_and_their_cursors_untouched(s: &Server) {
@@ -982,23 +980,19 @@ mongo! {
         assert_eq!(err_code(&t.join().unwrap()), "cancelled");
         let f = b.fetch_page(cursor, 10, MAX_BYTES);
         assert_eq!(ids(&ok(&f)["rows"]), (10..20).collect::<Vec<i64>>());
-        assert_eq!(a.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        assert_eq!(a.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     // ---- phương thức chỉ SQLite có ----
 
-    fn schema_methods_are_invalid_request_for_mongodb(s: &Server) {
+    fn table_info_is_invalid_request_for_mongodb(s: &Server) {
+        // N4 (SP-21) bật schemaTree/tableRows/listDatabases cho MongoDB (xem `mongo_schema.rs`);
+        // chỉ `tableInfo` còn bị chặn.
         let c = s.conn();
-        for (method, params) in [
-            ("schemaTree", json!({"connId": c.id})),
-            ("tableInfo", json!({"connId": c.id, "schema": "s", "table": "t"})),
-            ("tableRows", json!({"connId": c.id, "schema": "s", "table": "t", "pageSize": 10, "maxPageBytes": MAX_BYTES})),
-        ] {
-            let r = call(method, params);
-            assert_eq!(err_code(&r), "invalidRequest", "{method}: {r}");
-            assert_eq!(r["error"]["message"], "method not supported by driver", "{method}");
-        }
-        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], 1.0);
+        let r = call("tableInfo", json!({"connId": c.id, "schema": "s", "table": "t"}));
+        assert_eq!(err_code(&r), "invalidRequest", "tableInfo: {r}");
+        assert_eq!(r["error"]["message"], "method not supported by driver");
+        assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     // ---- aggregate, listCollections, listIndexes ----
@@ -1048,7 +1042,7 @@ mongo! {
 
     // ---- kiểu dữ liệu và tài liệu lớn ----
 
-    fn bson_types_round_trip_as_relaxed_extended_json(s: &Server) {
+    fn bson_types_round_trip_as_canonical_extended_json(s: &Server) {
         let c = s.conn();
         let db = c.scratch_db("types");
         let doc = json!({
@@ -1076,11 +1070,13 @@ mongo! {
         let back = c.doc(&find(&db, "c", json!({})));
         let expected = json!({
             "_id": {"$oid": "507f1f77bcf86cd799439011"},
-            "i32": 5, "f64": 1.5, "whole": 2.0,
-            "i64": 9007199254740993_i64,
-            "neg": -7,
+            "i32": {"$numberInt": "5"}, "f64": {"$numberDouble": "1.5"},
+            "whole": {"$numberDouble": "2.0"},
+            "i64": {"$numberLong": "9007199254740993"},
+            // Số âm nhỏ vào qua `bson` thành Int64 (đường nhập, không đổi ở N15).
+            "neg": {"$numberLong": "-7"},
             "dec": {"$numberDecimal": "1.50"},
-            "date": {"$date": "2020-01-02T03:04:05.678Z"},
+            "date": {"$date": {"$numberLong": "1577934245678"}},
             "old": {"$date": {"$numberLong": "-1000"}},
             "bin": {"$binary": {"base64": "AQID", "subType": "00"}},
             "uuid": {"$binary": {"base64": "Ej5FZ+ibEtOkVkJmFBdAAA==", "subType": "04"}},
@@ -1091,7 +1087,7 @@ mongo! {
             "nan": {"$numberDouble": "NaN"}, "inf": {"$numberDouble": "Infinity"},
             "t": true, "f": false, "nul": null,
             "s": "tiếng Việt \"q\" \\ \n 日本語 😀",
-            "arr": [1, "two", {"three": 3}, [4]],
+            "arr": [{"$numberInt": "1"}, "two", {"three": {"$numberInt": "3"}}, [{"$numberInt": "4"}]],
             "obj": {"a": {"b": {"c": []}}},
         });
         assert_eq!(back, expected);
@@ -1101,14 +1097,17 @@ mongo! {
         assert!(!raw.contains('\n') && raw.starts_with("{\"_id\":{\"$oid\""), "{raw}");
     }
 
-    fn a_float_with_a_fraction_keeps_its_point_and_integers_do_not_gain_one(s: &Server) {
+    fn every_numeric_type_keeps_its_own_canonical_wrapper(s: &Server) {
         let c = s.conn();
         let db = c.scratch_db("nums");
         let docs = json!([{"_id": 1, "a": 1.0, "b": 1, "c": 0.1, "d": 1e21, "e": {"$numberLong": "5"}}]);
         c.exec(&cmd("insert", json!("c"), json!({"documents": docs}), Some(&db)));
         let r = c.exec(&find(&db, "c", json!({})));
         let raw = st(&r, 0)["rows"][0][0].as_str().unwrap();
-        assert_eq!(raw, r#"{"_id":1,"a":1.0,"b":1,"c":0.1,"d":1e21,"e":5}"#);
+        assert_eq!(
+            raw,
+            r#"{"_id":{"$numberInt":"1"},"a":{"$numberDouble":"1.0"},"b":{"$numberInt":"1"},"c":{"$numberDouble":"0.1"},"d":{"$numberDouble":"1e21"},"e":{"$numberLong":"5"}}"#
+        );
     }
 
     fn a_multi_megabyte_document_round_trips(s: &Server) {
@@ -1138,7 +1137,7 @@ mongo! {
         for _ in 0..90 {
             cur = &cur["n"];
         }
-        assert_eq!(cur["leaf"], 1);
+        assert_eq!(cur["leaf"], json!({"$numberInt": "1"}));
     }
 
     // ---- mật khẩu không lọt vào lỗi ----

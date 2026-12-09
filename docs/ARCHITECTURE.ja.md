@@ -167,7 +167,7 @@ sequenceDiagram
   FE->>M: ExecuteSql(input) (binding)
   M->>N: callNativeRaw(ctx, "execute", params)
   N->>F: s3b_call(request JSON), syscall without cgo
-  F->>D: dispatch::call (tokio, block_on)
+  F->>D: block_on(dispatch::dispatch)
   D->>A: Cmd::Execute (mpsc channel)
   A-->>D: ExecuteResult (oneshot channel)
   D-->>F: {"ok":true,"result":{...}}
@@ -208,15 +208,15 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- メソッド: `open`、`close`、`execute`、`fetch`、`schemaTree`、`tableInfo`、`tableRows`。
+- メソッド: `open`、`close`、`execute`、`fetch`、`schemaTree`、`listDatabases`、`tableInfo`、`tableRows`。
 - エラーコードは固定で、`errorCodeMessage` (`submodule_native_mng.go`) がメッセージに変換します: `invalidRequest` `DBE001`、`openFailed` `DBE002`、`notADatabase` `DBE003`、`connNotFound` `DBE004`、`cursorNotFound` `DBE005`、`sqlError` `DBE006` (トーストではなく文と一緒に表示)、`tableNotFound` `DBE007`、それ以外は `DBE008`。`cancelled` は何も表示せず `Result=false` を返します。読み込み失敗は `DBE009`、Go 側のタイムアウトは `DBE015` です。新しいコードには 7 つの `ipcMessage.json` にキーが必要です。
 
 **Rust の内部**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
 
-- `dispatch::call` は各リクエストを唯一のマルチスレッド tokio ランタイム (`runtime.rs`) 上のタスクとして実行し、`block_on` で待ちます。Go から見ると `s3b_call` は同期関数だからです。タスク内の panic はエラー `internal` になります。
-- `dispatch` はリクエストを解析して `method` ごとに振り分けます。解析エラーには不正な値を含めないため、パスワードがメッセージに漏れることはありません。
-- 各接続は **アクター** です。接続を所有するのは 1 つの tokio タスクだけで、コマンド (`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`Close`) を `mpsc` チャネルで受け取り、`oneshot` チャネルで応答します。そのため接続の周りにロックは不要です (Go の goroutine + channel と同じ考え方)。
-- `registry.rs` は `connId` をアクターのチャネルに、リクエストの `id` をその接続と `CancelSignal` に対応付けます。
+- `ffi::call` は各リクエストを単一のマルチスレッド tokio ランタイム (`context.rs`) 上で `block_on` により、呼び出し元の Go スレッドでそのまま実行します。`s3b_call` は Go にとって同期関数だからです。2 層の `catch_unwind` がパニックをエラー `internal` に変えます。
+- `dispatch` はリクエストを解析し、`method` で振り分けます。`open` と `close` は直接処理し、それ以外のコマンドは `ask` を通ります。`ask` はドライバーが対応していないコマンドをアクターに届く前に拒否します。解析エラーは不正な値を繰り返さないため、パスワードがメッセージに漏れることはありません。
+- 各接続は **アクター** です。接続を単独で所有する 1 つの tokio タスクです。ループは共通の `drivers::actor::run<D: Driver>` (キャンセル、カーソル、実行中状態、応答) で、各データベースは `drivers/<db>/actor.rs` で `Driver` トレイトを実装するだけです。コマンド (`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`ListDatabases`、`Close`) は `mpsc` チャネルで届き、`oneshot` チャネルで応答するため、接続にロックは不要です (Go のチャネル付き goroutine と同じ)。リクエストの経路とコマンド追加の手順は `rust/README.md` にあります。
+- `context.rs` はグローバルな値を持ちます: ランタイム、`connId` からアクターのチャネルへの対応、リクエスト `id` から接続と `CancelSignal` への対応です。
 - 各データベースは最も低レベルのドライバーを使い、あらかじめ容量を確保したうえで行を直接 JSON テキストに書き出します:
 
 | データベース | Rust のドライバー |
@@ -225,7 +225,7 @@ sequenceDiagram
 | PostgreSQL | `tokio-postgres` |
 | MySQL / MariaDB | `mysql_async` |
 | SQL Server | `tiberius` |
-| MongoDB | `mongodb` (生の BSON) |
+| MongoDB | `mongodb` (生の BSON。Int32/Int64/Double/Date の型を保つため canonical Extended JSON v2 で書き出す) |
 | Redis | `redis` |
 
 **Go は結果をデコードしない**
@@ -246,12 +246,12 @@ sequenceDiagram
 **現在の状況**
 
 - Rust には SQLite、PostgreSQL、MySQL、MariaDB、SQL Server、MongoDB、Redis のドライバーがあり、実サーバーでテスト済みです。
-- 現時点で Go が開くのは **SQLite** だけです (`submodule_conn_mng.go` の `openParams{"sqlite", path, readOnly}`)。
-- PostgreSQL のプロファイルは保存できます (`db_profiles`) が、フロントエンドでの接続、オブジェクトツリー、行データはまだモックです (`frontend/src/pages/sql/mock`)。ほかのネットワークデータベースはまだ UI にありません。
+- Go はすべてのプロバイダーを開きます: `sqlite` (ファイル) と、ネットワークデータベースの `postgres`、`mysql`、`mariadb`、`sqlserver`、`mongodb`、`redis` (`submodule_conn_mng.go` の `profileParams`)。
+- MongoDB の結果は canonical Extended JSON の `document` 列 1 つです。フロントエンドはこれを Grid、Tree、JSON で表示します (`components/display/mongoView`)。
 
 **機能を追加するとき**
 
-1. Rust: `protocol` にパラメーターと結果の型、`dispatch::route` に分岐、`Cmd` のバリアント、各ドライバーに処理を追加し、`cargo test` でテストします。
+1. Rust: `protocol` にパラメーターと結果の型を追加し、`rust/README.md` の手順 ("Thêm một lệnh mới") に従います: `Cmd` のバリアント、`Driver` のメソッド、対応するドライバー、`dispatch::route` の分岐、`cargo test` によるテスト。
 2. Go: パラメーターの構造体と `callNative[T]` (小さな結果) または `callNativeRaw` (行データ) による呼び出し、新しいエラーコードの `DBE...` への対応付けと 7 言語のキー、モジュールのメソッド、ハンドラー、バインディングの再生成。
 3. 近道として Go 側で処理をしないこと。Go はあくまで橋渡しです。
 
@@ -302,7 +302,7 @@ const body = await callIPC(GetListObject, [input], { scope: `${SCOPE}/load`, sig
 
 ### 3.8 SQL モード
 
-`SqlWorkspace` (`pages/sql`) は、オブジェクトツリー (`dbTreeStore`) を含むプロファイルのナビゲーションバーと、SQL タブ (`sqlTabStore`) を持つ `SqlTabPage` で構成されます。タブには CodeMirror のエディター、Run (Ctrl+E) と Cancel、Find/Replace、結果パネル (SELECT ごとのタブと Messages タブ、行は仮想化された `DataGrid` に表示) があります。`useSqlRunner` は `ExecuteSql` を呼び、スクロールに合わせて `FetchRows` で次のページを読み込み、タブを閉じたときやタブのプロファイルを変えたときに `CloseDbTab` を呼びます。テーブルを開くと構造とデータが表示されます (`useTableRows`、`OpenTableRows`)。プロファイルは `dbProfileStore` にあります (`sqlite` または `postgres`)。
+`SqlWorkspace` (`pages/sql`) は、オブジェクトツリー (`dbTreeStore`) を含むプロファイルのナビゲーションバーと、SQL タブ (`sqlTabStore`) を持つ `SqlTabPage` で構成されます。タブには CodeMirror のエディター、Run (Ctrl+E) と Cancel、Find/Replace、結果パネル (SELECT ごとのタブと Messages タブ、行は仮想化された `DataGrid` に表示) があります。`useSqlRunner` は `ExecuteSql` を呼び、スクロールに合わせて `FetchRows` で次のページを読み込み、タブを閉じたときやタブのプロファイルを変えたときに `CloseDbTab` を呼びます。テーブルを開くと構造とデータが表示されます (`useTableRows`、`OpenTableRows`)。プロファイルは `dbProfileStore` にあります (`sqlite`, `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis`)。 MongoDB の結果とテーブルデータは `MongoDocumentView` を使います: Grid (既定)、Tree、JSON。Grid と Tree は Data タブで編集でき、JSON と SQL の結果は閲覧のみです。
 
 ### 3.9 設定、テーマ、更新
 

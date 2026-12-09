@@ -66,6 +66,8 @@ describe('dbProfileStore', () => {
       mysql: 'mysql',
       mariadb: 'mariadb',
       sqlserver: 'sqlserver',
+      mongodb: 'mongodb',
+      redis: 'redis',
     });
   });
 

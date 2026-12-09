@@ -313,8 +313,19 @@ pub fn ids(rows: &Value) -> Vec<i64> {
     rows.as_array()
         .unwrap()
         .iter()
-        .map(|row| parse_cell(&row[0])["_id"].as_i64().unwrap())
+        .map(|row| int_of(&parse_cell(&row[0])["_id"]))
         .collect()
+}
+
+/// Số nguyên của một giá trị canonical Extended JSON: `{"$numberInt":"5"}` hoặc
+/// `{"$numberLong":"5"}` (cả hai ghi số dạng chuỗi).
+pub fn int_of(v: &Value) -> i64 {
+    let text = v
+        .get("$numberInt")
+        .or_else(|| v.get("$numberLong"))
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("không phải $numberInt/$numberLong: {v}"));
+    text.parse().unwrap()
 }
 
 /// Đi hết cursor của câu `st` (kết quả của `execute`) bằng `fetch` trang `page`; trả danh sách

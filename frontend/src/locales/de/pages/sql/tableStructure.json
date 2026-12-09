@@ -58,5 +58,26 @@
     "rowNew": "Neue Zeile",
     "rowEdited": "Geänderte Zeile",
     "rowDeleted": "Zu löschende Zeile"
+  },
+  "mongo": {
+    "view": {
+      "label": "Ansicht",
+      "grid": "Raster",
+      "tree": "Baum",
+      "json": "JSON"
+    },
+    "documentSummary": "(Dokument) {{count}} Felder",
+    "arraySummary": "(Array) {{count}} Elemente",
+    "expand": "Erweitern",
+    "collapse": "Reduzieren",
+    "invalidValue": "„{{value}}“ ist kein gültiger {{type}}-Wert.",
+    "addField": "Feld hinzufügen",
+    "deleteField": "Feld löschen",
+    "fieldName": "Feldname",
+    "fieldValue": "Wert",
+    "fieldType": "Typ",
+    "cancel": "Abbrechen",
+    "invalidFieldName": "Der Feldname darf nicht leer sein oder mit „$“ beginnen.",
+    "fieldExists": "Das Feld „{{name}}“ existiert bereits."
   }
 }

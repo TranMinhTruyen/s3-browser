@@ -1,9 +1,10 @@
 //! Actor của một connection MongoDB: nhận lệnh tuần tự, chạy từng lệnh `runCommand`, giữ cursor
 //! (lệnh cuối còn document) giữa các lệnh `fetch`.
 //!
-//! Vị trí trong luồng: `mongodb::open` spawn `run` cho mỗi connection; `drivers::request` gửi
-//! `Cmd` qua kênh `mpsc`; `run` chạy lệnh rồi trả kết quả qua kênh `oneshot` trong `Job`. Chỉ
-//! actor này dùng `Session` nên không cần khoá (giống `sqlserver::actor`).
+//! Vị trí trong luồng: `mongodb::open` dựng actor bằng `drivers::actor::spawn_actor`; `dispatch::ask`
+//! gửi `Cmd` qua kênh `mpsc`; vòng `actor::run` nhận lệnh rồi gọi `impl Driver for Session` ở file
+//! này, kết quả trả qua kênh `oneshot` trong `Job`. Chỉ actor này dùng `Session` nên không cần
+//! khoá (giống `sqlserver::actor`).
 //!
 //! Một request `execute` có thể chứa nhiều lệnh (xem `command`), chạy lần lượt và dừng ở lệnh lỗi
 //! đầu tiên. Mỗi lệnh thành một `StatementResult`:
@@ -30,17 +31,18 @@
 //! - `Peekable`: bọc một iterator để xem phần tử kế tiếp mà không lấy nó đi.
 
 use super::command::{self, Command, Kind};
+use super::schema;
 use super::{error_text, shutdown};
-use crate::drivers::Cmd;
+use crate::context::CancelSignal;
+use crate::drivers::actor::{Driver, Methods, Running};
 use crate::drivers::common::{
-    Cursor, Limits, Page, PageBuilder, RegistryGuard, affected_statement, cancelled,
-    cursor_not_found, elapsed_ms, hold, rows_statement, statement_error,
+    Cursor, Limits, Page, PageBuilder, affected_statement, cancelled, elapsed_ms, rows_statement,
+    statement_error,
 };
 use crate::protocol::{
-    CANCELLED, Column, DbError, DbResult, ExecuteResult, INVALID_REQUEST, SQL_ERROR,
-    StatementResult,
+    CANCELLED, Column, DbError, DbResult, ListDatabasesResult, SQL_ERROR, SchemaTreeResult,
+    StatementResult, TABLE_NOT_FOUND, TableRowsParams,
 };
-use crate::registry::{self, CancelSignal};
 use futures_util::StreamExt;
 use mongodb::Client;
 use mongodb::bson::raw::RawBsonRef;
@@ -49,7 +51,6 @@ use mongodb::error::Error as MongoError;
 use mongodb::raw_batch_cursor::{RawBatch, RawBatchCursor};
 use std::future::IntoFuture;
 use std::time::Instant;
-use tokio::sync::mpsc;
 
 /// Connection đang mở: `Client` (đã gồm pool connection và luồng theo dõi server) và database
 /// mặc định của lệnh.
@@ -60,7 +61,7 @@ pub struct Session {
 
 /// Chạy `fut` (một lời gọi của crate `mongodb`; các "action" của crate là `IntoFuture`, chưa chạy tới khi `.await`) tới khi xong hoặc request bị huỷ. Huỷ thì thả
 /// `fut` và trả `cancelled`.
-async fn drive<T>(
+pub(super) async fn drive<T>(
     fut: impl IntoFuture<Output = Result<T, MongoError>>,
     cancel: &CancelSignal,
 ) -> DbResult<T> {
@@ -80,13 +81,8 @@ fn document_column() -> Vec<Column> {
     }]
 }
 
-/// Lỗi cho `method` chỉ SQLite hỗ trợ (cây đối tượng, thông tin table).
-fn unsupported() -> DbError {
-    DbError::new(INVALID_REQUEST, "method not supported by driver")
-}
-
 /// Cursor đang mở của lệnh cuối: stream batch của crate cùng batch đang đọc dở.
-struct Held {
+pub struct Held {
     id: u64,
     /// Đặt trong `Box` (con trỏ tới heap) vì `RawBatchCursor` lớn ~450 byte; không thì mọi giá
     /// trị `Option<Held>` luôn tốn chừng đó dù không có cursor.
@@ -203,7 +199,7 @@ impl Held {
 }
 
 /// Lỗi khi server trả batch không đúng dạng.
-fn bad_reply() -> DbError {
+pub(super) fn bad_reply() -> DbError {
     DbError::new(SQL_ERROR, "unexpected reply from server")
 }
 
@@ -228,91 +224,103 @@ impl Cursor for Held {
     // `abandon` giữ mặc định (`drop`): thả `RawBatchCursor` còn dở là crate gửi `killCursors`.
 }
 
-/// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
-/// Nhận `session` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
-pub async fn run(id: u64, session: Session, mut rx: mpsc::Receiver<Cmd>) {
-    // Tên bắt đầu bằng `_` vẫn giữ giá trị sống tới hết hàm để `Drop` chạy (gỡ conn khỏi registry)
-    // kể cả khi hàm kết thúc bất thường.
-    let _guard = RegistryGuard(id);
-    let mut next_cursor = 0u64;
-    // Lệnh đã lấy khỏi kênh trong `hold` nhưng chưa xử lý; xử lý ở vòng lặp kế tiếp.
-    let mut pending: Option<Cmd> = None;
-    loop {
-        let cmd = match pending.take() {
-            Some(cmd) => cmd,
-            None => match rx.recv().await {
-                Some(cmd) => cmd,
-                None => break,
-            },
-        };
-        let reg = registry::global();
-        let cmd = match cmd {
-            Cmd::Close(done) => {
-                reg.remove_conn(id, false);
-                shutdown(session.client).await;
-                let _ = done.send(());
-                return;
-            }
-            other => other,
-        };
-        // Đánh dấu đang chạy rồi mới kiểm cờ huỷ (cùng lý do với `sqlite::actor`): hoặc ta thấy
-        // cờ và không chạy, hoặc `cancel` thấy `running` và gọi interrupt đúng request này.
-        if let Some((request_id, cancel)) = cmd.request() {
-            reg.set_running(id, request_id);
-            if cancel.is_cancelled() {
-                reg.set_running(id, 0);
-                cmd.reject_cancelled();
-                continue;
-            }
-        }
-        match cmd {
-            Cmd::Close(_) => {}
-            Cmd::Execute(job) => {
-                next_cursor += 1;
-                let limits = Limits::new(job.params.page_size, job.params.max_page_bytes);
-                let Executed { res, held } =
-                    execute(&session, &job.params.sql, limits, &job.cancel, next_cursor).await;
-                // Gỡ `running` TRƯỚC khi trả lời: từ đây `cancel` không còn tác dụng.
-                reg.set_running(id, 0);
-                // Cờ huỷ bật đúng lúc request vừa xong: bỏ cursor và báo `cancelled`.
-                let (res, held) = if held.is_some() && job.cancel.is_cancelled() {
-                    (Err(cancelled()), None)
-                } else {
-                    (res, held)
-                };
-                let _ = job
-                    .reply
-                    .send(res.map(|statements| ExecuteResult { statements }));
-                if let Some(held) = held {
-                    // `hold` giữ cursor tới khi hết dòng hoặc có lệnh khác tới (trả về qua
-                    // `pending`).
-                    pending = hold(id, held, &mut rx).await;
-                }
-            }
-            Cmd::Fetch(job) => {
-                // Cursor còn mở được xử lý trong `hold`; tới đây nghĩa là không có.
-                let _ = job.reply.send(Err(cursor_not_found()));
-                reg.set_running(id, 0);
-            }
-            Cmd::TableRows(job) => {
-                let _ = job.reply.send(Err(unsupported()));
-                reg.set_running(id, 0);
-            }
-            Cmd::SchemaTree(job) => {
-                let _ = job.reply.send(Err(unsupported()));
-                reg.set_running(id, 0);
-            }
-            Cmd::TableInfo(job) => {
-                let _ = job.reply.send(Err(unsupported()));
-                reg.set_running(id, 0);
-            }
-            Cmd::ListDatabases(job) => {
-                let _ = job.reply.send(Err(unsupported()));
-                reg.set_running(id, 0);
-            }
-        }
+/// MongoDB hỗ trợ `execute`, `fetch`, `tableRows`, `schemaTree`, `listDatabases`; `tableInfo` dùng
+/// mặc định của `Driver` (`invalidRequest` "method not supported by driver").
+impl Driver for Session {
+    type Cursor<'a> = Held;
+    type RowsCursor<'a> = Held;
+
+    const METHODS: Methods = Methods {
+        table_rows: true,
+        schema_tree: true,
+        list_databases: true,
+        ..Methods::NONE
+    };
+
+    async fn execute(
+        &mut self,
+        sql: &str,
+        limits: Limits,
+        cancel: &CancelSignal,
+        cursor_id: u64,
+        running: &Running,
+    ) -> (DbResult<Vec<StatementResult>>, Option<Held>) {
+        let Executed { res, held } = execute(self, sql, limits, cancel, cursor_id).await;
+        running.done();
+        drop_if_cancelled(res, held, cancel)
     }
-    // Kênh đóng mà không có lệnh Close (registry bị gỡ): `session` bị thả ở cuối hàm.
+
+    async fn table_rows(
+        &mut self,
+        p: &TableRowsParams,
+        cancel: &CancelSignal,
+        cursor_id: u64,
+        running: &Running,
+    ) -> (DbResult<StatementResult>, Option<Held>) {
+        let (res, held) = table_rows(self, p, cancel, cursor_id).await;
+        running.done();
+        drop_if_cancelled(res, held, cancel)
+    }
+
+    async fn schema_tree(&mut self, cancel: &CancelSignal) -> DbResult<SchemaTreeResult> {
+        schema::schema_tree(self, cancel).await
+    }
+
+    async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
+        schema::list_databases(self, cancel).await
+    }
+
+    /// Đóng `Client` gọn gàng (chờ các `killCursors` ngầm).
+    async fn close(self) {
+        shutdown(self.client).await;
+    }
+}
+
+/// Cờ huỷ bật đúng lúc request vừa xong: bỏ cursor (thả `RawBatchCursor` là crate gửi
+/// `killCursors`) và báo `cancelled`. Gọi SAU `running.done()`.
+fn drop_if_cancelled<T>(
+    res: DbResult<T>,
+    held: Option<Held>,
+    cancel: &CancelSignal,
+) -> (DbResult<T>, Option<Held>) {
+    if held.is_some() && cancel.is_cancelled() {
+        (Err(cancelled()), None)
+    } else {
+        (res, held)
+    }
+}
+
+/// Dòng của collection `p.table` trong database `p.schema`: kiểm collection tồn tại rồi chạy
+/// `{"find": table}` qua đúng đường `execute` (cùng cột `document`, cùng `hold` giữ cursor).
+async fn table_rows(
+    session: &Session,
+    p: &TableRowsParams,
+    cancel: &CancelSignal,
+    cursor_id: u64,
+) -> (DbResult<StatementResult>, Option<Held>) {
+    match schema::collection_exists(&session.client, &p.schema, &p.table, cancel).await {
+        Ok(true) => {}
+        Ok(false) => {
+            return (
+                Err(DbError::new(TABLE_NOT_FOUND, "table does not exist")),
+                None,
+            );
+        }
+        Err(e) => return (Err(e), None),
+    }
+    // Dựng lệnh bằng serde_json để tên được thoát đúng; `$db` đưa lệnh tới database `schema`.
+    let sql = serde_json::json!({ "find": p.table, "$db": p.schema }).to_string();
+    let limits = Limits::new(p.page_size, p.max_page_bytes);
+    let Executed { res, held } = execute(session, &sql, limits, cancel, cursor_id).await;
+    // Lấy câu đầu tiên; lỗi của câu đó thành lỗi cả request.
+    let first = res.and_then(|statements| match statements.into_iter().next() {
+        Some(s) => match s.error {
+            Some(err) => Err(err),
+            None => Ok(s),
+        },
+        None => Err(DbError::internal("no statement result")),
+    });
+    (first, held)
 }
 
 /// Kết quả của `execute`.

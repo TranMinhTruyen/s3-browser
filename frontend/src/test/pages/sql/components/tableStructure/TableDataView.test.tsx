@@ -6,7 +6,9 @@ import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import TableDataView from '@/pages/sql/components/tableStructure/TableDataView';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
+import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
+import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
@@ -47,6 +49,18 @@ vi.mock('@/components/display/dataGrid/DataGrid', () => ({
   },
 }));
 
+const mongoView = vi.hoisted(() => ({ props: undefined as undefined | Record<string, any> }));
+vi.mock('@/components/display/mongoView/MongoDocumentView', () => ({
+  default: (props: Record<string, any>) => {
+    mongoView.props = props;
+    return (
+      <button type="button" data-testid="mongo-view" onClick={props.onEndReached}>
+        {props.rows.length}
+      </button>
+    );
+  },
+}));
+
 const useRowsMock = vi.mocked(useTableRows);
 const loadMore = vi.fn();
 const setFetchAllRows = vi.fn();
@@ -74,6 +88,7 @@ const renderView = (database: string | null = null) =>
 beforeEach(() => {
   vi.clearAllMocks();
   state();
+  useDbProfileStore.getState().reset();
 });
 
 describe('TableDataView', () => {
@@ -386,6 +401,151 @@ describe('TableDataView', () => {
       await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
       expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Delete row' })).toBeDisabled();
+    });
+  });
+
+  describe('profile provider', () => {
+    const useProfile = (provider: 'sqlite' | 'mongodb' | 'postgres') =>
+      useDbProfileStore.setState({
+        dbProfiles: toProfileMap(
+          provider === 'sqlite' ? sqliteProfile('p1') : pgProfile('p1', { provider } as Record<string, unknown>)
+        ),
+      });
+
+    it.each(['sqlite', 'postgres'] as const)('keeps the grid and every edit control for %s', provider => {
+      useProfile(provider);
+      renderView();
+      expect(screen.getByTestId('grid')).toBeInTheDocument();
+      expect(screen.queryByTestId('mongo-view')).not.toBeInTheDocument();
+      for (const name of ['Refresh', 'Add row', 'Delete row', 'Commit', 'Rollback', 'Fit columns to data']) {
+        expect(screen.getByRole('button', { name })).toBeInTheDocument();
+      }
+      expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
+      expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
+    });
+
+    it('keeps the grid when the profile is not loaded', () => {
+      renderView();
+      expect(screen.getByTestId('grid')).toBeInTheDocument();
+    });
+
+    it('shows the Mongo document view with the edit controls, only Fit columns is hidden', () => {
+      useProfile('mongodb');
+      renderView();
+      expect(screen.getByTestId('mongo-view')).toHaveTextContent('1');
+      expect(screen.queryByTestId('grid')).not.toBeInTheDocument();
+      for (const name of ['Refresh', 'Add row', 'Delete row', 'Commit', 'Rollback']) {
+        expect(screen.getByRole('button', { name })).toBeInTheDocument();
+      }
+      expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Fit columns to data' })).not.toBeInTheDocument();
+      expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
+      expect(screen.getByText('Loaded rows: 1')).toBeInTheDocument();
+      expect(screen.getByRole('checkbox')).toBeInTheDocument();
+    });
+
+    describe('MongoDB edits share the pending-change state of SQL tables', () => {
+      const MONGO_ROWS = [['{"a":1}']];
+      const edit = () => mongoView.props?.edit as GridEdit;
+
+      it('counts a document edit, marks the tab dirty and drops the edit on Rollback', () => {
+        useProfile('mongodb');
+        state({ columns: ['doc'], rows: MONGO_ROWS });
+        const { unmount } = renderView();
+        expect(isTableDirty('t1')).toBe(false);
+        expect(screen.getByRole('button', { name: 'Rollback' })).toBeDisabled();
+        act(() => edit().onSetCell(0, 0, '{"a":2}'));
+        expect(screen.getByText('Changed rows: 1')).toBeInTheDocument();
+        expect(edit().edited.get(0)?.get(0)).toBe('{"a":2}');
+        expect(isTableDirty('t1')).toBe(true);
+        fireEvent.click(screen.getByRole('button', { name: 'Rollback' }));
+        expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
+        expect(isTableDirty('t1')).toBe(false);
+        act(() => edit().onSetCell(0, 0, '{"a":3}'));
+        expect(isTableDirty('t1')).toBe(true);
+        unmount();
+        expect(isTableDirty('t1')).toBe(false);
+      });
+
+      it('onSetDocs writes the documents of several rows into column 0 in one update', () => {
+        useProfile('mongodb');
+        state({ columns: ['doc'], rows: [['{"a":1}'], ['{"a":2}'], ['{"a":3}']] });
+        renderView();
+        const onSetDocs = mongoView.props?.onSetDocs as (values: ReadonlyMap<number, string | null>) => void;
+        act(() =>
+          onSetDocs(
+            new Map<number, string | null>([
+              [0, '{"a":10}'],
+              [2, null],
+            ])
+          )
+        );
+        expect(edit().edited.get(0)?.get(0)).toBe('{"a":10}');
+        expect(edit().edited.get(2)?.get(0)).toBeNull();
+        expect(edit().edited.has(1)).toBe(false);
+        expect(screen.getByText('Changed rows: 2')).toBeInTheDocument();
+        expect(isTableDirty('t1')).toBe(true);
+
+        // Về lại document gốc xoá thay đổi của hàng đó.
+        act(() => onSetDocs(new Map([[0, '{"a":1}']])));
+        expect(edit().edited.has(0)).toBe(false);
+        expect(screen.getByText('Changed rows: 1')).toBeInTheDocument();
+      });
+
+      it('keeps the same onSetDocs while the rows do not change', () => {
+        useProfile('mongodb');
+        state({ columns: ['doc'], rows: MONGO_ROWS });
+        const { rerender } = renderView();
+        const first = mongoView.props?.onSetDocs;
+        rerender(<TableDataView tabId="t1" profileId="p1" database={null} schema="main" table="users" />);
+        expect(mongoView.props?.onSetDocs).toBe(first);
+      });
+
+      it('Add row adds a new document, Delete row deletes the selected one, Commit stays locked', () => {
+        useProfile('mongodb');
+        state({ columns: ['doc'], rows: MONGO_ROWS });
+        renderView();
+        fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
+        expect(edit().newRows).toHaveLength(1);
+        act(() => edit().onSelectionChange([1]));
+        fireEvent.click(screen.getByRole('button', { name: 'Delete row' }));
+        expect(edit().deleted.has(0)).toBe(true);
+        expect(screen.getByText('Changed rows: 2')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
+      });
+
+      it('Refresh with a pending edit asks C000014 and, on yes, drops it and reloads', async () => {
+        confirmShow.mockResolvedValue(true);
+        useProfile('mongodb');
+        state({ columns: ['doc'], rows: MONGO_ROWS });
+        renderView();
+        act(() => edit().onSetCell(0, 0, '{"a":2}'));
+        fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+        await waitFor(() =>
+          expect(confirmShow).toHaveBeenCalledWith({
+            type: 'warning',
+            confirmCode: 'C000014',
+            params: { table: 'users' },
+          })
+        );
+        await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+        expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
+      });
+    });
+
+    it('gives the MongoDB view the NULL text, Copy labels, edit and paging state, and loads the next page at its end', () => {
+      useProfile('mongodb');
+      state({ loadingMore: true });
+      renderView();
+      expect(mongoView.props).toMatchObject({
+        nullText: 'NULL',
+        copyLabels: { copy: 'Copy', copyWithHeaders: 'Copy with column names' },
+        hasMore: true,
+        loading: true,
+      });
+      expect(mongoView.props?.edit).toMatchObject({ newRows: [], labels: { rowNew: 'New row' } });
+      fireEvent.click(screen.getByTestId('mongo-view'));
+      expect(loadMore).toHaveBeenCalledTimes(1);
     });
   });
 });

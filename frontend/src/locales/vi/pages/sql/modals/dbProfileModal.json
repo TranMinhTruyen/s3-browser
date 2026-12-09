@@ -12,6 +12,7 @@
       "port": "Cổng",
       "database": "Cơ sở dữ liệu",
       "username": "Tên người dùng",
+      "usernameOptional": "Tên người dùng (tùy chọn)",
       "password": "Mật khẩu (không bắt buộc)",
       "sslMode": "Chế độ SSL",
       "filePath": "Đường dẫn tệp cơ sở dữ liệu",
@@ -23,6 +24,8 @@
       "disconnectToEdit": "Hãy ngắt kết nối để sửa đường dẫn tệp, chế độ chỉ đọc và loại cơ sở dữ liệu.",
       "keepPassword": "Để trống để giữ mật khẩu đã lưu.",
       "database": "Cơ sở dữ liệu dùng để đăng nhập, được mở khi kết nối. Để trống để dùng {{database}}.",
+      "databaseMongo": "Cơ sở dữ liệu được mở khi kết nối. Để trống để dùng admin. Đăng nhập luôn dùng cơ sở dữ liệu admin.",
+      "databaseRedis": "Số thứ tự cơ sở dữ liệu được mở khi kết nối (0–65535). Để trống để dùng 0.",
       "caFile": "Để trống để dùng kho chứng chỉ của Windows."
     },
     "sslMode": {
@@ -45,7 +48,9 @@
       "mysql": "MySQL",
       "mariadb": "MariaDB",
       "sqlserver": "SQL Server",
-      "sqlite": "SQLite"
+      "sqlite": "SQLite",
+      "mongodb": "MongoDB",
+      "redis": "Redis"
     }
   },
   "toast": {
