@@ -58,5 +58,26 @@
     "rowNew": "Новая строка",
     "rowEdited": "Изменённая строка",
     "rowDeleted": "Строка к удалению"
+  },
+  "mongo": {
+    "view": {
+      "label": "Вид",
+      "grid": "Таблица",
+      "tree": "Дерево",
+      "json": "JSON"
+    },
+    "documentSummary": "(Документ) полей: {{count}}",
+    "arraySummary": "(Массив) элементов: {{count}}",
+    "expand": "Развернуть",
+    "collapse": "Свернуть",
+    "invalidValue": "«{{value}}» не является допустимым значением типа {{type}}.",
+    "addField": "Добавить поле",
+    "deleteField": "Удалить поле",
+    "fieldName": "Имя поля",
+    "fieldValue": "Значение",
+    "fieldType": "Тип",
+    "cancel": "Отмена",
+    "invalidFieldName": "Имя поля не должно быть пустым или начинаться с «$».",
+    "fieldExists": "Поле «{{name}}» уже существует."
   }
 }

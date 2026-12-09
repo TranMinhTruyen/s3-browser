@@ -1,0 +1,42 @@
+/* Bổ sung cho DataGrid.module.css: nút mở rộng cột Document/Array ở tiêu đề và trong ô. Kích thước dùng rem. */
+.headerContent {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 100%;
+  min-width: 0;
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-style: italic;
+  color: var(--mantine-color-dimmed);
+}
+
+.cellText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Nút trong ô chỉ hiện khi hover hàng, hàng đang chọn hoặc nút được focus; ẩn/hiện bằng CSS nên hover không re-render. */
+.cellToggle {
+  flex: 0 0 auto;
+  visibility: hidden;
+}
+
+.hoverRow:hover .cellToggle,
+.cellToggle[data-active="true"],
+.cellToggle:focus-visible {
+  visibility: visible;
+}

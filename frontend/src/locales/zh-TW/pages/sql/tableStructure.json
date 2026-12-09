@@ -58,5 +58,26 @@
     "rowNew": "新列",
     "rowEdited": "已編輯的列",
     "rowDeleted": "待刪除的列"
+  },
+  "mongo": {
+    "view": {
+      "label": "檢視",
+      "grid": "表格",
+      "tree": "樹狀",
+      "json": "JSON"
+    },
+    "documentSummary": "(文件) {{count}} 個欄位",
+    "arraySummary": "(陣列) {{count}} 項",
+    "expand": "展開",
+    "collapse": "收合",
+    "invalidValue": "「{{value}}」不是有效的 {{type}} 值。",
+    "addField": "新增欄位",
+    "deleteField": "刪除欄位",
+    "fieldName": "欄位名稱",
+    "fieldValue": "值",
+    "fieldType": "類型",
+    "cancel": "取消",
+    "invalidFieldName": "欄位名稱不可為空，也不可以 \"$\" 開頭。",
+    "fieldExists": "欄位「{{name}}」已存在。"
   }
 }

@@ -1022,7 +1022,7 @@ async fn list_databases_caps_an_absurd_server_count() {
 }
 
 #[tokio::test]
-async fn list_databases_when_cancelled_is_an_error_not_the_fallback() {
+async fn list_databases_cancelled_before_running_is_rejected() {
     let fake = Fake::start(|cmd| {
         cmd[0]
             .eq_ignore_ascii_case("CONFIG")

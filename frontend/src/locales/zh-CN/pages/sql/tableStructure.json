@@ -58,5 +58,26 @@
     "rowNew": "新行",
     "rowEdited": "已编辑的行",
     "rowDeleted": "待删除的行"
+  },
+  "mongo": {
+    "view": {
+      "label": "视图",
+      "grid": "表格",
+      "tree": "树",
+      "json": "JSON"
+    },
+    "documentSummary": "(文档) {{count}} 个字段",
+    "arraySummary": "(数组) {{count}} 项",
+    "expand": "展开",
+    "collapse": "收起",
+    "invalidValue": "\"{{value}}\" 不是有效的 {{type}} 值。",
+    "addField": "添加字段",
+    "deleteField": "删除字段",
+    "fieldName": "字段名",
+    "fieldValue": "值",
+    "fieldType": "类型",
+    "cancel": "取消",
+    "invalidFieldName": "字段名不能为空，也不能以 \"$\" 开头。",
+    "fieldExists": "字段 \"{{name}}\" 已存在。"
   }
 }

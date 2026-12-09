@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import Button from '@/components/buttons/Button';
 import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
 import { type GridEdit, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
-import JsonDocumentList from '@/components/display/jsonList/JsonDocumentList';
+import MongoDocumentView from '@/components/display/mongoView/MongoDocumentView';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import { useTableEdits } from '@/pages/sql/hooks/useTableEdits';
@@ -24,14 +24,15 @@ type TableDataViewProps = {
 /**
  * Các hàng của bảng trong grid có thể chỉnh sửa; tải trang tiếp theo khi cuộn gần cuối. Thay đổi, hàng mới
  * và hàng bị xóa vẫn ở trạng thái chờ (Rollback loại bỏ chúng); Commit bị tắt cho đến khi backend hỗ trợ ghi dữ liệu.
+ * Collection MongoDB dùng `MongoDocumentView` (Grid/Tree/JSON) với cùng trạng thái sửa, mỗi document là một "hàng" một cột.
  */
 function TableDataView({ tabId, profileId, database, schema, table }: TableDataViewProps) {
   const { t, i18n } = useTranslation('tableStructure');
-  // Collection MongoDB chỉ đọc: danh sách JSON, không có nút sửa/commit.
+  // Collection MongoDB: document hiện ở Grid/Tree/JSON, sửa dùng chung trạng thái chờ với bảng SQL.
   const isMongo = useDbProfileStore(s => s.dbProfiles[profileId]?.provider === 'mongodb');
   const { columns, rows, hasMore, loading, loadingMore, fetchAll, loadMore, setFetchAllRows, refresh, resetKey } =
     useTableRows(tabId, profileId, database, schema, table);
-  const { edits, changedCount, addRow, setCell, setCells, toggleDeleteRows, rollback } = useTableEdits(
+  const { edits, changedCount, addRow, setCell, setCells, setCellValues, toggleDeleteRows, rollback } = useTableEdits(
     rows,
     columns,
     resetKey
@@ -76,6 +77,12 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
     [edits, labels, setCell, setCells, toggleDeleteRows]
   );
 
+  // Document Mongo nằm ở cột 0 của mỗi hàng.
+  const onSetDocs = useCallback(
+    (values: ReadonlyMap<number, string | null>) => setCellValues(values, 0),
+    [setCellValues]
+  );
+
   const fetchAllId = useId();
   const fetchAllDisabled = !fetchAll && (!hasMore || loadingMore);
 
@@ -111,45 +118,43 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
         <Button size="xs" color="gray" leftSection={<RefreshCw size="1rem" />} onClick={onClickRefresh}>
           {t('edit.refresh')}
         </Button>
+        <Button size="xs" leftSection={<Plus size="1rem" />} onClick={addRow}>
+          {t('edit.addRow')}
+        </Button>
+        <Button
+          size="xs"
+          color="red"
+          leftSection={restore ? <RotateCcw size="1rem" /> : <Trash2 size="1rem" />}
+          disabled={selectedRows.length === 0}
+          onClick={onClickDelete}
+        >
+          {restore ? t('edit.restoreRow') : t('edit.deleteRow')}
+        </Button>
+        {/* The span receives the hover: a disabled button sends no mouse events to the tooltip. */}
+        <Tooltip label={t('edit.commitUnsupported')} openDelay={300}>
+          <span style={{ display: 'inline-flex' }}>
+            <Button size="xs" leftSection={<Check size="1rem" />} disabled>
+              {t('edit.commit')}
+            </Button>
+          </span>
+        </Tooltip>
+        <Button size="xs" color="gray" leftSection={<Undo2 size="1rem" />} disabled={!dirty} onClick={rollback}>
+          {t('edit.rollback')}
+        </Button>
         {isMongo ? null : (
-          <>
-            <Button size="xs" leftSection={<Plus size="1rem" />} onClick={addRow}>
-              {t('edit.addRow')}
-            </Button>
-            <Button
-              size="xs"
-              color="red"
-              leftSection={restore ? <RotateCcw size="1rem" /> : <Trash2 size="1rem" />}
-              disabled={selectedRows.length === 0}
-              onClick={onClickDelete}
-            >
-              {restore ? t('edit.restoreRow') : t('edit.deleteRow')}
-            </Button>
-            {/* The span receives the hover: a disabled button sends no mouse events to the tooltip. */}
-            <Tooltip label={t('edit.commitUnsupported')} openDelay={300}>
-              <span style={{ display: 'inline-flex' }}>
-                <Button size="xs" leftSection={<Check size="1rem" />} disabled>
-                  {t('edit.commit')}
-                </Button>
-              </span>
-            </Tooltip>
-            <Button size="xs" color="gray" leftSection={<Undo2 size="1rem" />} disabled={!dirty} onClick={rollback}>
-              {t('edit.rollback')}
-            </Button>
-            <Button
-              size="xs"
-              color="gray"
-              leftSection={<ChevronsLeftRight size="1rem" />}
-              disabled={columns.length === 0 || rows.length === 0}
-              onClick={onClickFitColumns}
-            >
-              {t('edit.fitColumns')}
-            </Button>
-            <Text size="xs" c="dimmed" ml="0.25rem">
-              {t('edit.changedRows', { total: changedCount })}
-            </Text>
-          </>
+          <Button
+            size="xs"
+            color="gray"
+            leftSection={<ChevronsLeftRight size="1rem" />}
+            disabled={columns.length === 0 || rows.length === 0}
+            onClick={onClickFitColumns}
+          >
+            {t('edit.fitColumns')}
+          </Button>
         )}
+        <Text size="xs" c="dimmed" ml="0.25rem">
+          {t('edit.changedRows', { total: changedCount })}
+        </Text>
         {/* Rows already loaded stay in the grid; the checkbox is only live while there is more to read or a read runs. */}
         <Group gap="0.5rem" ml="auto" pr="0.5rem" wrap="nowrap">
           <Text size="xs" c="dimmed">
@@ -179,12 +184,15 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
       </Group>
       <div style={{ flex: 1, minHeight: 0 }}>
         {isMongo ? (
-          <JsonDocumentList
+          <MongoDocumentView
             rows={rows}
             nullText={t('nullValue')}
+            copyLabels={copyLabels}
             hasMore={hasMore}
             loading={loadingMore}
             onEndReached={loadMore}
+            edit={edit}
+            onSetDocs={onSetDocs}
           />
         ) : (
           <DataGrid

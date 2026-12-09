@@ -62,7 +62,7 @@ mongo! {
         let c = s.conn();
         ok(&call("listDatabases", json!({"connId": c.id})));
         ok(&call("listDatabases", json!({"connId": c.id})));
-        assert_eq!(c.doc(&cmd("ping", json!(1), json!({}), Some("admin")))["ok"], 1.0);
+        assert_eq!(c.doc(&cmd("ping", json!(1), json!({}), Some("admin")))["ok"], json!({"$numberDouble": "1.0"}));
     }
 
     // ---- schemaTree ----
@@ -132,7 +132,7 @@ mongo! {
             for row in rows.as_array().unwrap() {
                 assert_eq!(row.as_array().unwrap().len(), 1, "một cột");
                 let doc = parse_cell(&row[0]);
-                assert!(seen.insert(doc["_id"].as_i64().unwrap()), "trùng document");
+                assert!(seen.insert(int_of(&doc["_id"])), "trùng document");
             }
         };
         take(&st["rows"]);
@@ -235,6 +235,6 @@ mongo! {
         assert_eq!(c.docs(&cmd("find", json!("c"), json!({}), Some(&db))).len(), 3);
         let r = c.exec(&cmd("insert", json!("c"), json!({"documents": [{"_id": 99}]}), Some(&db)));
         assert_eq!(ok(&r)["statements"][0]["rowsAffected"], 1);
-        assert_eq!(c.doc(&cmd("ping", json!(1), json!({}), Some("admin")))["ok"], 1.0);
+        assert_eq!(c.doc(&cmd("ping", json!(1), json!({}), Some("admin")))["ok"], json!({"$numberDouble": "1.0"}));
     }
 }

@@ -58,5 +58,26 @@
     "rowNew": "New row",
     "rowEdited": "Edited row",
     "rowDeleted": "Row to delete"
+  },
+  "mongo": {
+    "view": {
+      "label": "View",
+      "grid": "Grid",
+      "tree": "Tree",
+      "json": "JSON"
+    },
+    "documentSummary": "(Document) {{count}} Fields",
+    "arraySummary": "(Array) {{count}} Items",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "invalidValue": "\"{{value}}\" is not a valid {{type}} value.",
+    "addField": "Add field",
+    "deleteField": "Delete field",
+    "fieldName": "Field name",
+    "fieldValue": "Value",
+    "fieldType": "Type",
+    "cancel": "Cancel",
+    "invalidFieldName": "Field name must not be empty or start with \"$\".",
+    "fieldExists": "Field \"{{name}}\" already exists."
   }
 }

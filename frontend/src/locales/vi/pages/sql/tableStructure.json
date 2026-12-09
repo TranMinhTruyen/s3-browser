@@ -58,5 +58,26 @@
     "rowNew": "Dòng mới",
     "rowEdited": "Dòng đã sửa",
     "rowDeleted": "Dòng sẽ xoá"
+  },
+  "mongo": {
+    "view": {
+      "label": "Chế độ xem",
+      "grid": "Lưới",
+      "tree": "Cây",
+      "json": "JSON"
+    },
+    "documentSummary": "(Document) {{count}} trường",
+    "arraySummary": "(Mảng) {{count}} phần tử",
+    "expand": "Mở rộng",
+    "collapse": "Thu gọn",
+    "invalidValue": "\"{{value}}\" không phải giá trị {{type}} hợp lệ.",
+    "addField": "Thêm trường",
+    "deleteField": "Xoá trường",
+    "fieldName": "Tên trường",
+    "fieldValue": "Giá trị",
+    "fieldType": "Kiểu",
+    "cancel": "Huỷ",
+    "invalidFieldName": "Tên trường không được để trống hoặc bắt đầu bằng \"$\".",
+    "fieldExists": "Trường \"{{name}}\" đã tồn tại."
   }
 }

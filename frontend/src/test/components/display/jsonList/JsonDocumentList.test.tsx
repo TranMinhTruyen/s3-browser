@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import JsonDocumentList from '@/components/display/jsonList/JsonDocumentList';
+import { makeGridEdit } from '@/test/_helpers/dataGrid';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const mocks = vi.hoisted(() => ({
@@ -139,6 +140,110 @@ describe('JsonDocumentList', () => {
     it('does not fail without a handler', () => {
       renderWithProviders(<JsonDocumentList rows={docs(5)} nullText="NULL" hasMore />);
       expect(screen.getAllByRole('textbox')).toHaveLength(5);
+    });
+  });
+
+  describe('canonical Extended JSON', () => {
+    it('prints canonical numbers as bare numbers and keeps NaN in its tag', () => {
+      renderWithProviders(
+        <JsonDocumentList
+          rows={[['{"i":{"$numberInt":"5"},"l":{"$numberLong":"9007199254740993"},"n":{"$numberDouble":"NaN"}}']]}
+          nullText="NULL"
+        />
+      );
+      expect(box(0).value).toBe('{\n  "i": 5,\n  "l": 9007199254740993,\n  "n": {\n    "$numberDouble": "NaN"\n  }\n}');
+    });
+  });
+
+  describe('edit state (display only)', () => {
+    const edit = (extra = {}) => makeGridEdit(extra);
+    const rowEl = (i: number) => document.querySelector<HTMLElement>(`[data-index="${i}"]`) as HTMLElement;
+
+    it('shows new documents first, with {} for a NULL one, numbered and marked new', () => {
+      renderWithProviders(
+        <JsonDocumentList rows={docs(1)} nullText="NULL" edit={edit({ newRows: [[null], ['{"x":1}']] })} />
+      );
+      expect(screen.getAllByRole('textbox')).toHaveLength(3);
+      expect(box(0).value).toBe('{}');
+      expect(box(1).value).toBe('{\n  "x": 1\n}');
+      expect(box(2).value).toBe('{\n  "n": 0\n}');
+      expect(rowEl(0)).toHaveAttribute('data-state', 'new');
+      expect(screen.getByText('1')).toHaveAttribute('title', 'New row');
+      expect(screen.getByText('3')).not.toHaveAttribute('title');
+      expect(rowEl(2)).not.toHaveAttribute('data-state');
+    });
+
+    it('shows the edited text of an edited document and marks it edited', () => {
+      renderWithProviders(
+        <JsonDocumentList
+          rows={docs(2)}
+          nullText="NULL"
+          edit={edit({ edited: new Map([[1, new Map([[0, '{"n":99}']])]]) })}
+        />
+      );
+      expect(box(0).value).toBe('{\n  "n": 0\n}');
+      expect(box(1).value).toBe('{\n  "n": 99\n}');
+      expect(rowEl(1)).toHaveAttribute('data-state', 'edited');
+      expect(screen.getByText('2')).toHaveAttribute('title', 'Edited row');
+      expect(rowEl(0)).not.toHaveAttribute('data-state');
+    });
+
+    it('dims a deleted document, which wins over an edit, and keeps every box read only', () => {
+      renderWithProviders(
+        <JsonDocumentList
+          rows={docs(2)}
+          nullText="NULL"
+          edit={edit({ deleted: new Set([0]), edited: new Map([[0, new Map([[0, '{"n":5}']])]]) })}
+        />
+      );
+      expect(rowEl(0)).toHaveAttribute('data-state', 'deleted');
+      expect(rowEl(0)).toHaveStyle({ opacity: '0.5' });
+      expect(screen.getByText('1')).toHaveAttribute('title', 'Row to delete');
+      expect(rowEl(1).style.opacity).toBe('');
+      expect(box(0)).toHaveAttribute('readonly');
+      expect(box(1)).toHaveAttribute('readonly');
+    });
+
+    it('keeps the original text when the edited cell is missing, and shows NULL for a missing row', () => {
+      renderWithProviders(
+        <JsonDocumentList
+          rows={[['{"a":1}'], [null]]}
+          nullText="(null)"
+          edit={edit({ edited: new Map([[0, new Map([[3, 'zzz']])]]) })}
+        />
+      );
+      expect(box(0).value).toBe('{\n  "a": 1\n}');
+      expect(box(1).value).toBe('(null)');
+      expect(rowEl(0)).toHaveAttribute('data-state', 'edited');
+    });
+
+    it('asks for more by counting only the loaded rows', () => {
+      const onEndReached = vi.fn();
+      renderWithProviders(
+        <JsonDocumentList
+          rows={docs(30)}
+          nullText="NULL"
+          hasMore
+          onEndReached={onEndReached}
+          edit={edit({ newRows: [[null], [null], [null]] })}
+        />
+      );
+      expect(onEndReached).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask while new rows fill the visible part and the loaded rows are far away', () => {
+      mocks.visible = 4;
+      const onEndReached = vi.fn();
+      renderWithProviders(
+        <JsonDocumentList
+          rows={docs(100)}
+          nullText="NULL"
+          hasMore
+          onEndReached={onEndReached}
+          edit={edit({ newRows: [[null], [null], [null]] })}
+        />
+      );
+      expect(onEndReached).not.toHaveBeenCalled();
     });
   });
 });

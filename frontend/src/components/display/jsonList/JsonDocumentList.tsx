@@ -2,7 +2,10 @@ import { Text } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+import gridClasses from '@/components/display/dataGrid/DataGrid.module.css';
+import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
 import classes from '@/components/display/jsonList/JsonDocumentList.module.css';
+import { formatRelaxed } from '@/components/display/mongoView/mongoValue';
 import FieldInput from '@/components/inputs/FieldInput';
 
 // Chiều cao hàng ước lượng ở cỡ giao diện trung bình (px); hàng được đo lại nên chỉ là giá trị đầu.
@@ -12,27 +15,26 @@ const MAX_ROWS = 15;
 /** Bắt đầu tải khi hàng cuối đang hiển thị còn cách cuối danh sách đã tải khoảng này. */
 const END_THRESHOLD = 20;
 
-/** JSON thụt lề 2 khoảng trắng; giá trị không phải JSON hợp lệ giữ nguyên chuỗi gốc. */
-const formatJson = (raw: string): string => {
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
-  } catch {
-    return raw;
-  }
-};
-
 type JsonRowProps = {
   index: number;
   raw: string | null;
   nullText: string;
+  /** Trạng thái sửa của document (chỉ hiện, không sửa ở đây) cùng nhãn của nó. */
+  state?: 'New' | 'Edited' | 'Deleted';
+  stateLabel?: string;
 };
 
 /** Một document: số thứ tự và khung JSON chỉ đọc. Chỉ hàng đang mount mới format. */
-const JsonRow = memo(function JsonRow({ index, raw, nullText }: JsonRowProps) {
-  const value = useMemo(() => (raw === null ? nullText : formatJson(raw)), [raw, nullText]);
+const JsonRow = memo(function JsonRow({ index, raw, nullText, state, stateLabel }: JsonRowProps) {
+  const value = useMemo(() => (raw === null ? nullText : formatRelaxed(raw)), [raw, nullText]);
   return (
     <>
-      <Text size="xs" c="dimmed" className={classes.gutter}>
+      <Text
+        size="xs"
+        c="dimmed"
+        title={stateLabel}
+        className={state ? `${classes.gutter} ${gridClasses[`index${state}`]}` : classes.gutter}
+      >
         {index + 1}
       </Text>
       <FieldInput
@@ -60,18 +62,29 @@ type JsonDocumentListProps = {
   loading?: boolean;
   /** Được gọi một lần cho mỗi `rows.length` khi sắp đến cuối; hàm phải ổn định. */
   onEndReached?: () => void;
+  /** Hàng mới/đã sửa/đã xoá của tab Data: chỉ để hiện. */
+  edit?: Pick<GridEdit, 'newRows' | 'edited' | 'deleted' | 'labels'>;
 };
 
 /** Danh sách document MongoDB: mỗi document một khung JSON thụt lề, virtualize với chiều cao động. */
-function JsonDocumentList({ rows, nullText, hasMore = false, loading = false, onEndReached }: JsonDocumentListProps) {
+function JsonDocumentList({
+  rows,
+  nullText,
+  hasMore = false,
+  loading = false,
+  onEndReached,
+  edit,
+}: JsonDocumentListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const requestedAt = useRef(-1);
   const scale = useUiScale();
+  const newRows = edit?.newRows;
+  const newCount = newRows?.length ?? 0;
 
   // React Compiler đang tắt nên quy tắc lint chỉ dành cho compiler này không áp dụng.
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
-    count: rows.length,
+    count: newCount + rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => Math.round(ESTIMATED_ROW_PX * scale),
     getItemKey: index => index,
@@ -84,26 +97,47 @@ function JsonDocumentList({ rows, nullText, hasMore = false, loading = false, on
 
   // Trang tải về có thể ít hàng hơn page size nên chỉ xác định "sắp đến cuối" dựa trên những hàng đã tải.
   useEffect(() => {
-    if (!hasMore || loading || lastIndex < rows.length - END_THRESHOLD) return;
+    if (!hasMore || loading || lastIndex - newCount < rows.length - END_THRESHOLD) return;
     if (requestedAt.current === rows.length) return;
     requestedAt.current = rows.length;
     onEndReached?.();
-  }, [hasMore, loading, lastIndex, rows.length, onEndReached]);
+  }, [hasMore, loading, lastIndex, newCount, rows.length, onEndReached]);
 
   return (
     <div ref={scrollRef} className={classes.root}>
       <div className={classes.canvas} style={{ height: virtualizer.getTotalSize() }}>
-        {items.map(item => (
-          <div
-            key={item.key}
-            ref={virtualizer.measureElement}
-            data-index={item.index}
-            className={classes.row}
-            style={{ transform: `translateY(${item.start}px)` }}
-          >
-            <JsonRow index={item.index} raw={rows[item.index]?.[0] ?? null} nullText={nullText} />
-          </div>
-        ))}
+        {items.map(item => {
+          const loaded = item.index - newCount;
+          const isNew = loaded < 0;
+          const state = isNew
+            ? 'New'
+            : edit?.deleted.has(loaded)
+              ? 'Deleted'
+              : edit?.edited.has(loaded)
+                ? 'Edited'
+                : undefined;
+          const raw = isNew
+            ? (newRows?.[item.index][0] ?? '{}')
+            : (edit?.edited.get(loaded)?.get(0) ?? rows[loaded]?.[0] ?? null);
+          return (
+            <div
+              key={item.key}
+              ref={virtualizer.measureElement}
+              data-index={item.index}
+              data-state={state?.toLowerCase()}
+              className={classes.row}
+              style={{ transform: `translateY(${item.start}px)`, opacity: state === 'Deleted' ? 0.5 : undefined }}
+            >
+              <JsonRow
+                index={item.index}
+                raw={raw}
+                nullText={nullText}
+                state={state}
+                stateLabel={state ? edit?.labels[`row${state}`] : undefined}
+              />
+            </div>
+          );
+        })}
       </div>
     </div>
   );

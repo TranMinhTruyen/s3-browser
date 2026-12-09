@@ -5,7 +5,7 @@ import { type ChangeEvent, memo, useCallback, useId, useMemo, useRef, useState }
 import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
-import JsonDocumentList from '@/components/display/jsonList/JsonDocumentList';
+import MongoDocumentView from '@/components/display/mongoView/MongoDocumentView';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import SqlMessageList from '@/pages/sql/components/sqlResult/SqlMessageList';
 import { canLoadMore } from '@/pages/sql/hooks/useSqlRunner';
@@ -16,7 +16,7 @@ const NOOP_FETCH_ALL_CHANGE = () => {};
 
 type ResultGridProps = {
   statement: StatementResult;
-  /** MongoDB trả document nên hiện danh sách JSON thay cho grid. */
+  /** MongoDB trả document nên hiện Grid/Tree/JSON của document (chỉ xem) thay cho grid SQL. */
   provider: Provider | null;
   /** Chỉ câu lệnh cuối của một lượt chạy có con trỏ nên chỉ câu đó mới tải thêm hàng được. */
   loadingMore: boolean;
@@ -105,9 +105,10 @@ const ResultGrid = memo(function ResultGrid({
       <Divider />
       <div style={{ flex: 1, minHeight: 0 }}>
         {isMongo ? (
-          <JsonDocumentList
+          <MongoDocumentView
             rows={statement.rows}
             nullText={t('result.nullValue')}
+            copyLabels={copyLabels}
             hasMore={hasMore}
             loading={loadingMore}
             onEndReached={onLoadMore}

@@ -6,7 +6,7 @@ import SqlResultPanel from '@/pages/sql/components/sqlResult/SqlResultPanel';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 import { statement } from '@/test/_helpers/sqlStatement';
 
-const jsonList = vi.hoisted(() => ({ calls: [] as Record<string, any>[] }));
+const mongoView = vi.hoisted(() => ({ calls: [] as Record<string, any>[] }));
 const grid = vi.hoisted(() => ({ calls: [] as Record<string, any>[], mounts: 0, unmounts: 0, fits: [] as string[] }));
 
 vi.mock('@/components/display/dataGrid/DataGrid', () => ({
@@ -28,11 +28,11 @@ vi.mock('@/components/display/dataGrid/DataGrid', () => ({
     );
   },
 }));
-vi.mock('@/components/display/jsonList/JsonDocumentList', () => ({
+vi.mock('@/components/display/mongoView/MongoDocumentView', () => ({
   default: (props: Record<string, any>) => {
-    jsonList.calls.push(props);
+    mongoView.calls.push(props);
     return (
-      <button type="button" data-testid="json-list" onClick={props.onEndReached}>
+      <button type="button" data-testid="mongo-view" onClick={props.onEndReached}>
         {props.rows.length}
       </button>
     );
@@ -219,11 +219,11 @@ describe('SqlResultPanel', () => {
   describe('MongoDB result', () => {
     const mongo = (extra = {}) => select(0, { rows: [['{"a":1}'], ['{"a":2}']], ...extra });
 
-    it('lists the documents instead of the grid and hides Fit columns', () => {
+    it('shows the Mongo document view instead of the grid and hides Fit columns', () => {
       grid.calls.length = 0;
-      jsonList.calls.length = 0;
+      mongoView.calls.length = 0;
       renderWithProviders(<SqlResultPanel {...base} provider="mongodb" statements={[mongo()]} />);
-      expect(shown('json-list')).toHaveTextContent('2');
+      expect(shown('mongo-view')).toHaveTextContent('2');
       expect(screen.queryByTestId('grid')).not.toBeInTheDocument();
       expect(grid.calls).toHaveLength(0);
       expect(screen.queryByRole('button', { name: 'Fit columns to data' })).not.toBeInTheDocument();
@@ -232,8 +232,8 @@ describe('SqlResultPanel', () => {
       expect(screen.getByRole('checkbox')).toBeInTheDocument();
     });
 
-    it('gives the list the NULL text, paging state and the load-more handler', async () => {
-      jsonList.calls.length = 0;
+    it('gives the view the NULL text, Copy labels, paging state and the load-more handler, without edit', async () => {
+      mongoView.calls.length = 0;
       const onLoadMore = vi.fn();
       renderWithProviders(
         <SqlResultPanel
@@ -243,18 +243,26 @@ describe('SqlResultPanel', () => {
           statements={[mongo({ cursorId: 9, done: false })]}
         />
       );
-      expect(jsonList.calls.at(-1)).toMatchObject({ nullText: 'NULL', hasMore: true, loading: false });
-      await userEvent.click(shown('json-list'));
+      expect(mongoView.calls.at(-1)).toMatchObject({
+        nullText: 'NULL',
+        copyLabels: { copy: 'Copy', copyWithHeaders: 'Copy with column names' },
+        hasMore: true,
+        loading: false,
+      });
+      expect(mongoView.calls.at(-1)?.edit).toBeUndefined();
+      await userEvent.click(shown('mongo-view'));
       expect(onLoadMore).toHaveBeenCalledTimes(1);
     });
 
     it.each([
       ['postgres', 'postgres' as const],
+      ['redis', 'redis' as const],
       ['no provider', null],
     ])('keeps the grid with Fit columns for %s', (_n, provider) => {
       renderWithProviders(<SqlResultPanel {...base} provider={provider} statements={[select(0)]} />);
       expect(shown('grid')).toBeInTheDocument();
-      expect(screen.queryByTestId('json-list')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('mongo-view')).not.toBeInTheDocument();
+      expect(document.querySelector('[data-mongo-view]')).toBeNull();
       expect(screen.getAllByRole('button', { name: 'Fit columns to data' }).length).toBeGreaterThan(0);
     });
   });
