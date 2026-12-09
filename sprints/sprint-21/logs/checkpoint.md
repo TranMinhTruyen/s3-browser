@@ -1,12 +1,12 @@
 # Checkpoint sprint-21
 - Cập nhật: 2026-12-08
 - Giai đoạn: B4
-- Branch đang làm: SP-21/mongo_redis_connect (đã tách từ e15a61e)
-- Bước hiện tại: PR #67 đã merge (squash 2350d56, 2026-12-09) gồm cả R10, sửa cỡ chữ JSON theo cỡ giao diện, docs đồng bộ, luật agent song song, sprint docs + memory; chờ tách branch 3b.
+- Branch đang làm: SP-21/sql_connect_modal
+- Bước hiện tại: sửa UI XONG — e91c9c1 đã push vào PR #68; DỪNG chờ người dùng merge, chưa tách branch 4
 - Mở (thấp): Q10, Q11 trong 030 (không chặn)
 - Mở (thấp): spec Playwright VF-MRC-14..21 chỉ chạy 1 cỡ, plan ghi 3 cỡ; scenario.md bảng trạng thái lệch (Q25)
 - Mở (thấp): đường nhập Mongo đổi số âm nhỏ (-7) thành Int64, số dương nhỏ thành Int32 (có từ trước N15); xét khi làm N7 branch 4
-- Bước tiếp theo: 5a git-flow tách SP-21/sql_connect_modal từ origin/SP-21/release (3b, R8: B7, F16-F18). Plan chưa có mục "Thứ tự chạy" nên chạy tuần tự, trừ khi planner bổ sung nhóm song song.
+- Bước tiếp theo: react-tester, planner (case verify footer trong khung), verifier, code-reviewer vòng 1, git-flow commit chọn lọc + push vào #68
 - Câu hỏi đang chờ: không
 - 2026-12-09 Q43: git-flow commit R10 bị classifier chặn -> người dùng chọn gọi lại và tự duyệt quyền; sprint docs + memory đi SP-21/sprint_docs theo luật
 - 2026-12-09 Q42=A: thêm setCellValues vào useTableEdits.ts (nới cấm sửa của plan R10), TableDataView truyền onSetDocs; DataGrid/GridEdit/change set không đổi
@@ -18,6 +18,8 @@
 - Việc chuyển sprint sau (sprint-22): nút Import profile (FileUp) ở SqlHeaderButtonGroup và Export trong menu chuột phải profile SQL.
 
 ## Quyết định đã chốt
+- 2026-12-09 Q44=1: người dùng tự gỡ staged file thừa, git-flow chỉ add 2 file DbProfileModal.tsx và test.
+- 2026-12-09 Q44 (poll session chính sau PR #68): giữ viewport 1920x1080 ở frontend/playwright.config.ts (người dùng đổi), commit cùng sprint docs hoặc branch sau. Q45=A: orchestrator ghi pitfalls.md [frontend][sql] "reload trang khi backend còn kết nối DB thì FE không biết isConnected (loadDbProfiles không lấy trạng thái)" ở lần chạy kế tiếp.
 - 2026-12-09 R10 plan (planner: N15, F19-F22, RG-N15/F19/F22, VF-MRC-05..07 viết lại + 14..18; sửa F9/N7 branch 4): Q36=A chỉ sửa ô lá; Q37=A chế độ xem riêng từng tab; Q38=A hợp khoá đã tải; Q39=C nút mở rộng ở CẢ tiêu đề cột và trong ô (khác đề xuất); Q40=A giữ kiểu BSON; Q41=B THÊM nút "+" thêm field và xoá field (khác đề xuất). Người dùng DUYỆT plan R10, làm trong branch 3 (PR #67 lớn, plan > ngân sách: chấp nhận).
 - 2026-12-08 R10 (sau investigation-5.md): Q32=A branch 3 làm 3 chế độ xem + trạng thái sửa (ô, thêm/xoá, rollback, đánh dấu thay đổi), Commit khoá, branch 4 làm lệnh commit + nối; Q33=A Rust phát canonical EJSON ($numberInt/$numberLong...) cho Mongo, FE hiển thị gọn ở JSON; Q34=A Array mở rộng thành cột tags.0, tags.1..., Tree "(Array) N items"; Q35=A component lưới Mongo riêng, không sửa DataGrid SQL.
 - 2026-12-08 R10 (người dùng, yêu cầu mới, có ảnh Navicat): dữ liệu MongoDB có 3 chế độ xem Grid + Tree + JSON (nút chuyển góc dưới phải), mặc định Grid; Grid: field là document lồng có nút mở rộng -> thêm cột con (vd _id.productId) cho cả cột, bấm lại thu gọn, mở từng cấp; tab Data: Grid và Tree SỬA ĐƯỢC giống Navicat, JSON chỉ xem; kết quả tab SQL: chỉ xem. Q31: làm trong branch 3 SP-21/mongo_redis_connect TRƯỚC khi merge PR #67 (PR #67 sẽ thêm commit). Ranh giới với table_data_commit (Q4 Mongo Commit) chờ planner làm rõ.
@@ -45,9 +47,12 @@
 |---|---|---|---|---|---|---|---|
 | SP-21/known_issues_low | ĐÃ MERGE | N RT B GT F FT V R C P | rust=812aca787f79 go=ffa4108470ee fe=ad3a3d4fdd48 | 2/3 ĐẠT | code-reviewer:016, verifier:015 | ef20987 | #65 merged |
 | SP-21/mysql_mssql_connect | ĐÃ MERGE | N RT B GT F FT V R C P | - | 3/3 ĐẠT | code-reviewer:019 | 5543b32 | #66 merged |
-| SP-21/mongo_redis_connect | XONG | N RT B GT F FT V R C P, R10 xong | - | 4/3 ĐẠT | verifier:029 ĐẠT | 2350d56 | #67 MERGED |
+| SP-21/mongo_redis_connect | ĐÃ MERGE | N RT B GT F FT V R C P, R10 xong | - | 4/3 ĐẠT | verifier:029 ĐẠT | 2350d56 | #67 MERGED |
+| SP-21/sql_connect_modal | XONG | B GT F FT V R C P | rust=e69de29bb2d1 go=4216548a7958 fe=8918f6f8c6ad | 1/3 ĐẠT | verifier:007, code-reviewer:008 | ec7473e, e91c9c1 | #68 |
 
 ## Việc mở
+- Sửa UI (người dùng): DbProfileModal.tsx Modal.Body overflow auto + maxHeight dùng MODAL_CHROME_HEIGHT như ConnectModal, mọi mode; KHÔNG commit: frontend/playwright.config.ts, .claude/**, docs/conventions/testing.md, ảnh verify branch cũ.
+- Review 008 Q1 (low): frontend/playwright.config.ts viewport 1280x800 -> 1920x1080 do ai đó đổi ngoài plan (14:29, giữa verifier 005 và 006); KHÔNG đưa vào commit branch, chờ người dùng quyết giữ/trả. Q2 (ngắt dòng comment DbProfileModal.tsx), B1 (race huỷ hẹp): ghi báo cáo.
 - Verifier 018 N-01 (low, flaky): lần đầu VF-MRC-11 "database is locked" (nghi tab/app còn sót từ lần verifier bị dừng), chạy lại PASS; sẽ hết khi N14 WAL. N-02 báo nhầm: spec sửa lần cuối 10:39 (planner V-01/V-02), không đổi trong lúc chạy.
 - Low T3 (log 019): đổi tên test rust/tests/unit/drivers/redis/actor.rs:1025 thành list_databases_cancelled_before_running_is_rejected (rust-tester), không chặn. Có sẵn: assert t0.elapsed() < 2s ở rust/tests/mysql.rs:550 flaky khi máy tải nặng.
 - Branch 4 table_data_commit: trước khi tách, gọi planner (1) ghi Q29/Q30 vào bảng Q, (2) viết bù case verify Commit R2 (N5-F9) ở verify/table_data_commit/ (mới có VF-TDC-01), (3) cân nhắc plan 36,6 KB > 20 KB. Người dùng duyệt plan N14 khi bắt đầu branch 4. Planner dùng sed -i sửa spec (lệch vai trò Bash chỉ đọc), đã báo người dùng.

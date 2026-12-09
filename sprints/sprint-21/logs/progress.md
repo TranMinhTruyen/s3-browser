@@ -55,4 +55,26 @@
 | 2026-12-09 | SP-21/mongo_redis_connect | R10 | git-flow | 031-git-flow.md | DỪNG: git add bị auto-mode classifier từ chối, chưa commit/push; sprint docs + memory theo luật đi SP-21/sprint_docs, không vào branch feature |
 | 2026-12-09 | SP-21/mongo_redis_connect | R10 | git-flow | 032-git-flow.md | XONG: commit 4054e8a (37 file frontend/, rust/), push vào PR #67; body PR chưa thêm R10 (gh pr edit ngoài quyền git-flow) |
 | 2026-12-09 | SP-21/mongo_redis_connect | 5c | người dùng | - | merge PR #67 (squash 2350d56) gồm R10, sửa cỡ chữ JSON, docs, luật song song, sprint docs; tiếp: 3b sql_connect_modal |
+| 2026-12-09 | SP-21/sql_connect_modal | 5a | git-flow | - | XONG: tách từ origin/SP-21/release 48d6d05; thiếu verify/sql_connect_modal/ -> gọi planner viết bù |
+| 2026-12-09 | SP-21/sql_connect_modal | - | planner | - | SẴN SÀNG: viết bù verify/sql_connect_modal/ (VF-SCM-01..07, M1-M2) |
+| 2026-12-09 | SP-21/sql_connect_modal | 6-7 | go-backend | 001-go-backend.md | XONG B7; bindings THÀNH CÔNG; lint 0 issue |
+| 2026-12-09 | SP-21/sql_connect_modal | 7b | go-tester | 002-go-tester.md | XONG: 31 test PASS (không -race, thiếu cgo), file tạm đã xoá |
+| 2026-12-09 | SP-21/sql_connect_modal | 8 | react-frontend | 003-react-frontend.md | XONG F16-F18; verify --only fe --skip-tests PASS |
+| 2026-12-09 | SP-21/sql_connect_modal | 8b | react-tester | 004-react-tester.md | XONG (chạy lại sau khi bị cắt do giới hạn API): 344 test PASS, coverage >=95% |
+| 2026-12-09 | SP-21/sql_connect_modal | 9 | verifier | 005-verifier.md | s3b-check ĐẠT; Playwright VF-SCM-04 KHÔNG ĐẠT (spec sai: backend còn kết nối từ 03) -> planner sửa spec |
+| 2026-12-09 | SP-21/sql_connect_modal | 11 | planner | - | SẴN SÀNG: sửa spec VF-SCM-03 (disconnect cuối case) + 04; verifier chạy lại Playwright |
+| 2026-12-09 | SP-21/sql_connect_modal | 9 | verifier | 006-verifier.md | s3b-check ĐẠT; Playwright VF-SCM-04 chỉ lỗi bước dọn cuối (2 confirm: spec sai) -> planner sửa lần 2 |
+| 2026-12-09 | SP-21/sql_connect_modal | 11 | planner | - | SẴN SÀNG: sửa lần 2 spec (openMenu waitFor, disconnect trước deleteProfile); verifier chạy lại cả chuỗi |
+| 2026-12-09 | SP-21/sql_connect_modal | 9 | verifier | 007-verifier.md | ĐẠT: s3b-check (trích 006) PASS, Playwright VF-SCM-01..07 ĐẠT, M1-M2 MANUAL |
+| 2026-12-09 | SP-21/sql_connect_modal | 10 | code-reviewer | 008-code-reviewer.md | ĐẠT vòng 1: 4 low (Q1 viewport playwright.config.ts 1280x800->1920x1080 không rõ nguồn, không commit; C1, Q2, B1 bỏ qua) |
+| 2026-12-09 | SP-21/sql_connect_modal | 5c | git-flow | - | XONG: commit ec7473e (23 file, +979/-58), PR #68 ready vào SP-21/release; playwright.config.ts không commit |
+| 2026-12-09 | SP-21/sql_connect_modal | sửa | người dùng | - | Lỗi UI: modal Connect cuộn cả modal (footer ra ngoài). Làm vòng sửa: Modal.Body overflow+maxHeight như ConnectModal; commit thêm vào PR #68 |
+| 2026-12-09 | SP-21/sql_connect_modal | sửa | react-frontend | 009-react-frontend.md | XONG: Modal.Body overflow auto + maxHeight dùng MODAL_CHROME_HEIGHT, footer ngoài body |
+| 2026-12-09 | SP-21/sql_connect_modal | sửa | react-tester | 010-react-tester.md | XONG: 96 test DbProfileModal PASS, coverage 100% |
+| 2026-12-09 | SP-21/sql_connect_modal | sửa | planner | - | SẴN SÀNG: thêm VF-SCM-08 (khung 1280x500, footer trong khung, chỉ body cuộn) |
+| 2026-12-09 | SP-21/sql_connect_modal | sửa | verifier | 011-verifier.md | ĐẠT: s3b-check PASS, Playwright VF-SCM-01..08 ĐẠT (M1-M2 MANUAL) |
+| 2026-12-09 | SP-21/sql_connect_modal | sửa | code-reviewer | 012-code-reviewer.md | ĐẠT vòng 2: low Q3 (hằng BODY_MAX_HEIGHT trùng MfaCodeModal), Q2 chưa sửa |
+| 2026-12-09 | SP-21/sql_connect_modal | sửa | git-flow | - | DỪNG: index đã staged sẵn nhiều file ngoài phạm vi (playwright.config.ts, testing.md, qa-tester.md, sprints/**); chưa commit, chờ người dùng |
+| 2026-12-09 | SP-21/sql_connect_modal | sửa | người dùng | - | Q44=1: tự gỡ staged, index trống; git-flow commit đúng 2 file DbProfileModal(.test).tsx rồi push vào PR #68 |
+| 2026-12-09 | SP-21/sql_connect_modal | sửa | git-flow | - | XONG: commit e91c9c1 (2 file, +31/-1), push vào PR #68; subject rút còn 69 ký tự (luật 72) |
 <!-- end -->

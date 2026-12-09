@@ -1,5 +1,6 @@
 import {
   ConnectDb,
+  ConnectDbWithInput,
   CreateDbProfile,
   DeleteDbProfileById,
   DisconnectDb,
@@ -23,6 +24,7 @@ import { pgProfile, sqliteProfile } from '@/test/_helpers/dbProfiles';
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   ConnectDb: vi.fn(),
+  ConnectDbWithInput: vi.fn(),
   CreateDbProfile: vi.fn(),
   DeleteDbProfileById: vi.fn(),
   DisconnectDb: vi.fn(),
@@ -403,6 +405,111 @@ describe('dbProfileStore', () => {
       expect(store().busy).toEqual({ s1: true });
       release(true);
       await first;
+    });
+  });
+
+  describe('connectWithInput', () => {
+    const input = (id = '', extra: Record<string, unknown> = {}) =>
+      ({
+        profile: { id, name: 'N', color: '#fff', provider: 'postgres', config: {}, ...extra },
+        savePassword: false,
+      }) as never;
+    const pgOutput = (id: string, hasSecret: boolean) => output(id, { provider: 'postgres', config: {}, hasSecret });
+
+    it('adds the new profile returned by Go as connected when the id is empty', async () => {
+      callIPCMock.mockResolvedValue(pgOutput('new-1', true) as never);
+      const arg = input();
+
+      expect(await store().connectWithInput(arg)).toBe(true);
+
+      expect(callIPCMock).toHaveBeenCalledWith(ConnectDbWithInput, [arg], { signal: undefined });
+      expect(store().dbProfiles['new-1']).toMatchObject({ id: 'new-1', isConnected: true, hasSecret: true });
+      expect(store().busy).toEqual({});
+    });
+
+    it('does not change the store when the backend returns null', async () => {
+      seed(profile('a'));
+      callIPCMock.mockResolvedValue(null);
+
+      expect(await store().connectWithInput(input())).toBe(false);
+
+      expect(Object.keys(store().dbProfiles)).toEqual(['a']);
+    });
+
+    it('updates an existing profile and sets hasSecret from the body', async () => {
+      seed(profile('a', { hasSecret: false }));
+      callIPCMock.mockResolvedValue(pgOutput('a', true) as never);
+
+      expect(await store().connectWithInput(input('a'))).toBe(true);
+
+      expect(store().dbProfiles.a).toMatchObject({ isConnected: true, hasSecret: true });
+    });
+
+    it('marks the profile busy while running and clears it afterwards', async () => {
+      seed(profile('a'));
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+
+      const pending = store().connectWithInput(input('a'));
+      expect(store().busy).toEqual({ a: true });
+      release(pgOutput('a', false));
+      await pending;
+
+      expect(store().busy).toEqual({});
+    });
+
+    it('returns false without calling the backend when the profile id is busy', async () => {
+      seed(profile('a'));
+      useDbProfileStore.setState({ busy: { a: true } });
+
+      expect(await store().connectWithInput(input('a'))).toBe(false);
+
+      expect(callIPCMock).not.toHaveBeenCalled();
+    });
+
+    it('does not take the busy lock when the id is empty', async () => {
+      useDbProfileStore.setState({ busy: { a: true } });
+      callIPCMock.mockResolvedValue(pgOutput('n', false) as never);
+
+      expect(await store().connectWithInput(input(''))).toBe(true);
+      expect(store().busy).toEqual({ a: true });
+    });
+
+    it('reloads the profiles and returns false when the signal is aborted, without touching the profile', async () => {
+      const controller = new AbortController();
+      callIPCMock.mockImplementation((async (fn: unknown) => {
+        if (fn === ConnectDbWithInput) {
+          controller.abort();
+          return pgOutput('late', false);
+        }
+        return { dbProfiles: [pgOutput('late', false)] };
+      }) as never);
+
+      expect(await store().connectWithInput(input(), controller.signal)).toBe(false);
+
+      expect(callIPCMock).toHaveBeenCalledWith(ConnectDbWithInput, expect.anything(), { signal: controller.signal });
+      await vi.waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(GetAllDbProfile, [], expect.anything()));
+      expect(store().dbProfiles.late?.isConnected).not.toBe(true);
+    });
+
+    it('clears the busy mark and rethrows when the IPC call throws', async () => {
+      seed(profile('a'));
+      callIPCMock.mockRejectedValue(new Error('boom'));
+      await expect(store().connectWithInput(input('a'))).rejects.toThrow('boom');
+      expect(store().busy).toEqual({});
+    });
+
+    it('blocks connectDbProfile of the same id while running', async () => {
+      seed(profile('a'));
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+      const pending = store().connectWithInput(input('a'));
+
+      expect(await store().connectDbProfile('a')).toBe(false);
+
+      release(pgOutput('a', false));
+      await pending;
+      expect(callIPCMock).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -1,7 +1,13 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChooseAuthFile } from '@wails/S3Browser/internal/handlers/buckethandler';
-import { ChooseDbFile, CreateDbProfile, UpdateDbProfileById } from '@wails/S3Browser/internal/handlers/dbhandler';
+import {
+  ChooseDbFile,
+  ConnectDbWithInput,
+  CreateDbProfile,
+  TestDbConnection,
+  UpdateDbProfileById,
+} from '@wails/S3Browser/internal/handlers/dbhandler';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
@@ -19,10 +25,12 @@ vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ ChooseAuthF
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   ChooseDbFile: vi.fn(),
   ConnectDb: vi.fn(),
+  ConnectDbWithInput: vi.fn(),
   CreateDbProfile: vi.fn(),
   DeleteDbProfileById: vi.fn(),
   DisconnectDb: vi.fn(),
   GetAllDbProfile: vi.fn(),
+  TestDbConnection: vi.fn(),
   UpdateDbProfileById: vi.fn(),
 }));
 
@@ -130,6 +138,8 @@ describe('DbProfileModal', () => {
         'Cancel',
         'Create profile',
       ]);
+      expect(screen.queryByRole('checkbox', { name: 'Save password' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Test connection' })).not.toBeInTheDocument();
     });
 
     it('saves a PostgreSQL profile through CreateDbProfile (password as secret), toasts, stores it and closes', async () => {
@@ -916,6 +926,386 @@ describe('DbProfileModal', () => {
       await open();
       expect(screen.queryByText(hint)).not.toBeInTheDocument();
       expect(typeField()).toBeEnabled();
+    });
+  });
+
+  describe('connect (new connection)', () => {
+    const connectButton = () => screen.getByRole('button', { name: 'Connect' });
+    const testButton = () => screen.getByRole('button', { name: 'Test connection' });
+    const savePassword = () => screen.getByRole('checkbox', { name: 'Save password' });
+    const connectTitle = () => title('Connect to database');
+    const connected = (extra: Record<string, unknown> = {}) => pgOutput({ name: 'Prod DB', ...extra });
+
+    async function openAndFill() {
+      const handle = await open({ mode: 'connect' });
+      await handle.user.clear(nameInput());
+      await handle.user.click(nameInput());
+      await handle.user.paste('  Prod DB ');
+      await fillPostgres(handle.user);
+      await handle.user.click(field(/^Password/));
+      await handle.user.paste('pw');
+      return handle;
+    }
+
+    it('shows the connect title, an unticked Save password, Cancel left and Test connection + Connect right', async () => {
+      await open({ mode: 'connect' });
+
+      expect(connectTitle()).toBeInTheDocument();
+      expect(savePassword()).not.toBeChecked();
+      expect(screen.queryByRole('button', { name: 'Create profile' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Update profile' })).not.toBeInTheDocument();
+      const footer = screen.getByRole('button', { name: 'Cancel' }).parentElement as HTMLElement;
+      expect(Array.from(footer.querySelectorAll('button')).map(b => b.textContent)).toEqual([
+        'Cancel',
+        'Test connection',
+        'Connect',
+      ]);
+      expect(connectButton()).toHaveAttribute('type', 'submit');
+      expect(testButton()).toHaveAttribute('type', 'button');
+      // 3 cỡ giao diện: nhóm nút bên phải không xuống dòng để khỏi tràn ngang modal.
+      const rightGroup = testButton().parentElement as HTMLElement;
+      expect(rightGroup.style.getPropertyValue('--group-wrap')).toBe('nowrap');
+      expect(footer.style.getPropertyValue('--group-wrap')).toBe('nowrap');
+    });
+
+    it('has no Save password box for SQLite and ignores it when switching back and forth', async () => {
+      const { user } = await open({ mode: 'connect' });
+      await pickType(user, 'SQLite');
+
+      await screen.findByLabelText(/^Database file path/);
+      expect(screen.queryByRole('checkbox', { name: 'Save password' })).not.toBeInTheDocument();
+      expect(testButton()).toBeInTheDocument();
+
+      await pickType(user, 'MySQL');
+
+      expect(await screen.findByRole('checkbox', { name: 'Save password' })).not.toBeChecked();
+    });
+
+    it('does not show the keep-password hint', async () => {
+      await open({ mode: 'connect' });
+      expect(screen.queryByText('Leave empty to keep the saved password.')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['unticked', false],
+      ['ticked', true],
+    ])(
+      'Connect sends the form and Save password %s to ConnectDbWithInput, toasts, stores it and closes',
+      async (_n, tick) => {
+        callIPCMock.mockResolvedValue(connected({ hasSecret: tick }) as never);
+        const { user } = await openAndFill();
+        if (tick) await user.click(savePassword());
+
+        await user.click(connectButton());
+
+        await waitFor(() => expect(connectTitle()).not.toBeInTheDocument());
+        expect(callIPCMock).toHaveBeenCalledTimes(1);
+        expect(callIPCMock).toHaveBeenCalledWith(
+          ConnectDbWithInput,
+          [
+            {
+              profile: {
+                id: undefined,
+                name: 'Prod DB',
+                color: expect.any(String),
+                provider: 'postgres',
+                config: {
+                  host: 'db.local',
+                  port: 5432,
+                  database: 'app',
+                  username: 'me',
+                  sslMode: 'prefer',
+                  caFile: '',
+                },
+                secret: 'pw',
+              },
+              savePassword: tick,
+            },
+          ],
+          { signal: expect.any(AbortSignal) }
+        );
+        expect(toast.success).toHaveBeenCalledWith('Connected to Prod DB');
+        expect(useDbProfileStore.getState().dbProfiles['pg-new']).toMatchObject({
+          isConnected: true,
+          hasSecret: tick,
+        });
+        expect(confirmShowMock).not.toHaveBeenCalled();
+      }
+    );
+
+    it('Connect with SQLite sends savePassword=false and only the file path', async () => {
+      callIPCMock.mockResolvedValue(sqliteOutput({ name: 'File' }) as never);
+      const { user } = await open({ mode: 'connect' });
+      await pickType(user, 'SQLite');
+      await user.clear(nameInput());
+      await user.type(nameInput(), 'File');
+      await user.type(await screen.findByLabelText(/^Database file path/), 'C:/data/sample.db');
+
+      await user.click(connectButton());
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Connected to File'));
+      expect(callIPCMock).toHaveBeenCalledWith(
+        ConnectDbWithInput,
+        [
+          {
+            profile: {
+              id: undefined,
+              name: 'File',
+              color: expect.any(String),
+              provider: 'sqlite',
+              config: { filePath: 'C:/data/sample.db', readOnly: false },
+            },
+            savePassword: false,
+          },
+        ],
+        expect.anything()
+      );
+    });
+
+    it('keeps the modal open, with no toast, when the connection fails', async () => {
+      callIPCMock.mockResolvedValue(null);
+      const { user } = await openAndFill();
+
+      await user.click(connectButton());
+
+      await waitFor(() =>
+        expect(callIPCMock).toHaveBeenCalledWith(ConnectDbWithInput, expect.anything(), expect.anything())
+      );
+      await waitFor(() => expect(connectButton()).toBeEnabled());
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(connectTitle()).toBeInTheDocument();
+      expect(saved()).toHaveLength(SEEDED);
+    });
+
+    it.each([
+      ['Connect', () => connectButton()],
+      ['Test connection', () => testButton()],
+    ])('%s rejects the name of another profile (V000013) without calling the backend', async (_n, button) => {
+      const { user } = await openAndFill();
+      await user.clear(nameInput());
+      await user.click(nameInput());
+      await user.paste(' local postgresql ');
+
+      await user.click(button());
+
+      expect(await screen.findByText(/already exists/)).toBeInTheDocument();
+      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Connect', () => connectButton()],
+      ['Test connection', () => testButton()],
+    ])('%s shows the required errors and does not call the backend when the form is empty', async (_n, button) => {
+      const { user } = await open({ mode: 'connect' });
+      await user.clear(nameInput());
+
+      await user.click(button());
+
+      expect(await screen.findAllByText(/is required/)).toHaveLength(3);
+      expect(callIPCMock).not.toHaveBeenCalled();
+    });
+
+    it('Test connection sends the same input to TestDbConnection, toasts and keeps the modal open', async () => {
+      callIPCMock.mockResolvedValue(true as never);
+      const { user } = await openAndFill();
+      await user.click(savePassword());
+
+      await user.click(testButton());
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Connection test succeeded.'));
+      expect(callIPCMock).toHaveBeenCalledTimes(1);
+      expect(callIPCMock).toHaveBeenCalledWith(
+        TestDbConnection,
+        [
+          expect.objectContaining({
+            profile: expect.objectContaining({ id: undefined, name: 'Prod DB', secret: 'pw', provider: 'postgres' }),
+            savePassword: true,
+          }),
+        ],
+        { signal: expect.any(AbortSignal) }
+      );
+      expect(connectTitle()).toBeInTheDocument();
+      expect(saved()).toHaveLength(SEEDED);
+      await waitFor(() => expect(testButton()).toBeEnabled());
+    });
+
+    it('Test connection failure shows no toast and keeps the modal open', async () => {
+      callIPCMock.mockResolvedValue(null);
+      const { user } = await openAndFill();
+
+      await user.click(testButton());
+
+      await waitFor(() =>
+        expect(callIPCMock).toHaveBeenCalledWith(TestDbConnection, expect.anything(), expect.anything())
+      );
+      await waitFor(() => expect(testButton()).toBeEnabled());
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(connectTitle()).toBeInTheDocument();
+    });
+
+    it('Test connection finishing after the modal was closed aborts the call and shows no toast', async () => {
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+      const { user } = await openAndFill();
+
+      await user.click(testButton());
+      await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
+      const signal = (callIPCMock.mock.calls[0][2] as { signal: AbortSignal }).signal;
+      expect(signal.aborted).toBe(false);
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(connectTitle()).not.toBeInTheDocument());
+      expect(signal.aborted).toBe(true);
+      await act(async () => release(true));
+
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('Connect finishing after the modal was closed does not toast', async () => {
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+      const { user } = await openAndFill();
+
+      await user.click(connectButton());
+      await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(connectTitle()).not.toBeInTheDocument());
+      callIPCMock.mockResolvedValue(null);
+      await act(async () => release(connected()));
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(useDbProfileStore.getState().dbProfiles['pg-new']?.isConnected).not.toBe(true);
+    });
+  });
+
+  describe('connect (saved profile without a password)', () => {
+    const profile = pgProfile('mock-pg-local', {
+      name: 'Local PostgreSQL',
+      config: {
+        host: 'localhost',
+        port: 5432,
+        database: 'postgres',
+        username: 'postgres',
+        sslMode: 'verify-ca',
+        caFile: 'C:/ca.pem',
+      },
+    });
+
+    it('locks every field except Password and Save password', async () => {
+      await open({ profile, mode: 'connect' });
+
+      expect(title('Connect to database')).toBeInTheDocument();
+      for (const input of [typeField(), nameInput(), field(/^Profile color/), field(/^Host/), field(/^Port/)]) {
+        expect(input).toBeDisabled();
+      }
+      for (const label of [/^Database(?! type)/, /^Username/, /^SSL mode/, /^CA certificate file/]) {
+        expect(field(label)).toBeDisabled();
+      }
+      expect(screen.getByRole('button', { name: 'Choose file' })).toBeDisabled();
+      expect(field(/^Password/)).toBeEnabled();
+      expect(screen.getByRole('checkbox', { name: 'Save password' })).toBeEnabled();
+      expect(screen.getByRole('checkbox', { name: 'Save password' })).not.toBeChecked();
+      expect(nameInput()).toHaveValue('Local PostgreSQL');
+      expect(field(/^Host/)).toHaveValue('localhost');
+    });
+
+    it('shows no keep-password hint even when the profile has a saved password', async () => {
+      await open({ profile: { ...profile, hasSecret: true }, mode: 'connect' });
+      expect(screen.queryByText('Leave empty to keep the saved password.')).not.toBeInTheDocument();
+    });
+
+    it('connects with the profile id, the typed password and Save password, then toasts and closes', async () => {
+      callIPCMock.mockResolvedValue(
+        pgOutput({ id: 'mock-pg-local', name: 'Local PostgreSQL', config: profile.config }) as never
+      );
+      const { user } = await open({ profile, mode: 'connect' });
+      await user.click(field(/^Password/));
+      await user.paste('pw');
+      await user.click(screen.getByRole('checkbox', { name: 'Save password' }));
+
+      await user.click(screen.getByRole('button', { name: 'Connect' }));
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Connected to Local PostgreSQL'));
+      expect(callIPCMock).toHaveBeenCalledWith(
+        ConnectDbWithInput,
+        [
+          {
+            profile: expect.objectContaining({
+              id: 'mock-pg-local',
+              name: 'Local PostgreSQL',
+              provider: 'postgres',
+              secret: 'pw',
+            }),
+            savePassword: true,
+          },
+        ],
+        expect.anything()
+      );
+      expect(useDbProfileStore.getState().dbProfiles['mock-pg-local']).toMatchObject({
+        isConnected: true,
+        hasSecret: true,
+      });
+      expect(saved()).toHaveLength(SEEDED);
+      await waitFor(() => expect(title('Connect to database')).not.toBeInTheDocument());
+    });
+
+    it('Test connection sends the profile id and typed password', async () => {
+      callIPCMock.mockResolvedValue(true as never);
+      const { user } = await open({ profile, mode: 'connect' });
+      await user.click(field(/^Password/));
+      await user.paste('pw');
+
+      await user.click(screen.getByRole('button', { name: 'Test connection' }));
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Connection test succeeded.'));
+      expect(callIPCMock).toHaveBeenCalledWith(
+        TestDbConnection,
+        [
+          {
+            profile: expect.objectContaining({ id: 'mock-pg-local', secret: 'pw' }),
+            savePassword: false,
+          },
+        ],
+        expect.anything()
+      );
+      expect(title('Connect to database')).toBeInTheDocument();
+    });
+
+    it('does not run a second connect for the same profile while one is in flight', async () => {
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+      useDbProfileStore.setState({ busy: { 'mock-pg-local': true } });
+      const { user } = await open({ profile, mode: 'connect' });
+
+      await user.click(screen.getByRole('button', { name: 'Connect' }));
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled());
+      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(title('Connect to database')).toBeInTheDocument();
+      release(null);
+    });
+  });
+
+  describe('body scroll layout', () => {
+    const MAX_HEIGHT = 'calc(100dvh - 2 * var(--modal-y-offset) - 6.5rem)';
+    const bodyOf = () => nameInput().closest<HTMLElement>('.mantine-Modal-body') as HTMLElement;
+
+    it.each([
+      ['create', undefined, 'Create profile'],
+      ['edit', { profile: stagingPg }, 'Update profile'],
+      ['connect', { mode: 'connect' as const }, 'Connect'],
+    ])('%s: only the body scrolls, capped by the viewport minus the modal chrome', async (_mode, props, action) => {
+      await open(props as Props);
+
+      const body = bodyOf();
+      expect(body).not.toBeNull();
+      expect(body.style.overflow).toBe('auto');
+      expect(body.style.maxHeight).toBe(MAX_HEIGHT);
+      // Header và footer cố định nên nút hành động nằm ngoài vùng cuộn.
+      const button = screen.getByRole('button', { name: action });
+      expect(body).not.toContainElement(button);
+      expect(body.parentElement).toContainElement(button);
     });
   });
 

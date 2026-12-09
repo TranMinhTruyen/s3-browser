@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "Create database profile",
-    "edit": "Edit database profile"
+    "edit": "Edit database profile",
+    "connect": "Connect to database"
   },
   "form": {
     "label": {
@@ -17,7 +18,8 @@
       "sslMode": "SSL mode",
       "filePath": "Database file path",
       "readOnly": "Open read-only",
-      "caFile": "CA certificate file"
+      "caFile": "CA certificate file",
+      "savePassword": "Save password"
     },
     "description": {
       "readOnly": "Changes are rejected, so the file stays untouched.",
@@ -41,7 +43,8 @@
     },
     "button": {
       "create": "Create profile",
-      "edit": "Update profile"
+      "edit": "Update profile",
+      "testConnection": "Test connection"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
@@ -55,6 +58,7 @@
   },
   "toast": {
     "created": "Created profile {{name}}",
-    "updated": "Updated profile {{name}}"
+    "updated": "Updated profile {{name}}",
+    "testSucceeded": "Connection test succeeded."
   }
 }

@@ -140,6 +140,9 @@ không có
 - [ ] Rust: không đổi, không chạy `cargo test`.
 - [ ] Không có message code mới; 4 key i18n R8 đủ 7 ngôn ngữ.
 
+## Verify Playwright
+- Kịch bản: [verify/sql_connect_modal/scenario.md](../verify/sql_connect_modal/scenario.md), spec `verify/sql_connect_modal/verify.spec.mts`; case: VF-SCM-01..08 (auto-ui; VF-SCM-08 khung thấp 1280x500), VF-SCM-M1..M2 (manual); Docker profile: `db` (postgres, cho VF-SCM-02..04).
+
 ## Checklist review
 - [ ] bất biến: mọi nhánh lỗi sau khi `open` thành công (huỷ, `create` lỗi, cập nhật secret lỗi) đều `closeConns(connId)`, không rò kết nối; `closeConns` gọi ngoài `mu`; `attach` là chỗ duy nhất ghi `mains` cho cả `connect` và `connectInput`.
 - [ ] bất biến: không log `openParams`, `Secret`, `Password`; secret chỉ ghi DB app qua `seal` khi `SavePassword` (Q17) và provider mạng; `testInput` không ghi DB app, không đụng `mains`.

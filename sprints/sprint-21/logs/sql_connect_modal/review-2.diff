@@ -1,0 +1,100 @@
+diff --git a/.claude/agents/qa-tester.md b/.claude/agents/qa-tester.md
+index cfbe88f..7564cff 100644
+--- a/.claude/agents/qa-tester.md
++++ b/.claude/agents/qa-tester.md
+@@ -41,7 +41,7 @@ Chỉ `sprints/sprint-NN/testcases.md`, `sprints/sprint-NN/evidence/**` và file
+      - Build một lần: `bun run --cwd frontend e2e:build` (DLL `s3b_db.dll` + `build/bin/S3Browser-server.exe`, tag `server,production,portable`). Lỗi build thì các case `auto-ui` là `BLOCKED` kèm lỗi.
+      - `webServer` của config (`e2e/server.mjs`) tự chép exe + DLL vào `frontend/e2e/.run/app` (dữ liệu trống, không đụng dữ liệu của người dùng), chạy ở cổng `E2E_PORT` (mặc định 8299) và tự dừng app khi chạy xong.
+    - Viết spec evidence `evidence/<branch-slug>/evidence.spec.mts` (chạy lại được, không chứa secret). Bắt buộc đuôi `.spec.mts` (thư mục `sprints/` không phải ESM) và chỉ import từ `../../../../frontend/e2e/fixtures.ts` và `../../../../frontend/e2e/s3.ts`, không import thẳng `@playwright/test` (ngoài `import type`) vì sẽ resolve sai bản:
+-     - `test`, `expect` của `fixtures.ts`: mỗi test mở app với setting mặc định (`DEFAULT_SETTINGS`, ngôn ngữ `en`), viewport 1280x800, và **tự FAIL nếu console có warning/error hoặc pageerror** (đã lọc banner Wails server mode).
++     - `test`, `expect` của `fixtures.ts`: mỗi test mở app với setting mặc định (`DEFAULT_SETTINGS`, ngôn ngữ `en`), viewport 1920x1080 (`frontend/playwright.config.ts`; đổi viewport trong case thì đặt lại 1920x1080 trước ảnh tiếp theo), và **tự FAIL nếu console có warning/error hoặc pageerror** (đã lọc banner Wails server mode).
+      - `t(namespace, key, params, lang)` lấy nhãn UI từ file locale, không hard-code chuỗi; `switchMode(page, 's3'|'sql')`; `hideToasts(page)`; `callBackend(page, handler, method, ...args)` chỉ dùng cho setup/dọn dẹp, không dùng để chứng minh kết quả.
+      - S3: `seedBucket`/`dropBucket`/`s3()` của `s3.ts`, endpoint và credential chỉ đọc từ `E2E_S3_ENDPOINT`, `E2E_S3_ACCESS_KEY`, `E2E_S3_SECRET_KEY`, `E2E_S3_REGION` (bên gọi/người dùng đặt; không đọc secret từ file của `test-env/`). Thiếu biến thì `test.skip` và ghi case là `BLOCKED`.
+      - Mỗi case một `test('<TC-ID> ...')`, `test.describe.configure({ mode: 'serial' })` khi các case phụ thuộc nhau. Tham khảo cách viết ở `frontend/e2e/*.spec.ts`.
+diff --git a/docs/conventions/testing.md b/docs/conventions/testing.md
+index 9f056c4..f7ca064 100644
+--- a/docs/conventions/testing.md
++++ b/docs/conventions/testing.md
+@@ -57,7 +57,7 @@ Lệnh tay chỉ dùng khi **lặp hẹp** (một file test, một package, mộ
+ - **Mọi branch** của sprint có kịch bản verify chạy trên app thật ở server mode, kể cả branch ít chạm UI (khi đó viết case hồi quy luồng chính qua UI đi qua lớp đã đổi). Mỗi branch có **ít nhất 1 case `auto-ui`**.
+ - `planner` viết ở B2, cùng lúc với `plan/<slug>.md`, vào `sprints/sprint-NN/verify/<slug>/`:
+   - `scenario.md`: case ID `VF-<MÃ BRANCH>-NN` (mã viết tắt của slug, ví dụ `mysql_mssql_connect` → `VF-MMC-01`). Mỗi case ghi: yêu cầu/task, điều kiện trước (service Docker nào), các bước, kết quả mong đợi đo được, cách chạy `auto-ui` | `manual` (kèm lý do, chỉ cho phần không làm được ở server mode như hộp thoại native, DPI WebView2). Cuối file có mục "Cách chạy" với đúng từng lệnh, và bảng kết quả (ID, Kết quả, Bằng chứng, Ghi chú) để verifier điền sau mỗi lần chạy, kèm ngày chạy và đường dẫn log; verifier chỉ đổi ba cột đó.
+-  - `verify.spec.mts`: Playwright Test chạy được. Mỗi `test()` đặt tên bắt đầu bằng case ID. Chỉ import runtime qua `../../../../frontend/e2e/fixtures` (thư mục `sprints/` không có `node_modules`; `import type` từ `@playwright/test` thì được). Selector theo role, text qua `t()` với key i18n trong hợp đồng §4.4 của `plan.md`, không dựa vào class CSS. Ảnh bước chính chụp bằng `annotatedShot(page, path, notes)` (`frontend/e2e/annotate.ts`, re-export qua `fixtures`): mỗi note là viền đỏ quanh `target` (Locator) cùng mũi tên và chữ tiếng Việt đánh số bước (ví dụ `1. Chọn ngôn ngữ, rồi nhấp "Apply"`). Lưu vào `verify/<slug>/out/<case-ID>-NN.png` (ảnh `out/*.png` được commit cùng kịch bản làm bằng chứng; phần còn lại của `out/` như report, trace, `results.json` nằm trong `.gitignore`). Không dùng `page.screenshot` trơn cho ảnh bước. Dùng `test.describe.configure({ mode: 'serial' })` khi các case dùng chung trạng thái.
++  - `verify.spec.mts`: Playwright Test chạy được. Mỗi `test()` đặt tên bắt đầu bằng case ID. Chỉ import runtime qua `../../../../frontend/e2e/fixtures` (thư mục `sprints/` không có `node_modules`; `import type` từ `@playwright/test` thì được). Selector theo role, text qua `t()` với key i18n trong hợp đồng §4.4 của `plan.md`, không dựa vào class CSS. Ảnh bước chính chụp bằng `annotatedShot(page, path, notes)` (`frontend/e2e/annotate.ts`, re-export qua `fixtures`): mỗi note là viền đỏ quanh `target` (Locator) cùng mũi tên và chữ tiếng Việt đánh số bước (ví dụ `1. Chọn ngôn ngữ, rồi nhấp "Apply"`). Lưu vào `verify/<slug>/out/<case-ID>-NN.png` (ảnh `out/*.png` được commit cùng kịch bản làm bằng chứng; phần còn lại của `out/` như report, trace, `results.json` nằm trong `.gitignore`). Không dùng `page.screenshot` trơn cho ảnh bước. Ảnh chụp ở viewport **1920x1080** (`use.viewport` trong `frontend/playwright.config.ts`); spec không tự đổi viewport, trừ case cố ý kiểm khung hẹp (`page.setViewportSize`) thì đặt lại `{ width: 1920, height: 1080 }` ngay sau ảnh khung hẹp. Verifier thấy ảnh bước khác 1920x1080 ngoài case khung hẹp thì ghi "agent nên sửa: planner". Dùng `test.describe.configure({ mode: 'serial' })` khi các case dùng chung trạng thái.
+   - DB thật lấy từ `test-env` (profile compose `db`, cổng, user và mật khẩu test trong `test-env/db/db.env`, seed demo). Spec đọc biến môi trường, mặc định lấy giá trị test của repo; không ghi endpoint hay secret thật. Service không kết nối được thì `test.skip(<lý do>)`.
+ - `verifier` chạy ở bước verify của B4, sau `s3b-check verify` (không có trong tool), **chỉ khi `s3b-check` và checklist không còn FAIL** (có FAIL thì ghi BỎ QUA, chạy ở lần verify sau khi đã sửa): bật Docker test-env nếu container cần còn tắt (`docker compose -f test-env/docker-compose.yml --profile <profile> up -d`, chờ healthy), rồi `bun run e2e:build` trong `frontend/`, rồi `E2E_DIR=../sprints/sprint-NN/verify/<slug> node_modules/.bin/playwright test`. Ghi ra file tạm ngoài repo và đọc theo mục "Chạy lệnh và đọc output". Chấm từng case: `ĐẠT`, `KHÔNG ĐẠT`, `BLOCKED` (môi trường, kèm lý do), `MANUAL`.
+ - Case `KHÔNG ĐẠT` là lỗi của branch như dòng FAIL của verifier. Code đúng hợp đồng mà spec sai (selector, bước, giá trị mong đợi) thì ghi "agent nên sửa: planner": đây là vướng mắc giữa sprint, `planner` chỉ sửa đúng case đó. `BLOCKED` báo người dùng, không tính là đạt.
+diff --git a/frontend/playwright.config.ts b/frontend/playwright.config.ts
+index a3ccc81..e7b0e56 100644
+--- a/frontend/playwright.config.ts
++++ b/frontend/playwright.config.ts
+@@ -17,7 +17,7 @@ export default defineConfig({
+   reporter: [['list'], ['html', { outputFolder: './e2e/.run/report', open: 'never' }]],
+   use: {
+     baseURL: `http://localhost:${port}`,
+-    viewport: { width: 1280, height: 800 },
++    viewport: { width: 1920, height: 1080 },
+     locale: 'en-US',
+     trace: 'retain-on-failure',
+     screenshot: 'only-on-failure',
+diff --git a/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx b/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
+index 1cd4a09..f585782 100644
+--- a/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
++++ b/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
+@@ -19,6 +19,7 @@ import SelectInput from '@/components/inputs/SelectInput';
+ import SwitchInput from '@/components/inputs/SwitchInput';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+ import { INFO_BG_COLOR } from '@/components/modals/modalColors';
++import { MODAL_CHROME_HEIGHT } from '@/components/modals/modalLayout';
+ import {
+   CA_FILE_MODES,
+   createDbProfileSchema,
+@@ -183,7 +184,14 @@ export default createMantineModal<DbProfileModalProps, false>(
+ 
+             <Divider />
+ 
+-            <Modal.Body p="1rem">
++            {/* Header và footer cố định, chỉ thân cuộn; không đặt trần px vì chiều cao thay đổi theo provider/mode. */}
++            <Modal.Body
++              p="1rem"
++              style={{
++                overflow: 'auto',
++                maxHeight: `calc(100dvh - 2 * var(--modal-y-offset) - ${MODAL_CHROME_HEIGHT})`,
++              }}
++            >
+               <Paper withBorder p="md">
+                 <Stack gap="sm">
+                   {locked && provider === 'sqlite' && (
+diff --git a/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx b/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx
+index 9f93249..f60faa0 100644
+--- a/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx
++++ b/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx
+@@ -1287,6 +1287,28 @@ describe('DbProfileModal', () => {
+     });
+   });
+ 
++  describe('body scroll layout', () => {
++    const MAX_HEIGHT = 'calc(100dvh - 2 * var(--modal-y-offset) - 6.5rem)';
++    const bodyOf = () => nameInput().closest<HTMLElement>('.mantine-Modal-body') as HTMLElement;
++
++    it.each([
++      ['create', undefined, 'Create profile'],
++      ['edit', { profile: stagingPg }, 'Update profile'],
++      ['connect', { mode: 'connect' as const }, 'Connect'],
++    ])('%s: only the body scrolls, capped by the viewport minus the modal chrome', async (_mode, props, action) => {
++      await open(props as Props);
++
++      const body = bodyOf();
++      expect(body).not.toBeNull();
++      expect(body.style.overflow).toBe('auto');
++      expect(body.style.maxHeight).toBe(MAX_HEIGHT);
++      // Header và footer cố định nên nút hành động nằm ngoài vùng cuộn.
++      const button = screen.getByRole('button', { name: action });
++      expect(body).not.toContainElement(button);
++      expect(body.parentElement).toContainElement(button);
++    });
++  });
++
+   describe('dismiss', () => {
+     it('Cancel closes without saving and resolves false', async () => {
+       const { user, result } = await open();

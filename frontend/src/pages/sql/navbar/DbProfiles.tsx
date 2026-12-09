@@ -90,6 +90,11 @@ function DbProfiles() {
     async (key: string) => {
       const profile = getDbProfileById(key);
       if (!profile || profile.isConnected || useDbProfileStore.getState().busy[key]) return;
+      // Profile mạng chưa lưu mật khẩu: mở modal Connect điền sẵn (modal tự toast khi xong).
+      if (profile.provider !== 'sqlite' && !profile.hasSecret) {
+        void DbProfileModal.show({ profile, mode: 'connect' });
+        return;
+      }
       if (await connectDbProfile(key)) toast.success(t('toast.connected', { name: profile.name }));
     },
     [getDbProfileById, connectDbProfile, t]

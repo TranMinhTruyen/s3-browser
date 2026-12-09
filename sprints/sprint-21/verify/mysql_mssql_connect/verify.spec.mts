@@ -296,13 +296,13 @@ async function setSize(page: Page, size: 'small' | 'medium' | 'large') {
 test.beforeAll(() => mkdirSync(join(OUT, 'data'), { recursive: true }));
 
 test.describe('form loại database (F3, Q14)', () => {
-  test('VF-MMC-01 ô Database type là Select 5 lựa chọn đúng thứ tự, mặc định PostgreSQL 5432', async ({ page }) => {
+  test('VF-MMC-01 ô Database type là Select 7 lựa chọn đúng thứ tự, mặc định PostgreSQL 5432', async ({ page }) => {
     const dialog = await openCreateModal(page);
     const type = comboboxByLabel(dialog, t(MODAL, 'form.label.dbType'));
     await expect(type).toHaveValue(t(MODAL, 'form.dbType.postgresql'));
     await expect(portBox(dialog)).toHaveValue('5432');
     await type.click();
-    const names = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'sqlite'].map(k => t(MODAL, `form.dbType.${k}`));
+    const names = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'sqlite', 'mongodb', 'redis'].map(k => t(MODAL, `form.dbType.${k}`));
     await expect(page.getByRole('option')).toHaveText(names);
     await shot(page, 'VF-MMC-01');
   });
@@ -383,7 +383,7 @@ test.describe('form loại database (F3, Q14)', () => {
       const type = comboboxByLabel(dialog, t(MODAL, 'form.label.dbType'));
       await type.click();
       const listbox = page.getByRole('listbox').filter({ visible: true });
-      await expect(page.getByRole('option')).toHaveCount(5);
+      await expect(page.getByRole('option')).toHaveCount(7);
       const overflow = await dialog.evaluate(el => {
         const body = el.querySelector<HTMLElement>('.mantine-Modal-body') ?? el;
         return body.scrollWidth - body.clientWidth;

@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "Tạo hồ sơ cơ sở dữ liệu",
-    "edit": "Chỉnh sửa hồ sơ cơ sở dữ liệu"
+    "edit": "Chỉnh sửa hồ sơ cơ sở dữ liệu",
+    "connect": "Kết nối tới cơ sở dữ liệu"
   },
   "form": {
     "label": {
@@ -17,7 +18,8 @@
       "sslMode": "Chế độ SSL",
       "filePath": "Đường dẫn tệp cơ sở dữ liệu",
       "readOnly": "Mở ở chế độ chỉ đọc",
-      "caFile": "Tệp chứng chỉ CA"
+      "caFile": "Tệp chứng chỉ CA",
+      "savePassword": "Lưu mật khẩu"
     },
     "description": {
       "readOnly": "Mọi thay đổi bị từ chối nên tệp được giữ nguyên.",
@@ -41,7 +43,8 @@
     },
     "button": {
       "create": "Tạo hồ sơ",
-      "edit": "Cập nhật hồ sơ"
+      "edit": "Cập nhật hồ sơ",
+      "testConnection": "Kiểm tra kết nối"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
@@ -55,6 +58,7 @@
   },
   "toast": {
     "created": "Đã tạo hồ sơ {{name}}",
-    "updated": "Đã cập nhật hồ sơ {{name}}"
+    "updated": "Đã cập nhật hồ sơ {{name}}",
+    "testSucceeded": "Kiểm tra kết nối thành công."
   }
 }

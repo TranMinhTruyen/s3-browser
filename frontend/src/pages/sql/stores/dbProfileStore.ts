@@ -1,12 +1,13 @@
 import {
   ConnectDb,
+  ConnectDbWithInput,
   CreateDbProfile,
   DeleteDbProfileById,
   DisconnectDb,
   GetAllDbProfile,
   UpdateDbProfileById,
 } from '@wails/S3Browser/internal/handlers/dbhandler';
-import type { DbProfileInput, DbProfileOutput } from '@wails/S3Browser/models';
+import type { ConnectDbInput, DbProfileInput, DbProfileOutput } from '@wails/S3Browser/models';
 import { createAppStore } from '@/common/stores/createStore';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 
@@ -71,6 +72,11 @@ interface DbProfileAction {
   setConnected: (key: string, connected: boolean) => void;
   /** Kết nối profile ở backend. Trả về false nếu thất bại hoặc đang bận. */
   connectDbProfile: (key: string) => Promise<boolean>;
+  /**
+   * Kết nối bằng thông tin nhập trong modal Connect; Go tạo profile mới hoặc dùng profile `input.profile.id`.
+   * Trả về false nếu thất bại, bị huỷ hoặc profile đang bận.
+   */
+  connectWithInput: (input: ConnectDbInput, signal?: AbortSignal) => Promise<boolean>;
   /** Ngắt kết nối profile ở backend. Trả về false nếu thất bại hoặc đang bận. */
   disconnectDbProfile: (key: string) => Promise<boolean>;
   reset: () => void;
@@ -199,6 +205,27 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
         get().setConnected(key, true);
         return true;
       }),
+
+    connectWithInput: (input, signal) => {
+      const task = async () => {
+        const output = await callIPC(ConnectDbWithInput, [input], { signal });
+        if (signal?.aborted) {
+          // Huỷ tới sau bước tạo profile của Go thì profile đã nằm trong DB app.
+          void get().loadDbProfiles();
+          return false;
+        }
+        if (!output) return false;
+        set(
+          state => {
+            state.dbProfiles[output.id] = fromOutput(output, true);
+          },
+          undefined,
+          `${SCOPE}/connectWithInput`
+        );
+        return true;
+      };
+      return input.profile.id ? runExclusive(input.profile.id, task) : task();
+    },
 
     disconnectDbProfile: key =>
       runExclusive(key, async () => {

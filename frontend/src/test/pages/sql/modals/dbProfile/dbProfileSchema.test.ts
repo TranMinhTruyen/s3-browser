@@ -8,6 +8,7 @@ import {
   getDefaultDbProfileForm,
   PROVIDERS,
   SSL_MODES,
+  toConnectDbInput,
   toDbProfileInput,
   toFormValues,
 } from '@/pages/sql/modals/dbProfile/dbProfileSchema';
@@ -43,6 +44,7 @@ describe('getDefaultDbProfileForm', () => {
       caFile: '',
       filePath: '',
       readOnly: false,
+      savePassword: false,
     });
   });
 });
@@ -203,6 +205,7 @@ describe('toFormValues', () => {
       caFile: '',
       filePath: '',
       readOnly: false,
+      savePassword: false,
     });
   });
 
@@ -363,5 +366,29 @@ describe('read-only flag', () => {
 
   it('does not affect validation', () => {
     expect(errors(pg({ provider: 'sqlite', filePath: 'C:/a.db', readOnly: true }))).toEqual({});
+  });
+});
+
+describe('toConnectDbInput', () => {
+  it.each([true, false])(
+    'carries savePassword=%s for a network profile and the profile input with the id',
+    savePassword => {
+      const values = pg({ password: 'pw', savePassword });
+      expect(toConnectDbInput(values, 'id9')).toEqual({ profile: toDbProfileInput(values, 'id9'), savePassword });
+      expect(toConnectDbInput(values, 'id9').profile.id).toBe('id9');
+    }
+  );
+
+  it('leaves the profile id undefined when connecting with new data', () => {
+    expect(toConnectDbInput(pg()).profile.id).toBeUndefined();
+  });
+
+  it('forces savePassword=false for SQLite even when the form has it ticked', () => {
+    const values = pg({ provider: 'sqlite', filePath: 'C:/a.db', savePassword: true });
+    expect(toConnectDbInput(values).savePassword).toBe(false);
+  });
+
+  it('does not add a savePassword field to the profile input (RG-F16-02)', () => {
+    expect('savePassword' in toDbProfileInput(pg({ savePassword: true }))).toBe(false);
   });
 });
