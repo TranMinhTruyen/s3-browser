@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "建立資料庫設定檔",
-    "edit": "編輯資料庫設定檔"
+    "edit": "編輯資料庫設定檔",
+    "connect": "連線到資料庫"
   },
   "form": {
     "label": {
@@ -17,7 +18,8 @@
       "sslMode": "SSL 模式",
       "filePath": "資料庫檔案路徑",
       "readOnly": "以唯讀方式開啟",
-      "caFile": "CA 憑證檔案"
+      "caFile": "CA 憑證檔案",
+      "savePassword": "儲存密碼"
     },
     "description": {
       "readOnly": "所有變更都會被拒絕，因此檔案不會被修改。",
@@ -41,7 +43,8 @@
     },
     "button": {
       "create": "建立設定檔",
-      "edit": "更新設定檔"
+      "edit": "更新設定檔",
+      "testConnection": "測試連線"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
@@ -55,6 +58,7 @@
   },
   "toast": {
     "created": "已建立設定檔 {{name}}",
-    "updated": "已更新設定檔 {{name}}"
+    "updated": "已更新設定檔 {{name}}",
+    "testSucceeded": "連線測試成功。"
   }
 }

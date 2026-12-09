@@ -1,4 +1,4 @@
-import type { DbProfileInput } from '@wails/S3Browser/models';
+import type { ConnectDbInput, DbProfileInput } from '@wails/S3Browser/models';
 import z from 'zod';
 import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import type { DbProfile, Provider, SslMode } from '@/pages/sql/stores/dbProfileStore';
@@ -44,6 +44,8 @@ export type DbProfileForm = {
   caFile: string;
   filePath: string;
   readOnly: boolean;
+  /** Chỉ chế độ Connect: lưu mật khẩu cùng profile mới. */
+  savePassword: boolean;
 };
 
 const text = z.string().trim();
@@ -68,6 +70,7 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
       caFile: text,
       filePath: text,
       readOnly: z.boolean(),
+      savePassword: z.boolean(),
     })
     .superRefine((value, ctx) => {
       const fail = (path: keyof DbProfileForm, message: string) =>
@@ -109,6 +112,7 @@ export const getDefaultDbProfileForm = (name: string): DbProfileForm => ({
   caFile: '',
   filePath: '',
   readOnly: false,
+  savePassword: false,
 });
 
 /** Giá trị form của profile đã lưu; mật khẩu không bao giờ được tải nên trường này luôn bắt đầu trống. */
@@ -127,6 +131,7 @@ export const toFormValues = (profile: DbProfile): DbProfileForm => {
     caFile: config.caFile ?? '',
     filePath: config.filePath ?? '',
     readOnly: config.readOnly ?? false,
+    savePassword: false,
   };
 };
 
@@ -148,3 +153,9 @@ export const toDbProfileInput = (values: DbProfileForm, id?: string): DbProfileI
         secret: values.password,
       };
 };
+
+/** Dữ liệu gửi `ConnectDbWithInput`/`TestDbConnection`; SQLite không có mật khẩu để lưu. */
+export const toConnectDbInput = (values: DbProfileForm, id?: string): ConnectDbInput => ({
+  profile: toDbProfileInput(values, id),
+  savePassword: values.provider !== 'sqlite' && values.savePassword,
+});

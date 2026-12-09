@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "データベースプロファイルを作成",
-    "edit": "データベースプロファイルを編集"
+    "edit": "データベースプロファイルを編集",
+    "connect": "データベースに接続"
   },
   "form": {
     "label": {
@@ -17,7 +18,8 @@
       "sslMode": "SSL モード",
       "filePath": "データベースファイルのパス",
       "readOnly": "読み取り専用で開く",
-      "caFile": "CA 証明書ファイル"
+      "caFile": "CA 証明書ファイル",
+      "savePassword": "パスワードを保存"
     },
     "description": {
       "readOnly": "変更は拒否されるため、ファイルは変更されません。",
@@ -41,7 +43,8 @@
     },
     "button": {
       "create": "プロファイルを作成",
-      "edit": "プロファイルを更新"
+      "edit": "プロファイルを更新",
+      "testConnection": "接続テスト"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
@@ -55,6 +58,7 @@
   },
   "toast": {
     "created": "プロファイル {{name}} を作成しました",
-    "updated": "プロファイル {{name}} を更新しました"
+    "updated": "プロファイル {{name}} を更新しました",
+    "testSucceeded": "接続テストに成功しました。"
   }
 }

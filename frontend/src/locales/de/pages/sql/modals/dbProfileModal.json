@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "Datenbankprofil erstellen",
-    "edit": "Datenbankprofil bearbeiten"
+    "edit": "Datenbankprofil bearbeiten",
+    "connect": "Mit Datenbank verbinden"
   },
   "form": {
     "label": {
@@ -17,7 +18,8 @@
       "sslMode": "SSL-Modus",
       "filePath": "Pfad der Datenbankdatei",
       "readOnly": "Schreibgeschützt öffnen",
-      "caFile": "CA-Zertifikatsdatei"
+      "caFile": "CA-Zertifikatsdatei",
+      "savePassword": "Passwort speichern"
     },
     "description": {
       "readOnly": "Änderungen werden abgelehnt, die Datei bleibt unverändert.",
@@ -41,7 +43,8 @@
     },
     "button": {
       "create": "Profil erstellen",
-      "edit": "Profil aktualisieren"
+      "edit": "Profil aktualisieren",
+      "testConnection": "Verbindung testen"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
@@ -55,6 +58,7 @@
   },
   "toast": {
     "created": "Profil {{name}} erstellt",
-    "updated": "Profil {{name}} aktualisiert"
+    "updated": "Profil {{name}} aktualisiert",
+    "testSucceeded": "Verbindungstest erfolgreich."
   }
 }

@@ -197,6 +197,21 @@ func (m *Module) ConnectDb(ctx context.Context, input models.DbProfileRefInput) 
 	return m.connMng.connect(ctx, input.ProfileId)
 }
 
+// ConnectDbWithInput kết nối bằng dữ liệu nhập trong modal Connect (kể cả mật khẩu không lưu). Id rỗng: kết nối được
+// thì tạo hồ sơ mới; Id có: kết nối hồ sơ đã lưu, mật khẩu nhập thay mật khẩu đã lưu. Mật khẩu chỉ được lưu khi
+// SavePassword. Hồ sơ đã kết nối thì không mở thêm.
+func (m *Module) ConnectDbWithInput(
+	ctx context.Context,
+	input models.ConnectDbInput,
+) models.Output[models.DbProfileOutput] {
+	return m.profileMng.connectInput(ctx, input)
+}
+
+// TestDbConnection thử kết nối bằng dữ liệu nhập trong modal Connect rồi đóng ngay; không lưu gì.
+func (m *Module) TestDbConnection(ctx context.Context, input models.ConnectDbInput) models.Output[bool] {
+	return m.profileMng.testInput(ctx, input)
+}
+
 // DisconnectDb đóng kết nối chính, các database đang mở và mọi kết nối tab của hồ sơ.
 func (m *Module) DisconnectDb(input models.DbProfileRefInput) models.Output[bool] {
 	return m.connMng.disconnect(input.ProfileId)

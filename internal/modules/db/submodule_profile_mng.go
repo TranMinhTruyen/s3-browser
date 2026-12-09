@@ -5,6 +5,7 @@ import (
 	"S3Browser/internal/pkg/db/sqlc"
 	"S3Browser/internal/pkg/utils"
 	"S3Browser/models"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -54,6 +55,9 @@ var sslModes = map[string]struct{}{
 
 // errInvalidConfig là nội dung chi tiết của DBE010 khi thiếu trường cấu hình hoặc trường không hợp lệ.
 var errInvalidConfig = errors.New("invalid profile config")
+
+// errLoadProfile là lỗi không tải được hồ sơ đã lưu theo id.
+var errLoadProfile = errors.New("load db profile failed")
 
 // submoduleProfileMng lưu hồ sơ cơ sở dữ liệu trong chế độ SQL; mật khẩu được mã hóa bằng key manager.
 type submoduleProfileMng struct {
@@ -283,6 +287,162 @@ func (m *submoduleProfileMng) delete(input models.DbProfileInput) models.Output[
 		return output.ThrowError(nameMessage(DBE011, input.Name, err.Error()))
 	}
 	m.conns.closeConns(m.conns.removeProfile(input.Id)...)
+
+	output.Body = true
+	return output
+}
+
+// inputParams dựng tham số mở kết nối từ dữ liệu modal Connect. Id rỗng: dùng cấu hình và mật khẩu nhập; Id có: dùng
+// hồ sơ đã lưu, mật khẩu nhập (nếu có) thay mật khẩu đã lưu. Hồ sơ đã lưu được trả kèm.
+func (m *submoduleProfileMng) inputParams(
+	ctx context.Context,
+	in models.ConnectDbInput,
+) (openParams, *sqlc.DbProfile, error) {
+	if in.Profile.Id == "" {
+		cfg, err := validateConfig(in.Profile.Provider, in.Profile.Config)
+		if err != nil {
+			return openParams{}, nil, err
+		}
+		p, err := m.conns.configParams(in.Profile.Provider, cfg)
+		if err != nil {
+			return openParams{}, nil, err
+		}
+		if p.Driver != providerSqlite {
+			p.Password = in.Profile.Secret
+		}
+		return p, nil, nil
+	}
+
+	stored, err := m.q.SelectDbProfileById(ctx, in.Profile.Id)
+	if err != nil {
+		return openParams{}, nil, fmt.Errorf("%w: %w", errLoadProfile, err)
+	}
+	p, err := m.conns.profileParams(stored)
+	if err != nil {
+		return openParams{}, nil, err
+	}
+	if p.Driver != providerSqlite && in.Profile.Secret != "" {
+		p.Password = in.Profile.Secret
+	}
+	return p, &stored, nil
+}
+
+// paramsFail ghi log rồi ánh xạ lỗi dựng tham số mở kết nối thành thông báo. Không log tham số kết nối và mật khẩu.
+func paramsFail[T any](
+	ctx context.Context,
+	logger *slog.Logger,
+	output models.Output[T],
+	in models.ConnectDbInput,
+	err error,
+) models.Output[T] {
+	logCallFailure(ctx, logger, "prepare db connection failed", err,
+		"profileId", in.Profile.Id, "provider", in.Profile.Provider)
+	switch {
+	case isCallCanceled(ctx):
+		return output.ThrowError()
+	case errors.Is(err, errInvalidConfig):
+		return output.ThrowError(nameMessage(DBE010, in.Profile.Name, err.Error()))
+	case errors.Is(err, errUnsupported):
+		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE001, err.Error()))
+	}
+	return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE012, err.Error()))
+}
+
+// connectInput kết nối bằng dữ liệu modal Connect. Hồ sơ mới chỉ được tạo, hồ sơ cũ chỉ được cập nhật mật khẩu sau khi
+// mở kết nối thành công; hồ sơ đã kết nối thì trả về nguyên trạng.
+func (m *submoduleProfileMng) connectInput(
+	ctx context.Context,
+	in models.ConnectDbInput,
+) models.Output[models.DbProfileOutput] {
+	output := models.NewOutput[models.DbProfileOutput]()
+
+	ctx, cancel := withCallContext(ctx, m.app.Context(), metaTimeout)
+	defer cancel()
+
+	p, stored, err := m.inputParams(ctx, in)
+	if err != nil {
+		return paramsFail(ctx, m.logger, output, in, err)
+	}
+	if stored != nil {
+		if _, connected := m.conns.mainOf(stored.ID); connected {
+			return m.saved(output, *stored, stored.Name)
+		}
+	}
+
+	connId, err := m.conns.open(ctx, p)
+	if err != nil {
+		logCallFailure(ctx, m.logger, "open db failed", err, "profileId", in.Profile.Id)
+		return failCall(ctx, output, err, metaTimeout, map[string]any{"path": p.Path})
+	}
+	if isCallCanceled(ctx) { // modal đóng trong lúc mở
+		m.conns.closeConns(connId)
+		return output.ThrowError()
+	}
+
+	if stored == nil {
+		input := in.Profile
+		input.Secret = ""
+		if in.SavePassword {
+			input.Secret = in.Profile.Secret
+		}
+		created := m.create(input)
+		if !created.Result {
+			m.conns.closeConns(connId)
+			return created
+		}
+		m.conns.attach(created.Body.Id, connId, p)
+		return created
+	}
+
+	if in.SavePassword && in.Profile.Secret != "" && stored.Provider != providerSqlite {
+		row, err := m.savePassword(*stored, in.Profile.Secret)
+		if err != nil {
+			m.logger.Error("save db profile password failed", "profileId", stored.ID, "error", err)
+			m.conns.closeConns(connId)
+			return output.ThrowError(nameMessage(DBE010, stored.Name, err.Error()))
+		}
+		stored = &row
+	}
+	m.conns.attach(stored.ID, connId, p)
+	return m.saved(output, *stored, stored.Name)
+}
+
+// savePassword mã hóa rồi lưu mật khẩu mới của hồ sơ đã lưu, giữ nguyên các trường khác.
+func (m *submoduleProfileMng) savePassword(stored sqlc.DbProfile, password string) (sqlc.DbProfile, error) {
+	sealed, err := m.seal(password)
+	if err != nil {
+		return sqlc.DbProfile{}, err
+	}
+	return m.q.UpdateDbProfileById(m.app.Context(), sqlc.UpdateDbProfileByIdParams{
+		ID:       stored.ID,
+		Name:     stored.Name,
+		Color:    stored.Color,
+		Provider: stored.Provider,
+		Config:   stored.Config,
+		Secret:   sealed,
+	})
+}
+
+// testInput thử kết nối bằng dữ liệu modal Connect rồi đóng ngay; không ghi DB ứng dụng, không giữ kết nối.
+func (m *submoduleProfileMng) testInput(ctx context.Context, in models.ConnectDbInput) models.Output[bool] {
+	output := models.NewOutput[bool]()
+
+	ctx, cancel := withCallContext(ctx, m.app.Context(), metaTimeout)
+	defer cancel()
+
+	p, _, err := m.inputParams(ctx, in)
+	if err != nil {
+		return paramsFail(ctx, m.logger, output, in, err)
+	}
+	connId, err := m.conns.open(ctx, p)
+	if err != nil {
+		logCallFailure(ctx, m.logger, "test db connection failed", err, "profileId", in.Profile.Id)
+		return failCall(ctx, output, err, metaTimeout, map[string]any{"path": p.Path})
+	}
+	m.conns.closeConns(connId)
+	if isCallCanceled(ctx) {
+		return output.ThrowError()
+	}
 
 	output.Body = true
 	return output

@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "创建数据库配置文件",
-    "edit": "编辑数据库配置文件"
+    "edit": "编辑数据库配置文件",
+    "connect": "连接到数据库"
   },
   "form": {
     "label": {
@@ -17,7 +18,8 @@
       "sslMode": "SSL 模式",
       "filePath": "数据库文件路径",
       "readOnly": "以只读方式打开",
-      "caFile": "CA 证书文件"
+      "caFile": "CA 证书文件",
+      "savePassword": "保存密码"
     },
     "description": {
       "readOnly": "所有更改都会被拒绝，因此文件不会被修改。",
@@ -41,7 +43,8 @@
     },
     "button": {
       "create": "创建配置文件",
-      "edit": "更新配置文件"
+      "edit": "更新配置文件",
+      "testConnection": "测试连接"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
@@ -55,6 +58,7 @@
   },
   "toast": {
     "created": "已创建配置文件 {{name}}",
-    "updated": "已更新配置文件 {{name}}"
+    "updated": "已更新配置文件 {{name}}",
+    "testSucceeded": "连接测试成功。"
   }
 }

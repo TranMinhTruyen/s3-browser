@@ -50,6 +50,19 @@ func (h *DbHandler) ConnectDb(ctx context.Context, input models.DbProfileRefInpu
 	return h.db.ConnectDb(ctx, input)
 }
 
+// ConnectDbWithInput kết nối bằng dữ liệu nhập trong modal Connect.
+func (h *DbHandler) ConnectDbWithInput(
+	ctx context.Context,
+	input models.ConnectDbInput,
+) models.Output[models.DbProfileOutput] {
+	return h.db.ConnectDbWithInput(ctx, input)
+}
+
+// TestDbConnection thử kết nối bằng dữ liệu nhập trong modal Connect.
+func (h *DbHandler) TestDbConnection(ctx context.Context, input models.ConnectDbInput) models.Output[bool] {
+	return h.db.TestDbConnection(ctx, input)
+}
+
 // DisconnectDb đóng mọi kết nối của một hồ sơ.
 func (h *DbHandler) DisconnectDb(input models.DbProfileRefInput) models.Output[bool] {
 	return h.db.DisconnectDb(input)

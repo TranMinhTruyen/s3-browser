@@ -123,24 +123,33 @@ func (m *submoduleConnMng) profileParams(profile sqlc.DbProfile) (openParams, er
 	if err != nil {
 		return openParams{}, err
 	}
-	switch profile.Provider {
+	p, err := m.configParams(profile.Provider, cfg)
+	if err != nil {
+		return openParams{}, err
+	}
+	if profile.Provider != providerSqlite && profile.Secret.Valid && profile.Secret.String != "" {
+		if p.Password, err = m.km.Decrypt(profile.Secret.String); err != nil {
+			return openParams{}, err
+		}
+	}
+	return p, nil
+}
+
+// configParams dựng tham số mở kết nối từ cấu hình, chưa có mật khẩu.
+func (m *submoduleConnMng) configParams(provider string, cfg models.DbProfileConfig) (openParams, error) {
+	switch provider {
 	case providerSqlite:
 		return openParams{Driver: providerSqlite, Path: cfg.FilePath, ReadOnly: cfg.ReadOnly}, nil
 	case providerPostgres, providerMysql, providerMariadb, providerSqlserver, providerMongodb, providerRedis:
 		p := openParams{
-			Driver: profile.Provider, Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
+			Driver: provider, Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
 			Tls: &tlsParams{Mode: cfg.SslMode, CaFile: cfg.CaFile},
 		}
 		if p.Database == "" {
-			p.Database = defaultDatabases[profile.Provider]
+			p.Database = defaultDatabases[provider]
 		}
 		if p.Tls.Mode == "" {
 			p.Tls.Mode = defaultSslMode
-		}
-		if profile.Secret.Valid && profile.Secret.String != "" {
-			if p.Password, err = m.km.Decrypt(profile.Secret.String); err != nil {
-				return openParams{}, err
-			}
 		}
 		return p, nil
 	}
@@ -221,6 +230,14 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
 		return failCall(ctx, output, err, metaTimeout, map[string]any{"path": p.Path})
 	}
 
+	m.attach(profileId, connId, p)
+
+	output.Body = true
+	return output
+}
+
+// attach giữ kết nối vừa mở làm kết nối chính của hồ sơ; hồ sơ đã có kết nối (raced) thì đóng kết nối vừa mở.
+func (m *submoduleConnMng) attach(profileId string, connId uint64, p openParams) {
 	m.mu.Lock()
 	_, raced := m.mains[profileId]
 	if !raced {
@@ -234,9 +251,6 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
 	if raced {
 		m.closeConns(connId)
 	}
-
-	output.Body = true
-	return output
 }
 
 // disconnect đóng kết nối chính và các kết nối tab của hồ sơ.

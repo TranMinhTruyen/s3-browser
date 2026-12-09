@@ -26,6 +26,15 @@ type DbProfileInput struct {
 	Secret   string          `json:"secret,omitempty"`
 }
 
+// ConnectDbInput là dữ liệu của modal Connect trong chế độ SQL.
+type ConnectDbInput struct {
+	// Profile.Id rỗng: thông tin mới, tạo hồ sơ sau khi kết nối được.
+	// Profile.Id có: hồ sơ đã lưu, chỉ dùng Profile.Secret.
+	Profile DbProfileInput `json:"profile"`
+	// SavePassword lưu Profile.Secret (chỉ provider mạng, Secret khác rỗng). TestDbConnection bỏ qua.
+	SavePassword bool `json:"savePassword"`
+}
+
 // DbProfileRefInput chỉ định một hồ sơ cơ sở dữ liệu đã lưu.
 type DbProfileRefInput struct {
 	ProfileId string `json:"profileId"`

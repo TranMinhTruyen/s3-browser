@@ -165,6 +165,8 @@ type (
 	DbProfileInput = db.DbProfileInput
 	// DbProfileRefInput tái xuất db.DbProfileRefInput.
 	DbProfileRefInput = db.DbProfileRefInput
+	// ConnectDbInput tái xuất db.ConnectDbInput.
+	ConnectDbInput = db.ConnectDbInput
 	// DbProfileOutput tái xuất db.DbProfileOutput.
 	DbProfileOutput = db.DbProfileOutput
 	// GetAllDbProfileOutput tái xuất db.GetAllDbProfileOutput.
