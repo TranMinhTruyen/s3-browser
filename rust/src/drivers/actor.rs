@@ -22,8 +22,9 @@ use crate::context::{self, CancelSignal, Interrupt};
 use crate::drivers::common::{Cursor, Limits, RegistryGuard, cursor_not_found, hold};
 use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    DbError, DbResult, ExecuteResult, INVALID_REQUEST, ListDatabasesResult, SchemaTreeResult,
-    StatementResult, TableInfoResult, TableParams, TableRowsParams,
+    CommitParams, CommitResult, DbError, DbResult, ExecuteResult, INVALID_REQUEST,
+    ListDatabasesResult, SchemaTreeResult, StatementResult, TableInfoResult, TableParams,
+    TableRowsParams,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -38,6 +39,7 @@ pub struct Methods {
     pub schema_tree: bool,
     pub table_info: bool,
     pub list_databases: bool,
+    pub commit: bool,
 }
 
 impl Methods {
@@ -47,6 +49,7 @@ impl Methods {
         schema_tree: false,
         table_info: false,
         list_databases: false,
+        commit: false,
     };
 }
 
@@ -162,6 +165,15 @@ pub trait Driver: Send + Sized + 'static {
         async { Err(unsupported()) }
     }
 
+    /// Ghi thay đổi của một table trong một transaction (rollback khi một câu lỗi).
+    fn commit(
+        &mut self,
+        _p: &CommitParams,
+        _cancel: &CancelSignal,
+    ) -> impl Future<Output = DbResult<CommitResult>> + Send {
+        async { Err(unsupported()) }
+    }
+
     /// Sau mỗi lệnh có request (trừ `fetch`) khi không còn cursor nào mượn `self`
     /// (SQL Server bỏ connection đã `stale`). Mặc định không làm gì.
     fn after_command(&mut self) {}
@@ -269,6 +281,12 @@ pub async fn run<D: Driver>(id: u64, mut driver: D, mut rx: mpsc::Receiver<Cmd>)
             }
             Cmd::ListDatabases(job) => {
                 let res = driver.list_databases(&job.cancel).await;
+                running.done();
+                driver.after_command();
+                reply(job, res);
+            }
+            Cmd::Commit(job) => {
+                let res = driver.commit(&job.params, &job.cancel).await;
                 running.done();
                 driver.after_command();
                 reply(job, res);

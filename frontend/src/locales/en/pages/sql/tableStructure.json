@@ -50,7 +50,7 @@
     "restoreRow": "Restore row",
     "commit": "Commit",
     "rollback": "Rollback",
-    "commitUnsupported": "Commit is not supported yet",
+    "commitReadOnly": "The profile is read-only.",
     "changedRows": "Changed rows: {{total}}",
     "setNull": "Set NULL",
     "copy": "Copy",

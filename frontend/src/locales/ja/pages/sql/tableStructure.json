@@ -50,7 +50,7 @@
     "restoreRow": "行の削除を取り消す",
     "commit": "コミット",
     "rollback": "ロールバック",
-    "commitUnsupported": "コミットはまだサポートされていません",
+    "commitReadOnly": "このプロファイルは読み取り専用です。",
     "changedRows": "変更された行: {{total}}",
     "setNull": "NULL を設定",
     "copy": "コピー",

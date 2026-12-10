@@ -115,7 +115,13 @@
     "DBE019": "Truy cập file [{name}] bị từ chối.",
     "DBE020": "File [{name}] lớn hơn 10 MB nên không thể mở.",
     "DBE021": "Không thể đọc hoặc ghi file [{name}].",
-    "DBE022": "Không thể nạp bộ xử lý file (s3b_file.dll)."
+    "DBE022": "Không thể nạp bộ xử lý file (s3b_file.dll).",
+    "DBE023": "Hồ sơ ở chế độ chỉ đọc nên không thể ghi thay đổi.",
+    "DBE024": "Không thể sửa hàng [{key}]: {detail}",
+    "DBE025": "Không thể thêm hàng [{key}]: {detail}",
+    "DBE026": "Không thể xóa hàng [{key}]: {detail}",
+    "DBW001": "{applied} thay đổi trước đó đã được lưu vì máy chủ MongoDB này không phải replica set nên không thể hoàn tác. Dữ liệu đã được tải lại.",
+    "DBS001": "Đã ghi {count} thay đổi."
   },
   "master": {
     "MTE001": "Lỗi khi tải dữ liệu master"

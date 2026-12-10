@@ -177,6 +177,14 @@ type (
 	ExecuteSqlInput = db.ExecuteSqlInput
 	// OpenTableRowsInput tái xuất db.OpenTableRowsInput.
 	OpenTableRowsInput = db.OpenTableRowsInput
+	// CommitTableChangesInput tái xuất db.CommitTableChangesInput.
+	CommitTableChangesInput = db.CommitTableChangesInput
+	// CommitRowUpdate tái xuất db.CommitRowUpdate.
+	CommitRowUpdate = db.CommitRowUpdate
+	// CommitRowDelete tái xuất db.CommitRowDelete.
+	CommitRowDelete = db.CommitRowDelete
+	// CommitTableChangesOutput tái xuất db.CommitTableChangesOutput.
+	CommitTableChangesOutput = db.CommitTableChangesOutput
 	// FetchRowsInput tái xuất db.FetchRowsInput.
 	FetchRowsInput = db.FetchRowsInput
 	// CloseDbTabInput tái xuất db.CloseDbTabInput.

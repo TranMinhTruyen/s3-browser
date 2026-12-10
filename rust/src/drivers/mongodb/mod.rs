@@ -40,6 +40,8 @@
 pub(super) mod actor;
 /// Đọc văn bản người dùng thành các lệnh Extended JSON.
 pub mod command;
+/// `commit`: ghi thay đổi của tab Data (replace/insert/delete theo `_id`).
+mod commit;
 /// Ghi document BSON thô thành Extended JSON gọn.
 pub mod ejson;
 /// Danh sách database, cây collection/view, kiểm collection tồn tại.

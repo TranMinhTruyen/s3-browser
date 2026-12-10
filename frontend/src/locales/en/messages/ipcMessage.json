@@ -115,7 +115,13 @@
     "DBE019": "Access to file [{name}] was denied.",
     "DBE020": "File [{name}] is larger than 10 MB and cannot be opened.",
     "DBE021": "Cannot read or write file [{name}].",
-    "DBE022": "The file engine (s3b_file.dll) could not be loaded."
+    "DBE022": "The file engine (s3b_file.dll) could not be loaded.",
+    "DBE023": "The profile is read-only, changes cannot be committed.",
+    "DBE024": "Cannot update row [{key}]: {detail}",
+    "DBE025": "Cannot insert row [{key}]: {detail}",
+    "DBE026": "Cannot delete row [{key}]: {detail}",
+    "DBW001": "{applied} change(s) before it were already saved because this MongoDB server is not a replica set and cannot roll back. The data was reloaded.",
+    "DBS001": "Committed {count} change(s)."
   },
   "master": {
     "MTE001": "Error while loading master data."

@@ -50,7 +50,7 @@
     "restoreRow": "Bỏ xoá dòng",
     "commit": "Commit",
     "rollback": "Rollback",
-    "commitUnsupported": "Chưa hỗ trợ Commit",
+    "commitReadOnly": "Profile ở chế độ chỉ đọc.",
     "changedRows": "Số dòng đã thay đổi: {{total}}",
     "setNull": "Đặt NULL",
     "copy": "Sao chép",

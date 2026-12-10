@@ -63,7 +63,7 @@ Mở terminal trong thư mục này:
     db     mysql, mariadb, postgres, mongo, redis (mục 7)  ~3,7 GB
     mssql  SQL Server (mục 7)                              ~2,2 GB, cần >= 2 GB RAM
   Ghi nhóm sau `up`, không ghi thì bật mọi nhóm:
-    sh scripts/test-env.sh up db             5 DB, không SQL Server
+    sh scripts/test-env.sh up db             5 DB + mongo-rs, không SQL Server
     sh scripts/test-env.sh up db mssql       đủ 6 DB (test Rust, db-bench)
     sh scripts/test-env.sh up s3             MinIO + LDAP + Floci
   Lệnh compose tương ứng: `docker compose --profile db --profile mssql up -d --wait`.
@@ -95,6 +95,7 @@ Mở terminal trong thư mục này:
   postgres          s3b-test-postgres         127.0.0.1:10032
   mssql             s3b-test-mssql            127.0.0.1:10033
   mongo             s3b-test-mongo            127.0.0.1:10034
+  mongo-rs          s3b-test-mongo-rs         127.0.0.1:10037
   redis             s3b-test-redis            127.0.0.1:10035, 10036 (TLS)
   ready             s3b-test-ready            (chờ 3 container init, cho `up --wait`)
 
@@ -192,7 +193,7 @@ Cổng mặc định có thể đổi bằng biến môi trường khi chạy `u
   MINIO_API_PORT (10010), MINIO_CONSOLE_PORT (10011), LDAP_PORT (10389), FLOCI_PORT (4566),
   KEYCLOAK_PORT (8180), MINIO_TLS_API_PORT (10020), MINIO_TLS_CONSOLE_PORT (10021)
   DB (mục 7): MYSQL_PORT (10030), MARIADB_PORT (10031), POSTGRES_PORT (10032), MSSQL_PORT (10033),
-  MONGO_PORT (10034), REDIS_PORT (10035), REDIS_TLS_PORT (10036) - đặt trong db/db.env và chạy compose với
+  MONGO_PORT (10034), REDIS_PORT (10035), REDIS_TLS_PORT (10036), MONGO_RS_PORT (10037) - đặt trong db/db.env và chạy compose với
   `--env-file db/db.env` (mặc định trong docker-compose.yml bằng db/db.env, sửa thì sửa cả hai).
   Đổi KEYCLOAK_PORT thì Issuer URL trong app đổi theo (http://localhost:<port>/realms/s3browser).
 
@@ -221,6 +222,7 @@ dùng chung ở certs/db/ (SAN: localhost, 127.0.0.1, ::1, tên service), CA là
   PostgreSQL  s3b-test-postgres   10032      postgres, database s3b
   SQL Server  s3b-test-mssql      10033      sa (tạo database khi cần)
   MongoDB     s3b-test-mongo      10034      root, authSource admin
+  MongoDB RS  s3b-test-mongo-rs   10037      không xác thực, replica set rs0 1 node (test transaction Commit)
   Redis       s3b-test-redis      10035      chỉ mật khẩu (requirepass), DEBUG command bật
   Redis TLS   s3b-test-redis      10036      cổng TLS, cùng mật khẩu
 
@@ -230,7 +232,7 @@ dùng chung ở certs/db/ (SAN: localhost, 127.0.0.1, ::1, tên service), CA là
   Redis chạy cổng thường 6379 và cổng TLS 6380 song song.
 
   Yêu cầu: SQL Server cần >= 2 GB RAM trống cho Docker (đã giới hạn MSSQL_MEMORY_LIMIT_MB=2048, thực đo ~0,7 GB
-  khi rảnh); image chỉ có x86_64. Cả 6 DB rảnh dùng khoảng 1,4 GB RAM (đo trước khi thu nhỏ cấu hình bên dưới).
+  khi rảnh); image chỉ có x86_64. Cả 6 DB rảnh dùng khoảng 1,4 GB RAM (đo trước khi thu nhỏ cấu hình bên dưới, chưa tính mongo-rs).
   SQL Server thuộc nhóm riêng mssql (mục 2): `up db` không bật nó.
 
   Cấu hình nhỏ cho máy dev (từ 2026-12-04): MySQL tắt performance_schema và binlog, buffer pool 64 MB, redo log 8 MB;
@@ -312,7 +314,7 @@ dùng chung ở certs/db/ (SAN: localhost, 127.0.0.1, ::1, tên service), CA là
                            docker volume rm s3b-test_floci-data
     MinIO TLS, Keycloak:   docker compose rm -sf minio-tls minio-tls-init keycloak
                            docker volume rm s3b-test_minio-tls-data
-    6 DB:                  docker compose rm -sf mysql mariadb postgres mssql mongo redis
+    6 DB:                  docker compose rm -sf mysql mariadb postgres mssql mongo mongo-rs redis
                            docker volume rm s3b-test_mysql-data s3b-test_mariadb-data s3b-test_postgres-data \
                              s3b-test_mssql-data s3b-test_mongo-data s3b-test_redis-data
 

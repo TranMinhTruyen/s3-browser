@@ -50,7 +50,7 @@
     "restoreRow": "Löschen aufheben",
     "commit": "Commit",
     "rollback": "Rollback",
-    "commitUnsupported": "Commit wird noch nicht unterstützt",
+    "commitReadOnly": "Das Profil ist schreibgeschützt.",
     "changedRows": "Geänderte Zeilen: {{total}}",
     "setNull": "Auf NULL setzen",
     "copy": "Kopieren",

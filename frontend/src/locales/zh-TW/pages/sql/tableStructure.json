@@ -50,7 +50,7 @@
     "restoreRow": "取消刪除列",
     "commit": "提交",
     "rollback": "復原",
-    "commitUnsupported": "尚未支援提交",
+    "commitReadOnly": "此設定檔為唯讀。",
     "changedRows": "已變更的列：{{total}}",
     "setNull": "設為 NULL",
     "copy": "複製",

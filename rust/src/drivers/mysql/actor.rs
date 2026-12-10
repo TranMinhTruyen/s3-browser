@@ -29,19 +29,20 @@ use super::value::{Kind, column_kind, convert_row, type_name};
 use super::{Shared, error_text, kill_query, schema};
 use crate::context::CancelSignal;
 use crate::drivers::actor::{Driver, Methods, Running};
+use crate::drivers::commit::{self, Param, Planned};
 use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, Peeked, affected_statement, cancelled, is_cancel_safe,
     millis_between, rows_statement, statement_error, track_tx,
 };
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
-    CANCELLED, CONN_NOT_FOUND, Column, DbError, DbResult, ListDatabasesResult, SQL_ERROR,
-    SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams,
-    TableRowsParams,
+    CANCELLED, CONN_NOT_FOUND, Column, CommitParams, CommitResult, DbError, DbResult,
+    ListDatabasesResult, SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
+    TableInfoResult, TableParams, TableRowsParams,
 };
 use futures_util::FutureExt;
 use mysql_async::prelude::Queryable;
-use mysql_async::{Conn, QueryResult, TextProtocol};
+use mysql_async::{Conn, Params, QueryResult, TextProtocol, Value};
 use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
@@ -248,6 +249,7 @@ impl Driver for Session {
         schema_tree: true,
         table_info: true,
         list_databases: true,
+        commit: true,
     };
 
     /// Connection đã hỏng thì từ chối `execute` ngay (schema và `tableRows` kiểm riêng ở `schema.rs`).
@@ -297,9 +299,111 @@ impl Driver for Session {
         schema::list_databases(&mut self.conn, &self.shared, cancel).await
     }
 
+    async fn commit(&mut self, p: &CommitParams, cancel: &CancelSignal) -> DbResult<CommitResult> {
+        let info =
+            schema::table_info(&mut self.conn, &self.shared, cancel, &p.schema, &p.table).await?;
+        let planned = commit::plan(
+            commit::Dialect::MySql,
+            schema::quote_ident,
+            p,
+            &info.columns,
+        )?;
+        commit_planned(self, &planned, cancel).await
+    }
+
     async fn close(self) {
         shutdown(self).await;
     }
+}
+
+/// Chạy `planned` trong một transaction: một câu lỗi hoặc không đúng 1 dòng thì rollback và báo
+/// `failure`. Huỷ giữa chừng thì rollback rồi trả `cancelled`.
+async fn commit_planned(
+    session: &mut Session,
+    planned: &[Planned],
+    cancel: &CancelSignal,
+) -> DbResult<CommitResult> {
+    let total = planned.len();
+    if total == 0 {
+        return Ok(CommitResult::committed(0));
+    }
+    let shared = session.shared.clone();
+    exec_simple(session, "START TRANSACTION", cancel).await?;
+    for p in planned {
+        let step = match &p.error {
+            Some(msg) => Err(DbError::new(SQL_ERROR, msg.clone())),
+            None => run_planned(session, p, cancel).await,
+        };
+        let failure = match step {
+            Ok(1) => continue,
+            Ok(n) => p.failure(commit::row_count_message(n)),
+            Err(e) if e.code == CANCELLED => {
+                rollback(session, cancel, &shared).await;
+                return Err(e);
+            }
+            Err(e) => p.failure(e.message),
+        };
+        rollback(session, cancel, &shared).await;
+        return Ok(CommitResult::rolled_back(total, failure));
+    }
+    // Lỗi lúc COMMIT (ví dụ khoá hoãn kiểm) thì server đã huỷ giao dịch; ROLLBACK thêm cho chắc.
+    if let Err(e) = exec_simple(session, "COMMIT", cancel).await {
+        rollback(session, cancel, &shared).await;
+        return Err(e);
+    }
+    Ok(CommitResult::committed(total))
+}
+
+/// ROLLBACK không bắt lỗi: connection hỏng thì `drive` đã đánh dấu `broken`.
+async fn rollback(session: &mut Session, cancel: &CancelSignal, shared: &Shared) {
+    let _ = drive(session.conn.query_drop("ROLLBACK"), cancel, shared).await;
+}
+
+/// Chạy câu điều khiển transaction (không tham số).
+async fn exec_simple(session: &mut Session, sql: &str, cancel: &CancelSignal) -> DbResult<()> {
+    if session.shared.is_broken() {
+        return Err(broken());
+    }
+    let shared = session.shared.clone();
+    let _op = shared.begin(cancel)?;
+    drive(session.conn.query_drop(sql), cancel, &shared).await
+}
+
+/// Chạy một câu của `commit` (giao thức nhị phân, mọi giá trị bind), trả số dòng khớp. UPDATE lấy
+/// `Rows matched` trong `info` của gói OK: `affected_rows` không đếm dòng được ghi lại đúng giá
+/// trị cũ (không bật `CLIENT_FOUND_ROWS` vì nó đổi `rowsAffected` của tab SQL).
+async fn run_planned(session: &mut Session, p: &Planned, cancel: &CancelSignal) -> DbResult<u64> {
+    if session.shared.is_broken() {
+        return Err(broken());
+    }
+    let shared = session.shared.clone();
+    let _op = shared.begin(cancel)?;
+    let params: Vec<Value> = p
+        .params
+        .iter()
+        .map(|v| match v {
+            Param::Null => Value::NULL,
+            Param::Text(s) => Value::Bytes(s.as_bytes().to_vec()),
+            Param::Bytes(b) => Value::Bytes(b.clone()),
+        })
+        .collect();
+    let conn = &mut session.conn;
+    drive(
+        conn.exec_drop(p.sql.as_str(), Params::from(params)),
+        cancel,
+        &shared,
+    )
+    .await?;
+    let matched = (p.kind == "update")
+        .then(|| rows_matched(&conn.info()))
+        .flatten();
+    Ok(matched.unwrap_or_else(|| conn.affected_rows()))
+}
+
+/// `Rows matched: 1  Changed: 0  Warnings: 0` -> 1.
+fn rows_matched(info: &str) -> Option<u64> {
+    let rest = info.split("Rows matched:").nth(1)?;
+    rest.split_whitespace().next()?.parse().ok()
 }
 
 /// Lỗi khi connection đã hỏng (xem `Shared::broken`): người dùng cần mở lại connection.

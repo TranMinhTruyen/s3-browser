@@ -37,22 +37,25 @@ use super::value::{Kind, column_kinds, convert_row, protocol_columns};
 use super::{Conn, StaleFlag, error_text, reconnect, schema};
 use crate::context::CancelSignal;
 use crate::drivers::actor::{Driver, Methods, Running};
+use crate::drivers::commit::{self, Param, Planned};
 use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, affected_statement, cancelled, has_write_keyword,
     is_cancel_safe, millis_between, rows_statement, statement_error, track_tx, words,
 };
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
-    CANCELLED, DbError, DbResult, ListDatabasesResult, OPEN_FAILED, SQL_ERROR, SchemaTreeResult,
-    StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams,
+    CANCELLED, CommitParams, CommitResult, DbError, DbResult, ListDatabasesResult, OPEN_FAILED,
+    SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams,
+    TableRowsParams,
 };
 use futures_util::{FutureExt, TryStreamExt};
+use std::borrow::Cow;
 use std::future::Future;
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tiberius::error::Error as TdsError;
-use tiberius::{Config, QueryItem, QueryStream, ResultMetadata};
+use tiberius::{ColumnData, Config, QueryItem, QueryStream, ResultMetadata, ToSql};
 
 /// Thời gian đọc bỏ nhanh phần còn lại của cursor trước khi quyết định bỏ connection.
 const QUICK_DRAIN: Duration = Duration::from_millis(50);
@@ -343,6 +346,7 @@ impl Driver for Session {
         schema_tree: true,
         table_info: true,
         list_databases: true,
+        commit: true,
     };
 
     async fn execute<'a>(
@@ -411,6 +415,18 @@ impl Driver for Session {
         schema::list_databases(client, cancel, &stale).await
     }
 
+    async fn commit(&mut self, p: &CommitParams, cancel: &CancelSignal) -> DbResult<CommitResult> {
+        let (client, stale) = ready(self, cancel).await?;
+        let info = schema::table_info(client, cancel, &stale, &p.schema, &p.table).await?;
+        let planned = commit::plan(
+            commit::Dialect::SqlServer,
+            schema::quote_ident,
+            p,
+            &info.columns,
+        )?;
+        commit_planned(client, &stale, &planned, cancel).await
+    }
+
     /// Connection bị bỏ dở (huỷ, quá hạn...): đóng ngay để server dừng câu đang chạy.
     fn after_command(&mut self) {
         self.release_if_stale();
@@ -420,6 +436,85 @@ impl Driver for Session {
     async fn close(self) {
         drop(self);
     }
+}
+
+/// Chạy `planned` trong một transaction: một câu lỗi hoặc không đúng 1 dòng thì rollback và báo
+/// `failure`. Huỷ giữa chừng làm connection `stale` (bị bỏ, server tự rollback) rồi trả `cancelled`.
+async fn commit_planned(
+    client: &mut Conn,
+    stale: &AtomicBool,
+    planned: &[Planned],
+    cancel: &CancelSignal,
+) -> DbResult<CommitResult> {
+    let total = planned.len();
+    if total == 0 {
+        return Ok(CommitResult::committed(0));
+    }
+    batch(client, stale, cancel, "BEGIN TRANSACTION").await?;
+    for p in planned {
+        let step = match &p.error {
+            Some(msg) => Err(DbError::new(SQL_ERROR, msg.clone())),
+            None => run_planned(client, stale, p, cancel).await,
+        };
+        let failure = match step {
+            Ok(1) => continue,
+            Ok(n) => p.failure(commit::row_count_message(n)),
+            // `drive` đã bật `stale`: connection bị bỏ và server rollback.
+            Err(e) if e.code == CANCELLED => return Err(e),
+            Err(e) => p.failure(e.message),
+        };
+        rollback(client, stale, cancel).await;
+        return Ok(CommitResult::rolled_back(total, failure));
+    }
+    // Lỗi lúc COMMIT thì ROLLBACK để connection không còn transaction mở (huỷ: `drive` đã bật `stale`).
+    if let Err(e) = batch(client, stale, cancel, "COMMIT TRANSACTION").await {
+        if e.code != CANCELLED {
+            rollback(client, stale, cancel).await;
+        }
+        return Err(e);
+    }
+    Ok(CommitResult::committed(total))
+}
+
+/// Chạy một batch không tham số và bỏ kết quả.
+async fn batch(
+    client: &mut Conn,
+    stale: &AtomicBool,
+    cancel: &CancelSignal,
+    sql: &str,
+) -> DbResult<()> {
+    let stream = drive(client.simple_query(sql), cancel, stale).await?;
+    drive(stream.into_results(), cancel, stale).await?;
+    Ok(())
+}
+
+/// ROLLBACK không bắt lỗi: lỗi mạng đã bật `stale` nên connection bị bỏ (server tự rollback).
+async fn rollback(client: &mut Conn, stale: &AtomicBool, cancel: &CancelSignal) {
+    let _ = batch(client, stale, cancel, "ROLLBACK TRANSACTION").await;
+}
+
+/// Chạy một câu của `commit` (tham số `@P1..`), trả số dòng bị ảnh hưởng. Chuỗi gửi dạng
+/// NVARCHAR (server tự ép kiểu theo cột), nhị phân gửi dạng VARBINARY. NULL đi bằng từ khoá trong
+/// câu (`commit.rs`; tham số NVARCHAR NULL bị cấm ép sang varbinary), số nguyên dạng `2.0` đã đổi
+/// thành `2` ở `commit.rs`.
+async fn run_planned(
+    client: &mut Conn,
+    stale: &AtomicBool,
+    p: &Planned,
+    cancel: &CancelSignal,
+) -> DbResult<u64> {
+    let values: Vec<ColumnData<'_>> = p
+        .params
+        .iter()
+        .map(|v| match v {
+            Param::Null => ColumnData::String(None),
+            Param::Text(s) => ColumnData::String(Some(Cow::Borrowed(s.as_str()))),
+            Param::Bytes(b) => ColumnData::Binary(Some(Cow::Borrowed(b.as_slice()))),
+        })
+        .collect();
+    let refs: Vec<&dyn ToSql> = values.iter().map(|v| v as &dyn ToSql).collect();
+    let res = drive(client.execute(p.sql.as_str(), &refs), cancel, stale).await?;
+    Ok(res.total())
 }
 
 /// Connection dùng được cho lệnh metadata (nối lại nếu vừa bị bỏ) cùng cờ `stale` của nó.

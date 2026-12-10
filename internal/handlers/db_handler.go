@@ -118,6 +118,14 @@ func (h *DbHandler) OpenTableRows(
 	return h.db.OpenTableRows(ctx, input)
 }
 
+// CommitTableChanges ghi các thay đổi đang chờ của bảng trên kết nối của tab.
+func (h *DbHandler) CommitTableChanges(
+	ctx context.Context,
+	input models.CommitTableChangesInput,
+) models.Output[models.CommitTableChangesOutput] {
+	return h.db.CommitTableChanges(ctx, input)
+}
+
 // FetchRows tải trang tiếp theo của cursor thuộc tab.
 func (h *DbHandler) FetchRows(ctx context.Context, input models.FetchRowsInput) models.Output[models.FetchRowsOutput] {
 	return h.db.FetchRows(ctx, input)

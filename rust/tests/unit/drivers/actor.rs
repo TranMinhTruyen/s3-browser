@@ -99,6 +99,7 @@ impl Driver for Fake {
         schema_tree: true,
         table_info: true,
         list_databases: true,
+        ..Methods::NONE
     };
 
     async fn ready(&mut self, _cancel: &CancelSignal) {

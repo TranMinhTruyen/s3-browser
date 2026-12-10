@@ -4,7 +4,7 @@
 #
 #   sh scripts/test-env.sh up [nhóm...]  trên máy chủ: chạy bằng một lệnh (tạo cert nếu thiếu, rồi chạy container của
 #                                  các nhóm s3, oidc, db, mssql; không ghi nhóm thì chạy mọi nhóm; kết thúc khi tất cả đều
-#                                  khỏe và đã khởi tạo). Ví dụ: `up db` (5 DB, không SQL Server), `up s3 db mssql`
+#                                  khỏe và đã khởi tạo). Ví dụ: `up db` (5 DB + mongo-rs, không SQL Server), `up s3 db mssql`
 #   sh scripts/test-env.sh certs   trên máy chủ (Git Bash, macOS, Linux; cần openssl): tạo chứng chỉ TLS trong certs/
 #   sh scripts/test-env.sh seed    trên máy chủ: nạp database mẫu "demo" vào các container database đang chạy và tạo
 #                                  generated/demo.sqlite (db/seed/)

@@ -50,7 +50,7 @@
     "restoreRow": "取消删除行",
     "commit": "提交",
     "rollback": "回滚",
-    "commitUnsupported": "暂不支持提交",
+    "commitReadOnly": "该配置文件为只读。",
     "changedRows": "已更改的行：{{total}}",
     "setNull": "设为 NULL",
     "copy": "复制",
