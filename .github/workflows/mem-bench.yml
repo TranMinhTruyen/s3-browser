@@ -1,7 +1,7 @@
-# Đo RAM kịch bản a (app vừa mở, để yên) trên bản release cho mọi PR vào SP-*/release và staging.
+# Đo RAM kịch bản a (app vừa mở 30 giây, để yên; bỏ i1@6m bằng -SkipI1) trên bản release cho mọi PR vào SP-*/release và staging.
 # Số trên runner CI chỉ để THAM KHẢO (máy ảo dùng chung): job không đặt ngưỡng, chỉ fail khi script lỗi.
-# PR chỉ đổi tài liệu thì bỏ qua. Mỗi lượt khoảng 35-45 phút runner Windows; push mới lên cùng PR huỷ lượt cũ.
-# Đo đầy đủ a-f, i1-i4 chạy tay trên máy local: xem test-env/README.txt mục 10.
+# PR chỉ đổi tài liệu thì bỏ qua. Mỗi lượt khoảng 10 phút runner Windows; push mới lên cùng PR huỷ lượt cũ.
+# Đo i1@6m và đầy đủ a-f, i1-i4 chạy tay trên máy local: xem test-env/README.txt mục 10.
 name: mem-bench
 
 on:
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false
+          cache: true   # build cache Go theo go.sum: bindings + go build khỏi biên dịch lại dependency
 
       - uses: oven-sh/setup-bun@v2
 
@@ -61,9 +61,9 @@ jobs:
           if (-not $v) { Write-Error 'Runner không có WebView2 Runtime'; exit 1 }
           Write-Host "WebView2 Runtime $v"
 
-      - name: Measure RAM (scenario a, release)
+      - name: Measure RAM (scenario a@30s, release)
         shell: pwsh
-        run: ./test-env/mem-bench.ps1 -Scenario a -Runs 3 -NoCdp -OutDir mem-report
+        run: ./test-env/mem-bench.ps1 -Scenario a -Runs 3 -NoCdp -SkipI1 -OutDir mem-report
 
       - name: Job summary
         if: always()
