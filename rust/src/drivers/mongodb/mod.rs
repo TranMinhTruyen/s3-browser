@@ -2,7 +2,7 @@
 //!
 //! Vị trí trong luồng: `dispatch::open` gọi `open` ở file này; `dispatch::ask` gửi `Cmd` qua kênh
 //! tới `drivers::actor::run` của connection, vòng đó gọi `impl Driver` ở `actor` rồi trả kết quả
-//! ngược qua kênh (xem `drivers::actor` về mô hình actor). Văn bản lệnh do `command` đọc, document kết quả do `ejson` ghi
+//! ngược qua kênh (xem `drivers::actor` về mô hình actor). Văn bản lệnh do `command` đọc (cú pháp mongosh do `shell` dịch), document kết quả do `ejson` ghi
 //! thành JSON.
 //!
 //! `open` dựng `ClientOptions` bằng code (không qua chuỗi URI, nên mật khẩu không bao giờ nằm
@@ -46,6 +46,8 @@ mod commit;
 pub mod ejson;
 /// Danh sách database, cây collection/view, kiểm collection tồn tại.
 mod schema;
+/// Dịch cú pháp mongosh (`db.users.find(...)`) sang lệnh runCommand.
+mod shell;
 
 use crate::context::NoInterrupt;
 use crate::drivers::actor::spawn_actor;
