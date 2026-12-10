@@ -26,6 +26,8 @@
   gap: 0.25rem;
   width: 100%;
   height: 2rem;
+  /* Bù viền dưới 1px để nội dung nằm giữa hàng (cùng cách với .cellPick của DataGrid) */
+  padding-top: 1px;
   padding-right: 0.5rem;
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
