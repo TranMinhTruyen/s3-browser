@@ -21,10 +21,57 @@ const (
 	codeFileTooLarge = "fileTooLarge"
 )
 
-// dropKindSql là data-drop-kind của vùng nhận file .sql ở chế độ SQL.
+// dropKindSql là data-drop-kind của vùng nhận file query ở chế độ SQL.
 const dropKindSql = "sql"
 
-// submoduleSqlFileMng mở, lưu file .sql qua s3b_file.dll và nhận file thả vào cửa sổ.
+// queryFileGroup là một nhóm file query: nhãn và mẫu của bộ lọc hộp thoại, đuôi tự thêm khi lưu.
+type queryFileGroup struct{ label, pattern, ext string }
+
+var queryFileGroups = map[string]queryFileGroup{
+	"sql":     {"SQL files", "*.sql", ".sql"},
+	"mongodb": {"MongoDB files", "*.js;*.mongodb", ".js"},
+	"redis":   {"Redis files", "*.redis;*.txt", ".redis"},
+}
+
+const (
+	allQueryLabel   = "All query files"
+	allQueryPattern = "*.sql;*.js;*.mongodb;*.redis;*.txt"
+)
+
+// queryExts là các đuôi được nhận khi mở và thả file.
+var queryExts = []string{".sql", ".js", ".mongodb", ".redis", ".txt"}
+
+// groupOf trả về nhóm theo tên; tên lạ hoặc rỗng thì dùng nhóm sql.
+func groupOf(name string) queryFileGroup {
+	if g, ok := queryFileGroups[name]; ok {
+		return g
+	}
+	return queryFileGroups["sql"]
+}
+
+// labelOr trả về label, rỗng thì dùng fallback.
+func labelOr(label, fallback string) string {
+	if label == "" {
+		return fallback
+	}
+	return label
+}
+
+// withDefaultExt thêm đuôi của nhóm khi path chưa có đuôi; đuôi nào đã có đều giữ nguyên.
+func withDefaultExt(path string, g queryFileGroup) string {
+	if path != "" && filepath.Ext(path) == "" {
+		return path + g.ext
+	}
+	return path
+}
+
+// isQueryFile báo path có đuôi file query, không phân biệt hoa thường.
+func isQueryFile(path string) bool {
+	ext := filepath.Ext(path)
+	return slices.ContainsFunc(queryExts, func(e string) bool { return strings.EqualFold(ext, e) })
+}
+
+// submoduleSqlFileMng mở, lưu file query qua s3b_file.dll và nhận file thả vào cửa sổ.
 type submoduleSqlFileMng struct {
 	logger *slog.Logger
 	app    *application.App
@@ -45,12 +92,17 @@ type sqlDropContext interface {
 	DroppedFiles() []string
 }
 
-// chooseFiles mở hộp thoại chọn nhiều file .sql; hộp thoại chặn cho đến khi đóng nên không đặt timeout.
-func (m *submoduleSqlFileMng) chooseFiles() models.Output[[]string] {
+// chooseFiles mở hộp thoại chọn nhiều file query (bộ lọc mặc định là tất cả);
+// hộp thoại chặn cho đến khi đóng nên không đặt timeout.
+func (m *submoduleSqlFileMng) chooseFiles(input models.ChooseSqlFilesInput) models.Output[[]string] {
 	output := models.NewOutput[[]string]()
 
+	sql, mongo, redis := queryFileGroups["sql"], queryFileGroups["mongodb"], queryFileGroups["redis"]
 	dialog := m.app.Dialog.OpenFile().CanChooseFiles(true).CanChooseDirectories(false)
-	dialog.AddFilter("SQL files", "*.sql")
+	dialog.AddFilter(labelOr(input.AllLabel, allQueryLabel), allQueryPattern)
+	dialog.AddFilter(labelOr(input.SqlLabel, sql.label), sql.pattern)
+	dialog.AddFilter(labelOr(input.MongoLabel, mongo.label), mongo.pattern)
+	dialog.AddFilter(labelOr(input.RedisLabel, redis.label), redis.pattern)
 	if window := m.app.Window.Current(); window != nil {
 		dialog.AttachToWindow(window)
 	}
@@ -69,12 +121,13 @@ func (m *submoduleSqlFileMng) chooseFiles() models.Output[[]string] {
 	return output
 }
 
-// chooseSavePath mở hộp thoại lưu file .sql; Body rỗng nếu người dùng hủy.
+// chooseSavePath mở hộp thoại lưu file query theo nhóm; Body rỗng nếu người dùng hủy.
 func (m *submoduleSqlFileMng) chooseSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
 	output := models.NewOutput[string]()
 
+	g := groupOf(input.Group)
 	dialog := m.app.Dialog.SaveFile().SetFilename(input.FileName)
-	dialog.AddFilter("SQL files", "*.sql")
+	dialog.AddFilter(labelOr(input.FilterLabel, g.label), g.pattern)
 	if window := m.app.Window.Current(); window != nil {
 		dialog.AttachToWindow(window)
 	}
@@ -87,11 +140,8 @@ func (m *submoduleSqlFileMng) chooseSavePath(input models.ChooseSqlSavePathInput
 		m.logger.Error("choose sql save path error", "error", err)
 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE013, err.Error()))
 	}
-	if path != "" && filepath.Ext(path) == "" {
-		path += ".sql"
-	}
 
-	output.Body = path
+	output.Body = withDefaultExt(path, g)
 	return output
 }
 
@@ -180,11 +230,11 @@ func sortPaths(paths []string) {
 	})
 }
 
-// buildSqlFilesDropped giữ các đường dẫn đuôi .sql và đếm phần còn lại; không đọc đĩa.
+// buildSqlFilesDropped giữ các đường dẫn file query và đếm phần còn lại; không đọc đĩa.
 func buildSqlFilesDropped(dropped []string) models.SqlFilesDroppedOutput {
 	out := models.SqlFilesDroppedOutput{Paths: []string{}}
 	for _, p := range dropped {
-		if strings.EqualFold(filepath.Ext(p), ".sql") {
+		if isQueryFile(p) {
 			out.Paths = append(out.Paths, p)
 		} else {
 			out.Skipped++

@@ -199,6 +199,8 @@ type (
 	ExecuteSqlOutput = db.ExecuteSqlOutput
 	// FetchRowsOutput tái xuất db.FetchRowsOutput.
 	FetchRowsOutput = db.FetchRowsOutput
+	// ChooseSqlFilesInput tái xuất db.ChooseSqlFilesInput.
+	ChooseSqlFilesInput = db.ChooseSqlFilesInput
 	// ChooseSqlSavePathInput tái xuất db.ChooseSqlSavePathInput.
 	ChooseSqlSavePathInput = db.ChooseSqlSavePathInput
 	// ReadSqlFileInput tái xuất db.ReadSqlFileInput.

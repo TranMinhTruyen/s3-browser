@@ -39,10 +39,16 @@
     "formatAll": "SQLを整形しました。",
     "formatSelection": "選択範囲を整形しました。",
     "formatError": "SQLを整形できません: {{message}}",
-    "skippedFiles": ".sql ファイルではないため、ドロップされた {{count}} 件をスキップしました。",
+    "skippedFiles": "クエリファイル (.sql, .js, .mongodb, .redis, .txt) ではないため、ドロップされた {{count}} 件をスキップしました。",
     "tooManyTabs": "SQLタブは最大 {{max}} 個まで開けます。{{count}} 件のファイルは開かれませんでした。",
     "malformed": "{{name}} に {{encoding}} として無効なバイトが含まれています。文字が正しく表示されない場合は、エンコードを指定して開き直してください。",
     "filesMissing": "{{count}} 件のファイルが存在しません。タブには最後の内容が残ります: {{names}}"
+  },
+  "fileFilter": {
+    "all": "すべてのクエリファイル",
+    "sql": "SQL ファイル",
+    "mongodb": "MongoDB ファイル",
+    "redis": "Redis ファイル"
   },
   "find": {
     "title": "検索と置換",

@@ -136,12 +136,12 @@ func (h *DbHandler) CloseDbTab(input models.CloseDbTabInput) models.Output[bool]
 	return h.db.CloseDbTab(input)
 }
 
-// ChooseSqlFiles mở hộp thoại chọn các file .sql; Body nil nếu người dùng hủy.
-func (h *DbHandler) ChooseSqlFiles() models.Output[[]string] {
-	return h.db.ChooseSqlFiles()
+// ChooseSqlFiles mở hộp thoại chọn các file query; Body nil nếu người dùng hủy.
+func (h *DbHandler) ChooseSqlFiles(input models.ChooseSqlFilesInput) models.Output[[]string] {
+	return h.db.ChooseSqlFiles(input)
 }
 
-// ChooseSqlSavePath mở hộp thoại lưu file .sql; Body rỗng nếu người dùng hủy.
+// ChooseSqlSavePath mở hộp thoại lưu file query; Body rỗng nếu người dùng hủy.
 func (h *DbHandler) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
 	return h.db.ChooseSqlSavePath(input)
 }

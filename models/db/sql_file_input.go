@@ -1,8 +1,18 @@
 package db
 
-// ChooseSqlSavePathInput là đầu vào của hộp thoại lưu file .sql.
+// ChooseSqlFilesInput là đầu vào của hộp thoại mở file query; nhãn bộ lọc do frontend dịch, rỗng thì dùng tiếng Anh.
+type ChooseSqlFilesInput struct {
+	AllLabel   string `json:"allLabel"`   // nhãn bộ lọc "tất cả file query"
+	SqlLabel   string `json:"sqlLabel"`   // nhãn bộ lọc SQL
+	MongoLabel string `json:"mongoLabel"` // nhãn bộ lọc MongoDB
+	RedisLabel string `json:"redisLabel"` // nhãn bộ lọc Redis
+}
+
+// ChooseSqlSavePathInput là đầu vào của hộp thoại lưu file query.
 type ChooseSqlSavePathInput struct {
-	FileName string `json:"fileName"` // tên file mặc định
+	FileName    string `json:"fileName"`    // tên file mặc định
+	Group       string `json:"group"`       // "sql" | "mongodb" | "redis"; khác thì coi là "sql"
+	FilterLabel string `json:"filterLabel"` // nhãn bộ lọc đã dịch, rỗng thì dùng nhãn mặc định của nhóm
 }
 
 // ReadSqlFileInput là đầu vào đọc một file .sql.

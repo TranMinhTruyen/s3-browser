@@ -41,7 +41,7 @@ function SqlWorkspace() {
     };
   }, [loadDbProfiles]);
 
-  // Thả file .sql lên cửa sổ ở chế độ SQL: mở mỗi file trong một tab. Đăng ký sau khi workspace đã khôi phục.
+  // Thả file query lên cửa sổ ở chế độ SQL: mở mỗi file trong một tab. Đăng ký sau khi workspace đã khôi phục.
   useEffect(() => {
     if (!tabsReady) return;
     return Events.On('db:sql-files-dropped', e => {

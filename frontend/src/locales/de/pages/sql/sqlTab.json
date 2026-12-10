@@ -39,10 +39,16 @@
     "formatAll": "SQL formatiert.",
     "formatSelection": "Auswahl formatiert.",
     "formatError": "SQL kann nicht formatiert werden: {{message}}",
-    "skippedFiles": "{{count}} abgelegte Element(e) wurden übersprungen, da es keine .sql-Dateien sind.",
+    "skippedFiles": "{{count}} abgelegte Element(e) wurden übersprungen, da es keine Abfragedateien sind (.sql, .js, .mongodb, .redis, .txt).",
     "tooManyTabs": "Es können höchstens {{max}} SQL-Tabs geöffnet sein. {{count}} Datei(en) wurden nicht geöffnet.",
     "malformed": "{{name}} enthält Bytes, die in {{encoding}} ungültig sind. Wenn der Text falsch aussieht, öffnen Sie die Datei mit einer anderen Kodierung erneut.",
     "filesMissing": "{{count}} Datei(en) existieren nicht mehr. Ihre Tabs behalten den letzten Inhalt: {{names}}"
+  },
+  "fileFilter": {
+    "all": "Alle Abfragedateien",
+    "sql": "SQL-Dateien",
+    "mongodb": "MongoDB-Dateien",
+    "redis": "Redis-Dateien"
   },
   "find": {
     "title": "Suchen und ersetzen",
