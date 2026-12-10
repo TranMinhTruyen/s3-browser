@@ -5,18 +5,25 @@
 //! của crate `mongodb`. Phần này thuần (không chạm mạng) nên test được riêng.
 //!
 //! Cú pháp: mỗi lệnh là một document JSON, phần tử đầu tiên là tên lệnh, ví dụ
-//! `{"find": "users", "filter": {"age": {"$gt": 30}}}`. Nhiều lệnh viết liền nhau (cách nhau bằng
-//! khoảng trắng, xuống dòng hoặc `;`) thì chạy lần lượt. Giá trị đặc biệt viết theo Extended JSON
-//! (`{"$oid": "..."}`, `{"$date": "..."}`, `{"$numberLong": "..."}`, `{"$numberDecimal": "..."}`...)
-//! và được đổi thành đúng kiểu BSON. Khoá `"$db"` (tuỳ chọn, chuỗi) chọn database chạy lệnh thay
-//! cho database mặc định của connection, ví dụ `{"listDatabases": 1, "$db": "admin"}`; nó bị gỡ
-//! khỏi lệnh trước khi gửi.
+//! `{"find": "users", "filter": {"age": {"$gt": 30}}}`, hoặc một lời gọi kiểu mongosh như
+//! `db.users.find({age: {$gt: 30}}).limit(10)` (do `shell` dịch sang document lệnh). Nhiều lệnh
+//! viết liền nhau (cách nhau bằng khoảng trắng, xuống dòng hoặc `;`) thì chạy lần lượt. Giá trị
+//! đặc biệt viết theo Extended JSON (`{"$oid": "..."}`, `{"$date": "..."}`,
+//! `{"$numberLong": "..."}`, `{"$numberDecimal": "..."}`...) và được đổi thành đúng kiểu BSON.
+//! Khoá `"$db"` (tuỳ chọn, chuỗi) chọn database chạy lệnh thay cho database mặc định của
+//! connection, ví dụ `{"listDatabases": 1, "$db": "admin"}`; nó bị gỡ khỏi lệnh trước khi gửi.
+//!
+//! Kiểu số ở đường JSON: số nguyên trơn vừa i32 là Int32 (kể cả số âm), vừa i64 là Int64, có `.`
+//! hoặc mũ là Double, từ 2^63 tới 2^64-1 bị từ chối. Đường mongosh theo luật của mongosh (xem
+//! `shell`). Giá trị có thẻ Extended JSON hoặc hàm (`NumberLong`...) giữ đúng kiểu ở cả hai đường.
 //!
 //! Khái niệm Rust xuất hiện ở đây:
 //! - `serde_json::Deserializer` + `into_iter`: đọc *một chuỗi* giá trị JSON nối liền nhau từ cùng
-//!   một văn bản; `byte_offset` cho biết giá trị vừa đọc kết thúc ở byte nào.
+//!   một văn bản; `byte_offset` cho biết giá trị vừa đọc kết thúc ở byte nào. Giá trị đọc thành
+//!   `serde_json::Value` rồi `Bson::try_from` đổi sang BSON (hiểu Extended JSON).
 //! - `Document` của `bson` giữ thứ tự khoá như người dùng viết (tên lệnh phải đứng đầu).
 
+use super::shell;
 use mongodb::bson::{Bson, Document, RawDocumentBuf};
 
 /// Loại lệnh, quyết định cách chạy và dựng kết quả (suy ra từ tên lệnh).
@@ -64,15 +71,16 @@ pub struct Parsed {
 }
 
 /// Gợi ý gắn vào mọi lỗi cú pháp, vì người quen mongosh hay gõ `db.users.find()`.
-const HINT: &str = "a command is a JSON document such as {\"find\": \"users\"}";
+const HINT: &str = "a command is a JSON document such as {\"find\": \"users\"} or a shell call such as db.users.find({})";
 
 /// Tách và đọc các lệnh trong `text`. Văn bản rỗng cho `Parsed` rỗng.
 pub fn parse(text: &str) -> Parsed {
     let mut commands = Vec::new();
     let mut pos = 0;
     loop {
-        // Bỏ khoảng trắng và `;` giữa các lệnh.
-        let rest = text[pos..].trim_start_matches(|c: char| c.is_whitespace() || c == ';');
+        // Bỏ khoảng trắng, chú thích và `;` giữa các lệnh.
+        let rest = &text[pos..];
+        let rest = &rest[shell::trivia(rest, true)..];
         pos = text.len() - rest.len();
         if rest.is_empty() {
             return Parsed {
@@ -80,21 +88,17 @@ pub fn parse(text: &str) -> Parsed {
                 error: None,
             };
         }
-        // Mỗi vòng đọc đúng một document từ chỗ `pos`.
-        let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<Document>();
-        let outcome = match stream.next() {
-            Some(Ok(doc)) => {
-                let used = stream.byte_offset();
-                build(rest[..used].trim(), doc).map(|c| (c, used))
-            }
-            Some(Err(e)) => Err(syntax_message(text, pos, &e)),
-            // Không xảy ra vì `rest` không rỗng và không toàn khoảng trắng.
-            None => {
-                return Parsed {
-                    commands,
-                    error: None,
-                };
-            }
+        // Mỗi vòng đọc đúng một lệnh từ chỗ `pos`; ký tự đầu quyết định đường đọc.
+        let outcome = if rest.starts_with('{') {
+            parse_json(text, pos, rest)
+        } else if shell::is_call(rest) {
+            parse_shell(text, pos, rest)
+        } else {
+            Err(invalid(
+                text,
+                pos,
+                "expected a JSON document or a db.<collection>.<method>(...) call",
+            ))
         };
         match outcome {
             Ok((command, used)) => {
@@ -111,6 +115,59 @@ pub fn parse(text: &str) -> Parsed {
                 };
             }
         }
+    }
+}
+
+/// Đọc một document JSON ở đầu `rest` (`rest` bắt đầu tại byte `pos` của `text`). Trả lệnh và số
+/// byte đã dùng.
+fn parse_json(text: &str, pos: usize, rest: &str) -> Result<(Command, usize), String> {
+    let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<serde_json::Value>();
+    match stream.next() {
+        Some(Ok(value)) => finish(text, pos, rest, value, stream.byte_offset()),
+        Some(Err(e)) => Err(syntax_message(text, pos, &e)),
+        // `rest` bắt đầu bằng `{` nên luôn có giá trị hoặc lỗi.
+        None => Err(invalid(text, pos, "empty command")),
+    }
+}
+
+/// Dịch một lệnh `db.<collection>.<method>(...)` ở đầu `rest`.
+fn parse_shell(text: &str, pos: usize, rest: &str) -> Result<(Command, usize), String> {
+    let (value, used) =
+        shell::parse_one(rest).map_err(|e| invalid(text, pos + e.offset, &e.reason))?;
+    finish(text, pos, rest, value, used)
+}
+
+/// Đổi giá trị đã đọc (`rest[..used]`) thành `Command`.
+fn finish(
+    text: &str,
+    pos: usize,
+    rest: &str,
+    value: serde_json::Value,
+    used: usize,
+) -> Result<(Command, usize), String> {
+    let doc = to_document(value).map_err(|reason| invalid(text, pos, &reason))?;
+    build(rest[..used].trim(), doc).map(|c| (c, used))
+}
+
+/// Đổi giá trị Extended JSON thành document BSON. `Bson::try_from` cho số nguyên vừa i32 kiểu
+/// Int32 (kể cả số âm), vừa i64 kiểu Int64, còn lại Double.
+fn to_document(value: serde_json::Value) -> Result<Document, String> {
+    // `try_from` sẽ đổi số trong 2^63..2^64-1 thành Double; từ chối như trước nay.
+    fn check(v: &serde_json::Value) -> Result<(), String> {
+        match v {
+            serde_json::Value::Number(n) if n.is_u64() && n.as_i64().is_none() => {
+                Err(format!("cannot represent {n} as a 64-bit signed integer"))
+            }
+            serde_json::Value::Array(items) => items.iter().try_for_each(check),
+            serde_json::Value::Object(map) => map.values().try_for_each(check),
+            _ => Ok(()),
+        }
+    }
+    check(&value)?;
+    match Bson::try_from(value) {
+        Ok(Bson::Document(doc)) => Ok(doc),
+        Ok(_) => Err("a command must be a document, not an extended JSON value".to_owned()),
+        Err(e) => Err(e.to_string()),
     }
 }
 
@@ -138,6 +195,21 @@ fn build(text: &str, mut doc: Document) -> Result<Command, String> {
     })
 }
 
+/// Dòng và cột (từ 1; cột đếm theo byte) của byte `byte` trong `text`. `byte` phải là ranh giới
+/// ký tự.
+fn line_col(text: &str, byte: usize) -> (usize, usize) {
+    let before = &text[..byte];
+    let line = before.matches('\n').count() + 1;
+    let column = before.len() - before.rfind('\n').map_or(0, |i| i + 1) + 1;
+    (line, column)
+}
+
+/// Thông báo lỗi đọc lệnh tại byte `byte` của `text`.
+fn invalid(text: &str, byte: usize, reason: &str) -> String {
+    let (line, column) = line_col(text, byte);
+    format!("invalid command: {reason} at line {line} column {column} ({HINT})")
+}
+
 /// Thông báo lỗi cú pháp của `serde_json` với dòng/cột tính trong *toàn văn bản* (`serde_json`
 /// chỉ biết phần văn bản bắt đầu từ lệnh đang đọc, tại byte `pos`).
 fn syntax_message(text: &str, pos: usize, e: &serde_json::Error) -> String {
@@ -147,9 +219,7 @@ fn syntax_message(text: &str, pos: usize, e: &serde_json::Error) -> String {
     let reason = full
         .rsplit_once(" at line ")
         .map_or(full.as_str(), |(r, _)| r);
-    let before = &text[..pos];
-    let base_line = before.matches('\n').count() + 1;
-    let base_col = before.len() - before.rfind('\n').map_or(0, |i| i + 1) + 1;
+    let (base_line, base_col) = line_col(text, pos);
     let (line, column) = if e.line() <= 1 {
         (base_line, base_col + e.column().saturating_sub(1))
     } else {

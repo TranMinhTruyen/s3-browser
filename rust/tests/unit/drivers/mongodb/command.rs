@@ -151,10 +151,7 @@ fn empty_command_is_an_error_with_the_hint() {
         let parsed = parse(text);
         assert!(parsed.commands.is_empty(), "{text}");
         let e = parsed.error.unwrap();
-        assert_eq!(
-            e.message, "empty command: a command is a JSON document such as {\"find\": \"users\"}",
-            "{text}"
-        );
+        assert_eq!(e.message, format!("empty command: {HINT_TEXT}"), "{text}");
         assert_eq!(e.text, text.trim());
     }
 }
@@ -179,7 +176,9 @@ fn duplicate_keys_last_value_wins() {
 
 // ---- lỗi cú pháp ----
 
-const HINT: &str = "(a command is a JSON document such as {\"find\": \"users\"})";
+const HINT_TEXT: &str = "a command is a JSON document such as {\"find\": \"users\"} or a shell call such as db.users.find({})";
+const HINT: &str = "(a command is a JSON document such as {\"find\": \"users\"} or a shell call such as db.users.find({}))";
+const NOT_A_COMMAND: &str = "expected a JSON document or a db.<collection>.<method>(...) call";
 
 #[test]
 fn syntax_error_has_reason_position_and_hint() {
@@ -253,26 +252,15 @@ fn unicode_before_the_error_does_not_shift_or_panic() {
 #[test]
 fn root_array_is_not_a_command() {
     let e = error_of(r#"[{"find": "users"}]"#);
-    assert!(
-        e.message.contains("invalid type: sequence"),
-        "{}",
-        e.message
-    );
+    assert!(e.message.contains(NOT_A_COMMAND), "{}", e.message);
+    assert!(e.message.contains("at line 1 column 1 "), "{}", e.message);
     assert!(e.message.ends_with(HINT), "{}", e.message);
     assert!(parse(r#"[1]"#).commands.is_empty());
 }
 
 #[test]
 fn root_scalars_and_garbage_are_errors() {
-    for text in [
-        "1",
-        "\"find\"",
-        "null",
-        "true",
-        "find",
-        "db.users.find()",
-        "{'a': 1}",
-    ] {
+    for text in ["1", "\"find\"", "null", "true", "find", "{'a': 1}"] {
         let e = error_of(text);
         assert!(
             e.message.starts_with("invalid command: "),
@@ -292,7 +280,7 @@ fn trailing_garbage_after_a_command_is_an_error_after_that_command() {
     assert_eq!(e.text, "xyz");
     assert_eq!(
         e.message,
-        format!("invalid command: expected value at line 1 column 13 {HINT}")
+        format!("invalid command: {NOT_A_COMMAND} at line 1 column 13 {HINT}")
     );
 }
 
@@ -339,9 +327,8 @@ fn numbers_become_int32_int64_or_double() {
     assert_eq!(get("a"), RawBsonRef::Int64(3_000_000_000));
     assert_eq!(get("b"), RawBsonRef::Int32(1));
     assert_eq!(get("c"), RawBsonRef::Double(2.0));
-    // Số âm luôn thành int64 (cách `bson` đọc `i64` âm của `serde_json`): xem
-    // `known_limit_negative_integers_are_int64`; giá trị vẫn đúng.
-    assert_eq!(get("d"), RawBsonRef::Int64(-2_147_483_647));
+    // Số âm vừa i32 là Int32 như số dương (N20, Q47).
+    assert_eq!(get("d"), RawBsonRef::Int32(-2_147_483_647));
     assert_eq!(get("e"), RawBsonRef::Int64(2_147_483_648));
     assert_eq!(get("f"), RawBsonRef::Int64(i64::MIN));
     assert_eq!(get("g"), RawBsonRef::Double(1000.0));
@@ -349,14 +336,11 @@ fn numbers_become_int32_int64_or_double() {
     assert!(matches!(get("i"), RawBsonRef::Double(d) if d == 0.0 && d.is_sign_negative()));
 }
 
-/// GIỚI HẠN ĐÃ BIẾT (do cách `bson` đọc số của `serde_json`, không phải bug riêng của driver):
-/// số nguyên ÂM nhỏ như `-1` thành int64 chứ không phải int32. Lệnh vẫn đúng về giá trị (server
-/// so sánh số theo giá trị), chỉ khác kiểu lưu khi `insert`. Khi sửa được thì đổi test này.
 #[test]
-fn known_limit_negative_integers_are_int64() {
+fn negative_integers_in_i32_are_int32() {
     let mut c = only(r#"{"ping": 1, "a": -1, "b": 1}"#);
     let raw = c.to_raw(10).unwrap();
-    assert_eq!(raw.get("a").unwrap(), Some(RawBsonRef::Int64(-1)));
+    assert_eq!(raw.get("a").unwrap(), Some(RawBsonRef::Int32(-1)));
     assert_eq!(raw.get("b").unwrap(), Some(RawBsonRef::Int32(1)));
 }
 
@@ -544,4 +528,277 @@ fn huge_page_size_saturates_instead_of_wrapping() {
         raw.get("batchSize").unwrap(),
         Some(RawBsonRef::Int64(i64::MAX))
     );
+}
+
+// ---- RG-N8-01: đường JSON giữ nguyên khi thêm mongosh ----
+
+#[test]
+fn rg_n8_01_json_commands_db_key_and_error_after_a_good_command() {
+    let parsed = parse(r#"{"find":"u"} ; {"ping":1}"#);
+    assert_eq!(parsed.error, None);
+    assert_eq!(parsed.commands.len(), 2);
+    assert_eq!(parsed.commands[0].kind, Kind::Find);
+    assert_eq!(parsed.commands[1].kind, Kind::Plain);
+
+    let mut c = only(r#"{"listDatabases":1,"$db":"admin"}"#);
+    assert_eq!(c.db.as_deref(), Some("admin"));
+    assert_eq!(keys(&mut c, 10), ["listDatabases"]);
+
+    let parsed = parse(r#"{"find":"u"} {bad"#);
+    assert_eq!(parsed.commands.len(), 1);
+    let e = parsed.error.unwrap();
+    assert!(e.message.starts_with("invalid command: "), "{}", e.message);
+    assert!(e.message.contains("at line 1 column 15 "), "{}", e.message);
+    assert!(e.message.ends_with(HINT), "{}", e.message);
+}
+
+// ---- N8: mongosh qua parse ----
+
+#[test]
+fn shell_call_becomes_a_command_with_its_own_text() {
+    let mut c = only("  db.users.find({age: {$gt: 30}}).sort({name: 1}).limit(10)  ;");
+    assert_eq!(
+        c.text,
+        "db.users.find({age: {$gt: 30}}).sort({name: 1}).limit(10)"
+    );
+    assert_eq!(c.kind, Kind::Find);
+    assert_eq!(c.db, None);
+    assert_eq!(
+        keys(&mut c, 10),
+        ["find", "filter", "sort", "limit", "batchSize"]
+    );
+    let raw = c.to_raw(10).unwrap();
+    assert_eq!(raw.get("find").unwrap(), Some(RawBsonRef::String("users")));
+    assert_eq!(raw.get("limit").unwrap(), Some(RawBsonRef::Int32(10)));
+}
+
+#[test]
+fn shell_kinds_follow_the_translated_command() {
+    assert_eq!(only("db.c.aggregate([])").kind, Kind::Cursor);
+    assert_eq!(only("db.c.insertOne({a: 1})").kind, Kind::Write);
+    assert_eq!(only("db.c.updateOne({}, {$set: {a: 1}})").kind, Kind::Write);
+    assert_eq!(only("db.c.deleteMany({})").kind, Kind::Write);
+    assert_eq!(only("db.c.countDocuments()").kind, Kind::Plain);
+    assert_eq!(only("db.getCollectionNames()").kind, Kind::Cursor);
+    assert_eq!(only("db.dropDatabase()").kind, Kind::Plain);
+}
+
+#[test]
+fn shell_run_command_honours_the_db_key() {
+    let mut c = only(r#"db.runCommand({listDatabases: 1, $db: "admin"})"#);
+    assert_eq!(c.db.as_deref(), Some("admin"));
+    assert_eq!(keys(&mut c, 10), ["listDatabases"]);
+}
+
+#[test]
+fn json_and_shell_commands_mix_in_one_text() {
+    let parsed = parse("{\"ping\":1}\ndb.c.find({}) ; db.c.drop(){\"ping\":2}");
+    assert_eq!(parsed.error, None);
+    let texts: Vec<_> = parsed.commands.iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            r#"{"ping":1}"#,
+            "db.c.find({})",
+            "db.c.drop()",
+            r#"{"ping":2}"#
+        ]
+    );
+}
+
+#[test]
+fn comments_between_commands_are_skipped() {
+    let parsed = parse("// first\n{\"ping\":1} /* mid */ db.c.drop() // end");
+    assert_eq!(parsed.error, None);
+    assert_eq!(parsed.commands.len(), 2);
+    assert_eq!(parse("/* only a comment */").commands.len(), 0);
+}
+
+#[test]
+fn shell_call_with_trailing_garbage_is_an_error_after_it() {
+    let parsed = parse("db.c.find() xyz");
+    assert_eq!(parsed.commands.len(), 1);
+    let e = parsed.error.unwrap();
+    assert_eq!(e.text, "xyz");
+    assert!(e.message.contains(NOT_A_COMMAND), "{}", e.message);
+    assert!(e.message.contains("at line 1 column 13 "), "{}", e.message);
+}
+
+#[test]
+fn unknown_shell_method_after_a_good_command_reports_line_and_column_of_the_method() {
+    let parsed = parse("{\"ping\": 1}\n\ndb.c.fooBar({})");
+    assert_eq!(parsed.commands.len(), 1);
+    assert_eq!(parsed.commands[0].kind, Kind::Plain);
+    let e = parsed.error.unwrap();
+    assert!(
+        e.message
+            .starts_with("invalid command: unsupported method fooBar; supported: find, findOne,"),
+        "{}",
+        e.message
+    );
+    assert!(e.message.contains(" at line 3 column 6 "), "{}", e.message);
+    assert!(e.message.ends_with(HINT), "{}", e.message);
+    assert_eq!(e.text, "db.c.fooBar({})");
+}
+
+#[test]
+fn shell_errors_use_the_standard_shape() {
+    for text in [
+        "db.c.find(",
+        "db.c.find({a: })",
+        "db.c.insertOne({a: 1}).sort({a: 1})",
+        "db.c.find('abc)",
+        "db.c.find().limit('x')",
+        "db.c.find({a: Foo(1)})",
+        "db.c.",
+        "db",
+        "db .",
+    ] {
+        let parsed = parse(text);
+        let e = parsed
+            .error
+            .unwrap_or_else(|| panic!("không có lỗi: {text}"));
+        assert!(parsed.commands.is_empty(), "{text}");
+        assert!(
+            e.message.starts_with("invalid command: "),
+            "{text}: {}",
+            e.message
+        );
+        assert!(
+            e.message.contains(" at line 1 column "),
+            "{text}: {}",
+            e.message
+        );
+        assert!(e.message.ends_with(HINT), "{text}: {}", e.message);
+    }
+}
+
+#[test]
+fn shell_error_position_is_absolute_even_after_multibyte_text() {
+    let prefix = "{\"tên\": \"Việt 😀\"}\n";
+    let e = error_of(&format!("{prefix}db.c.find({{a: @}})"));
+    assert!(e.message.contains(" at line 2 column 15 "), "{}", e.message);
+}
+
+#[test]
+fn shell_extended_json_conversion_error_points_at_the_command_start() {
+    let e = error_of("{\"ping\":1} db.c.find({_id: {$oid: \"zz\"}})");
+    assert!(e.message.starts_with("invalid command: "), "{}", e.message);
+    assert!(e.message.contains(" at line 1 column 12 "), "{}", e.message);
+}
+
+#[test]
+fn shell_deep_nesting_is_an_error_not_a_panic() {
+    let text = format!("db.c.find({}1{})", "[".repeat(300), "]".repeat(300));
+    let e = error_of(&text);
+    assert!(
+        e.message.contains("recursion limit exceeded"),
+        "{}",
+        e.message
+    );
+}
+
+#[test]
+fn shell_garbage_never_panics() {
+    for text in [
+        "db.",
+        "db.c.find(\"日本",
+        "db.c.find({'日': 1})extra",
+        "db.c.find(/日",
+        "db.c.find({a: '\\u12'})",
+        "db.c.find(\u{0})",
+        "db\u{a0}.c.find()",
+        "db.c.find(😀)",
+        "db.c.find({😀: 1})",
+    ] {
+        let _ = parse(text);
+    }
+}
+
+// ---- N20: số ở đường JSON ----
+
+#[test]
+fn n20_negative_and_wide_integers_keep_their_types_and_key_order() {
+    let mut c = only(
+        r#"{"ping": 1, "a": -7, "b": 7, "c": -2147483648, "d": -2147483649, "e": 3000000000, "f": 2.0}"#,
+    );
+    assert_eq!(keys(&mut c, 10), ["ping", "a", "b", "c", "d", "e", "f"]);
+    let raw = c.to_raw(10).unwrap();
+    let get = |k: &str| raw.get(k).unwrap().unwrap();
+    assert_eq!(get("a"), RawBsonRef::Int32(-7));
+    assert_eq!(get("b"), RawBsonRef::Int32(7));
+    assert_eq!(get("c"), RawBsonRef::Int32(i32::MIN));
+    assert_eq!(get("d"), RawBsonRef::Int64(-2_147_483_649));
+    assert_eq!(get("e"), RawBsonRef::Int64(3_000_000_000));
+    assert_eq!(get("f"), RawBsonRef::Double(2.0));
+}
+
+#[test]
+fn n20_big_unsigned_is_rejected_with_cannot_represent_at_the_command_start() {
+    let parsed = parse(r#"{"ping": 1} {"ping": 1, "big": 9223372036854775808}"#);
+    assert_eq!(parsed.commands.len(), 1);
+    let e = parsed.error.unwrap();
+    assert!(e.message.contains("cannot represent"), "{}", e.message);
+    assert!(e.message.contains(" at line 1 column 13 "), "{}", e.message);
+    // Số u64 lớn lồng sâu cũng bị chặn; u64 max cũng vậy.
+    let e = error_of(r#"{"insert": "c", "documents": [{"a": [18446744073709551615]}]}"#);
+    assert!(e.message.contains("cannot represent"), "{}", e.message);
+}
+
+#[test]
+fn n20_extended_json_value_at_the_root_is_not_a_command() {
+    let e = error_of(r#"{"$oid": "507f1f77bcf86cd799439011"}"#);
+    assert!(
+        e.message.contains("a command must be a document"),
+        "{}",
+        e.message
+    );
+    assert!(e.message.ends_with(HINT), "{}", e.message);
+}
+
+#[test]
+fn n20_nested_negative_integers_are_int32_and_tags_keep_their_type() {
+    let mut c = only(
+        r#"{"insert": "c", "documents": [{"a": {"b": [-1]}, "l": {"$numberLong": "-7"}, "i": {"$numberInt": "-7"}}]}"#,
+    );
+    let raw = c.to_raw(10).unwrap();
+    let RawBsonRef::Array(docs) = raw.get("documents").unwrap().unwrap() else {
+        panic!("documents không phải mảng");
+    };
+    let RawBsonRef::Document(d) = docs.get(0).unwrap().unwrap() else {
+        panic!("phần tử không phải document");
+    };
+    let RawBsonRef::Document(a) = d.get("a").unwrap().unwrap() else {
+        panic!("a");
+    };
+    let RawBsonRef::Array(b) = a.get("b").unwrap().unwrap() else {
+        panic!("b");
+    };
+    assert_eq!(b.get(0).unwrap().unwrap(), RawBsonRef::Int32(-1));
+    assert_eq!(d.get("l").unwrap(), Some(RawBsonRef::Int64(-7)));
+    assert_eq!(d.get("i").unwrap(), Some(RawBsonRef::Int32(-7)));
+}
+
+#[test]
+fn scalar_object_arguments_report_line_and_column() {
+    for text in [
+        "db.c.find(1)",
+        "db.c.find(NumberLong(1))",
+        "db.c.find(/a/)",
+        "db.c.find().sort(1)",
+        "db.c.updateOne({}, 1)",
+    ] {
+        let p = parse(&format!("\n{text}"));
+        let e = p.error.expect(text);
+        assert!(
+            e.message.contains("must be an object"),
+            "{text}: {}",
+            e.message
+        );
+        assert!(
+            e.message.contains("line 2 column "),
+            "{text}: {}",
+            e.message
+        );
+    }
 }

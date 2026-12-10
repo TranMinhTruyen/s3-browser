@@ -1,12 +1,12 @@
 # Checkpoint sprint-21
-- Cập nhật: 2026-12-10
+- Cập nhật: 2026-12-10 (sau merge #69)
 - Giai đoạn: B4
-- Branch đang làm: SP-21/table_data_commit (tách từ 053d298, 2026-12-09)
-- Bước hiện tại: branch 4 XONG (commit + R11 + R12): 6be0032 đã push vào PR #69; DỪNG chờ người dùng merge #69
+- Branch đang làm: SP-21/query_file_types (tách từ 39a5526, 2026-12-10); chore PR #70 (SP-21/ci_mem_bench, 91d1b0b) đã push, không chặn (Q69)
+- Bước hiện tại: 2026-12-10 #71 merged (7d4f6fd) và #70 chore merged (0d5edb1); đã tách branch 6 SP-21/mongo_shell_syntax (git-flow, 7d4f6fd); planner đã đối chiếu plan (SẴN SÀNG), viết verify/mongo_shell_syntax/; Q70=A đã duyệt; 5d rust-native N8+N20 XONG (log 001); 5e rust-tester XONG (log 002) có 1 lỗi cho rust-native (Call::want shell.rs:676 nhận nhầm object thẻ EJSON); rust-native 003 XONG (sửa want, đổi tên Parser::expect->eat); rust-tester 004 PASS (RG 4/4); bước 9 verifier: gọi bị người dùng ngắt (chưa chạy, chưa có log 005); chờ chỉ thị. Cho reviewer: 001 quyết định ngoài plan (bỏ chú thích // và /* */ giữa lệnh kể cả JSON; ISODate("YYYY-MM-DD")=00:00 UTC; ObjectId()/ISODate() không đối số sinh giá trị mới; lỗi đối số báo tại dấu `(`; method lạ sau find() báo danh sách hỗ trợ). Mở (thấp) từ branch 5: review 007 Q1 comment Paths sql_file_output.go:30, T1 thêm case a.js RG-F10-03; ghi báo cáo. Tooltip openFile vẫn 'Open SQL file' (ngoài phạm vi R5, hỏi nếu muốn đổi)
 - Mở (thấp): Q10, Q11 trong 030 (không chặn)
 - Mở (thấp): spec Playwright VF-MRC-14..21 chỉ chạy 1 cỡ, plan ghi 3 cỡ; scenario.md bảng trạng thái lệch (Q25)
 - Mở (thấp): đường nhập Mongo (command.rs, tab SQL) đổi -7 thành Int64 -> làm ở branch mongo_shell_syntax (Q47)
-- Bước tiếp theo: người dùng merge #69 -> tách branch 5 SP-21/query_file_types (planner đối chiếu plan với code trước)
+- Bước tiếp theo (sau khi Q70 duyệt): 5d rust-native N8 rồi N20 -> 5e rust-tester -> verifier -> code-reviewer (không có task Go/FE). [cũ: planner đối chiếu plan/mongo_shell_syntax.md với code hiện tại, kiểm verify/mongo_shell_syntax/ (chưa có), đưa Q47 (command.rs -7 thành Int64, tab SQL); có câu hỏi/duyệt plan thì poll người dùng
 - Câu hỏi đang chờ: không
 - Báo người dùng: docs/conventions/frontend.md mục rem nên thêm ngoại lệ px cho padding bù đúng một viền px (review 038)
 - 2026-12-10 Q66: R12 ActionIcon trong ô lệch 0.5px (viền dưới) -> người dùng xác nhận đúng chỗ lệch, đi tiếp
@@ -21,6 +21,11 @@
 - Việc chuyển sprint sau (sprint-22): nút Import profile (FileUp) ở SqlHeaderButtonGroup và Export trong menu chuột phải profile SQL.
 
 ## Quyết định đã chốt
+- 2026-12-10 Q71=B (ngoại lệ do người dùng quyết): push ngay branch 6, BỎ QUA verifier và code-reviewer (chưa chạy). Q72=B: giữ nguyên commit local 8dbe4cf do người dùng tự tạo (lẫn memory/MEMORY.md và sprints/**), không reset; PR #72 kèm memory và sprint docs. Bước tiếp theo: chờ merge #72; verify/review bù sau nếu người dùng muốn.
+- 2026-12-10 Q70=A: duyệt plan branch 6 SP-21/mongo_shell_syntax (N8 rồi N20 cùng branch; RG-N8-01..02, RG-N20-01..02; VF-MSS-01..04). memory/MEMORY.md bẩn trên branch feature: git-flow commit KHÔNG đưa vào commit feature.
+- 2026-12-10 Q68b=A (người dùng xác nhận trực tiếp qua poll session chính): ngoại lệ một lần cho git-flow tách SP-21/ci_mem_bench. Q69 (Q2 cho chore)=Không chặn: tách branch 5 từ origin/SP-21/release ngay khi chore đã push và cây sạch, không chờ merge PR chore.
+- 2026-12-10 Q68=A: ngoại lệ ngoài bảng Branch (không sửa plan): git-flow tách SP-21/ci_mem_bench từ origin/SP-21/release, một commit chore(ci) đúng 3 file mem-bench, push + PR vào SP-21/release. Thay đổi dưới sprints/ để nguyên (Q13/Q20).
+- 2026-12-10 Q67=C: 3 file mem-bench (.github/workflows/mem-bench.yml, test-env/README.txt, test-env/mem-bench.ps1) vào MỘT commit chore riêng, không lẫn commit feature; chờ Q68 chọn branch.
 - 2026-12-10 Q64=A: knip FAIL có sẵn (@xyflow/react chưa dùng, dành cho erd_view R6; binary go) -> thêm @xyflow/react vào ignoreDependencies (ghi chú gỡ khi erd_view dùng) và go vào ignoreBinaries trong frontend/knip.json, sửa trong branch 4 (react-frontend).
 - 2026-12-10 Duyệt plan R11 (F23 @mantine/dates + util + DateTimePickerModal, F24 lưới SQL, F25 Mongo Grid/Tree; VF-TDC-12..19). Q61=A giữ phần lẻ giây và múi giờ cũ, chỉ thay ngày/giờ/phút/giây; Q62=B (KHÁC đề xuất): ô có giá trị không đọc được (infinity, 0000-00-00, số unix, chữ tự do) VẪN hiện nút, hộp mở ở thời điểm hiện tại, OK ghi đè bằng ngày giờ chuẩn; Q63=A Mongo dùng UTC như ô, ghi lại có Z.
 - 2026-12-10 R11 (người dùng, có ảnh Navicat): ô cột ngày tháng trong lưới sửa (tab Data) có nút "..." mở hộp chọn ngày giờ (lịch tháng + ô giờ, OK/Cancel). Q57=làm trong branch 4 SP-21/table_data_commit, thêm vào PR #69 (khác đề xuất branch mới; #69 phải verify/review lại); Q58=@mantine/dates (thêm dependency, dùng dayjs có sẵn); Q59=date, time, datetime/datetime2/timestamp(tz)/smalldatetime... của 5 DB SQL, hộp chỉ hiện lịch hoặc giờ tuỳ kiểu, SQLite chỉ khi khai báo kiểu ngày (DATE, DATETIME, TIMESTAMP); Q60=MongoDB ô BSON Date trong Grid và Tree cũng có nút, ghi lại dạng $date.
@@ -60,7 +65,9 @@
 | SP-21/mysql_mssql_connect | ĐÃ MERGE | N RT B GT F FT V R C P | - | 3/3 ĐẠT | code-reviewer:019 | 5543b32 | #66 merged |
 | SP-21/mongo_redis_connect | ĐÃ MERGE | N RT B GT F FT V R C P, R10 xong | - | 4/3 ĐẠT | verifier:029 ĐẠT | 2350d56 | #67 MERGED |
 | SP-21/sql_connect_modal | ĐÃ MERGE | B GT F FT V R C P | rust=e69de29bb2d1 go=4216548a7958 fe=8918f6f8c6ad | 1/3 ĐẠT | verifier:007, code-reviewer:008 | 053d298 | #68 merged |
-| SP-21/table_data_commit | CHỜ MERGE | N RT B GT F FT V R C P | (từ bc6ac67) rust=e69de29bb2d1 go=e69de29bb2d1 fe=e3c7abd59aa5 | 4 (Q65) ĐẠT | code-reviewer:038, verifier:037 | bc6ac67, 296600a, 6be0032 | #69 |
+| SP-21/query_file_types | ĐÃ MERGE | B GT F FT V R C P | rust=e69de29bb2d1 go=3835f50d3a2c fe=4b4dd822bdba | 1/3 ĐẠT | code-reviewer:007, verifier:006 | 75b8c5f | #71 merged (7d4f6fd) |
+| SP-21/mongo_shell_syntax | ĐÃ PUSH, CHỜ MERGE (V/R chưa chạy theo Q71=B) | N RT C P | rust=319dbc82bc22 go=e69de29bb2d1 fe=e69de29bb2d1 | 0/3 (chưa review) | rust-tester:004 | 8dbe4cf | #72 (ready) https://github.com/TranMinhTruyen/s3-browser/pull/72 |
+| SP-21/table_data_commit | ĐÃ MERGE | N RT B GT F FT V R C P | (từ bc6ac67) rust=e69de29bb2d1 go=e69de29bb2d1 fe=e3c7abd59aa5 | 4 (Q65) ĐẠT | code-reviewer:038, verifier:037 | bc6ac67, 296600a, 6be0032 | #69 merged (39a5526) |
 
 ## Việc mở
 - Branch erd_view (R6): khi dùng @xyflow/react thì gỡ khỏi ignoreDependencies trong frontend/knip.json (Q64). bun.lock bị gitignore: máy khác cần bun install để có @mantine/dates.

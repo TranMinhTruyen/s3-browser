@@ -77,4 +77,8 @@
 | 2026-12-09 | SP-21/sql_connect_modal | sửa | git-flow | - | DỪNG: index đã staged sẵn nhiều file ngoài phạm vi (playwright.config.ts, testing.md, qa-tester.md, sprints/**); chưa commit, chờ người dùng |
 | 2026-12-09 | SP-21/sql_connect_modal | sửa | người dùng | - | Q44=1: tự gỡ staged, index trống; git-flow commit đúng 2 file DbProfileModal(.test).tsx rồi push vào PR #68 |
 | 2026-12-09 | SP-21/sql_connect_modal | sửa | git-flow | - | XONG: commit e91c9c1 (2 file, +31/-1), push vào PR #68; subject rút còn 69 ký tự (luật 72) |
+| 2026-12-10 | SP-21/query_file_types | merge | người dùng | - | #71 merged (7d4f6fd) và chore #70 (0d5edb1); cập nhật checkpoint, memory; chuẩn bị tách branch 6 mongo_shell_syntax |
+| 2026-12-10 | SP-21/mongo_shell_syntax | 5a | git-flow | - | XONG: tách từ origin/SP-21/release 7d4f6fd; git-flow đầu dừng vì memory/MEMORY.md bẩn (ngoài ngoại lệ), đã khôi phục tay rồi tách lại |
+| 2026-12-10 | SP-21/mongo_shell_syntax | plan | planner | - | SẴN SÀNG: N8, N20 (Q47), VF-MSS-01..04 mới; plan ~20,9 KB; chờ người dùng duyệt (Q70) |
+| 2026-12-10 | SP-21/mongo_shell_syntax | 5d | rust-native | logs/mongo_shell_syntax/001-rust-native.md | XONG N8+N20; fmt/clippy sạch; 10 test cũ command.rs fail do đổi hành vi có chủ ý, giao rust-tester |
 <!-- end -->
