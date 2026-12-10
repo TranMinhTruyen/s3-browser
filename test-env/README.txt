@@ -374,7 +374,8 @@ Từng bước tay, chạy trong thư mục này:
       Secret của MinIO test-env không được chứa dấu cách hay ký tự glob (*, ?, [): script trong container không bọc nháy
       (PowerShell 5.1 nuốt dấu nháy kép trong đối số lệnh native).
   (d) Chạy đo (không mở S3Browser khác, không chạy dưới debugger, máy rảnh):
-        .\mem-bench.ps1 -Scenario a -Runs 1 -NoCdp      # chỉ a-release, không cần node/MinIO (cũng là việc CI làm)
+        .\mem-bench.ps1 -Scenario a -Runs 1 -NoCdp      # chỉ a-release, không cần node/MinIO
+        .\mem-bench.ps1 -Scenario a -Runs 3 -NoCdp -SkipI1   # việc CI làm: chỉ a@30s, bỏ i1@6m (khoảng 2 phút)
         .\mem-bench.ps1 -Scenario d -Runs 1             # SQLite, không cần Docker
         .\mem-bench.ps1 -Scenario all -Runs 3           # đủ a-f, i1-i4: khoảng 4,7 giờ
       Script tự mở app với APPDATA riêng (không đụng dữ liệu thật), thao tác UI qua docs/scripts/mem-ui.mjs, rồi đóng app.

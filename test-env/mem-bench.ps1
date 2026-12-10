@@ -61,6 +61,9 @@
 .PARAMETER NoCdp
   Chỉ chạy a-release (không cần bản đo, node, MinIO). Dùng cho CI.
 
+.PARAMETER SkipI1
+  Lượt a-release/a-nocdp chỉ lấy mẫu a@30s, bỏ i1@6m (khỏi chờ app đủ 6 phút). Dùng cho CI để mỗi lượt còn khoảng 35 giây.
+
 .PARAMETER OutDir
   Thư mục kết quả (mặc định test-env/mem/report/<ngày>_<giờ>/).
 
@@ -109,6 +112,7 @@ param(
     [string[]]$Scenario = @('all'),
     [int]$Runs = 3,
     [switch]$NoCdp,
+    [switch]$SkipI1,
     [string]$OutDir,
     [string]$S3Endpoint = $(if ($env:S3B_BENCH_ENDPOINT) { $env:S3B_BENCH_ENDPOINT } else { 'http://localhost:10010' }),
     [string]$S3AccessKey = $env:S3B_BENCH_ACCESS_KEY,
@@ -708,7 +712,7 @@ function Invoke-IdleRun([string]$Path, [string]$Build, [int]$Run) {
     $app = Start-App $Path $Build $Run
     try {
         Wait-AppAge $app 30; Measure-Point $app 'a@30s'
-        Wait-AppAge $app 360; Measure-Point $app 'i1@6m'
+        if (-not $SkipI1) { Wait-AppAge $app 360; Measure-Point $app 'i1@6m' }
     } finally { Stop-App $app }
 }
 
@@ -1284,7 +1288,7 @@ try {
         if ($NoCdp -and (Has 'g')) { throw '-NoCdp không dùng với kịch bản g (cần cổng CDP).' }
         if ($NoCdp -and -not $runMain) { throw '-NoCdp chỉ chạy được a-release: kịch bản g cần cổng CDP.' }
         # Ước lượng (giây): lượt idle 375, lượt nocdp chỉ lấy switch 30, lượt g 300, phiên chính theo kịch bản.
-        $estIdle = 375; $estMain = Get-MainSessionEstimate
+        $estIdle = $(if ($SkipI1) { 35 } else { 375 }); $estMain = Get-MainSessionEstimate
         $idleRelease = (Has 'a') -or $NoCdp
         $total = 0
         if ($idleRelease) { $total += $Runs * $estIdle }
