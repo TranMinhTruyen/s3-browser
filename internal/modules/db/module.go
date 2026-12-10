@@ -148,12 +148,12 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
 	}
 }
 
-// ChooseSqlFiles mở hộp thoại chọn nhiều file .sql và trả về đường dẫn đã sắp theo tên; Body nil nếu người dùng hủy.
-func (m *Module) ChooseSqlFiles() models.Output[[]string] {
-	return m.sqlFileMng.chooseFiles()
+// ChooseSqlFiles mở hộp thoại chọn nhiều file query và trả về đường dẫn đã sắp theo tên; Body nil nếu người dùng hủy.
+func (m *Module) ChooseSqlFiles(input models.ChooseSqlFilesInput) models.Output[[]string] {
+	return m.sqlFileMng.chooseFiles(input)
 }
 
-// ChooseSqlSavePath mở hộp thoại lưu file .sql và trả về đường dẫn (thêm .sql nếu thiếu đuôi); Body rỗng nếu hủy.
+// ChooseSqlSavePath mở hộp thoại lưu file query và trả về đường dẫn (thêm đuôi của nhóm nếu thiếu); Body rỗng nếu hủy.
 func (m *Module) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
 	return m.sqlFileMng.chooseSavePath(input)
 }
@@ -173,7 +173,7 @@ func (m *Module) StatSqlFiles(input models.StatSqlFilesInput) models.Output[mode
 	return m.sqlFileMng.statFiles(input)
 }
 
-// HandleSqlFilesDropped chuyển file .sql thả vào vùng data-drop-kind="sql" thành sự kiện EventSqlFilesDropped.
+// HandleSqlFilesDropped chuyển file query thả vào vùng data-drop-kind="sql" thành sự kiện EventSqlFilesDropped.
 func (m *Module) HandleSqlFilesDropped(event *application.WindowEvent) {
 	m.sqlFileMng.handleFilesDropped(event)
 }

@@ -39,10 +39,16 @@
     "formatAll": "SQL 已格式化。",
     "formatSelection": "所选内容已格式化。",
     "formatError": "无法格式化 SQL：{{message}}",
-    "skippedFiles": "已跳过 {{count}} 个拖入的项目，因为它们不是 .sql 文件。",
+    "skippedFiles": "已跳过 {{count}} 个拖入的项目，因为它们不是查询文件（.sql、.js、.mongodb、.redis、.txt）。",
     "tooManyTabs": "最多只能打开 {{max}} 个 SQL 标签页。有 {{count}} 个文件未打开。",
     "malformed": "{{name}} 包含不符合 {{encoding}} 的字节。如果文字显示异常，请使用“使用编码重新打开”。",
     "filesMissing": "{{count}} 个文件已不存在。其标签页保留最后的内容：{{names}}"
+  },
+  "fileFilter": {
+    "all": "所有查询文件",
+    "sql": "SQL 文件",
+    "mongodb": "MongoDB 文件",
+    "redis": "Redis 文件"
   },
   "find": {
     "title": "查找和替换",

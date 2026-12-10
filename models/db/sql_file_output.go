@@ -40,8 +40,8 @@ type StatSqlFilesOutput struct {
 	Files []SqlFileStat `json:"files"`
 }
 
-// SqlFilesDroppedOutput là payload của sự kiện thả file .sql.
+// SqlFilesDroppedOutput là payload của sự kiện thả file query.
 type SqlFilesDroppedOutput struct {
 	Paths   []string `json:"paths"`   // file .sql đã sắp theo tên
-	Skipped int      `json:"skipped"` // số mục không phải .sql
+	Skipped int      `json:"skipped"` // số mục không phải file query
 }

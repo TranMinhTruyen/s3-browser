@@ -39,10 +39,16 @@
     "formatAll": "Đã định dạng SQL.",
     "formatSelection": "Đã định dạng phần đã chọn.",
     "formatError": "Không thể định dạng SQL: {{message}}",
-    "skippedFiles": "Đã bỏ qua {{count}} mục được thả vì không phải file .sql.",
+    "skippedFiles": "Đã bỏ qua {{count}} mục được thả vì không phải file query (.sql, .js, .mongodb, .redis, .txt).",
     "tooManyTabs": "Chỉ mở được tối đa {{max}} tab SQL. {{count}} file chưa được mở.",
     "malformed": "{{name}} chứa byte không hợp lệ theo {{encoding}}. Nếu chữ hiển thị sai, hãy dùng Mở lại với encoding.",
     "filesMissing": "{{count}} file không còn tồn tại. Các tab của chúng giữ nội dung cuối cùng: {{names}}"
+  },
+  "fileFilter": {
+    "all": "Tất cả file query",
+    "sql": "File SQL",
+    "mongodb": "File MongoDB",
+    "redis": "File Redis"
   },
   "find": {
     "title": "Tìm và thay thế",

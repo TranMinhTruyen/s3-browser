@@ -39,10 +39,16 @@
     "formatAll": "SQL formatted.",
     "formatSelection": "Selection formatted.",
     "formatError": "Cannot format SQL: {{message}}",
-    "skippedFiles": "{{count}} dropped item(s) were skipped because they are not .sql files.",
+    "skippedFiles": "{{count}} dropped item(s) were skipped because they are not query files (.sql, .js, .mongodb, .redis, .txt).",
     "tooManyTabs": "At most {{max}} SQL tabs can be open. {{count}} file(s) were not opened.",
     "malformed": "{{name}} contains bytes that are not valid {{encoding}}. If the text looks wrong, use Reopen with encoding.",
     "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}"
+  },
+  "fileFilter": {
+    "all": "All query files",
+    "sql": "SQL files",
+    "mongodb": "MongoDB files",
+    "redis": "Redis files"
   },
   "find": {
     "title": "Find and replace",

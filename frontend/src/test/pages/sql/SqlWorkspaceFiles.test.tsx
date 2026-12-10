@@ -147,7 +147,9 @@ describe('SqlWorkspace file support', () => {
       const handler = await registered();
       act(() => handler({ data: { paths: [], skipped: 2 } }));
 
-      expect(toast.warning).toHaveBeenCalledWith('2 dropped item(s) were skipped because they are not .sql files.');
+      expect(toast.warning).toHaveBeenCalledWith(
+        '2 dropped item(s) were skipped because they are not query files (.sql, .js, .mongodb, .redis, .txt).'
+      );
       expect(openFiles).not.toHaveBeenCalled();
     });
 

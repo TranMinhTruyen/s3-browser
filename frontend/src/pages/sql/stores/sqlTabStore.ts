@@ -14,9 +14,11 @@ import { createUUID } from '@/common/utils/stringUtils';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import i18n from '@/locales/i18n';
 import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
+import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
 import {
-  DEFAULT_FILE_NAME,
+  defaultFileName,
+  fileGroupOf,
   fileNameOf,
   isTabUnsaved,
   MAX_FILE_ENCODINGS,
@@ -36,7 +38,7 @@ type SqlTab = {
   /** Database của tab (PostgreSQL); null là database đăng nhập, SQLite luôn null. */
   database: string | null;
   table?: TabTable;
-  /** File `.sql` đang gắn với tab; không có là tab nháp. */
+  /** File query đang gắn với tab; không có là tab nháp. */
   file?: SqlTabFile;
 };
 
@@ -186,8 +188,13 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       path = tab.file.path;
       input = { path, content, encoding, bom, eol, expectedStamp: tab.file.stamp, force: false };
     } else {
+      const group = fileGroupOf(useDbProfileStore.getState().getDbProfileById(tab.profileId)?.provider);
       const chosen = await callIPC(ChooseSqlSavePath, [
-        { fileName: tab.file ? fileNameOf(tab.file.path) : DEFAULT_FILE_NAME },
+        {
+          fileName: tab.file ? fileNameOf(tab.file.path) : defaultFileName(group),
+          group,
+          filterLabel: i18n.t(`sqlTab:fileFilter.${group}`),
+        },
       ]);
       if (!chosen) return false;
       path = chosen;
@@ -416,7 +423,14 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
       if (dialogOpen) return;
       dialogOpen = true;
       try {
-        const paths = await callIPC(ChooseSqlFiles, []);
+        const paths = await callIPC(ChooseSqlFiles, [
+          {
+            allLabel: i18n.t('sqlTab:fileFilter.all'),
+            sqlLabel: i18n.t('sqlTab:fileFilter.sql'),
+            mongoLabel: i18n.t('sqlTab:fileFilter.mongodb'),
+            redisLabel: i18n.t('sqlTab:fileFilter.redis'),
+          },
+        ]);
         if (paths?.length) await get().openFiles(paths);
       } finally {
         dialogOpen = false;
