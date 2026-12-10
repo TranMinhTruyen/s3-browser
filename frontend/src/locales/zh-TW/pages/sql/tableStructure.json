@@ -57,7 +57,17 @@
     "copyWithHeaders": "複製（含欄位名稱）",
     "rowNew": "新列",
     "rowEdited": "已編輯的列",
-    "rowDeleted": "待刪除的列"
+    "rowDeleted": "待刪除的列",
+    "pickDateTime": "選擇日期或時間"
+  },
+  "picker": {
+    "date": "日期",
+    "time": "時間",
+    "dateTime": "日期和時間",
+    "today": "今天",
+    "hours": "小時",
+    "minutes": "分鐘",
+    "seconds": "秒"
   },
   "mongo": {
     "view": {

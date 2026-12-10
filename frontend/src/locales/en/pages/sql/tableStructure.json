@@ -57,7 +57,17 @@
     "copyWithHeaders": "Copy with column names",
     "rowNew": "New row",
     "rowEdited": "Edited row",
-    "rowDeleted": "Row to delete"
+    "rowDeleted": "Row to delete",
+    "pickDateTime": "Choose date or time"
+  },
+  "picker": {
+    "date": "Date",
+    "time": "Time",
+    "dateTime": "Date and time",
+    "today": "Today",
+    "hours": "Hours",
+    "minutes": "Minutes",
+    "seconds": "Seconds"
   },
   "mongo": {
     "view": {

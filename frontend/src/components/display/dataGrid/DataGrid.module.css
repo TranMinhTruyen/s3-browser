@@ -149,6 +149,18 @@
   outline: none;
 }
 
+.cellPick {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-inline-end: 0.125rem;
+}
+
+.cellPick > .editor {
+  flex: 1 1 auto;
+  width: auto;
+}
+
 .cell:has(> .editor) {
   background-color: var(--mantine-color-body);
   outline: 2px solid var(--mantine-primary-color-filled);

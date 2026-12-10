@@ -1,10 +1,16 @@
 import { Menu } from '@mantine/core';
 import { defaultRangeExtractor, type Range, useVirtualizer } from '@tanstack/react-virtual';
-import { Ban, ClipboardList, Copy, RotateCcw, Trash2 } from 'lucide-react';
+import { Ban, ClipboardList, Copy, Ellipsis, RotateCcw, Trash2 } from 'lucide-react';
 import { memo, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+import ActionIcon from '@/components/buttons/ActionIcon';
 import classes from '@/components/display/dataGrid/DataGrid.module.css';
-import { type GridEdit, isAllDeletedLoaded, useGridEdit } from '@/components/display/dataGrid/useGridEdit';
+import {
+  type GridEdit,
+  isAllDeletedLoaded,
+  keepEditorFocus,
+  useGridEdit,
+} from '@/components/display/dataGrid/useGridEdit';
 import { type Cell, useGridSelection } from '@/components/display/dataGrid/useGridSelection';
 
 // Kích thước tính bằng px ở cỡ giao diện trung bình (= kích thước rem trong DataGrid.module.css nhân 16); được scale bằng `useUiScale`.
@@ -154,7 +160,8 @@ function DataGrid(props: DataGridProps) {
     selection,
   });
   const { sel, range, menuOpen, onChangeMenu } = selection;
-  const { editing, editorRef, onKeyDownEditor, onInputEditor, onBlurEditor } = grid;
+  const { editing, editorRef, onKeyDownEditor, onInputEditor, onBlurEditor, pickable, onClickPicker } = grid;
+  const pickLabel = edit?.picker?.label ?? '';
 
   // Bộ chọn nhận key trước; các phím còn lại (F2, ký tự nhập...) được chuyển cho editor.
   const onKeyDownGrid = useCallback(
@@ -349,7 +356,13 @@ function DataGrid(props: DataGridProps) {
             const cellStyle = { left: col.start, width: col.size };
             if (editing && editing.row === d && editing.col === col.index) {
               return (
-                <div key={col.key} data-col={col.index} data-editing className={classes.cell} style={cellStyle}>
+                <div
+                  key={col.key}
+                  data-col={col.index}
+                  data-editing
+                  className={join(classes.cell, pickable && classes.cellPick)}
+                  style={cellStyle}
+                >
                   <input
                     ref={editorRef}
                     className={classes.editor}
@@ -359,6 +372,18 @@ function DataGrid(props: DataGridProps) {
                     onInput={onInputEditor}
                     onBlur={onBlurEditor}
                   />
+                  {pickable && (
+                    <ActionIcon
+                      size="xs"
+                      variant="subtle"
+                      tooltip={pickLabel}
+                      data-pick-value
+                      onMouseDown={keepEditorFocus}
+                      onClick={onClickPicker}
+                    >
+                      <Ellipsis size="0.875rem" />
+                    </ActionIcon>
+                  )}
                 </div>
               );
             }
@@ -402,6 +427,9 @@ function DataGrid(props: DataGridProps) {
       onKeyDownEditor,
       onInputEditor,
       onBlurEditor,
+      pickable,
+      onClickPicker,
+      pickLabel,
     ]
   );
 

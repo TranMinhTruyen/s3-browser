@@ -2,12 +2,14 @@ import { Center, Group, Loader, Stack, Text, Tooltip } from '@mantine/core';
 import { Check, ChevronsLeftRight, Plus, RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { type ChangeEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { sqlDateTimeTarget } from '@/common/utils/dateTimeValue';
 import Button from '@/components/buttons/Button';
 import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
-import { type GridEdit, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
+import { type GridEdit, type GridPicker, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
 import MongoDocumentView from '@/components/display/mongoView/MongoDocumentView';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 import { useTableEdits } from '@/pages/sql/hooks/useTableEdits';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
@@ -30,9 +32,21 @@ type TableDataViewProps = {
 function TableDataView({ tabId, profileId, database, schema, table }: TableDataViewProps) {
   const { t, i18n } = useTranslation('tableStructure');
   // Collection MongoDB: document hiện ở Grid/Tree/JSON, sửa dùng chung trạng thái chờ với bảng SQL.
-  const isMongo = useDbProfileStore(s => s.dbProfiles[profileId]?.provider === 'mongodb');
-  const { columns, rows, hasMore, loading, loadingMore, fetchAll, loadMore, setFetchAllRows, refresh, resetKey } =
-    useTableRows(tabId, profileId, database, schema, table);
+  const provider = useDbProfileStore(s => s.dbProfiles[profileId]?.provider ?? '');
+  const isMongo = provider === 'mongodb';
+  const {
+    columns,
+    columnTypes,
+    rows,
+    hasMore,
+    loading,
+    loadingMore,
+    fetchAll,
+    loadMore,
+    setFetchAllRows,
+    refresh,
+    resetKey,
+  } = useTableRows(tabId, profileId, database, schema, table);
   const { edits, changedCount, addRow, setCell, setCells, setCellValues, toggleDeleteRows, rollback, getChangeSet } =
     useTableEdits(rows, columns, resetKey);
   const readOnly = useDbProfileStore(s => s.dbProfiles[profileId]?.config.readOnly === true);
@@ -63,6 +77,20 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
     }),
     [t]
   );
+  // Nút chọn ngày giờ: cột nào có nút chỉ phụ thuộc kiểu cột (Q62=B), tính một lần theo cột. Mongo: không cột nào khớp.
+  const targets = useMemo(() => columnTypes.map(type => sqlDateTimeTarget(provider, type)), [provider, columnTypes]);
+  const canPick = useCallback((_row: number, col: number) => targets[col] != null, [targets]);
+  const onPick = useCallback(
+    (row: number, col: number, text: string) => {
+      const target = targets[col];
+      if (!target) return;
+      void showDateTimePickerModal({ target, text }).then(value => {
+        if (typeof value === 'string') setCell(row, col, value);
+      });
+    },
+    [targets, setCell]
+  );
+  const picker = useMemo((): GridPicker => ({ label: t('edit.pickDateTime'), canPick, onPick }), [t, canPick, onPick]);
   const copyLabels = useMemo(() => ({ copy: t('edit.copy'), copyWithHeaders: t('edit.copyWithHeaders') }), [t]);
   const edit = useMemo(
     (): GridEdit => ({
@@ -74,8 +102,9 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
       onSetCells: setCells,
       onToggleDeleteRows: toggleDeleteRows,
       onSelectionChange: setSelectedRows,
+      picker,
     }),
-    [edits, labels, setCell, setCells, toggleDeleteRows]
+    [edits, labels, setCell, setCells, toggleDeleteRows, picker]
   );
 
   // Document Mongo nằm ở cột 0 của mỗi hàng.

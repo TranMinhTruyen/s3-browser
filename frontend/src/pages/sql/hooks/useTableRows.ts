@@ -3,9 +3,16 @@ import { toast } from 'sonner';
 import i18n from '@/locales/i18n';
 import { fetchTableRows, openTableRows, streamCursorRows } from '@/pages/sql/utils/dbObjectSource';
 
-type RowsState = { columns: string[]; rows: (string | null)[][]; hasMore: boolean; loading: boolean };
+type RowsState = {
+  columns: string[];
+  /** Tên kiểu của từng cột (cùng thứ tự `columns`), dùng nhận diện cột ngày giờ. */
+  columnTypes: string[];
+  rows: (string | null)[][];
+  hasMore: boolean;
+  loading: boolean;
+};
 
-const INITIAL_STATE: RowsState = { columns: [], rows: [], hasMore: false, loading: true };
+const INITIAL_STATE: RowsState = { columns: [], columnTypes: [], rows: [], hasMore: false, loading: true };
 
 /**
  * Các hàng của một bảng, được tải theo từng trang. State được lưu ở đây thay vì zustand store: bảng có thể có hơn
@@ -42,6 +49,7 @@ export function useTableRows(tabId: string, profileId: string, database: string 
       cursorRef.current = page && !page.done ? page.cursorId : null;
       setState({
         columns: page?.columns ?? [],
+        columnTypes: page?.columnTypes ?? [],
         rows: page?.rows ?? [],
         hasMore: cursorRef.current !== null,
         loading: false,

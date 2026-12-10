@@ -57,7 +57,17 @@
     "copyWithHeaders": "Sao chép kèm tên cột",
     "rowNew": "Dòng mới",
     "rowEdited": "Dòng đã sửa",
-    "rowDeleted": "Dòng sẽ xoá"
+    "rowDeleted": "Dòng sẽ xoá",
+    "pickDateTime": "Chọn ngày hoặc giờ"
+  },
+  "picker": {
+    "date": "Ngày",
+    "time": "Giờ",
+    "dateTime": "Ngày và giờ",
+    "today": "Hôm nay",
+    "hours": "Giờ",
+    "minutes": "Phút",
+    "seconds": "Giây"
   },
   "mongo": {
     "view": {

@@ -57,7 +57,17 @@
     "copyWithHeaders": "Mit Spaltennamen kopieren",
     "rowNew": "Neue Zeile",
     "rowEdited": "Geänderte Zeile",
-    "rowDeleted": "Zu löschende Zeile"
+    "rowDeleted": "Zu löschende Zeile",
+    "pickDateTime": "Datum oder Uhrzeit wählen"
+  },
+  "picker": {
+    "date": "Datum",
+    "time": "Uhrzeit",
+    "dateTime": "Datum und Uhrzeit",
+    "today": "Heute",
+    "hours": "Stunden",
+    "minutes": "Minuten",
+    "seconds": "Sekunden"
   },
   "mongo": {
     "view": {

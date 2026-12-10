@@ -1,9 +1,10 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useImperativeHandle } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 import TableDataView from '@/pages/sql/components/tableStructure/TableDataView';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
@@ -13,6 +14,7 @@ import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfil
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
+vi.mock('@/components/modals/lazyModals', () => ({ showDateTimePickerModal: vi.fn() }));
 vi.mock('@/pages/sql/hooks/useTableRows', () => ({ useTableRows: vi.fn() }));
 // Giữ toCommitInput thật để assert input gửi backend; chỉ giả lập lời gọi IPC.
 vi.mock('@/pages/sql/utils/tableCommit', async importOriginal => ({
@@ -77,6 +79,7 @@ const commitMock = vi.mocked(commitTableChanges);
 const state = (extra: Partial<ReturnType<typeof useTableRows>> = {}) =>
   useRowsMock.mockReturnValue({
     columns: ['id', 'name'],
+    columnTypes: ['INTEGER', 'TEXT'],
     rows: [['1', 'a']],
     hasMore: true,
     loading: false,
@@ -630,6 +633,126 @@ describe('TableDataView', () => {
       await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
       expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Delete row' })).toBeDisabled();
+    });
+  });
+
+  describe('date/time picker (R11)', () => {
+    const pickerMock = vi.mocked(showDateTimePickerModal);
+    const setProvider = (provider: 'sqlite' | 'postgres' | 'mongodb') =>
+      useDbProfileStore.setState({
+        dbProfiles: toProfileMap(
+          provider === 'sqlite' ? sqliteProfile('p1') : pgProfile('p1', { provider } as Record<string, unknown>)
+        ),
+      });
+    // Cột 0 INTEGER, cột 1 DATETIME.
+    const dateState = (types = ['INTEGER', 'DATETIME']) =>
+      state({ columnTypes: types, rows: [['1', '2024-01-02 03:04:05']] });
+
+    it('exposes a translated picker whose canPick depends on the column type only (not on the cell value)', () => {
+      setProvider('sqlite');
+      dateState();
+      state({
+        columnTypes: ['INTEGER', 'DATETIME'],
+        rows: [
+          ['1', 'not-a-date'],
+          ['2', null],
+        ],
+      });
+      renderView();
+      const { picker } = grid.edit;
+      expect(picker?.label).toBe('Choose date or time');
+      expect(picker?.canPick(0, 0)).toBe(false);
+      expect(picker?.canPick(0, 1)).toBe(true);
+      expect(picker?.canPick(1, 1)).toBe(true);
+      expect(picker?.canPick(0, 5)).toBe(false);
+    });
+
+    it.each([
+      ['sqlite', 'TEXT'],
+      ['sqlite', 'TIME'],
+      ['postgres', 'text'],
+    ] as const)('has no pickable column for %s %s', (provider, type) => {
+      setProvider(provider);
+      dateState(['INTEGER', type]);
+      renderView();
+      expect(grid.edit.picker?.canPick(0, 1)).toBe(false);
+    });
+
+    it('has no pickable column when the profile is unknown or MongoDB', () => {
+      dateState(['date', 'datetime']);
+      renderView();
+      expect(grid.edit.picker?.canPick(0, 1)).toBe(false);
+      cleanup();
+      setProvider('mongodb');
+      renderView();
+      expect(grid.edit.picker?.canPick(0, 1)).toBe(false);
+    });
+
+    it('onPick opens the dialog with the column target and the text, then writes the chosen value as a pending edit', async () => {
+      setProvider('postgres');
+      state({ columnTypes: ['int4', 'timestamptz'], rows: [['1', '2024-01-02 03:04:05+00']] });
+      pickerMock.mockResolvedValue('2024-01-09 03:04:05+00');
+      renderView();
+
+      act(() => grid.edit.picker?.onPick(0, 1, '2024-01-02 03:04:05+00'));
+
+      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({
+        target: { kind: 'datetime', sep: ' ', tail: '+00', utc: true },
+        text: '2024-01-02 03:04:05+00',
+      });
+      await waitFor(() => expect(screen.getByText('Changed rows: 1')).toBeInTheDocument());
+      expect(grid.edit.edited.get(0)?.get(1)).toBe('2024-01-09 03:04:05+00');
+    });
+
+    it.each([
+      ['cancelled', null],
+      ['chunk failed to load', undefined],
+    ])('onPick changes nothing when the dialog is %s', async (_n, value) => {
+      setProvider('sqlite');
+      dateState();
+      pickerMock.mockResolvedValue(value as never);
+      renderView();
+
+      act(() => grid.edit.picker?.onPick(0, 1, 'x'));
+      await waitFor(() => expect(pickerMock).toHaveBeenCalled());
+      await act(async () => {});
+
+      expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
+    });
+
+    it('onPick does nothing for a column without a target', () => {
+      setProvider('sqlite');
+      dateState();
+      renderView();
+      grid.edit.picker?.onPick(0, 0, '1');
+      expect(pickerMock).not.toHaveBeenCalled();
+    });
+
+    it('Commit sends the value chosen in the dialog (RG-F23-07)', async () => {
+      setProvider('sqlite');
+      dateState();
+      pickerMock.mockResolvedValue('2024-01-09 03:04:05');
+      commitMock.mockResolvedValue({ ok: true, applied: 1 });
+      renderView();
+
+      act(() => grid.edit.picker?.onPick(0, 1, '2024-01-02 03:04:05'));
+      await waitFor(() => expect(screen.getByText('Changed rows: 1')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: 'Commit' }));
+
+      await waitFor(() => expect(commitMock).toHaveBeenCalledTimes(1));
+      expect(commitMock.mock.calls[0][0]).toMatchObject({
+        columns: ['id', 'name'],
+        updates: [{ original: ['1', '2024-01-02 03:04:05'], changes: { name: '2024-01-09 03:04:05' } }],
+      });
+    });
+
+    it('keeps the picker stable between renders with the same columns', () => {
+      setProvider('sqlite');
+      dateState();
+      const { rerender } = renderView();
+      const first = grid.edit.picker;
+      rerender(<TableDataView tabId="t1" profileId="p1" database={null} schema="main" table="users" />);
+      expect(grid.edit.picker).toBe(first);
     });
   });
 

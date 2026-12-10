@@ -1,11 +1,27 @@
 import { Menu } from '@mantine/core';
 import { type Range, useVirtualizer } from '@tanstack/react-virtual';
-import { Ban, ChevronDown, ChevronRight, CircleMinus, ClipboardList, Copy, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  Ban,
+  ChevronDown,
+  ChevronRight,
+  CircleMinus,
+  ClipboardList,
+  Copy,
+  Ellipsis,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import gridClasses from '@/components/display/dataGrid/DataGrid.module.css';
-import { type GridEdit, isAllDeletedLoaded, useGridEdit } from '@/components/display/dataGrid/useGridEdit';
+import {
+  type GridEdit,
+  isAllDeletedLoaded,
+  keepEditorFocus,
+  useGridEdit,
+} from '@/components/display/dataGrid/useGridEdit';
 import { type Cell, cellOf, useGridSelection } from '@/components/display/dataGrid/useGridSelection';
 import classes from '@/components/display/mongoView/MongoGrid.module.css';
 import {
@@ -17,6 +33,7 @@ import {
 } from '@/components/display/mongoView/mongoValue';
 import { withPinned } from '@/components/display/mongoView/pinnedRange';
 import type { MongoColumn, MongoDocs } from '@/components/display/mongoView/useMongoDocs';
+import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 
 // Kích thước tính bằng px ở cỡ giao diện trung bình (= kích thước rem trong DataGrid.module.css nhân 16); được scale bằng `useUiScale`.
 const ROW_HEIGHT = 32;
@@ -182,9 +199,35 @@ function MongoGrid(props: MongoGridProps) {
     },
     [cols, docs]
   );
+  /** Chỉ ô lá kiểu Date có nút chọn (Q62=B: không xét giá trị, ô Date hiện số ms vẫn mở hộp ở hiện tại). */
+  const isDateCell = useCallback(
+    (row: number, col: number) => {
+      const column = cols[col];
+      return !!column && docs.editTypeOf(row, column.path) === 'Date';
+    },
+    [cols, docs]
+  );
+  const onPickDate = useCallback(
+    (row: number, col: number, text: string) => {
+      const column = cols[col];
+      if (!column) return;
+      void showDateTimePickerModal({ target: MONGO_DATE_TARGET, text }).then(value => {
+        if (typeof value !== 'string') return;
+        const error = docs.apply([{ row, path: column.path }], value);
+        if (error) onEditError(error);
+      });
+    },
+    [cols, docs, onEditError]
+  );
   const cellEdit = useMemo(
-    (): GridEdit | undefined => edit && { ...edit, onSetCell, onSetCells },
-    [edit, onSetCell, onSetCells]
+    (): GridEdit | undefined =>
+      edit && {
+        ...edit,
+        onSetCell,
+        onSetCells,
+        picker: edit.picker && { label: edit.picker.label, canPick: isDateCell, onPick: onPickDate },
+      },
+    [edit, onSetCell, onSetCells, isDateCell, onPickDate]
   );
 
   const grid = useGridEdit({
@@ -197,7 +240,8 @@ function MongoGrid(props: MongoGridProps) {
     selection,
   });
   const { sel, range, menuOpen, onChangeMenu, clear } = selection;
-  const { editing, editorRef, onKeyDownEditor, onInputEditor, onBlurEditor } = grid;
+  const { editing, editorRef, onKeyDownEditor, onInputEditor, onBlurEditor, pickable, onClickPicker } = grid;
+  const pickLabel = cellEdit?.picker?.label ?? '';
   const selectedRows = useMemo(() => new Set(selection.selectedRows), [selection.selectedRows]);
 
   // Tập cột đổi: đo lại độ rộng và bỏ vùng chọn (chỉ số cột đã dịch chuyển).
@@ -379,7 +423,7 @@ function MongoGrid(props: MongoGridProps) {
                   data-col={vc.index}
                   data-path={column.label}
                   data-editing
-                  className={gridClasses.cell}
+                  className={join(gridClasses.cell, pickable && gridClasses.cellPick)}
                   style={cellStyle}
                 >
                   <input
@@ -391,6 +435,18 @@ function MongoGrid(props: MongoGridProps) {
                     onInput={onInputEditor}
                     onBlur={onBlurEditor}
                   />
+                  {pickable && (
+                    <ActionIcon
+                      size="xs"
+                      variant="subtle"
+                      tooltip={pickLabel}
+                      data-pick-value
+                      onMouseDown={keepEditorFocus}
+                      onClick={onClickPicker}
+                    >
+                      <Ellipsis size="0.875rem" />
+                    </ActionIcon>
+                  )}
                 </div>
               );
             }
@@ -468,6 +524,9 @@ function MongoGrid(props: MongoGridProps) {
       onKeyDownEditor,
       onInputEditor,
       onBlurEditor,
+      pickable,
+      onClickPicker,
+      pickLabel,
       onClickToggle,
     ]
   );

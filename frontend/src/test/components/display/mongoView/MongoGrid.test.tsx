@@ -1,10 +1,12 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useCallback, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
+import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
+import type { GridEdit, GridPicker } from '@/components/display/dataGrid/useGridEdit';
 import MongoGrid from '@/components/display/mongoView/MongoGrid';
 import type { MongoEditError } from '@/components/display/mongoView/mongoValue';
 import { useMongoDocs } from '@/components/display/mongoView/useMongoDocs';
+import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 import { COPY, makeGridEdit, pick } from '@/test/_helpers/dataGrid';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -69,6 +71,8 @@ vi.mock('@tanstack/react-virtual', async () => {
     },
   };
 });
+
+vi.mock('@/components/modals/lazyModals', () => ({ showDateTimePickerModal: vi.fn() }));
 
 const oid = (n: number) => ({ $oid: `${'507f1f77bcf86cd79943901'}${n}` });
 const int = (n: number) => ({ $numberInt: String(n) });
@@ -589,6 +593,150 @@ describe('MongoGrid', () => {
         fireEvent.click(headerAt(3).querySelector('button') as HTMLElement);
         expect(document.activeElement).toBe(root());
       });
+    });
+  });
+
+  describe('date/time picker button (R11)', () => {
+    const pickerMock = vi.mocked(showDateTimePickerModal);
+    const ms = Date.UTC(2024, 0, 2, 3, 4, 5, 678);
+    const date = (value: number) => ({ $date: { $numberLong: String(value) } });
+    const DD = { _id: oid(0), name: 'Ann', qty: int(5), at: date(ms) };
+    const DATE_ROWS = [[raw(DD)]];
+    // Cột: 0 _id, 1 name, 2 qty, 3 at.
+    const picker = (): GridPicker => ({ label: 'Choose date or time', canPick: vi.fn(() => false), onPick: vi.fn() });
+    const pickBtn = () => document.querySelector<HTMLElement>('[data-pick-value]');
+    const render = (extra: HarnessProps = {}) => {
+      const edit = makeGridEdit({ picker: picker() });
+      const onEditError = vi.fn();
+      renderGrid({ rows: DATE_ROWS, edit, onEditError, ...extra });
+      return { edit, onEditError };
+    };
+
+    it('shows the button on a Date cell being edited only, not on String or Int cells (RG-F23-05)', () => {
+      render();
+      fireEvent.doubleClick(cellAt(0, 3));
+      expect(editor()).toHaveValue('2024-01-02T03:04:05.678Z');
+      expect(pickBtn()).not.toBeNull();
+      expect(cellAt(0, 3).className).toMatch(/cellPick/);
+      fireEvent.keyDown(editor() as HTMLInputElement, { key: 'Escape' });
+      for (const col of [1, 2]) {
+        fireEvent.doubleClick(cellAt(0, col));
+        expect(editor()).not.toBeNull();
+        expect(pickBtn()).toBeNull();
+        fireEvent.keyDown(editor() as HTMLInputElement, { key: 'Escape' });
+      }
+    });
+
+    it('shows no button when the edit has no picker, or the grid is not editable', () => {
+      renderGrid({ rows: DATE_ROWS, edit: makeGridEdit() });
+      fireEvent.doubleClick(cellAt(0, 3));
+      expect(editor()).not.toBeNull();
+      expect(pickBtn()).toBeNull();
+    });
+
+    it('opens no editor and no button on a Date cell when the grid has no edit, as in SQL results (RG-F23-08)', () => {
+      renderGrid({ rows: DATE_ROWS });
+      fireEvent.doubleClick(cellAt(0, 3));
+      expect(editor()).toBeNull();
+      expect(pickBtn()).toBeNull();
+    });
+
+    it('shows a button on a Date cell that holds a value outside the ISO range (Q62=B)', () => {
+      render({ rows: [[raw({ ...DD, at: date(Date.UTC(10000, 0, 1)) })]] });
+      fireEvent.doubleClick(cellAt(0, 3));
+      expect(pickBtn()).not.toBeNull();
+    });
+
+    it('opens the dialog with the millisecond digits for a Date outside the ISO range (Q62=B)', async () => {
+      const far = Date.UTC(10000, 0, 1);
+      pickerMock.mockResolvedValue(null);
+      render({ rows: [[raw({ ...DD, at: date(far) })]] });
+      fireEvent.doubleClick(cellAt(0, 3));
+      const text = (editor() as HTMLInputElement).value;
+      expect(text).toBe(String(far));
+      fireEvent.click(pickBtn() as HTMLElement);
+      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({ target: MONGO_DATE_TARGET, text });
+      await act(async () => {});
+    });
+
+    it('shows the button on a Null cell of a Date column; the dialog gets empty text and OK writes $date (Q62=B)', async () => {
+      pickerMock.mockResolvedValue('2024-01-09T03:04:05.000Z');
+      const { edit } = render({ rows: [[raw(DD)], [raw({ ...DD, _id: oid(1), at: null })]] });
+      fireEvent.doubleClick(cellAt(1, 3));
+      expect(editor()).toHaveValue('');
+      expect(pickBtn()).not.toBeNull();
+      fireEvent.click(pickBtn() as HTMLElement);
+
+      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({ target: MONGO_DATE_TARGET, text: '' });
+      await waitFor(() => expect(edit.onSetCell).toHaveBeenCalledTimes(1));
+      expect(lastSet(edit)).toEqual([1, 0, raw({ ...DD, _id: oid(1), at: date(Date.UTC(2024, 0, 9, 3, 4, 5)) })]);
+    });
+
+    it('mouse down on the button keeps the editor open', () => {
+      render();
+      fireEvent.doubleClick(cellAt(0, 3));
+      const input = editor() as HTMLInputElement;
+      expect(fireEvent.mouseDown(pickBtn() as HTMLElement)).toBe(false);
+      expect(input).toHaveFocus();
+      expect(editor()).toBe(input);
+    });
+
+    it('click opens the dialog with the typed text and writes the chosen date as $date', async () => {
+      pickerMock.mockResolvedValue('2024-01-09T03:04:05.678Z');
+      const { edit } = render();
+      fireEvent.doubleClick(cellAt(0, 3));
+      fireEvent.click(pickBtn() as HTMLElement);
+
+      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({
+        target: MONGO_DATE_TARGET,
+        text: '2024-01-02T03:04:05.678Z',
+      });
+      expect(editor()).toBeNull();
+      await waitFor(() => expect(edit.onSetCell).toHaveBeenCalledTimes(1));
+      expect(lastSet(edit)).toEqual([0, 0, raw({ ...DD, at: date(Date.UTC(2024, 0, 9, 3, 4, 5, 678)) })]);
+    });
+
+    it.each([
+      ['cancelled', null],
+      ['chunk failed to load', undefined],
+    ])('writes nothing when the dialog is %s', async (_n, value) => {
+      pickerMock.mockResolvedValue(value as never);
+      const { edit, onEditError } = render();
+      fireEvent.doubleClick(cellAt(0, 3));
+      fireEvent.click(pickBtn() as HTMLElement);
+      await waitFor(() => expect(pickerMock).toHaveBeenCalled());
+      await act(async () => {});
+      expect(edit.onSetCell).not.toHaveBeenCalled();
+      expect(onEditError).not.toHaveBeenCalled();
+    });
+
+    it('reports onEditError (kind value) when the chosen text is not a date', async () => {
+      pickerMock.mockResolvedValue('not-a-date');
+      const { edit, onEditError } = render();
+      fireEvent.doubleClick(cellAt(0, 3));
+      fireEvent.click(pickBtn() as HTMLElement);
+      await waitFor(() =>
+        expect(onEditError).toHaveBeenCalledWith({ kind: 'value', value: 'not-a-date', type: 'Date' })
+      );
+      expect(edit.onSetCell).not.toHaveBeenCalled();
+    });
+
+    it('typing an ISO date by hand still writes $date (RG-F23-05)', () => {
+      const { edit } = render();
+      fireEvent.doubleClick(cellAt(0, 3));
+      fireEvent.change(editor() as HTMLInputElement, { target: { value: '2025-05-06T07:08:09.000Z' } });
+      fireEvent.keyDown(editor() as HTMLInputElement, { key: 'Enter' });
+      expect(lastSet(edit)).toEqual([0, 0, raw({ ...DD, at: date(Date.UTC(2025, 4, 6, 7, 8, 9)) })]);
+      expect(pickerMock).not.toHaveBeenCalled();
+    });
+
+    it('hides the button when the edited column disappears from under the editor', () => {
+      const edit = makeGridEdit({ picker: picker() });
+      const { rerender } = renderGrid({ rows: DATE_ROWS, edit });
+      fireEvent.doubleClick(cellAt(0, 3));
+      expect(pickBtn()).not.toBeNull();
+      act(() => rerender(<Harness rows={[[raw({ _id: oid(0), name: 'Ann' })]]} edit={edit} />));
+      expect(pickBtn()).toBeNull();
     });
   });
 

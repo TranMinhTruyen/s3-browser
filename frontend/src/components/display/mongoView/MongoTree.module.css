@@ -61,11 +61,19 @@
 }
 
 .valueEditing {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
   height: 1.5rem;
   padding-inline: 0.25rem;
   background-color: var(--mantine-color-body);
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: -2px;
+}
+
+.valueEditing > input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .type {

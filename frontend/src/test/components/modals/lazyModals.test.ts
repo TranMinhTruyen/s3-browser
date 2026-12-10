@@ -8,6 +8,7 @@ type ModalKey =
   | 'unsavedSetting'
   | 'uploadPicker'
   | 'uploadLimit'
+  | 'dateTimePicker'
   | 'deleteResult'
   | 'deleteConfirm'
   | 'createBucket'
@@ -32,6 +33,7 @@ for (const key of [
   'unsavedSetting',
   'uploadPicker',
   'uploadLimit',
+  'dateTimePicker',
   'deleteResult',
   'deleteConfirm',
   'createBucket',
@@ -57,6 +59,7 @@ const CHUNKS: [string, ModalKey][] = [
   ['components/modals/setting/UnsavedSettingModal', 'unsavedSetting'],
   ['pages/s3/modals/upload/UploadPickerModal', 'uploadPicker'],
   ['pages/s3/modals/upload/UploadLimitModal', 'uploadLimit'],
+  ['components/modals/dateTimePicker/DateTimePickerModal', 'dateTimePicker'],
   ['pages/s3/modals/delete/DeleteConfirmModal', 'deleteConfirm'],
   ['pages/s3/modals/delete/DeleteResultModal', 'deleteResult'],
   ['pages/s3/modals/bucket/CreateBucketModal', 'createBucket'],
@@ -69,6 +72,7 @@ const CHUNKS: [string, ModalKey][] = [
 const PROPS = {
   picker: { tabId: 't' } as never,
   limit: { groups: [] } as never,
+  dateTime: { target: { kind: 'date', sep: ' ', tail: '', utc: false }, text: '2024-01-02' } as never,
   confirm: { files: [{ key: 'a', size: 1 }] } as never,
   result: { deleted: 1, failed: 0, failures: [] } as never,
   create: { connectionId: 'c', withRegion: true, defaultRegion: 'eu-west-1' } as never,
@@ -85,6 +89,7 @@ const wrappers: [ModalKey, (m: LazyModals) => Promise<unknown>][] = [
   ['unsavedSetting', m => m.showUnsavedSettingModal()],
   ['uploadPicker', m => m.showUploadPickerModal(PROPS.picker)],
   ['uploadLimit', m => m.showUploadLimitModal(PROPS.limit)],
+  ['dateTimePicker', m => m.showDateTimePickerModal(PROPS.dateTime)],
   ['deleteConfirm', m => m.showDeleteConfirmModal(PROPS.confirm)],
   ['deleteResult', m => m.showDeleteResultModal(PROPS.result)],
   ['createBucket', m => m.showCreateBucketModal(PROPS.create)],
@@ -194,6 +199,7 @@ describe('lazyModals', () => {
     await lazy.showConnectModal({ mode: 'manualconnect' });
     await lazy.showUploadPickerModal(PROPS.picker);
     await lazy.showUploadLimitModal(PROPS.limit);
+    await lazy.showDateTimePickerModal(PROPS.dateTime);
     await lazy.showDeleteConfirmModal(PROPS.confirm);
     await lazy.showDeleteResultModal(PROPS.result);
     await lazy.showCreateBucketModal(PROPS.create);
@@ -204,6 +210,7 @@ describe('lazyModals', () => {
     expect(h.show.connect).toHaveBeenCalledWith({ mode: 'manualconnect' });
     expect(h.show.uploadPicker).toHaveBeenCalledWith(PROPS.picker);
     expect(h.show.uploadLimit).toHaveBeenCalledWith(PROPS.limit);
+    expect(h.show.dateTimePicker).toHaveBeenCalledWith(PROPS.dateTime);
     expect(h.show.deleteConfirm).toHaveBeenCalledWith(PROPS.confirm);
     expect(h.show.deleteResult).toHaveBeenCalledWith(PROPS.result);
     expect(h.show.createBucket).toHaveBeenCalledWith(PROPS.create);
