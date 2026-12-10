@@ -18,18 +18,20 @@
 use super::{raw, schema, split};
 use crate::context::CancelSignal;
 use crate::drivers::actor::{Driver, Methods, Running};
+use crate::drivers::commit::{self, Dialect, Param, Planned};
 use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, Peeked, affected_statement, cancelled, rows_statement,
     statement_error,
 };
 use crate::protocol::{
-    CANCELLED, DbError, DbResult, SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
-    TableInfoResult, TableParams, TableRowsParams,
+    CANCELLED, CommitParams, CommitResult, DbError, DbResult, READ_ONLY, SQL_ERROR,
+    SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams,
+    TableRowsParams,
 };
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{AssertSqlSafe, Connection};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Cursor của tab SQL (`execute`): câu SELECT đọc dần từng dòng (không nạp cả kết quả vào RAM). `stmt` mượn
 /// connection (`'c`, nó giữ luôn khoá handle) nên actor không dùng được connection cho tới khi
@@ -96,11 +98,13 @@ impl Cursor for PagedTable<'_> {
 /// Connection SQLite đang mở; là state của actor.
 pub struct Session {
     conn: SqliteConnection,
+    /// Mở chỉ đọc: `commit` bị từ chối trước khi chạm connection.
+    read_only: bool,
 }
 
 impl Session {
-    pub fn new(conn: SqliteConnection) -> Self {
-        Self { conn }
+    pub fn new(conn: SqliteConnection, read_only: bool) -> Self {
+        Self { conn, read_only }
     }
 }
 
@@ -114,6 +118,7 @@ impl Driver for Session {
         table_rows: true,
         schema_tree: true,
         table_info: true,
+        commit: true,
         ..Methods::NONE
     };
 
@@ -172,9 +177,147 @@ impl Driver for Session {
         res.map_err(|e| e.into_db(cancel.flag()))
     }
 
-    async fn close(self) {
+    async fn commit(&mut self, p: &CommitParams, cancel: &CancelSignal) -> DbResult<CommitResult> {
+        if self.read_only {
+            return Err(DbError::new(READ_ONLY, "connection is read-only"));
+        }
+        let info = schema::table_info(&mut self.conn, &p.schema, &p.table)
+            .await
+            .map_err(|e| e.into_db(cancel.flag()))?;
+        let planned = commit::plan(Dialect::Sqlite, schema::quote_ident, p, &info.columns)?;
+        commit_planned(&mut self.conn, &planned, cancel).await
+    }
+
+    async fn close(mut self) {
+        // `close` của registry gọi `sqlite3_interrupt` cả khi connection rỗi; cờ treo đó làm checkpoint
+        // lúc đóng thất bại nên `-wal` không được dọn. SQLite xoá cờ khi một câu mới bắt đầu
+        // (không còn câu nào đang chạy), nên chạy một câu rẻ trước khi đóng.
+        let _ = sqlx::query("SELECT 1")
+            .persistent(false)
+            .execute(&mut self.conn)
+            .await;
         let _ = self.conn.close().await;
     }
+}
+
+/// Khoảng thử lại `BEGIN IMMEDIATE` khi khoá ghi bận, cũng là độ trễ huỷ tối đa lúc chờ khoá.
+const BEGIN_RETRY: Duration = Duration::from_millis(20);
+
+/// `true` nếu lỗi là `SQLITE_BUSY` (kể cả mã mở rộng `SQLITE_BUSY_*`, mã chính nằm ở byte thấp).
+fn is_busy(e: &sqlx::Error) -> bool {
+    e.as_database_error()
+        .and_then(|d| d.code())
+        .and_then(|c| c.parse::<i32>().ok())
+        .is_some_and(|c| c & 0xff == libsqlite3_sys::SQLITE_BUSY)
+}
+
+/// `BEGIN IMMEDIATE` huỷ được ngay cả khi đang chờ khoá ghi. Busy handler mặc định của SQLite
+/// không xem `sqlite3_interrupt` nên ta tắt nó (`busy_timeout` 0, chỉ tồn tại trong hàm này) và
+/// tự thử lại mỗi `BEGIN_RETRY` trong vòng có kiểm cờ huỷ, tối đa `BUSY_TIMEOUT`.
+/// Khôi phục `busy_timeout` bằng C API chứ không bằng câu SQL để interrupt đến muộn không làm
+/// hỏng việc khôi phục; nếu khôi phục lỗi sau khi BEGIN đã thành công thì ROLLBACK.
+async fn begin_immediate(conn: &mut SqliteConnection, cancel: &CancelSignal) -> DbResult<()> {
+    super::set_busy(conn, 0).await?;
+    let deadline = Instant::now() + super::BUSY_TIMEOUT;
+    let result = loop {
+        if cancel.is_cancelled() {
+            break Err(cancelled());
+        }
+        match sqlx::query("BEGIN IMMEDIATE")
+            .persistent(false)
+            .execute(&mut *conn)
+            .await
+        {
+            Ok(_) => break Ok(()),
+            Err(e) if is_busy(&e) && Instant::now() < deadline => {
+                tokio::time::sleep(BEGIN_RETRY).await;
+            }
+            Err(e) => break Err(map_sqlx(e, cancel.flag())),
+        }
+    };
+    match super::set_busy(conn, super::busy_timeout_ms()).await {
+        Ok(()) => result,
+        Err(e) => {
+            if result.is_ok() {
+                let _ = control(conn, "ROLLBACK", cancel.flag()).await;
+            }
+            Err(e)
+        }
+    }
+}
+
+/// Chạy `planned` trong một transaction (`BEGIN IMMEDIATE` để lỗi khoá báo ngay ở đầu): một câu
+/// lỗi hoặc không đúng 1 dòng thì rollback và báo `failure`. Huỷ giữa chừng thì rollback rồi trả
+/// `cancelled` (SQLite tự rollback khi bị interrupt giữa transaction, `ROLLBACK` thừa thì bỏ qua lỗi).
+async fn commit_planned(
+    conn: &mut SqliteConnection,
+    planned: &[Planned],
+    cancel: &CancelSignal,
+) -> DbResult<CommitResult> {
+    let total = planned.len();
+    if total == 0 {
+        return Ok(CommitResult::committed(0));
+    }
+    let flag = cancel.flag();
+    begin_immediate(conn, cancel).await?;
+    for p in planned {
+        let step = match &p.error {
+            Some(msg) => Err(DbError::new(SQL_ERROR, msg.clone())),
+            None if cancel.is_cancelled() => Err(cancelled()),
+            None => run_planned(conn, p, flag).await,
+        };
+        let failure = match step {
+            Ok(1) => continue,
+            Ok(n) => p.failure(commit::row_count_message(n)),
+            Err(e) if e.code == CANCELLED => {
+                let _ = control(conn, "ROLLBACK", flag).await;
+                return Err(e);
+            }
+            Err(e) => p.failure(e.message),
+        };
+        let _ = control(conn, "ROLLBACK", flag).await;
+        return Ok(CommitResult::rolled_back(total, failure));
+    }
+    if let Err(e) = control(conn, "COMMIT", flag).await {
+        let _ = control(conn, "ROLLBACK", flag).await;
+        return Err(e);
+    }
+    Ok(CommitResult::committed(total))
+}
+
+/// Chạy `BEGIN`/`COMMIT`/`ROLLBACK`.
+async fn control(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    cancel: &AtomicBool,
+) -> DbResult<()> {
+    sqlx::query(sql)
+        .persistent(false)
+        .execute(&mut *conn)
+        .await
+        .map(drop)
+        .map_err(|e| map_sqlx(e, cancel))
+}
+
+/// Chạy một câu của `commit` với tham số bind, trả số dòng bị ảnh hưởng.
+async fn run_planned(
+    conn: &mut SqliteConnection,
+    p: &Planned,
+    cancel: &AtomicBool,
+) -> DbResult<u64> {
+    let mut q = sqlx::query(AssertSqlSafe(p.sql.as_str())).persistent(false);
+    for v in &p.params {
+        q = match v {
+            Param::Null => q.bind(Option::<&str>::None),
+            Param::Text(s) => q.bind(s.as_str()),
+            Param::Bytes(b) => q.bind(b.as_slice()),
+        };
+    }
+    let done = q
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| map_sqlx(e, cancel))?;
+    Ok(done.rows_affected())
 }
 
 /// Xử lý race giữa `s3b_cancel` và lúc request vừa đọc xong trang: `cancel` có thể chạy sau khi

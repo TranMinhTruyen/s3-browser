@@ -29,15 +29,16 @@ use super::value::{Decoder, cell, decoder_for};
 use super::{CancelGate, CancelTarget, error_text};
 use crate::context::CancelSignal;
 use crate::drivers::actor::{Driver, Methods, Running};
+use crate::drivers::commit::{self, Param, Planned};
 use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, Peeked, affected_statement, cancelled, first_words,
     is_cancel_safe, millis_between, rows_statement, statement_error, track_tx,
 };
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
-    CANCELLED, Column, DbError, DbResult, INTERNAL, ListDatabasesResult, SQL_ERROR,
-    SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams,
-    TableRowsParams,
+    CANCELLED, Column, CommitParams, CommitResult, DbError, DbResult, INTERNAL,
+    ListDatabasesResult, SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
+    TableInfoResult, TableParams, TableRowsParams,
 };
 use futures_util::{FutureExt, Stream, StreamExt};
 use std::future::Future;
@@ -46,7 +47,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
 use tokio_postgres::error::SqlState;
-use tokio_postgres::types::{FromSql, Type};
+use tokio_postgres::types::{FromSql, ToSql, Type};
 use tokio_postgres::{Client, Row, RowStream, SimpleQueryMessage, SimpleQueryStream};
 
 /// Đợi connection task tự thoát tối đa bao lâu khi đóng, quá hạn thì dừng cưỡng bức.
@@ -349,6 +350,7 @@ impl Driver for PgActor {
         schema_tree: true,
         table_info: true,
         list_databases: true,
+        commit: true,
     };
 
     /// `CancelRequest` chạy trên connection riêng nên có thể tới server SAU khi câu bị huỷ đã
@@ -408,9 +410,77 @@ impl Driver for PgActor {
         schema::list_databases(&self.session.client, cancel).await
     }
 
+    async fn commit(&mut self, p: &CommitParams, cancel: &CancelSignal) -> DbResult<CommitResult> {
+        let info = schema::table_info(&self.session.client, cancel, &p.schema, &p.table).await?;
+        let planned = commit::plan(
+            commit::Dialect::Postgres,
+            schema::quote_ident,
+            p,
+            &info.columns,
+        )?;
+        commit_planned(&mut self.session.client, &planned, cancel).await
+    }
+
     async fn close(self) {
         shutdown(self.session, self.conn_task).await;
     }
+}
+
+/// Chạy `planned` trong một transaction: một câu lỗi hoặc không đúng 1 dòng thì rollback và báo
+/// `failure`. Mọi tham số gửi dạng TEXT; câu đã `CAST($n AS <kiểu cột>)` nên server tự ép kiểu
+/// (giá trị cột số nguyên dạng `2.0` đã đổi thành `2` ở `commit.rs`; kiểu có độ dài cắt chuỗi đã
+/// bỏ độ dài ở `commit.rs`, quá dài là failure của câu).
+/// Huỷ giữa chừng thì rollback rồi trả `cancelled`.
+async fn commit_planned(
+    client: &mut Client,
+    planned: &[Planned],
+    cancel: &CancelSignal,
+) -> DbResult<CommitResult> {
+    let total = planned.len();
+    if total == 0 {
+        return Ok(CommitResult::committed(0));
+    }
+    let tx = or_cancel(cancel, client.transaction()).await?;
+    for p in planned {
+        let step = match &p.error {
+            Some(msg) => Err(DbError::new(SQL_ERROR, msg.clone())),
+            None => run_planned(&tx, p, cancel).await,
+        };
+        let failure = match step {
+            Ok(1) => continue,
+            Ok(n) => p.failure(commit::row_count_message(n)),
+            Err(e) if e.code == CANCELLED => {
+                let _ = tx.rollback().await;
+                return Err(e);
+            }
+            Err(e) => p.failure(e.message),
+        };
+        let _ = tx.rollback().await;
+        return Ok(CommitResult::rolled_back(total, failure));
+    }
+    or_cancel(cancel, tx.commit()).await?;
+    Ok(CommitResult::committed(total))
+}
+
+/// Chạy một câu của `commit`, trả số dòng bị ảnh hưởng.
+async fn run_planned(
+    tx: &tokio_postgres::Transaction<'_>,
+    p: &Planned,
+    cancel: &CancelSignal,
+) -> DbResult<u64> {
+    let types = vec![Type::TEXT; p.params.len()];
+    let stmt = or_cancel(cancel, tx.prepare_typed(&p.sql, &types)).await?;
+    // Kế hoạch của PostgreSQL chỉ sinh `Text`/`Null` (nhị phân đi qua `\x..` + CAST).
+    let values: Vec<Option<&str>> = p
+        .params
+        .iter()
+        .map(|v| match v {
+            Param::Text(s) => Some(s.as_str()),
+            Param::Null | Param::Bytes(_) => None,
+        })
+        .collect();
+    let refs: Vec<&(dyn ToSql + Sync)> = values.iter().map(|v| v as &(dyn ToSql + Sync)).collect();
+    or_cancel(cancel, tx.execute(&stmt, &refs)).await
 }
 
 /// Đóng connection: thả `Client` (kênh yêu cầu đóng nên connection task gửi `Terminate` rồi

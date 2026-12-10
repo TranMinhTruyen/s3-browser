@@ -1,5 +1,5 @@
 import { type Range, useVirtualizer } from '@tanstack/react-virtual';
-import { Check, ChevronRight, CircleMinus, Plus, X } from 'lucide-react';
+import { Check, ChevronRight, CircleMinus, Ellipsis, Plus, X } from 'lucide-react';
 import {
   type ChangeEvent,
   type FocusEvent,
@@ -13,9 +13,10 @@ import {
   useState,
 } from 'react';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import gridClasses from '@/components/display/dataGrid/DataGrid.module.css';
-import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
+import { type GridEdit, keepEditorFocus } from '@/components/display/dataGrid/useGridEdit';
 import classes from '@/components/display/mongoView/MongoTree.module.css';
 import {
   ADD_TYPES,
@@ -31,6 +32,7 @@ import {
 import { withPinned } from '@/components/display/mongoView/pinnedRange';
 import type { MongoDocs } from '@/components/display/mongoView/useMongoDocs';
 import SelectInput from '@/components/inputs/SelectInput';
+import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 
 const ROW_HEIGHT = 32;
 /** Bắt đầu tải khi hàng cuối đang hiển thị còn cách cuối danh sách đã tải khoảng này. */
@@ -209,10 +211,13 @@ type RowProps = {
   removable: boolean;
   editing: string | null;
   deleteLabel: string;
+  /** Tooltip nút chọn ngày giờ; chỉ khác null ở node Date đang sửa. */
+  pickLabel: string | null;
   onClickRow: (e: MouseEvent<HTMLDivElement>) => void;
   onDoubleClickRow: (e: MouseEvent<HTMLDivElement>) => void;
   onClickToggle: (e: MouseEvent<HTMLElement>) => void;
   onClickRemove: (e: MouseEvent<HTMLButtonElement>) => void;
+  onClickPick: () => void;
   editorRef: (el: HTMLInputElement | null) => void;
   onKeyDownEditor: (e: KeyboardEvent<HTMLInputElement>) => void;
   onInputEditor: () => void;
@@ -222,7 +227,7 @@ type RowProps = {
 /** Một node: mũi tên mở/đóng, khoá, giá trị (sửa tại chỗ khi `editing` không null), nút xoá field và cột kiểu. */
 const MongoTreeRow = memo(function MongoTreeRow(props: RowProps) {
   const { index, row, depth, start, pathText, keyText, text, typeName, isNull, container, open, selected } = props;
-  const { state, edited, removable, editing, deleteLabel } = props;
+  const { state, edited, removable, editing, deleteLabel, pickLabel } = props;
   const style = useMemo(
     () => ({ transform: `translateY(${start}px)`, paddingLeft: `calc(${depth} * 1rem + 0.25rem)` }),
     [start, depth]
@@ -272,6 +277,19 @@ const MongoTreeRow = memo(function MongoTreeRow(props: RowProps) {
             onClick={stopPropagation}
             onDoubleClick={stopPropagation}
           />
+          {pickLabel !== null && (
+            <ActionIcon
+              size="xs"
+              variant="subtle"
+              tooltip={pickLabel}
+              data-pick-value
+              onMouseDown={keepEditorFocus}
+              onDoubleClick={stopPropagation}
+              onClick={props.onClickPick}
+            >
+              <Ellipsis size="0.875rem" />
+            </ActionIcon>
+          )}
         </span>
       )}
       {removable ? (
@@ -380,7 +398,7 @@ function MongoTree(props: MongoTreeProps) {
   itemsRef.current = items;
 
   // Node đang sửa vẫn được render khi cuộn ra ngoài khung để không mất input.
-  const [editing, setEditing] = useState<{ id: string; start: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; start: string; pick: boolean } | null>(null);
   const pinnedRef = useRef(-1);
   pinnedRef.current = editing ? items.findIndex(item => item.id === editing.id) : -1;
   const extractRange = useCallback((range: Range) => withPinned(range, pinnedRef.current), []);
@@ -506,9 +524,13 @@ function MongoTree(props: MongoTreeProps) {
       editingRef.current = { row: item.row, path: item.path, base };
       touched.current = false;
       closed.current = false;
-      setEditing({ id: item.id, start: base ?? '' });
+      setEditing({
+        id: item.id,
+        start: base ?? '',
+        pick: edit?.picker !== undefined && docs.editTypeOf(item.row, item.path) === 'Date',
+      });
     },
-    [itemOf, docs, summary, onToggleNode]
+    [itemOf, docs, summary, onToggleNode, edit?.picker]
   );
 
   const onKeyDownEditor = useCallback(
@@ -531,11 +553,26 @@ function MongoTree(props: MongoTreeProps) {
     [finishEdit]
   );
   // Focus input và đặt caret ở cuối; ổn định để chỉ chạy khi input mount.
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const editorRef = useCallback((el: HTMLInputElement | null) => {
+    inputRef.current = el;
     if (!el) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, []);
+
+  /** Nút "...": đóng editor không lưu (như Esc), mở hộp chọn với chữ đang gõ; OK ghi `$date` qua `docs.apply`. */
+  const onClickPick = useCallback(() => {
+    const current = editingRef.current;
+    if (!current) return;
+    const text = inputRef.current?.value ?? '';
+    finishEdit(null, false);
+    void showDateTimePickerModal({ target: MONGO_DATE_TARGET, text }).then(value => {
+      if (typeof value !== 'string') return;
+      const error = docs.apply([{ row: current.row, path: current.path }], value);
+      if (error) onEditError(error);
+    });
+  }, [finishEdit, docs, onEditError]);
 
   const onCloseAdd = useCallback(() => setAddingId(null), []);
 
@@ -602,10 +639,12 @@ function MongoTree(props: MongoTreeProps) {
               removable={!isRoot && docs.canRemoveField(item.row, item.path)}
               editing={editing?.id === item.id ? editing.start : null}
               deleteLabel={labels.deleteField}
+              pickLabel={editing?.id === item.id && editing.pick ? (edit?.picker?.label ?? null) : null}
               onClickRow={onClickRow}
               onDoubleClickRow={onDoubleClickRow}
               onClickToggle={onClickToggle}
               onClickRemove={onClickRemove}
+              onClickPick={onClickPick}
               editorRef={editorRef}
               onKeyDownEditor={onKeyDownEditor}
               onInputEditor={onInputEditor}

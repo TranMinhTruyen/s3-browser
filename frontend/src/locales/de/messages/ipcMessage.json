@@ -115,7 +115,13 @@
     "DBE019": "Der Zugriff auf die Datei [{name}] wurde verweigert.",
     "DBE020": "Die Datei [{name}] ist größer als 10 MB und kann nicht geöffnet werden.",
     "DBE021": "Die Datei [{name}] kann nicht gelesen oder geschrieben werden.",
-    "DBE022": "Die Dateiengine (s3b_file.dll) konnte nicht geladen werden."
+    "DBE022": "Die Dateiengine (s3b_file.dll) konnte nicht geladen werden.",
+    "DBE023": "Das Profil ist schreibgeschützt, Änderungen können nicht übernommen werden.",
+    "DBE024": "Zeile [{key}] kann nicht aktualisiert werden: {detail}",
+    "DBE025": "Zeile [{key}] kann nicht eingefügt werden: {detail}",
+    "DBE026": "Zeile [{key}] kann nicht gelöscht werden: {detail}",
+    "DBW001": "{applied} vorherige Änderung(en) wurden bereits gespeichert, da dieser MongoDB-Server kein Replica Set ist und nicht zurückrollen kann. Die Daten wurden neu geladen.",
+    "DBS001": "{count} Änderung(en) übernommen."
   },
   "master": {
     "MTE001": "Fehler beim Laden der Stammdaten."

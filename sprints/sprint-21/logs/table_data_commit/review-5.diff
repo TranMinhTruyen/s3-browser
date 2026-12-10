@@ -1,0 +1,49 @@
+diff --git a/frontend/src/components/display/dataGrid/DataGrid.module.css b/frontend/src/components/display/dataGrid/DataGrid.module.css
+index a5cd1ff..b86ecb6 100644
+--- a/frontend/src/components/display/dataGrid/DataGrid.module.css
++++ b/frontend/src/components/display/dataGrid/DataGrid.module.css
+@@ -149,8 +149,10 @@
+   outline: none;
+ }
+ 
++/* Ô có viền dưới 1px nên vùng nội dung thấp hơn ô 1px; padding-top bù lại để nội dung flex nằm giữa ô như chữ (line-height) của ô thường. */
+ .cellPick {
+   display: flex;
++  padding-top: 1px;
+   align-items: center;
+   gap: 0.25rem;
+   padding-inline-end: 0.125rem;
+diff --git a/frontend/src/components/display/mongoView/MongoGrid.module.css b/frontend/src/components/display/mongoView/MongoGrid.module.css
+index deb19f8..1f96e53 100644
+--- a/frontend/src/components/display/mongoView/MongoGrid.module.css
++++ b/frontend/src/components/display/mongoView/MongoGrid.module.css
+@@ -1,6 +1,8 @@
+ /* Bổ sung cho DataGrid.module.css: nút mở rộng cột Document/Array ở tiêu đề và trong ô. Kích thước dùng rem. */
+ .headerContent {
++  box-sizing: border-box;
+   display: flex;
++  padding-top: 1px; /* bù viền dưới 1px của ô tiêu đề, cùng cách với .cellPick */
+   align-items: center;
+   gap: 0.25rem;
+   height: 100%;
+@@ -15,6 +17,7 @@
+ 
+ .summary {
+   display: flex;
++  padding-top: 1px; /* bù viền dưới 1px của ô, cùng cách với .cellPick */
+   align-items: center;
+   gap: 0.25rem;
+   font-style: italic;
+diff --git a/frontend/src/components/display/mongoView/MongoTree.module.css b/frontend/src/components/display/mongoView/MongoTree.module.css
+index 94ffaad..9897f00 100644
+--- a/frontend/src/components/display/mongoView/MongoTree.module.css
++++ b/frontend/src/components/display/mongoView/MongoTree.module.css
+@@ -26,6 +26,8 @@
+   gap: 0.25rem;
+   width: 100%;
+   height: 2rem;
++  /* Bù viền dưới 1px để nội dung nằm giữa hàng (cùng cách với .cellPick của DataGrid) */
++  padding-top: 1px;
+   padding-right: 0.5rem;
+   border-bottom: 1px solid var(--mantine-color-default-border);
+ }

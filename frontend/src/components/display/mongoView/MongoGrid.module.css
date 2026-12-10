@@ -1,6 +1,8 @@
 /* Bổ sung cho DataGrid.module.css: nút mở rộng cột Document/Array ở tiêu đề và trong ô. Kích thước dùng rem. */
 .headerContent {
+  box-sizing: border-box;
   display: flex;
+  padding-top: 1px; /* bù viền dưới 1px của ô tiêu đề, cùng cách với .cellPick */
   align-items: center;
   gap: 0.25rem;
   height: 100%;
@@ -15,6 +17,7 @@
 
 .summary {
   display: flex;
+  padding-top: 1px; /* bù viền dưới 1px của ô, cùng cách với .cellPick */
   align-items: center;
   gap: 0.25rem;
   font-style: italic;

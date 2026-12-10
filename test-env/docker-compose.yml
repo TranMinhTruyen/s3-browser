@@ -2,14 +2,14 @@
 #   S3:  minio + openldap + minio-init (Access key, Anonymous, STS, LDAP)      test-profiles.txt mục 1
 #        floci + floci-init (trình giả lập AWS có kiểm tra IAM)                test-profiles.txt mục 2
 #        keycloak + minio-tls + minio-tls-init (OIDC, Certificate/mTLS, CA)    test-profiles.txt mục 3
-#   DB:  mysql, mariadb, postgres, mssql, mongo, redis (driver Rust: test, benchmark, chế độ SQL)
+#   DB:  mysql, mariadb, postgres, mssql, mongo, mongo-rs, redis (driver Rust: test, benchmark, chế độ SQL)
 #
 # Chạy trong thư mục này (README.txt):
 #   sh scripts/test-env.sh up [nhóm...]             chạy bằng một lệnh (tạo chứng chỉ nếu thiếu rồi làm bước 2); không ghi
-#                                                   nhóm thì chạy mọi nhóm, ví dụ `up db` chỉ chạy 5 DB (không SQL Server)
+#                                                   nhóm thì chạy mọi nhóm, ví dụ `up db` chỉ chạy 5 DB + mongo-rs (không SQL Server)
 # Mỗi service thuộc một nhóm (profile) để chỉ tải image và chạy phần cần dùng:
 #   s3     minio, openldap, floci (+ init)          oidc   keycloak, minio-tls (+ init)
-#   db     mysql, mariadb, postgres, mongo, redis   mssql  SQL Server (image 2,2 GB, cần >= 2 GB RAM)
+#   db     mysql, mariadb, postgres, mongo, mongo-rs, redis   mssql  SQL Server (image 2,2 GB, cần >= 2 GB RAM)
 # hoặc chạy từng bước:
 #   1) sh scripts/test-env.sh certs                 tạo chứng chỉ TLS trong certs/ (cần openssl), chỉ cần làm một lần
 #   2) docker compose --profile "*" up -d --wait    chạy mọi thứ (lần đầu tải khoảng 7 GB); một nhóm: --profile db
@@ -342,6 +342,24 @@ services:
       timeout: 10s
       retries: 40
       start_period: 10s
+    restart: unless-stopped
+
+  # Replica set 1 node (rs0) cho test transaction Commit MongoDB: không auth (replica set có auth bắt buộc keyFile),
+  # không TLS, không volume (dữ liệu mất khi xoá container). Healthcheck tự rs.initiate rồi chờ PRIMARY;
+  # member 127.0.0.1:27017 chỉ dùng trong container, driver nối direct_connection.
+  mongo-rs:
+    profiles: [db]
+    image: mongo:8.0.38
+    container_name: s3b-test-mongo-rs
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25", "--setParameter", "diagnosticDataCollectionEnabled=false"]
+    ports:
+      - "127.0.0.1:${MONGO_RS_PORT:-10037}:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27017'}]}) }; if (!db.hello().isWritablePrimary) quit(1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
     restart: unless-stopped
 
   redis:

@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "project": ["src/**!", "!src/test/**"],
-  "ignoreDependencies": ["@biomejs/biome", "oxlint", "stylelint", "stylelint-config-standard-scss"]
+  "ignoreDependencies": ["@biomejs/biome", "@xyflow/react", "oxlint", "stylelint", "stylelint-config-standard-scss"],
+  "ignoreBinaries": ["go"]
 }

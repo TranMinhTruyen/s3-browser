@@ -394,7 +394,7 @@ describe('loadTableInfo', () => {
 });
 
 describe('openTableRows', () => {
-  it('calls OpenTableRows with the tab id and maps the column names', async () => {
+  it('calls OpenTableRows with the tab id and maps the column names and types', async () => {
     callIPCMock.mockResolvedValue({
       columns: [{ name: 'id', type: 'INTEGER' }],
       rows: [['1']],
@@ -404,6 +404,7 @@ describe('openTableRows', () => {
 
     expect(await openTableRows('t1', ref, signal)).toEqual({
       columns: ['id'],
+      columnTypes: ['INTEGER'],
       rows: [['1']],
       done: false,
       cursorId: 7,

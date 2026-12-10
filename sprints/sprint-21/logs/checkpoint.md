@@ -1,13 +1,16 @@
 # Checkpoint sprint-21
-- Cập nhật: 2026-12-08
+- Cập nhật: 2026-12-10
 - Giai đoạn: B4
-- Branch đang làm: SP-21/sql_connect_modal
-- Bước hiện tại: sửa UI XONG — e91c9c1 đã push vào PR #68; DỪNG chờ người dùng merge, chưa tách branch 4
+- Branch đang làm: SP-21/table_data_commit (tách từ 053d298, 2026-12-09)
+- Bước hiện tại: branch 4 XONG (commit + R11 + R12): 6be0032 đã push vào PR #69; DỪNG chờ người dùng merge #69
 - Mở (thấp): Q10, Q11 trong 030 (không chặn)
 - Mở (thấp): spec Playwright VF-MRC-14..21 chỉ chạy 1 cỡ, plan ghi 3 cỡ; scenario.md bảng trạng thái lệch (Q25)
-- Mở (thấp): đường nhập Mongo đổi số âm nhỏ (-7) thành Int64, số dương nhỏ thành Int32 (có từ trước N15); xét khi làm N7 branch 4
-- Bước tiếp theo: react-tester, planner (case verify footer trong khung), verifier, code-reviewer vòng 1, git-flow commit chọn lọc + push vào #68
+- Mở (thấp): đường nhập Mongo (command.rs, tab SQL) đổi -7 thành Int64 -> làm ở branch mongo_shell_syntax (Q47)
+- Bước tiếp theo: người dùng merge #69 -> tách branch 5 SP-21/query_file_types (planner đối chiếu plan với code trước)
 - Câu hỏi đang chờ: không
+- Báo người dùng: docs/conventions/frontend.md mục rem nên thêm ngoại lệ px cho padding bù đúng một viền px (review 038)
+- 2026-12-10 Q66: R12 ActionIcon trong ô lệch 0.5px (viền dưới) -> người dùng xác nhận đúng chỗ lệch, đi tiếp
+- 2026-12-10 Q65=A: review vòng 3 không đạt (B1, T1) -> sửa rồi thêm vòng 4 ngoài giới hạn
 - 2026-12-09 Q43: git-flow commit R10 bị classifier chặn -> người dùng chọn gọi lại và tự duyệt quyền; sprint docs + memory đi SP-21/sprint_docs theo luật
 - 2026-12-09 Q42=A: thêm setCellValues vào useTableEdits.ts (nới cấm sửa của plan R10), TableDataView truyền onSetDocs; DataGrid/GridEdit/change set không đổi
 
@@ -18,6 +21,14 @@
 - Việc chuyển sprint sau (sprint-22): nút Import profile (FileUp) ở SqlHeaderButtonGroup và Export trong menu chuột phải profile SQL.
 
 ## Quyết định đã chốt
+- 2026-12-10 Q64=A: knip FAIL có sẵn (@xyflow/react chưa dùng, dành cho erd_view R6; binary go) -> thêm @xyflow/react vào ignoreDependencies (ghi chú gỡ khi erd_view dùng) và go vào ignoreBinaries trong frontend/knip.json, sửa trong branch 4 (react-frontend).
+- 2026-12-10 Duyệt plan R11 (F23 @mantine/dates + util + DateTimePickerModal, F24 lưới SQL, F25 Mongo Grid/Tree; VF-TDC-12..19). Q61=A giữ phần lẻ giây và múi giờ cũ, chỉ thay ngày/giờ/phút/giây; Q62=B (KHÁC đề xuất): ô có giá trị không đọc được (infinity, 0000-00-00, số unix, chữ tự do) VẪN hiện nút, hộp mở ở thời điểm hiện tại, OK ghi đè bằng ngày giờ chuẩn; Q63=A Mongo dùng UTC như ô, ghi lại có Z.
+- 2026-12-10 R11 (người dùng, có ảnh Navicat): ô cột ngày tháng trong lưới sửa (tab Data) có nút "..." mở hộp chọn ngày giờ (lịch tháng + ô giờ, OK/Cancel). Q57=làm trong branch 4 SP-21/table_data_commit, thêm vào PR #69 (khác đề xuất branch mới; #69 phải verify/review lại); Q58=@mantine/dates (thêm dependency, dùng dayjs có sẵn); Q59=date, time, datetime/datetime2/timestamp(tz)/smalldatetime... của 5 DB SQL, hộp chỉ hiện lịch hoặc giờ tuỳ kiểu, SQLite chỉ khi khai báo kiểu ngày (DATE, DATETIME, TIMESTAMP); Q60=MongoDB ô BSON Date trong Grid và Tree cũng có nút, ghi lại dạng $date.
+- 2026-12-10 Review vòng 1 (log 018, CHƯA ĐẠT): Q53=B1 chọn B (khác đề xuất): PG giữ CAST nhưng bỏ độ dài (n) ở varchar/char/bit... theo bảng ánh xạ tên kiểu để không cắt chuỗi im lặng; Q54=B2 A: SQLite giá trị dạng số dùng CAST(? AS NUMERIC), khác giữ ?; Q55=T1 A: thêm Mongo replica set 1 node vào test-env/ + test tự động nhánh transaction; Q56: sửa luôn Q1 (Go errorDetail "" tránh toast lặp) và Q2 (SQL Server ROLLBACK khi COMMIT lỗi), Q3 chỉ ghi rủi ro; P1 (ensure_wal busy_timeout 0 quanh PRAGMA) sửa theo reviewer.
+- 2026-12-09 Q51 xác nhận: N6b không CAST, chuẩn hoá số nguyên (bỏ phần lẻ toàn 0) cho SET+WHERE, NULL literal (SQL Server). Q52=B (khác đề xuất): áp chuẩn hoá "2.0" -> 2 cho cả PostgreSQL trong N6b + test Docker PG; planner bổ sung sau khi xác minh tên kiểu số nguyên postgres/schema.rs.
+- 2026-12-09 Q50=A (rust-tester 009): SQL Server ghi NULL vào cột nhị phân (varbinary/binary/image) bị Msg 257/206 vì NULL gửi NVARCHAR -> SỬA trong N6 (bind NULL theo kiểu cột), bỏ #[ignore] writing_null_into_binary_columns. Q51=B: SQL Server "2.0" vào cột INT (Msg 245) -> Rust bind/CAST tham số theo kiểu cột như PostgreSQL (khác đề xuất A), sửa cùng Q50; test decimal_text_into_int_column_is_a_clean_failure phải đổi theo.
+- 2026-12-09 Q49=B (rust-tester 006): huỷ Commit SQLite khi đang chờ khoá ghi (connection khác giữ BEGIN IMMEDIATE) phải trả cancelled NGAY, không chờ hết busy_timeout ~5,5 s (áp cho Commit SQLite; Execute giữ như cũ trừ khi planner thấy dùng chung). Thứ tự: sau khi lane N6 và B4 xong -> planner bổ sung task vào plan/table_data_commit.md -> rust-native -> rust-tester (trước N7 hoặc cùng lane Rust).
+- 2026-12-09 Q46=duyệt plan branch 4 SP-21/table_data_commit (N5, N6, N7, N14, B4, F8, F9; VF-TDC-01..11, M1), bắt đầu; Q47: lỗi Mongo -7 thành Int64 ở đường command.rs (tab SQL) SỬA ở branch mongo_shell_syntax, không trong N7; Q48: chấp nhận plan branch 4 ~37 KB > 20 KB (rủi ro #27).
 - 2026-12-09 Q44=1: người dùng tự gỡ staged file thừa, git-flow chỉ add 2 file DbProfileModal.tsx và test.
 - 2026-12-09 Q44 (poll session chính sau PR #68): giữ viewport 1920x1080 ở frontend/playwright.config.ts (người dùng đổi), commit cùng sprint docs hoặc branch sau. Q45=A: orchestrator ghi pitfalls.md [frontend][sql] "reload trang khi backend còn kết nối DB thì FE không biết isConnected (loadDbProfiles không lấy trạng thái)" ở lần chạy kế tiếp.
 - 2026-12-09 R10 plan (planner: N15, F19-F22, RG-N15/F19/F22, VF-MRC-05..07 viết lại + 14..18; sửa F9/N7 branch 4): Q36=A chỉ sửa ô lá; Q37=A chế độ xem riêng từng tab; Q38=A hợp khoá đã tải; Q39=C nút mở rộng ở CẢ tiêu đề cột và trong ô (khác đề xuất); Q40=A giữ kiểu BSON; Q41=B THÊM nút "+" thêm field và xoá field (khác đề xuất). Người dùng DUYỆT plan R10, làm trong branch 3 (PR #67 lớn, plan > ngân sách: chấp nhận).
@@ -48,9 +59,16 @@
 | SP-21/known_issues_low | ĐÃ MERGE | N RT B GT F FT V R C P | rust=812aca787f79 go=ffa4108470ee fe=ad3a3d4fdd48 | 2/3 ĐẠT | code-reviewer:016, verifier:015 | ef20987 | #65 merged |
 | SP-21/mysql_mssql_connect | ĐÃ MERGE | N RT B GT F FT V R C P | - | 3/3 ĐẠT | code-reviewer:019 | 5543b32 | #66 merged |
 | SP-21/mongo_redis_connect | ĐÃ MERGE | N RT B GT F FT V R C P, R10 xong | - | 4/3 ĐẠT | verifier:029 ĐẠT | 2350d56 | #67 MERGED |
-| SP-21/sql_connect_modal | XONG | B GT F FT V R C P | rust=e69de29bb2d1 go=4216548a7958 fe=8918f6f8c6ad | 1/3 ĐẠT | verifier:007, code-reviewer:008 | ec7473e, e91c9c1 | #68 |
+| SP-21/sql_connect_modal | ĐÃ MERGE | B GT F FT V R C P | rust=e69de29bb2d1 go=4216548a7958 fe=8918f6f8c6ad | 1/3 ĐẠT | verifier:007, code-reviewer:008 | 053d298 | #68 merged |
+| SP-21/table_data_commit | CHỜ MERGE | N RT B GT F FT V R C P | (từ bc6ac67) rust=e69de29bb2d1 go=e69de29bb2d1 fe=e3c7abd59aa5 | 4 (Q65) ĐẠT | code-reviewer:038, verifier:037 | bc6ac67, 296600a, 6be0032 | #69 |
 
 ## Việc mở
+- Branch erd_view (R6): khi dùng @xyflow/react thì gỡ khỏi ignoreDependencies trong frontend/knip.json (Q64). bun.lock bị gitignore: máy khác cần bun install để có @mantine/dates.
+- N19 (rust-tester 022): nhánh ROLLBACK khi COMMIT TRANSACTION SQL Server lỗi không dựng được trên server thật (không có deferred constraint), chỉ phủ gián tiếp RG-N19-01. test-env thêm mongo-rs (E1): cần ghi memory [test] + báo người dùng file test-env đã đổi.
+- Cho code-reviewer (log 014): commit rỗng trả transaction:true (CommitResult::committed(0)) cả Mongo standalone; Go chỉ DBW001 khi !Transaction && Applied>0 nên không lộ ra UI. N7 tự chọn key `{}` cho insert không _id. Flaky: examples/db_bench bench_db_sqlite_measures_every_row_count (main.rs:1131) fail 1 lần, chạy lại PASS.
+- Flaky (rust-tester 012): mysql::cancel_while_peeking_the_next_row_is_cancelled_not_deferred::mariadb ngưỡng 2 s fail 1 lần khi máy tải cao, chạy lại PASS (cùng loại rust/tests/mysql.rs:550).
+- B4 (log 008): go-backend đã thêm DBE023-026, DBW001, DBS001 vào ipcMessage.json 7 ngôn ngữ (plan ghi ở F8 bước 5) -> react-frontend F8 chỉ kiểm không trùng key, vẫn thêm C000018 confirmModal.json. N6 (log 007): MySQL matched lấy từ Conn::info() thay vì info() kết quả (lệch nhỏ).
+- N5 (log 005) lệch plan, đưa code-reviewer xét: `commit::plan` nhận `quote: fn(&str)->String` của từng driver thay vì `Dialect::quote_ident` + `pub(crate)` (mod schema private); `..Methods::NONE` thêm ở mysql/sqlserver actor.rs (ngoài danh sách N5); quy ước biên tự đặt (cắt key có …, changes rỗng/cột lạ -> invalidRequest, hex sai -> failure câu đó).
 - Sửa UI (người dùng): DbProfileModal.tsx Modal.Body overflow auto + maxHeight dùng MODAL_CHROME_HEIGHT như ConnectModal, mọi mode; KHÔNG commit: frontend/playwright.config.ts, .claude/**, docs/conventions/testing.md, ảnh verify branch cũ.
 - Review 008 Q1 (low): frontend/playwright.config.ts viewport 1280x800 -> 1920x1080 do ai đó đổi ngoài plan (14:29, giữa verifier 005 và 006); KHÔNG đưa vào commit branch, chờ người dùng quyết giữ/trả. Q2 (ngắt dòng comment DbProfileModal.tsx), B1 (race huỷ hẹp): ghi báo cáo.
 - Verifier 018 N-01 (low, flaky): lần đầu VF-MRC-11 "database is locked" (nghi tab/app còn sót từ lần verifier bị dừng), chạy lại PASS; sẽ hết khi N14 WAL. N-02 báo nhầm: spec sửa lần cuối 10:39 (planner V-01/V-02), không đổi trong lúc chạy.

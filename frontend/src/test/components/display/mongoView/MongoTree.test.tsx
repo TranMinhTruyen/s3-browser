@@ -1,10 +1,12 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useCallback, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
+import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
+import type { GridEdit, GridPicker } from '@/components/display/dataGrid/useGridEdit';
 import MongoTree from '@/components/display/mongoView/MongoTree';
 import type { MongoEditError } from '@/components/display/mongoView/mongoValue';
 import { useMongoDocs } from '@/components/display/mongoView/useMongoDocs';
+import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 import { makeGridEdit } from '@/test/_helpers/dataGrid';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -67,6 +69,8 @@ vi.mock('@tanstack/react-virtual', async () => {
     },
   };
 });
+
+vi.mock('@/components/modals/lazyModals', () => ({ showDateTimePickerModal: vi.fn() }));
 
 // Select của Mantine cần layout; thay bằng select gốc cùng giao diện onChange(value).
 vi.mock('@/components/inputs/SelectInput', () => ({
@@ -478,6 +482,130 @@ describe('MongoTree', () => {
       fireEvent.click(input);
       fireEvent.doubleClick(input);
       expect(editor()).toBe(input);
+    });
+  });
+
+  describe('date/time picker button (R11)', () => {
+    const pickerMock = vi.mocked(showDateTimePickerModal);
+    const ms = Date.UTC(2024, 0, 2, 3, 4, 5, 678);
+    const date = (value: number) => ({ $date: { $numberLong: String(value) } });
+    const DD = { _id: oid(0), name: 'Ann', at: date(ms) };
+    const DATE_ROWS = [[raw(DD)]];
+    const picker = (): GridPicker => ({ label: 'Choose date or time', canPick: vi.fn(() => false), onPick: vi.fn() });
+    const pickBtn = () => document.querySelector<HTMLElement>('[data-pick-value]');
+    const open = (path: string) => {
+      fireEvent.doubleClick(valueOf(node(path)));
+      return editor() as HTMLInputElement;
+    };
+    const render = (extra: HarnessProps = {}) => {
+      const edit = makeGridEdit({ picker: picker() });
+      const onEditError = vi.fn();
+      renderTree({ rows: DATE_ROWS, edit, onEditError, initial: ['L0|[]'], ...extra });
+      return { edit, onEditError };
+    };
+
+    it('shows the button inside the value editor of a Date node only (RG-F23-06)', () => {
+      render();
+      const input = open('at');
+      expect(input).toHaveValue('2024-01-02T03:04:05.678Z');
+      expect(pickBtn()).not.toBeNull();
+      expect(valueOf(node('at')).contains(pickBtn())).toBe(true);
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(pickBtn()).toBeNull();
+      open('name');
+      expect(editor()).not.toBeNull();
+      expect(pickBtn()).toBeNull();
+    });
+
+    it('shows no button without a picker in edit', () => {
+      renderTree({ rows: DATE_ROWS, edit: makeGridEdit(), initial: ['L0|[]'] });
+      open('at');
+      expect(editor()).not.toBeNull();
+      expect(pickBtn()).toBeNull();
+    });
+
+    it('shows no button for a Date node when the tree is not editable', () => {
+      renderTree({ rows: DATE_ROWS, initial: ['L0|[]'] });
+      fireEvent.doubleClick(valueOf(node('at')));
+      expect(editor()).toBeNull();
+      expect(pickBtn()).toBeNull();
+    });
+
+    it('has no button in the add-field form, even with type Date (RG-F23-06)', () => {
+      render();
+      fireEvent.click(document.querySelector('[data-add-field][data-path=""]') as HTMLElement);
+      fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), { target: { value: 'Date' } });
+      expect(pickBtn()).toBeNull();
+    });
+
+    it('mouse down on the button keeps the editor; double click on it does not reopen or close the editor', () => {
+      render();
+      const input = open('at');
+      expect(fireEvent.mouseDown(pickBtn() as HTMLElement)).toBe(false);
+      fireEvent.doubleClick(pickBtn() as HTMLElement);
+      expect(editor()).toBe(input);
+      expect(input).toHaveFocus();
+    });
+
+    it('click closes the editor, opens the dialog with the typed text and writes the chosen date as $date', async () => {
+      pickerMock.mockResolvedValue('2024-01-09T10:04:05.678Z');
+      const { edit } = render();
+      const input = open('at');
+      fireEvent.change(input, { target: { value: '2024-01-02T03:04:05.678Z' } });
+      fireEvent.click(pickBtn() as HTMLElement);
+
+      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({
+        target: MONGO_DATE_TARGET,
+        text: '2024-01-02T03:04:05.678Z',
+      });
+      expect(editor()).toBeNull();
+      await waitFor(() => expect(edit.onSetCell).toHaveBeenCalledTimes(1));
+      expect(lastSet(edit)).toEqual([0, 0, raw({ ...DD, at: date(Date.UTC(2024, 0, 9, 10, 4, 5, 678)) })]);
+    });
+
+    it.each([
+      ['cancelled', null],
+      ['chunk failed to load', undefined],
+    ])('writes nothing when the dialog is %s', async (_n, value) => {
+      pickerMock.mockResolvedValue(value as never);
+      const { edit, onEditError } = render();
+      open('at');
+      fireEvent.click(pickBtn() as HTMLElement);
+      await waitFor(() => expect(pickerMock).toHaveBeenCalled());
+      await act(async () => {});
+      expect(edit.onSetCell).not.toHaveBeenCalled();
+      expect(onEditError).not.toHaveBeenCalled();
+    });
+
+    it('reports onEditError (kind value) when the chosen text is not a date', async () => {
+      pickerMock.mockResolvedValue('not-a-date');
+      const { edit, onEditError } = render();
+      open('at');
+      fireEvent.click(pickBtn() as HTMLElement);
+      await waitFor(() =>
+        expect(onEditError).toHaveBeenCalledWith({ kind: 'value', value: 'not-a-date', type: 'Date' })
+      );
+      expect(edit.onSetCell).not.toHaveBeenCalled();
+    });
+
+    it('keeps Enter, Escape and blur on a Date node as before (typing by hand writes $date)', () => {
+      const { edit } = render();
+      let input = open('at');
+      fireEvent.change(input, { target: { value: '2025-05-06T07:08:09.000Z' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(lastSet(edit)).toEqual([0, 0, raw({ ...DD, at: date(Date.UTC(2025, 4, 6, 7, 8, 9)) })]);
+
+      input = open('at');
+      fireEvent.change(input, { target: { value: '2026-01-01T00:00:00.000Z' } });
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(edit.onSetCell).toHaveBeenCalledTimes(1);
+      expect(pickerMock).not.toHaveBeenCalled();
+    });
+
+    it('moves the button with the editor: only the node being edited shows it', () => {
+      render({ rows: [[raw(DD)], [raw({ ...DD, _id: oid(1) })]] });
+      open('at');
+      expect(document.querySelectorAll('[data-pick-value]')).toHaveLength(1);
     });
   });
 

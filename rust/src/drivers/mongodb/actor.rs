@@ -40,8 +40,8 @@ use crate::drivers::common::{
     statement_error,
 };
 use crate::protocol::{
-    CANCELLED, Column, DbError, DbResult, ListDatabasesResult, SQL_ERROR, SchemaTreeResult,
-    StatementResult, TABLE_NOT_FOUND, TableRowsParams,
+    CANCELLED, Column, CommitParams, CommitResult, DbError, DbResult, ListDatabasesResult,
+    SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableRowsParams,
 };
 use futures_util::StreamExt;
 use mongodb::Client;
@@ -224,7 +224,7 @@ impl Cursor for Held {
     // `abandon` giữ mặc định (`drop`): thả `RawBatchCursor` còn dở là crate gửi `killCursors`.
 }
 
-/// MongoDB hỗ trợ `execute`, `fetch`, `tableRows`, `schemaTree`, `listDatabases`; `tableInfo` dùng
+/// MongoDB hỗ trợ `execute`, `fetch`, `tableRows`, `schemaTree`, `listDatabases`, `commit`; `tableInfo` dùng
 /// mặc định của `Driver` (`invalidRequest` "method not supported by driver").
 impl Driver for Session {
     type Cursor<'a> = Held;
@@ -234,6 +234,7 @@ impl Driver for Session {
         table_rows: true,
         schema_tree: true,
         list_databases: true,
+        commit: true,
         ..Methods::NONE
     };
 
@@ -268,6 +269,10 @@ impl Driver for Session {
 
     async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
         schema::list_databases(self, cancel).await
+    }
+
+    async fn commit(&mut self, p: &CommitParams, cancel: &CancelSignal) -> DbResult<CommitResult> {
+        super::commit::run(self, p, cancel).await
     }
 
     /// Đóng `Client` gọn gàng (chờ các `killCursors` ngầm).

@@ -87,6 +87,29 @@ pub fn server(test: &str) -> Option<Server> {
     })
 }
 
+/// Server replica set 1 node `rs0` (container `s3b-test-mongo-rs`, không auth, không TLS) cho test
+/// transaction. Cổng: `S3B_MONGO_RS_PORT`, rồi `MONGO_RS_PORT` của `db.env`, mặc định 10037.
+/// `user`/`password` rỗng nên driver bỏ credential. Không nối được thì `skip_or_fail`.
+pub fn rs_server(test: &str) -> Option<Server> {
+    let port = std::env::var("S3B_MONGO_RS_PORT")
+        .ok()
+        .or_else(|| env_file_value("MONGO_RS_PORT"))
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(10037);
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    if TcpStream::connect_timeout(&addr, Duration::from_millis(800)).is_err() {
+        skip_or_fail(&format!(
+            "SKIP mongodb-rs {test}: không nối được {HOST}:{port} (chạy test-env/docker-compose.yml, service mongo-rs)"
+        ));
+        return None;
+    }
+    Some(Server {
+        port,
+        user: String::new(),
+        password: String::new(),
+    })
+}
+
 /// Sinh cho mỗi `fn name(s: &Server) { ... }` một `#[test]` bỏ qua (in `SKIP`) khi không có server.
 /// Thêm `#[ignore = "..."]` ở trước `fn` để đánh dấu test chậm.
 #[macro_export]

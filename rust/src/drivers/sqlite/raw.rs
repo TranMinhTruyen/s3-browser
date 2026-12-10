@@ -263,6 +263,13 @@ pub fn total_changes(handle: &mut LockedSqliteHandle<'_>) -> i32 {
     unsafe { ffi::sqlite3_total_changes(db) }
 }
 
+/// Đặt `busy_timeout` của connection (ms; 0 là không chờ, báo `SQLITE_BUSY` ngay).
+pub fn set_busy_timeout(handle: &mut LockedSqliteHandle<'_>, ms: c_int) {
+    let db = handle.as_raw_handle().as_ptr();
+    // SAFETY: `db` hợp lệ trong lúc `handle` còn được mượn; hàm luôn trả `SQLITE_OK` nên bỏ giá trị trả.
+    unsafe { ffi::sqlite3_busy_timeout(db, ms) };
+}
+
 #[cfg(test)]
 #[path = "../../../tests/unit/drivers/sqlite/raw.rs"]
 mod tests;

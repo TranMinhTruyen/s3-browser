@@ -151,7 +151,7 @@ export function useTableEdits(rows: Row[], columns: string[], resetKey: string) 
     return count;
   }, [edits]);
 
-  /** Các thay đổi đang chờ theo cấu trúc Commit cần (chưa dùng cho đến khi backend hỗ trợ commit). */
+  /** Các thay đổi đang chờ theo cấu trúc Commit cần (`toCommitInput` đổi sang input của backend). */
   const getChangeSet = useCallback((): ChangeSet => {
     const updates: ChangeSet['updates'] = [];
     for (const [rowIndex, cells] of edits.edited) {

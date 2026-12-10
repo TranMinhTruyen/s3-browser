@@ -2,16 +2,19 @@ import { Center, Group, Loader, Stack, Text, Tooltip } from '@mantine/core';
 import { Check, ChevronsLeftRight, Plus, RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { type ChangeEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { sqlDateTimeTarget } from '@/common/utils/dateTimeValue';
 import Button from '@/components/buttons/Button';
 import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
-import { type GridEdit, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
+import { type GridEdit, type GridPicker, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
 import MongoDocumentView from '@/components/display/mongoView/MongoDocumentView';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 import { useTableEdits } from '@/pages/sql/hooks/useTableEdits';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { setTableDirty } from '@/pages/sql/utils/dirtyTables';
+import { commitTableChanges, toCommitInput } from '@/pages/sql/utils/tableCommit';
 
 type TableDataViewProps = {
   tabId: string;
@@ -23,21 +26,33 @@ type TableDataViewProps = {
 
 /**
  * Các hàng của bảng trong grid có thể chỉnh sửa; tải trang tiếp theo khi cuộn gần cuối. Thay đổi, hàng mới
- * và hàng bị xóa vẫn ở trạng thái chờ (Rollback loại bỏ chúng); Commit bị tắt cho đến khi backend hỗ trợ ghi dữ liệu.
+ * và hàng bị xóa vẫn ở trạng thái chờ (Rollback loại bỏ chúng, Commit ghi chúng lên backend).
  * Collection MongoDB dùng `MongoDocumentView` (Grid/Tree/JSON) với cùng trạng thái sửa, mỗi document là một "hàng" một cột.
  */
 function TableDataView({ tabId, profileId, database, schema, table }: TableDataViewProps) {
   const { t, i18n } = useTranslation('tableStructure');
   // Collection MongoDB: document hiện ở Grid/Tree/JSON, sửa dùng chung trạng thái chờ với bảng SQL.
-  const isMongo = useDbProfileStore(s => s.dbProfiles[profileId]?.provider === 'mongodb');
-  const { columns, rows, hasMore, loading, loadingMore, fetchAll, loadMore, setFetchAllRows, refresh, resetKey } =
-    useTableRows(tabId, profileId, database, schema, table);
-  const { edits, changedCount, addRow, setCell, setCells, setCellValues, toggleDeleteRows, rollback } = useTableEdits(
-    rows,
+  const provider = useDbProfileStore(s => s.dbProfiles[profileId]?.provider ?? '');
+  const isMongo = provider === 'mongodb';
+  const {
     columns,
-    resetKey
-  );
+    columnTypes,
+    rows,
+    hasMore,
+    loading,
+    loadingMore,
+    fetchAll,
+    loadMore,
+    setFetchAllRows,
+    refresh,
+    resetKey,
+  } = useTableRows(tabId, profileId, database, schema, table);
+  const { edits, changedCount, addRow, setCell, setCells, setCellValues, toggleDeleteRows, rollback, getChangeSet } =
+    useTableEdits(rows, columns, resetKey);
+  const readOnly = useDbProfileStore(s => s.dbProfiles[profileId]?.config.readOnly === true);
   const [selectedRows, setSelectedRows] = useState<number[]>([]);
+  const [committing, setCommitting] = useState(false);
+  const commitAbortRef = useRef<AbortController | null>(null);
   const gridRef = useRef<DataGridHandle>(null);
 
   // Khi còn thay đổi đang chờ, đóng tab sẽ yêu cầu xác nhận.
@@ -62,6 +77,20 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
     }),
     [t]
   );
+  // Nút chọn ngày giờ: cột nào có nút chỉ phụ thuộc kiểu cột (Q62=B), tính một lần theo cột. Mongo: không cột nào khớp.
+  const targets = useMemo(() => columnTypes.map(type => sqlDateTimeTarget(provider, type)), [provider, columnTypes]);
+  const canPick = useCallback((_row: number, col: number) => targets[col] != null, [targets]);
+  const onPick = useCallback(
+    (row: number, col: number, text: string) => {
+      const target = targets[col];
+      if (!target) return;
+      void showDateTimePickerModal({ target, text }).then(value => {
+        if (typeof value === 'string') setCell(row, col, value);
+      });
+    },
+    [targets, setCell]
+  );
+  const picker = useMemo((): GridPicker => ({ label: t('edit.pickDateTime'), canPick, onPick }), [t, canPick, onPick]);
   const copyLabels = useMemo(() => ({ copy: t('edit.copy'), copyWithHeaders: t('edit.copyWithHeaders') }), [t]);
   const edit = useMemo(
     (): GridEdit => ({
@@ -73,8 +102,9 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
       onSetCells: setCells,
       onToggleDeleteRows: toggleDeleteRows,
       onSelectionChange: setSelectedRows,
+      picker,
     }),
-    [edits, labels, setCell, setCells, toggleDeleteRows]
+    [edits, labels, setCell, setCells, toggleDeleteRows, picker]
   );
 
   // Document Mongo nằm ở cột 0 của mỗi hàng.
@@ -84,7 +114,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
   );
 
   const fetchAllId = useId();
-  const fetchAllDisabled = !fetchAll && (!hasMore || loadingMore);
+  const fetchAllDisabled = committing || (!fetchAll && (!hasMore || loadingMore));
 
   const onClickFitColumns = useCallback(() => gridRef.current?.fitColumns(), []);
   const onChangeFetchAll = useCallback(
@@ -99,6 +129,35 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
     refresh();
   }, [dirty, table, rollback, refresh]);
   const onClickDelete = useCallback(() => toggleDeleteRows(selectedRows), [toggleDeleteRows, selectedRows]);
+
+  // Huỷ lời gọi Commit đang chạy khi đóng tab.
+  useEffect(() => () => commitAbortRef.current?.abort(), []);
+
+  /** Ghi các thay đổi đang chờ; xong (hoặc MongoDB standalone đã ghi một phần) thì bỏ chúng và nạp lại. */
+  const onClickCommit = useCallback(async () => {
+    const cs = getChangeSet();
+    const deletes = cs.deletes.length;
+    const total = cs.updates.length + cs.inserts.length + deletes;
+    if (
+      deletes > 0 &&
+      !(await ConfirmModal.show({ type: 'warning', confirmCode: 'C000018', params: { total, count: deletes } }))
+    )
+      return;
+    const controller = new AbortController();
+    commitAbortRef.current = controller;
+    setCommitting(true);
+    const { ok, applied } = await commitTableChanges(
+      toCommitInput({ tabId, profileId, database, schema, table }, columns, cs),
+      controller.signal
+    );
+    if (controller.signal.aborted) return;
+    if (ok || (isMongo && applied > 0)) {
+      rollback();
+      setSelectedRows([]);
+      refresh();
+    }
+    setCommitting(false);
+  }, [getChangeSet, tabId, profileId, database, schema, table, columns, isMongo, rollback, refresh]);
 
   if (loading) {
     return (
@@ -115,30 +174,48 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
         p="0.25rem"
         style={{ flexShrink: 0, borderBottom: '1px solid var(--mantine-color-default-border)' }}
       >
-        <Button size="xs" color="gray" leftSection={<RefreshCw size="1rem" />} onClick={onClickRefresh}>
+        <Button
+          size="xs"
+          color="gray"
+          leftSection={<RefreshCw size="1rem" />}
+          disabled={committing}
+          onClick={onClickRefresh}
+        >
           {t('edit.refresh')}
         </Button>
-        <Button size="xs" leftSection={<Plus size="1rem" />} onClick={addRow}>
+        <Button size="xs" leftSection={<Plus size="1rem" />} disabled={committing} onClick={addRow}>
           {t('edit.addRow')}
         </Button>
         <Button
           size="xs"
           color="red"
           leftSection={restore ? <RotateCcw size="1rem" /> : <Trash2 size="1rem" />}
-          disabled={selectedRows.length === 0}
+          disabled={selectedRows.length === 0 || committing}
           onClick={onClickDelete}
         >
           {restore ? t('edit.restoreRow') : t('edit.deleteRow')}
         </Button>
         {/* The span receives the hover: a disabled button sends no mouse events to the tooltip. */}
-        <Tooltip label={t('edit.commitUnsupported')} openDelay={300}>
+        <Tooltip label={t('edit.commitReadOnly')} openDelay={300} disabled={!readOnly}>
           <span style={{ display: 'inline-flex' }}>
-            <Button size="xs" leftSection={<Check size="1rem" />} disabled>
+            <Button
+              size="xs"
+              leftSection={<Check size="1rem" />}
+              disabled={!dirty || readOnly || committing || loadingMore}
+              loading={committing}
+              onClick={onClickCommit}
+            >
               {t('edit.commit')}
             </Button>
           </span>
         </Tooltip>
-        <Button size="xs" color="gray" leftSection={<Undo2 size="1rem" />} disabled={!dirty} onClick={rollback}>
+        <Button
+          size="xs"
+          color="gray"
+          leftSection={<Undo2 size="1rem" />}
+          disabled={!dirty || committing}
+          onClick={rollback}
+        >
           {t('edit.rollback')}
         </Button>
         {isMongo ? null : (
@@ -182,7 +259,8 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
           </Group>
         </Group>
       </Group>
-      <div style={{ flex: 1, minHeight: 0 }}>
+      {/* `inert` khoá chuột và bàn phím của lưới trong lúc Commit mà không đổi dữ liệu đang hiện. */}
+      <div style={{ flex: 1, minHeight: 0 }} inert={committing}>
         {isMongo ? (
           <MongoDocumentView
             rows={rows}

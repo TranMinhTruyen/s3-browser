@@ -50,14 +50,24 @@
     "restoreRow": "行の削除を取り消す",
     "commit": "コミット",
     "rollback": "ロールバック",
-    "commitUnsupported": "コミットはまだサポートされていません",
+    "commitReadOnly": "このプロファイルは読み取り専用です。",
     "changedRows": "変更された行: {{total}}",
     "setNull": "NULL を設定",
     "copy": "コピー",
     "copyWithHeaders": "列名付きでコピー",
     "rowNew": "新しい行",
     "rowEdited": "編集された行",
-    "rowDeleted": "削除される行"
+    "rowDeleted": "削除される行",
+    "pickDateTime": "日付または時刻を選択"
+  },
+  "picker": {
+    "date": "日付",
+    "time": "時刻",
+    "dateTime": "日付と時刻",
+    "today": "今日",
+    "hours": "時",
+    "minutes": "分",
+    "seconds": "秒"
   },
   "mongo": {
     "view": {

@@ -50,14 +50,24 @@
     "restoreRow": "Отменить удаление",
     "commit": "Зафиксировать",
     "rollback": "Откатить",
-    "commitUnsupported": "Фиксация пока не поддерживается",
+    "commitReadOnly": "Профиль доступен только для чтения.",
     "changedRows": "Изменённых строк: {{total}}",
     "setNull": "Установить NULL",
     "copy": "Копировать",
     "copyWithHeaders": "Копировать с именами столбцов",
     "rowNew": "Новая строка",
     "rowEdited": "Изменённая строка",
-    "rowDeleted": "Строка к удалению"
+    "rowDeleted": "Строка к удалению",
+    "pickDateTime": "Выбрать дату или время"
+  },
+  "picker": {
+    "date": "Дата",
+    "time": "Время",
+    "dateTime": "Дата и время",
+    "today": "Сегодня",
+    "hours": "Часы",
+    "minutes": "Минуты",
+    "seconds": "Секунды"
   },
   "mongo": {
     "view": {

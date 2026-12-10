@@ -25,6 +25,7 @@ const (
 	codeTableNotFound  = "tableNotFound"
 	codeInternal       = "internal"
 	codeCancelled      = "cancelled"
+	codeReadOnly       = "readOnly"
 )
 
 // cancelRetry là số lần một lời gọi đã hủy thử lại s3b_cancel trước khi trả về: lần hủy đầu tiên có thể đến
@@ -237,6 +238,8 @@ func errorCodeMessage(code string) string {
 		return DBE006
 	case codeTableNotFound:
 		return DBE007
+	case codeReadOnly:
+		return DBE023
 	}
 	return DBE008
 }

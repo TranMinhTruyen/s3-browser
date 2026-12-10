@@ -311,14 +311,20 @@ export const streamCursorRows = (
 };
 
 /** Trang đầu của bảng; `cursorId` là null khi đã đọc hết dữ liệu. */
-export type TableRows = RowPage & { columns: string[]; cursorId: number | null };
+export type TableRows = RowPage & { columns: string[]; columnTypes: string[]; cursorId: number | null };
 
 /** Trang đầu các hàng của bảng, trên kết nối của tab `tabId`. */
 export const openTableRows = async (tabId: string, ref: TableRef, signal: AbortSignal): Promise<TableRows | null> => {
   const result = await callIPC(OpenTableRows, [{ ...toInput(ref), tabId }], { signal });
   if (!result) return null;
   const { columns, rows, done, cursorId } = result;
-  return { columns: columns.map(column => column.name), rows, done, cursorId };
+  return {
+    columns: columns.map(column => column.name),
+    columnTypes: columns.map(column => column.type),
+    rows,
+    done,
+    cursorId,
+  };
 };
 
 /** Trang kế tiếp của con trỏ; `all` đọc toàn bộ số hàng còn lại trong một lần gọi. */

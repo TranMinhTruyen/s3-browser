@@ -50,14 +50,24 @@
     "restoreRow": "取消刪除列",
     "commit": "提交",
     "rollback": "復原",
-    "commitUnsupported": "尚未支援提交",
+    "commitReadOnly": "此設定檔為唯讀。",
     "changedRows": "已變更的列：{{total}}",
     "setNull": "設為 NULL",
     "copy": "複製",
     "copyWithHeaders": "複製（含欄位名稱）",
     "rowNew": "新列",
     "rowEdited": "已編輯的列",
-    "rowDeleted": "待刪除的列"
+    "rowDeleted": "待刪除的列",
+    "pickDateTime": "選擇日期或時間"
+  },
+  "picker": {
+    "date": "日期",
+    "time": "時間",
+    "dateTime": "日期和時間",
+    "today": "今天",
+    "hours": "小時",
+    "minutes": "分鐘",
+    "seconds": "秒"
   },
   "mongo": {
     "view": {

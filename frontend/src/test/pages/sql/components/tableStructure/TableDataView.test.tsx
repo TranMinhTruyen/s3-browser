@@ -1,18 +1,26 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useImperativeHandle } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 import TableDataView from '@/pages/sql/components/tableStructure/TableDataView';
 import { useTableRows } from '@/pages/sql/hooks/useTableRows';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
+import { commitTableChanges } from '@/pages/sql/utils/tableCommit';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
+vi.mock('@/components/modals/lazyModals', () => ({ showDateTimePickerModal: vi.fn() }));
 vi.mock('@/pages/sql/hooks/useTableRows', () => ({ useTableRows: vi.fn() }));
+// Giữ toCommitInput thật để assert input gửi backend; chỉ giả lập lời gọi IPC.
+vi.mock('@/pages/sql/utils/tableCommit', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/pages/sql/utils/tableCommit')>()),
+  commitTableChanges: vi.fn(),
+}));
 // Prop edit gần nhất view truyền cho grid để test có thể mô phỏng thao tác của grid.
 const grid = vi.hoisted(() => ({ edit: undefined as unknown as GridEdit, fit: vi.fn() }));
 // jsdom không có layout nên thay grid ảo bằng stub hiển thị dữ liệu được truyền vào.
@@ -66,10 +74,12 @@ const loadMore = vi.fn();
 const setFetchAllRows = vi.fn();
 const refresh = vi.fn();
 const confirmShow = vi.mocked(ConfirmModal.show);
+const commitMock = vi.mocked(commitTableChanges);
 
 const state = (extra: Partial<ReturnType<typeof useTableRows>> = {}) =>
   useRowsMock.mockReturnValue({
     columns: ['id', 'name'],
+    columnTypes: ['INTEGER', 'TEXT'],
     rows: [['1', 'a']],
     hasMore: true,
     loading: false,
@@ -229,12 +239,20 @@ describe('TableDataView', () => {
       expect(button('Delete row')).toBeInTheDocument();
     });
 
-    it('Commit is disabled and explains why on hover', async () => {
+    it('Commit is disabled while nothing changed and enabled once something is pending', () => {
+      renderView();
+      expect(button('Commit')).toBeDisabled();
+      fireEvent.click(button('Add row'));
+      expect(button('Commit')).toBeEnabled();
+      fireEvent.click(button('Rollback'));
+      expect(button('Commit')).toBeDisabled();
+    });
+
+    it('Commit is disabled while another page loads', () => {
+      state({ loadingMore: true });
       renderView();
       fireEvent.click(button('Add row'));
       expect(button('Commit')).toBeDisabled();
-      await userEvent.hover(button('Commit').parentElement as HTMLElement);
-      expect(await screen.findByText('Commit is not supported yet')).toBeInTheDocument();
     });
 
     it('Fit columns is enabled with columns and loaded rows, and fits the grid when clicked', () => {
@@ -282,6 +300,220 @@ describe('TableDataView', () => {
       expect(isTableDirty('t1')).toBe(true);
       unmount();
       expect(isTableDirty('t1')).toBe(false);
+    });
+  });
+
+  describe('commit', () => {
+    const button = (name: string) => screen.getByRole('button', { name });
+    const setProfile = (profile: ReturnType<typeof sqliteProfile>) =>
+      useDbProfileStore.setState({ dbProfiles: toProfileMap(profile) });
+    const mongo = () => setProfile(pgProfile('p1', { provider: 'mongodb' } as Record<string, unknown>));
+    const deferred = () => {
+      let resolve!: (v: { ok: boolean; applied: number }) => void;
+      const promise = new Promise<{ ok: boolean; applied: number }>(r => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    };
+
+    it('sends the pending changes with the tab, profile and table, then drops them, clears the selection and reloads', async () => {
+      commitMock.mockResolvedValue({ ok: true, applied: 3 });
+      state({
+        rows: [
+          ['1', 'a'],
+          ['2', 'b'],
+        ],
+      });
+      renderView('sales');
+      fireEvent.click(button('Add row'));
+      act(() => grid.edit.onSetCell(2, 1, 'zzz'));
+      act(() => grid.edit.onSelectionChange([0]));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      expect(confirmShow).not.toHaveBeenCalled();
+      expect(commitMock).toHaveBeenCalledWith(
+        {
+          tabId: 't1',
+          profileId: 'p1',
+          database: 'sales',
+          schema: 'main',
+          table: 'users',
+          columns: ['id', 'name'],
+          updates: [{ original: ['2', 'b'], changes: { name: 'zzz' } }],
+          inserts: [[null, null]],
+          deletes: [],
+        },
+        expect.any(AbortSignal)
+      );
+      await waitFor(() => expect(screen.getByText('Changed rows: 0')).toBeInTheDocument());
+      expect(button('Delete row')).toBeDisabled();
+      expect(button('Commit')).toBeDisabled();
+      expect(isTableDirty('t1')).toBe(false);
+    });
+
+    it('omits the database from the input when the tab has none', async () => {
+      commitMock.mockResolvedValue({ ok: true, applied: 1 });
+      renderView();
+      fireEvent.click(button('Add row'));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(commitMock).toHaveBeenCalledTimes(1));
+      expect(commitMock.mock.calls[0][0]).not.toHaveProperty('database');
+    });
+
+    it('asks C000018 with the total and the delete count when rows are deleted, and commits on yes', async () => {
+      confirmShow.mockResolvedValue(true);
+      commitMock.mockResolvedValue({ ok: true, applied: 3 });
+      state({
+        rows: [
+          ['1', 'a'],
+          ['2', 'b'],
+        ],
+      });
+      renderView();
+      fireEvent.click(button('Add row'));
+      act(() => grid.edit.onSetCell(2, 1, 'zzz'));
+      act(() => grid.edit.onToggleDeleteRows([1]));
+      fireEvent.click(button('Commit'));
+      await waitFor(() =>
+        expect(confirmShow).toHaveBeenCalledWith({
+          type: 'warning',
+          confirmCode: 'C000018',
+          params: { total: 3, count: 1 },
+        })
+      );
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      expect(commitMock.mock.calls[0][0].deletes).toEqual([{ original: ['1', 'a'] }]);
+    });
+
+    it('declining the delete confirmation calls no IPC and keeps every change', async () => {
+      confirmShow.mockResolvedValue(false);
+      renderView();
+      act(() => grid.edit.onToggleDeleteRows([0]));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(confirmShow).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      expect(commitMock).not.toHaveBeenCalled();
+      expect(refresh).not.toHaveBeenCalled();
+      expect(screen.getByText('Changed rows: 1')).toBeInTheDocument();
+      expect(button('Commit')).toBeEnabled();
+    });
+
+    it.each([
+      ['SQL error, nothing written', 'sqlite', 0],
+      ['SQL error even if the backend counted applied', 'sqlite', 2],
+      ['MongoDB error before anything was written', 'mongodb', 0],
+    ])('keeps the changes and does not reload on %s', async (_name, provider, applied) => {
+      if (provider === 'mongodb') mongo();
+      commitMock.mockResolvedValue({ ok: false, applied });
+      renderView();
+      fireEvent.click(button('Add row'));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(commitMock).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(button('Commit')).toBeEnabled());
+      expect(refresh).not.toHaveBeenCalled();
+      expect(screen.getByText('Changed rows: 1')).toBeInTheDocument();
+      expect(isTableDirty('t1')).toBe(true);
+    });
+
+    it('MongoDB that wrote some documents before failing still drops the changes and reloads', async () => {
+      mongo();
+      commitMock.mockResolvedValue({ ok: false, applied: 2 });
+      renderView();
+      fireEvent.click(button('Add row'));
+      act(() => grid.edit.onSelectionChange([0]));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByText('Changed rows: 0')).toBeInTheDocument());
+      expect(button('Commit')).toBeDisabled();
+      expect(button('Delete row')).toBeDisabled();
+    });
+
+    it('MongoDB commits its documents as the single document column', async () => {
+      mongo();
+      commitMock.mockResolvedValue({ ok: true, applied: 1 });
+      state({ columns: ['document'], rows: [['{"a":1}']] });
+      renderView();
+      const onSetDocs = mongoView.props?.onSetDocs as (v: ReadonlyMap<number, string | null>) => void;
+      act(() => onSetDocs(new Map([[0, '{"a":2}']])));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      expect(commitMock.mock.calls[0][0]).toMatchObject({
+        columns: ['document'],
+        updates: [{ original: ['{"a":1}'], changes: { document: '{"a":2}' } }],
+      });
+    });
+
+    it('locks the toolbar and the grid while committing and unlocks them when done', async () => {
+      const call = deferred();
+      commitMock.mockReturnValue(call.promise);
+      renderView();
+      fireEvent.click(button('Add row'));
+      act(() => grid.edit.onSelectionChange([0]));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(button('Commit')).toBeDisabled());
+      expect(button('Commit')).toHaveAttribute('data-loading', 'true');
+      for (const name of ['Refresh', 'Add row', 'Delete row', 'Rollback']) expect(button(name)).toBeDisabled();
+      expect(screen.getByRole('checkbox', { name: 'Fetch all data' })).toBeDisabled();
+      expect(screen.getByTestId('grid').parentElement).toHaveAttribute('inert');
+
+      await act(async () => call.resolve({ ok: false, applied: 0 }));
+      await waitFor(() => expect(button('Commit')).toBeEnabled());
+      for (const name of ['Refresh', 'Add row', 'Rollback']) expect(button(name)).toBeEnabled();
+      expect(screen.getByRole('checkbox', { name: 'Fetch all data' })).toBeEnabled();
+      expect(screen.getByTestId('grid').parentElement).not.toHaveAttribute('inert');
+    });
+
+    it('the MongoDB view keeps its edit state and onSetDocs while committing', async () => {
+      mongo();
+      const call = deferred();
+      commitMock.mockReturnValue(call.promise);
+      renderView();
+      fireEvent.click(button('Add row'));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(button('Commit')).toBeDisabled());
+      expect(mongoView.props?.edit.newRows).toHaveLength(1);
+      expect(typeof mongoView.props?.onSetDocs).toBe('function');
+      expect(screen.getByTestId('mongo-view').parentElement).toHaveAttribute('inert');
+      await act(async () => call.resolve({ ok: true, applied: 1 }));
+    });
+
+    it('aborts the running commit when the view unmounts and then touches no state or reload', async () => {
+      const call = deferred();
+      commitMock.mockReturnValue(call.promise);
+      const { unmount } = renderView();
+      fireEvent.click(button('Add row'));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(commitMock).toHaveBeenCalledTimes(1));
+      const signal = commitMock.mock.calls[0][1];
+      expect(signal.aborted).toBe(false);
+      unmount();
+      expect(signal.aborted).toBe(true);
+      await act(async () => call.resolve({ ok: true, applied: 1 }));
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('unmounting without a commit aborts nothing', () => {
+      const { unmount } = renderView();
+      expect(() => unmount()).not.toThrow();
+    });
+
+    it('is disabled with the read-only tooltip when the profile is read-only', async () => {
+      setProfile(sqliteProfile('p1', { config: { filePath: 'C:/p1.db', readOnly: true } }));
+      renderView();
+      fireEvent.click(button('Add row'));
+      expect(button('Commit')).toBeDisabled();
+      await userEvent.hover(button('Commit').parentElement as HTMLElement);
+      expect(await screen.findByText('The profile is read-only.')).toBeInTheDocument();
+      expect(commitMock).not.toHaveBeenCalled();
+    });
+
+    it('is enabled without a tooltip when the profile is writable', async () => {
+      setProfile(sqliteProfile('p1'));
+      renderView();
+      fireEvent.click(button('Add row'));
+      expect(button('Commit')).toBeEnabled();
+      await userEvent.hover(button('Commit').parentElement as HTMLElement);
+      expect(screen.queryByText('The profile is read-only.')).not.toBeInTheDocument();
     });
   });
   describe('fetch all rows', () => {
@@ -404,6 +636,126 @@ describe('TableDataView', () => {
     });
   });
 
+  describe('date/time picker (R11)', () => {
+    const pickerMock = vi.mocked(showDateTimePickerModal);
+    const setProvider = (provider: 'sqlite' | 'postgres' | 'mongodb') =>
+      useDbProfileStore.setState({
+        dbProfiles: toProfileMap(
+          provider === 'sqlite' ? sqliteProfile('p1') : pgProfile('p1', { provider } as Record<string, unknown>)
+        ),
+      });
+    // Cột 0 INTEGER, cột 1 DATETIME.
+    const dateState = (types = ['INTEGER', 'DATETIME']) =>
+      state({ columnTypes: types, rows: [['1', '2024-01-02 03:04:05']] });
+
+    it('exposes a translated picker whose canPick depends on the column type only (not on the cell value)', () => {
+      setProvider('sqlite');
+      dateState();
+      state({
+        columnTypes: ['INTEGER', 'DATETIME'],
+        rows: [
+          ['1', 'not-a-date'],
+          ['2', null],
+        ],
+      });
+      renderView();
+      const { picker } = grid.edit;
+      expect(picker?.label).toBe('Choose date or time');
+      expect(picker?.canPick(0, 0)).toBe(false);
+      expect(picker?.canPick(0, 1)).toBe(true);
+      expect(picker?.canPick(1, 1)).toBe(true);
+      expect(picker?.canPick(0, 5)).toBe(false);
+    });
+
+    it.each([
+      ['sqlite', 'TEXT'],
+      ['sqlite', 'TIME'],
+      ['postgres', 'text'],
+    ] as const)('has no pickable column for %s %s', (provider, type) => {
+      setProvider(provider);
+      dateState(['INTEGER', type]);
+      renderView();
+      expect(grid.edit.picker?.canPick(0, 1)).toBe(false);
+    });
+
+    it('has no pickable column when the profile is unknown or MongoDB', () => {
+      dateState(['date', 'datetime']);
+      renderView();
+      expect(grid.edit.picker?.canPick(0, 1)).toBe(false);
+      cleanup();
+      setProvider('mongodb');
+      renderView();
+      expect(grid.edit.picker?.canPick(0, 1)).toBe(false);
+    });
+
+    it('onPick opens the dialog with the column target and the text, then writes the chosen value as a pending edit', async () => {
+      setProvider('postgres');
+      state({ columnTypes: ['int4', 'timestamptz'], rows: [['1', '2024-01-02 03:04:05+00']] });
+      pickerMock.mockResolvedValue('2024-01-09 03:04:05+00');
+      renderView();
+
+      act(() => grid.edit.picker?.onPick(0, 1, '2024-01-02 03:04:05+00'));
+
+      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({
+        target: { kind: 'datetime', sep: ' ', tail: '+00', utc: true },
+        text: '2024-01-02 03:04:05+00',
+      });
+      await waitFor(() => expect(screen.getByText('Changed rows: 1')).toBeInTheDocument());
+      expect(grid.edit.edited.get(0)?.get(1)).toBe('2024-01-09 03:04:05+00');
+    });
+
+    it.each([
+      ['cancelled', null],
+      ['chunk failed to load', undefined],
+    ])('onPick changes nothing when the dialog is %s', async (_n, value) => {
+      setProvider('sqlite');
+      dateState();
+      pickerMock.mockResolvedValue(value as never);
+      renderView();
+
+      act(() => grid.edit.picker?.onPick(0, 1, 'x'));
+      await waitFor(() => expect(pickerMock).toHaveBeenCalled());
+      await act(async () => {});
+
+      expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
+    });
+
+    it('onPick does nothing for a column without a target', () => {
+      setProvider('sqlite');
+      dateState();
+      renderView();
+      grid.edit.picker?.onPick(0, 0, '1');
+      expect(pickerMock).not.toHaveBeenCalled();
+    });
+
+    it('Commit sends the value chosen in the dialog (RG-F23-07)', async () => {
+      setProvider('sqlite');
+      dateState();
+      pickerMock.mockResolvedValue('2024-01-09 03:04:05');
+      commitMock.mockResolvedValue({ ok: true, applied: 1 });
+      renderView();
+
+      act(() => grid.edit.picker?.onPick(0, 1, '2024-01-02 03:04:05'));
+      await waitFor(() => expect(screen.getByText('Changed rows: 1')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: 'Commit' }));
+
+      await waitFor(() => expect(commitMock).toHaveBeenCalledTimes(1));
+      expect(commitMock.mock.calls[0][0]).toMatchObject({
+        columns: ['id', 'name'],
+        updates: [{ original: ['1', '2024-01-02 03:04:05'], changes: { name: '2024-01-09 03:04:05' } }],
+      });
+    });
+
+    it('keeps the picker stable between renders with the same columns', () => {
+      setProvider('sqlite');
+      dateState();
+      const { rerender } = renderView();
+      const first = grid.edit.picker;
+      rerender(<TableDataView tabId="t1" profileId="p1" database={null} schema="main" table="users" />);
+      expect(grid.edit.picker).toBe(first);
+    });
+  });
+
   describe('profile provider', () => {
     const useProfile = (provider: 'sqlite' | 'mongodb' | 'postgres') =>
       useDbProfileStore.setState({
@@ -501,7 +853,7 @@ describe('TableDataView', () => {
         expect(mongoView.props?.onSetDocs).toBe(first);
       });
 
-      it('Add row adds a new document, Delete row deletes the selected one, Commit stays locked', () => {
+      it('Add row adds a new document, Delete row deletes the selected one, Commit is then enabled', () => {
         useProfile('mongodb');
         state({ columns: ['doc'], rows: MONGO_ROWS });
         renderView();
@@ -511,7 +863,7 @@ describe('TableDataView', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Delete row' }));
         expect(edit().deleted.has(0)).toBe(true);
         expect(screen.getByText('Changed rows: 2')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Commit' })).toBeEnabled();
       });
 
       it('Refresh with a pending edit asks C000014 and, on yes, drops it and reloads', async () => {

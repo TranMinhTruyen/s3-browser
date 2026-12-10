@@ -80,6 +80,24 @@ var (
 
 	// DBE022 - Không thể nạp engine đọc/ghi file (s3b_file.dll).
 	DBE022 = "DBE022"
+
+	// DBE023 - Hồ sơ ở chế độ chỉ đọc nên không thể ghi thay đổi.
+	DBE023 = "DBE023"
+
+	// DBE024 - Không thể sửa hàng [{key}]: {detail}
+	DBE024 = "DBE024"
+
+	// DBE025 - Không thể thêm hàng [{key}]: {detail}
+	DBE025 = "DBE025"
+
+	// DBE026 - Không thể xóa hàng [{key}]: {detail}
+	DBE026 = "DBE026"
+
+	// DBW001 - {applied} thay đổi trước đó đã được lưu vì MongoDB này không phải replica set nên không thể hoàn tác.
+	DBW001 = "DBW001"
+
+	// DBS001 - Đã ghi {count} thay đổi.
+	DBS001 = "DBS001"
 )
 
 const (
@@ -266,6 +284,15 @@ func (m *Module) OpenTableRows(
 	input models.OpenTableRowsInput,
 ) models.Output[models.StatementResult] {
 	return m.queryMng.openTableRows(ctx, input)
+}
+
+// CommitTableChanges ghi các thay đổi đang chờ của bảng trên kết nối của tab trong một giao dịch.
+// Lỗi ở một thay đổi trả message DBE024-DBE026 kèm Body (số đã ghi) để frontend biết trạng thái.
+func (m *Module) CommitTableChanges(
+	ctx context.Context,
+	input models.CommitTableChangesInput,
+) models.Output[models.CommitTableChangesOutput] {
+	return m.queryMng.commitChanges(ctx, input)
 }
 
 // FetchRows tải trang tiếp theo từ cursor của tab hoặc, nếu input.All được bật, tải toàn bộ hàng còn lại
