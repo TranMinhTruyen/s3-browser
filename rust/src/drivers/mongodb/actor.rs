@@ -41,7 +41,8 @@ use crate::drivers::common::{
 };
 use crate::protocol::{
     CANCELLED, Column, CommitParams, CommitResult, DbError, DbResult, ListDatabasesResult,
-    SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableRowsParams,
+    SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult,
+    TABLE_NOT_FOUND, TableRowsParams,
 };
 use futures_util::StreamExt;
 use mongodb::Client;
@@ -235,6 +236,7 @@ impl Driver for Session {
         schema_tree: true,
         list_databases: true,
         commit: true,
+        schema_metadata: true,
         ..Methods::NONE
     };
 
@@ -269,6 +271,15 @@ impl Driver for Session {
 
     async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
         schema::list_databases(self, cancel).await
+    }
+
+    /// `schema` của request bị bỏ qua: MongoDB chỉ có database của connection.
+    async fn schema_metadata(
+        &mut self,
+        _p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<SchemaMetadataResult> {
+        schema::schema_metadata(self, cancel).await
     }
 
     async fn commit(&mut self, p: &CommitParams, cancel: &CancelSignal) -> DbResult<CommitResult> {

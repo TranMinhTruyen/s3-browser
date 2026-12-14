@@ -42,6 +42,7 @@ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   FetchRows: vi.fn(),
   GetAllDbProfile: vi.fn(),
   OpenDatabase: vi.fn(),
+  GetSchemaMetadata: vi.fn(),
   GetSchemaTree: vi.fn(),
   ListDatabases: vi.fn(),
   CloseDatabase: vi.fn(),

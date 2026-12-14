@@ -13,7 +13,8 @@ use super::actor::or_cancel_retry;
 use crate::context::CancelSignal;
 use crate::protocol::{
     ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
-    NamedOn, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn, SchemaMetadataResult, SchemaNode,
+    SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
 };
 use std::collections::HashMap;
 use tokio_postgres::types::FromSql;
@@ -109,6 +110,105 @@ pub async fn schema_tree(client: &Client, cancel: &CancelSignal) -> DbResult<Sch
         }
     }
     Ok(SchemaTreeResult { schemas })
+}
+
+/// Metadata của cả database (hoặc một schema): 2 truy vấn catalog cho mọi bảng, không theo
+/// từng bảng. Kết quả đã sắp theo schema, bảng, cột (`attnum`) và khoá ngoại (`conname`).
+pub async fn schema_metadata(
+    client: &Client,
+    cancel: &CancelSignal,
+    schema: Option<&str>,
+) -> DbResult<SchemaMetadataResult> {
+    // `$1::text IS NULL` = lấy mọi schema.
+    let col_sql = format!(
+        "SELECT n.nspname::text, c.relname::text, c.relkind::text, a.attname::text, \
+         format_type(a.atttypid, a.atttypmod), a.attnotnull, \
+         COALESCE(array_position(pk.conkey, a.attnum), 0)::int8 \
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
+         LEFT JOIN pg_constraint pk ON pk.conrelid = c.oid AND pk.contype = 'p' \
+         WHERE c.relkind IN ('r','p','v','m','f') AND {SYSTEM_FILTER} \
+         AND ($1::text IS NULL OR n.nspname = $1) \
+         ORDER BY n.nspname, c.relname, a.attnum"
+    );
+    let fk_sql = format!(
+        "SELECT n.nspname::text, r.relname::text, c.conname::text, rn.nspname::text, \
+         rc.relname::text, \
+         ARRAY(SELECT a.attname::text \
+               FROM unnest(c.conkey) WITH ORDINALITY u(attnum, ord) \
+               JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = u.attnum \
+               ORDER BY u.ord), \
+         ARRAY(SELECT a.attname::text \
+               FROM unnest(c.confkey) WITH ORDINALITY u(attnum, ord) \
+               JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = u.attnum \
+               ORDER BY u.ord) \
+         FROM pg_constraint c JOIN pg_class r ON r.oid = c.conrelid \
+         JOIN pg_namespace n ON n.oid = r.relnamespace \
+         JOIN pg_class rc ON rc.oid = c.confrelid \
+         JOIN pg_namespace rn ON rn.oid = rc.relnamespace \
+         WHERE c.contype = 'f' AND {SYSTEM_FILTER} AND ($1::text IS NULL OR n.nspname = $1) \
+         ORDER BY n.nspname, r.relname, c.conname"
+    );
+
+    let mut schemas: Vec<MetaSchema> = Vec::new();
+    // (schema, bảng) -> (vị trí schema, vị trí bảng), để gắn khoá ngoại vào đúng bảng.
+    let mut pos: HashMap<(String, String), (usize, usize)> = HashMap::new();
+    let rows = or_cancel_retry(cancel, || async {
+        client.query(&col_sql, &[&schema]).await
+    })
+    .await?;
+    for row in &rows {
+        let (schema_name, table): (&str, &str) = (get(row, 0)?, get(row, 1)?);
+        if schemas.last().is_none_or(|s| s.name != schema_name) {
+            schemas.push(MetaSchema {
+                name: schema_name.to_owned(),
+                tables: Vec::new(),
+            });
+        }
+        let si = schemas.len() - 1;
+        if schemas[si].tables.last().is_none_or(|t| t.name != table) {
+            let view = matches!(get::<&str>(row, 2)?, "v" | "m");
+            pos.insert(
+                (schema_name.to_owned(), table.to_owned()),
+                (si, schemas[si].tables.len()),
+            );
+            schemas[si].tables.push(MetaTable {
+                name: table.to_owned(),
+                view,
+                columns: Vec::new(),
+                foreign_keys: Vec::new(),
+            });
+        }
+        if let Some(t) = schemas[si].tables.last_mut() {
+            t.columns.push(MetaColumn {
+                name: get(row, 3)?,
+                ty: get(row, 4)?,
+                not_null: get(row, 5)?,
+                pk: get(row, 6)?,
+            });
+        }
+    }
+    drop(rows);
+
+    let rows =
+        or_cancel_retry(cancel, || async { client.query(&fk_sql, &[&schema]).await }).await?;
+    for row in &rows {
+        let key = (get::<String>(row, 0)?, get::<String>(row, 1)?);
+        let Some(&(si, ti)) = pos.get(&key) else {
+            continue;
+        };
+        schemas[si].tables[ti].foreign_keys.push(MetaForeignKey {
+            name: get(row, 2)?,
+            ref_schema: get(row, 3)?,
+            ref_table: get(row, 4)?,
+            columns: get(row, 5)?,
+            ref_columns: get(row, 6)?,
+        });
+    }
+    Ok(SchemaMetadataResult {
+        schemas,
+        commands: None,
+    })
 }
 
 /// Relation tìm thấy trong catalog.

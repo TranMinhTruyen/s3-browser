@@ -177,6 +177,15 @@ pub struct CommitParams {
     pub deletes: Vec<RowDelete>,
 }
 
+/// Params của `schemaMetadata`: `schema` `None` = cả database.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchemaMetadataParams {
+    pub conn_id: u64,
+    #[serde(default)]
+    pub schema: Option<String>,
+}
+
 // ---- Kết quả ----
 
 /// Kết quả `open`: id connection để dùng cho các request sau.
@@ -306,6 +315,62 @@ pub struct ListDatabasesResult {
 #[derive(Serialize)]
 pub struct SchemaTreeResult {
     pub schemas: Vec<SchemaNode>,
+}
+
+/// Một cột trong `schemaMetadata`.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaColumn {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub ty: String,
+    pub not_null: bool,
+    /// Vị trí trong khoá chính (1-based), 0 nếu không thuộc khoá chính.
+    pub pk: i64,
+}
+
+/// Một khoá ngoại trong `schemaMetadata`; `columns` và `ref_columns` cùng thứ tự cặp cột.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaForeignKey {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub ref_schema: String,
+    pub ref_table: String,
+    pub ref_columns: Vec<String>,
+}
+
+/// Một table/view trong `schemaMetadata`.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaTable {
+    pub name: String,
+    pub view: bool,
+    pub columns: Vec<MetaColumn>,
+    pub foreign_keys: Vec<MetaForeignKey>,
+}
+
+/// Một schema có ít nhất một table/view.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct MetaSchema {
+    pub name: String,
+    pub tables: Vec<MetaTable>,
+}
+
+/// Một lệnh Redis (từ `COMMAND DOCS`).
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct CommandDoc {
+    pub name: String,
+    pub syntax: String,
+    pub summary: String,
+    pub group: String,
+}
+
+/// Kết quả `schemaMetadata`. `commands` chỉ Redis (`None` -> `null`).
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct SchemaMetadataResult {
+    pub schemas: Vec<MetaSchema>,
+    pub commands: Option<Vec<CommandDoc>>,
 }
 
 /// Thông tin chi tiết một cột của table (lấy từ `pragma_table_xinfo`).

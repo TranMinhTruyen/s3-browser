@@ -15,10 +15,11 @@ use super::actor::{broken, drive};
 use crate::context::CancelSignal;
 use crate::protocol::{
     ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
-    NamedOn, SQL_ERROR, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn, SQL_ERROR, SchemaMetadataResult,
+    SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
 };
 use mysql_async::prelude::{FromRow, Queryable};
-use mysql_async::{Conn, Row};
+use mysql_async::{Conn, Params, Row};
 use std::collections::HashMap;
 
 /// Bọc tên định danh trong backtick, nhân đôi backtick bên trong để không chèn được SQL.
@@ -41,13 +42,13 @@ async fn query<T: FromRow + Send + 'static>(
     drive(conn.query(sql), cancel, shared).await
 }
 
-/// Chạy câu có hai tham số `?` là (schema, table), trả mọi dòng.
-async fn exec<T: FromRow + Send + 'static>(
+/// Chạy câu có tham số `?` (thường là cặp (schema, table), hoặc chỉ `(schema,)`), trả mọi dòng.
+async fn exec<T: FromRow + Send + 'static, P: Into<Params> + Send>(
     conn: &mut Conn,
     shared: &Shared,
     cancel: &CancelSignal,
     sql: &str,
-    key: (&str, &str),
+    key: P,
 ) -> DbResult<Vec<T>> {
     if shared.is_broken() {
         return Err(broken());
@@ -131,6 +132,138 @@ pub async fn schema_tree(
     Ok(SchemaTreeResult {
         schemas: vec![node],
     })
+}
+
+/// Một dòng `KEY_COLUMN_USAGE` của `schema_metadata`: (bảng, tên ràng buộc, cột, vị trí trong khoá,
+/// schema/bảng/cột được tham chiếu; ba phần sau chỉ có ở khoá ngoại).
+type MetaKeyUsage = (
+    String,
+    String,
+    String,
+    i64,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+/// Metadata của một database (`schema` None = database hiện tại): 3 truy vấn `information_schema`
+/// cho mọi bảng (bảng, cột, khoá; không theo từng bảng). Một `MetaSchema` tên = database; không có
+/// bảng thì rỗng.
+pub async fn schema_metadata(
+    conn: &mut Conn,
+    shared: &Shared,
+    cancel: &CancelSignal,
+    schema: Option<&str>,
+) -> DbResult<SchemaMetadataResult> {
+    let name = match schema {
+        Some(s) => s.to_owned(),
+        None => {
+            let current: Vec<Option<String>> =
+                query(conn, shared, cancel, "SELECT DATABASE()").await?;
+            current.into_iter().next().flatten().unwrap_or_default()
+        }
+    };
+    let mut result = SchemaMetadataResult {
+        schemas: Vec::new(),
+        commands: None,
+    };
+    if name.is_empty() {
+        return Ok(result);
+    }
+
+    // Ba truy vấn tách rời, mỗi câu chỉ đọc một view `information_schema` lọc theo `TABLE_SCHEMA`:
+    // join các view này với nhau buộc server dựng lại metadata theo từng bảng (chậm hàng chục giây).
+    // `ORDER BY BINARY`: collation của information_schema không phân biệt hoa thường, nên hai bảng
+    // `a` và `A` sẽ xen kẽ cột; so sánh nhị phân giữ cột của mỗi bảng liền nhau.
+    let rels: Vec<(String, String)> = exec(
+        conn,
+        shared,
+        cancel,
+        "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES \
+         WHERE TABLE_SCHEMA = ? ORDER BY BINARY TABLE_NAME",
+        (name.as_str(),),
+    )
+    .await?;
+    let mut pos: HashMap<String, usize> = HashMap::with_capacity(rels.len());
+    let mut tables: Vec<MetaTable> = Vec::with_capacity(rels.len());
+    for (table, kind) in rels {
+        pos.insert(table.clone(), tables.len());
+        tables.push(MetaTable {
+            name: table,
+            view: matches!(kind.as_str(), "VIEW" | "SYSTEM VIEW"),
+            columns: Vec::new(),
+            foreign_keys: Vec::new(),
+        });
+    }
+
+    let col_rows: Vec<(String, String, String, String)> = exec(
+        conn,
+        shared,
+        cancel,
+        "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE \
+         FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? \
+         ORDER BY BINARY TABLE_NAME, ORDINAL_POSITION",
+        (name.as_str(),),
+    )
+    .await?;
+    for (table, column, ty, nullable) in col_rows {
+        if let Some(&ti) = pos.get(&table) {
+            tables[ti].columns.push(MetaColumn {
+                name: column,
+                ty,
+                not_null: nullable == "NO",
+                pk: 0,
+            });
+        }
+    }
+
+    // Khoá chính (`REFERENCED_*` NULL) và khoá ngoại cùng một câu; chỉ hai loại này, không đọc UNIQUE.
+    let key_rows: Vec<MetaKeyUsage> = exec(
+        conn,
+        shared,
+        cancel,
+        "SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, ORDINAL_POSITION, \
+         REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME \
+         FROM information_schema.KEY_COLUMN_USAGE \
+         WHERE TABLE_SCHEMA = ? AND (CONSTRAINT_NAME = 'PRIMARY' OR REFERENCED_TABLE_NAME IS NOT NULL) \
+         ORDER BY BINARY TABLE_NAME, BINARY CONSTRAINT_NAME, ORDINAL_POSITION",
+        (name.as_str(),),
+    )
+    .await?;
+    for (table, constraint, column, ordinal, ref_schema, ref_table, ref_column) in key_rows {
+        let Some(&ti) = pos.get(&table) else {
+            continue;
+        };
+        let (Some(ref_schema), Some(ref_table), Some(ref_column)) =
+            (ref_schema, ref_table, ref_column)
+        else {
+            // Dòng khoá chính: vị trí trong khoá (1-based) của cột.
+            if let Some(c) = tables[ti].columns.iter_mut().find(|c| c.name == column) {
+                c.pk = ordinal;
+            }
+            continue;
+        };
+        // Mỗi FK nhiều cột là nhiều dòng liền nhau cùng (bảng, tên ràng buộc).
+        let fks = &mut tables[ti].foreign_keys;
+        match fks.last_mut() {
+            Some(fk) if fk.name == constraint => {
+                fk.columns.push(column);
+                fk.ref_columns.push(ref_column);
+            }
+            _ => fks.push(MetaForeignKey {
+                name: constraint,
+                columns: vec![column],
+                ref_schema,
+                ref_table,
+                ref_columns: vec![ref_column],
+            }),
+        }
+    }
+
+    if !tables.is_empty() {
+        result.schemas.push(MetaSchema { name, tables });
+    }
+    Ok(result)
 }
 
 /// `TABLE_TYPE` của table/view (`BASE TABLE`, `VIEW`...); `None` nếu không tồn tại.

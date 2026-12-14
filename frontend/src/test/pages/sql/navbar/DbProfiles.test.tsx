@@ -729,7 +729,7 @@ describe('DbProfiles', () => {
     const openTree = (profileId: string, tree: { status: 'loading' | 'ready' | 'error'; nodes: typeof nodes }) =>
       useDbTreeStore.setState(state => ({
         opened: { ...state.opened, [profileId]: true },
-        trees: { ...state.trees, [profileId]: { ...tree, tableNames: [], databases: [], dbs: {} } },
+        trees: { ...state.trees, [profileId]: { ...tree, databases: [], dbs: {} } },
         expanded: { ...state.expanded, db: true },
       }));
 
@@ -806,7 +806,7 @@ describe('DbProfiles', () => {
         opened: { ...state.opened, [profileId]: true },
         trees: {
           ...state.trees,
-          [profileId]: { status: 'ready' as const, nodes, tableNames: [], databases: [], dbs: {} },
+          [profileId]: { status: 'ready' as const, nodes, databases: [], dbs: {} },
         },
       }));
     const closeTree = () => useDbTreeStore.setState({ opened: {} });
@@ -889,7 +889,7 @@ describe('DbProfiles', () => {
         opened: { ...state.opened, 'mock-pg-local': true },
         trees: {
           ...state.trees,
-          'mock-pg-local': { status: 'loading' as const, nodes: [], tableNames: [], databases: [], dbs: {} },
+          'mock-pg-local': { status: 'loading' as const, nodes: [], databases: [], dbs: {} },
         },
       }));
 
@@ -1056,10 +1056,7 @@ describe('DbProfiles', () => {
     const seedTree = (dbs: Record<string, 'loading' | 'ready'>) => {
       const databases = ['app', 'hr', 'sales'];
       const entries = Object.fromEntries(
-        Object.entries(dbs).map(([name, status]) => [
-          name,
-          { status, schemas: status === 'ready' ? schemas : [], tableNames: [] },
-        ])
+        Object.entries(dbs).map(([name, status]) => [name, { status, schemas: status === 'ready' ? schemas : [] }])
       );
       useDbProfileStore.getState().setConnected(PG, true);
       useDbTreeStore.setState({
@@ -1069,7 +1066,6 @@ describe('DbProfiles', () => {
             status: 'ready',
             provider: 'postgres',
             nodes: buildDatabaseNodes(PG, databases, entries as never, 'postgres'),
-            tableNames: [],
             databases,
             dbs: entries as never,
           },

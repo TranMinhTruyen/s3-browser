@@ -25,8 +25,8 @@ use crate::drivers::common::{
 };
 use crate::protocol::{
     CANCELLED, CommitParams, CommitResult, DbError, DbResult, READ_ONLY, SQL_ERROR,
-    SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams,
-    TableRowsParams,
+    SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
+    TableInfoResult, TableParams, TableRowsParams,
 };
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{AssertSqlSafe, Connection};
@@ -119,6 +119,7 @@ impl Driver for Session {
         schema_tree: true,
         table_info: true,
         commit: true,
+        schema_metadata: true,
         ..Methods::NONE
     };
 
@@ -174,6 +175,15 @@ impl Driver for Session {
         cancel: &CancelSignal,
     ) -> DbResult<TableInfoResult> {
         let res = schema::table_info(&mut self.conn, &p.schema, &p.table).await;
+        res.map_err(|e| e.into_db(cancel.flag()))
+    }
+
+    async fn schema_metadata(
+        &mut self,
+        p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<SchemaMetadataResult> {
+        let res = schema::schema_metadata(&mut self.conn, p.schema.as_deref(), cancel.flag()).await;
         res.map_err(|e| e.into_db(cancel.flag()))
     }
 

@@ -102,6 +102,14 @@ func (h *DbHandler) GetTableInfo(
 	return h.db.GetTableInfo(ctx, input)
 }
 
+// GetSchemaMetadata đọc schema, bảng, cột và khóa ngoại của database đã mở (Redis: danh sách lệnh) cho editor.
+func (h *DbHandler) GetSchemaMetadata(
+	ctx context.Context,
+	input models.SchemaMetadataInput,
+) models.Output[models.SchemaMetadataOutput] {
+	return h.db.GetSchemaMetadata(ctx, input)
+}
+
 // ExecuteSql chạy các câu lệnh SQL trên kết nối của tab.
 func (h *DbHandler) ExecuteSql(
 	ctx context.Context,

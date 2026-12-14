@@ -45,8 +45,8 @@ use crate::drivers::common::{
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
     CANCELLED, CommitParams, CommitResult, DbError, DbResult, ListDatabasesResult, OPEN_FAILED,
-    SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams,
-    TableRowsParams,
+    SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult,
+    TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams,
 };
 use futures_util::{FutureExt, TryStreamExt};
 use std::borrow::Cow;
@@ -347,6 +347,7 @@ impl Driver for Session {
         table_info: true,
         list_databases: true,
         commit: true,
+        schema_metadata: true,
     };
 
     async fn execute<'a>(
@@ -408,6 +409,15 @@ impl Driver for Session {
     ) -> DbResult<TableInfoResult> {
         let (client, stale) = ready(self, cancel).await?;
         schema::table_info(client, cancel, &stale, &p.schema, &p.table).await
+    }
+
+    async fn schema_metadata(
+        &mut self,
+        p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<SchemaMetadataResult> {
+        let (client, stale) = ready(self, cancel).await?;
+        schema::schema_metadata(client, cancel, &stale, p.schema.as_deref()).await
     }
 
     async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {

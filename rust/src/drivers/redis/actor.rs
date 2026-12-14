@@ -24,6 +24,7 @@
 //! - `Option::take`: lấy giá trị ra khỏi `Option` và để lại `None` (dùng để thả connection).
 
 use super::command::{self, Command};
+use super::docs;
 use super::value::{self, Reply};
 use super::{Live, Target};
 use crate::context::CancelSignal;
@@ -32,7 +33,8 @@ use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, cancelled, elapsed_ms, rows_statement, statement_error,
 };
 use crate::protocol::{
-    CANCELLED, DbError, DbResult, ListDatabasesResult, OPEN_FAILED, SQL_ERROR, StatementResult,
+    CANCELLED, DbError, DbResult, ListDatabasesResult, OPEN_FAILED, SQL_ERROR,
+    SchemaMetadataParams, SchemaMetadataResult, StatementResult,
 };
 use redis::ErrorKind;
 use std::time::Instant;
@@ -190,7 +192,7 @@ impl Cursor for Held {
     }
 }
 
-/// Redis chỉ hỗ trợ `execute`, `fetch` và `listDatabases`; các lệnh khác dùng mặc định của `Driver`
+/// Redis chỉ hỗ trợ `execute`, `fetch`, `listDatabases` và `schemaMetadata`; các lệnh khác dùng mặc định của `Driver`
 /// (`invalidRequest` "method not supported by driver").
 impl Driver for Session {
     type Cursor<'a> = Held;
@@ -198,6 +200,7 @@ impl Driver for Session {
 
     const METHODS: Methods = Methods {
         list_databases: true,
+        schema_metadata: true,
         ..Methods::NONE
     };
 
@@ -222,6 +225,25 @@ impl Driver for Session {
 
     async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
         databases(self, cancel).await
+    }
+
+    /// Danh sách lệnh của server (`COMMAND DOCS`, Redis >= 7). Lệnh lỗi (server cũ, bị chặn, mất
+    /// mạng) không phải lỗi của request: trả `commands: None` để FE dùng danh sách cố định.
+    async fn schema_metadata(
+        &mut self,
+        _p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<SchemaMetadataResult> {
+        let args = [b"COMMAND".to_vec(), b"DOCS".to_vec()];
+        let commands = match self.send(&args, cancel).await {
+            Ok(reply) => docs::commands(&reply),
+            Err(e) if e.code == CANCELLED => return Err(e),
+            Err(_) => None,
+        };
+        Ok(SchemaMetadataResult {
+            schemas: Vec::new(),
+            commands,
+        })
     }
 
     /// Thả connection (đóng TCP) rồi mới báo xong.

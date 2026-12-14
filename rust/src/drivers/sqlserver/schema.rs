@@ -15,9 +15,10 @@ use super::actor::drive;
 use crate::context::CancelSignal;
 use crate::protocol::{
     ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
-    NamedOn, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn, SchemaMetadataResult, SchemaNode,
+    SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::AtomicBool;
 use tiberius::FromSql;
 use tiberius::{Row, ToSql};
@@ -169,10 +170,13 @@ pub(super) async fn find_object(
         .transpose()
 }
 
-/// `ty` là tên kiểu kèm độ dài/độ chính xác, ví dụ `nvarchar(50)`, `decimal(10,2)`,
-/// `varbinary(max)`. `max_length` của `nchar`/`nvarchar` tính bằng byte nên chia 2.
-const COLUMNS_SQL: &str = "SELECT CAST(c.column_id AS int), c.name, \
-     CASE WHEN t.name IN ('nvarchar', 'nchar') THEN t.name + '(' + \
+/// Biểu thức SQL cho kiểu cột (alias `c` là `sys.columns`, `t` là `sys.types`): tên kiểu kèm độ
+/// dài/độ chính xác, ví dụ `nvarchar(50)`, `decimal(10,2)`, `varbinary(max)`. `max_length` của
+/// `nchar`/`nvarchar` tính bằng byte nên chia 2. Là macro (không phải `const`) vì `concat!` của
+/// `COLUMNS_SQL` chỉ nhận literal; dùng chung để truy vấn `schema_metadata` không lệch nhau.
+macro_rules! column_type_sql {
+    () => {
+        "CASE WHEN t.name IN ('nvarchar', 'nchar') THEN t.name + '(' + \
               IIF(c.max_length = -1, 'max', CAST(c.max_length / 2 AS varchar(10))) + ')' \
           WHEN t.name IN ('varchar', 'char', 'varbinary', 'binary') THEN t.name + '(' + \
               IIF(c.max_length = -1, 'max', CAST(c.max_length AS varchar(10))) + ')' \
@@ -180,15 +184,126 @@ const COLUMNS_SQL: &str = "SELECT CAST(c.column_id AS int), c.name, \
               CAST(c.precision AS varchar(10)) + ',' + CAST(c.scale AS varchar(10)) + ')' \
           WHEN t.name IN ('datetime2', 'datetimeoffset', 'time') THEN t.name + '(' + \
               CAST(c.scale AS varchar(10)) + ')' \
-          ELSE t.name END, \
-     CAST(c.is_nullable AS int), dc.definition, CAST(ISNULL(ic.key_ordinal, 0) AS int) \
+          ELSE t.name END"
+    };
+}
+
+/// Truy vấn cột của một object (`@P1` = `object_id`) kèm kiểu, NULL, default, vị trí PK.
+const COLUMNS_SQL: &str = concat!(
+    "SELECT CAST(c.column_id AS int), c.name, ",
+    column_type_sql!(),
+    ", CAST(c.is_nullable AS int), dc.definition, CAST(ISNULL(ic.key_ordinal, 0) AS int) \
      FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id \
      LEFT JOIN sys.default_constraints dc \
           ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id \
      LEFT JOIN sys.indexes pk ON pk.object_id = c.object_id AND pk.is_primary_key = 1 \
      LEFT JOIN sys.index_columns ic ON ic.object_id = pk.object_id AND ic.index_id = pk.index_id \
           AND ic.column_id = c.column_id AND ic.key_ordinal > 0 \
-     WHERE c.object_id = @P1 ORDER BY c.column_id";
+     WHERE c.object_id = @P1 ORDER BY c.column_id"
+);
+
+/// Điều kiện schema người dùng (alias `s` là `sys.schemas`): bỏ `sys`, `INFORMATION_SCHEMA`,
+/// `guest` và schema của role cố định (`schema_id >= 16384`).
+const USER_SCHEMA: &str = "s.name NOT IN ('sys', 'INFORMATION_SCHEMA', 'guest') \
+     AND s.schema_id < 16384";
+
+/// Metadata của database hiện tại (hoặc một schema): 2 truy vấn catalog cho mọi bảng/view, không
+/// theo từng bảng. Kết quả sắp theo schema, bảng, cột (`column_id`) và khoá ngoại.
+pub async fn schema_metadata(
+    client: &mut Conn,
+    cancel: &CancelSignal,
+    stale: &AtomicBool,
+    schema: Option<&str>,
+) -> DbResult<SchemaMetadataResult> {
+    // `@P1 IS NULL` = lấy mọi schema.
+    let col_sql = format!(
+        "SELECT s.name, o.name, o.type, c.name, {}, CAST(c.is_nullable AS int), \
+         CAST(ISNULL(ic.key_ordinal, 0) AS int) \
+         FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id \
+         JOIN sys.columns c ON c.object_id = o.object_id \
+         JOIN sys.types t ON t.user_type_id = c.user_type_id \
+         LEFT JOIN sys.indexes pk ON pk.object_id = c.object_id AND pk.is_primary_key = 1 \
+         LEFT JOIN sys.index_columns ic ON ic.object_id = pk.object_id \
+              AND ic.index_id = pk.index_id AND ic.column_id = c.column_id AND ic.key_ordinal > 0 \
+         WHERE {USER_OBJECT} AND {USER_SCHEMA} AND (@P1 IS NULL OR s.name = @P1) \
+         ORDER BY s.name, o.name, c.column_id",
+        column_type_sql!()
+    );
+    let fk_sql = format!(
+        "SELECT s.name, o.name, fk.name, rs.name, ro.name, c.name, rc.name \
+         FROM sys.foreign_keys fk JOIN sys.objects o ON o.object_id = fk.parent_object_id \
+         JOIN sys.schemas s ON s.schema_id = o.schema_id \
+         JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id \
+         JOIN sys.columns c ON c.object_id = fkc.parent_object_id \
+              AND c.column_id = fkc.parent_column_id \
+         JOIN sys.objects ro ON ro.object_id = fk.referenced_object_id \
+         JOIN sys.schemas rs ON rs.schema_id = ro.schema_id \
+         JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id \
+              AND rc.column_id = fkc.referenced_column_id \
+         WHERE {USER_OBJECT} AND {USER_SCHEMA} AND (@P1 IS NULL OR s.name = @P1) \
+         ORDER BY s.name, o.name, fk.name, fkc.constraint_column_id"
+    );
+    let params: &[&dyn ToSql] = &[&schema];
+
+    let mut schemas: Vec<MetaSchema> = Vec::new();
+    // (schema, bảng) -> (vị trí schema, vị trí bảng), để gắn khoá ngoại vào đúng bảng.
+    let mut pos: HashMap<(String, String), (usize, usize)> = HashMap::new();
+    for r in &rows(client, cancel, stale, &col_sql, params).await? {
+        let (schema_name, table) = (text(r, 0)?, text(r, 1)?);
+        if schemas.last().is_none_or(|s| s.name != schema_name) {
+            schemas.push(MetaSchema {
+                name: schema_name.clone(),
+                tables: Vec::new(),
+            });
+        }
+        let si = schemas.len() - 1;
+        if schemas[si].tables.last().is_none_or(|t| t.name != table) {
+            // `type` là `char(2)`: `U ` (table) hoặc `V ` (view).
+            let view = text(r, 2)?.trim_end() == "V";
+            pos.insert((schema_name, table.clone()), (si, schemas[si].tables.len()));
+            schemas[si].tables.push(MetaTable {
+                name: table,
+                view,
+                columns: Vec::new(),
+                foreign_keys: Vec::new(),
+            });
+        }
+        if let Some(t) = schemas[si].tables.last_mut() {
+            t.columns.push(MetaColumn {
+                name: text(r, 3)?,
+                ty: text(r, 4)?,
+                not_null: int(r, 5)? == 0,
+                pk: i64::from(int(r, 6)?),
+            });
+        }
+    }
+
+    for r in &rows(client, cancel, stale, &fk_sql, params).await? {
+        let Some(&(si, ti)) = pos.get(&(text(r, 0)?, text(r, 1)?)) else {
+            continue;
+        };
+        let (name, column, ref_column) = (text(r, 2)?, text(r, 5)?, text(r, 6)?);
+        let fks = &mut schemas[si].tables[ti].foreign_keys;
+        // Mỗi FK nhiều cột là nhiều dòng liền nhau cùng tên (đã `ORDER BY` tên rồi thứ tự cột).
+        match fks.last_mut() {
+            Some(fk) if fk.name == name => {
+                fk.columns.push(column);
+                fk.ref_columns.push(ref_column);
+            }
+            _ => fks.push(MetaForeignKey {
+                name,
+                columns: vec![column],
+                ref_schema: text(r, 3)?,
+                ref_table: text(r, 4)?,
+                ref_columns: vec![ref_column],
+            }),
+        }
+    }
+    Ok(SchemaMetadataResult {
+        schemas,
+        commands: None,
+    })
+}
 
 /// Cột, index, ràng buộc, khoá ngoại và DDL (chỉ view) của một table/view.
 pub async fn table_info(

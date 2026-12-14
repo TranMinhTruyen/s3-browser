@@ -18,7 +18,8 @@ Go
                                                 │  running (set_running), after_command
                                                 └─ impl Driver của <db>::actor (Session; PostgreSQL: PgActor)
                                                        execute / table_rows / schema_tree /
-                                                       table_info / list_databases / close
+                                                       table_info / list_databases /
+                                                       commit / schema_metadata / close
  ◄─ oneshot (Job.reply) ◄───────────────────────┘
 
 s3b_cancel(id) ──► context::global().cancel(id)   không qua runtime/dispatch: bật cờ huỷ, ngắt
@@ -54,6 +55,7 @@ Toàn cục nằm ở `context.rs`: `init()` (tạo tokio runtime ở `s3b_init`
    mặc định `Err(unsupported())`, và nhánh trong `run` theo mẫu metadata (`driver.x(..)` ->
    `running.done()` -> `after_command` -> reply).
 3. Driver hỗ trợ: ghi đè `x` và đặt `x: true` trong `METHODS`. Driver chưa hỗ trợ không cần sửa
-   `actor.rs` (mặc định đã trả "method not supported by driver").
+   `actor.rs` (mặc định đã trả "method not supported by driver"). Driver liệt kê đủ field trong
+   `METHODS` (không có `..Methods::NONE`) thì phải thêm `x: false`, nếu không sẽ không biên dịch.
 4. `dispatch.rs` `route`: `"x"` -> `ask(id, conn_id, p, Cmd::X)`.
 5. Test: `tests/unit/drivers/mod.rs` thêm case cổng `supported_by`.

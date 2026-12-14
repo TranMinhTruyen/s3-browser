@@ -38,8 +38,8 @@ pub mod tls;
 use crate::context::CancelSignal;
 use crate::protocol::{
     CommitParams, CommitResult, DbResult, ExecuteParams, ExecuteResult, FetchParams, FetchResult,
-    ListDatabasesResult, SchemaTreeResult, StatementResult, TableInfoResult, TableParams,
-    TableRowsParams,
+    ListDatabasesResult, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
+    StatementResult, TableInfoResult, TableParams, TableRowsParams,
 };
 use actor::{Driver, Methods};
 use std::sync::Arc;
@@ -71,6 +71,8 @@ pub enum Cmd {
     ListDatabases(Job<(), ListDatabasesResult>),
     /// Ghi thay đổi của tab Data xuống một table trong một transaction.
     Commit(Job<CommitParams, CommitResult>),
+    /// Schema, table/view, cột và khoá ngoại của cả database hoặc một schema (gợi ý editor, ERD).
+    SchemaMetadata(Job<SchemaMetadataParams, SchemaMetadataResult>),
     /// Đóng connection; actor báo xong qua kênh này.
     Close(oneshot::Sender<()>),
 }
@@ -86,13 +88,14 @@ impl Cmd {
             Cmd::TableInfo(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::ListDatabases(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::Commit(j) => Some((j.id, j.cancel.as_ref())),
+            Cmd::SchemaMetadata(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::Close(_) => None,
         }
     }
 
     /// Driver có hỗ trợ lệnh này không, theo `Driver::METHODS` của driver đó (xem `methods_of`).
-    /// `None` (connection đã đóng) và tên lạ không hỗ trợ lệnh nào trong 5 lệnh có điều kiện
-    /// (`tableRows`, `schemaTree`, `tableInfo`, `listDatabases`, `commit`); các lệnh còn lại: mọi driver.
+    /// `None` (connection đã đóng) và tên lạ không hỗ trợ lệnh nào trong 6 lệnh có điều kiện
+    /// (`tableRows`, `schemaTree`, `tableInfo`, `listDatabases`, `commit`, `schemaMetadata`); các lệnh còn lại: mọi driver.
     pub fn supported_by(&self, driver: Option<&str>) -> bool {
         let m = driver.map_or(Methods::NONE, methods_of);
         match self {
@@ -101,6 +104,7 @@ impl Cmd {
             Cmd::TableInfo(_) => m.table_info,
             Cmd::ListDatabases(_) => m.list_databases,
             Cmd::Commit(_) => m.commit,
+            Cmd::SchemaMetadata(_) => m.schema_metadata,
             _ => true,
         }
     }
@@ -117,6 +121,7 @@ impl Cmd {
             Cmd::TableInfo(j) => drop(j.reply.send(Err(err()))),
             Cmd::ListDatabases(j) => drop(j.reply.send(Err(err()))),
             Cmd::Commit(j) => drop(j.reply.send(Err(err()))),
+            Cmd::SchemaMetadata(j) => drop(j.reply.send(Err(err()))),
             Cmd::Close(done) => drop(done.send(())),
         }
     }

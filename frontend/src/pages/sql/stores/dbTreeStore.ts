@@ -3,6 +3,7 @@ import { CloseDatabase, OpenDatabase } from '@wails/S3Browser/internal/handlers/
 import { createAppStore } from '@/common/stores/createStore';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 import { type DbProfile, loginDatabase, type Provider, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import { useSqlHintStore } from '@/pages/sql/stores/sqlHintStore';
 import {
   buildDatabaseNodes,
   buildTreeNodes,
@@ -10,22 +11,20 @@ import {
   databaseNodeValue,
   isNodeOf,
   listDatabases,
-  listTableNames,
   loadSchemas,
 } from '@/pages/sql/utils/dbObjectSource';
 
 /** Một database của profile nhiều database đã mở: `loading` trong lúc mở và tải schema, `ready` khi đã có schema. */
-type DbDatabase = { status: 'loading' | 'ready'; schemas: DbSchema[]; tableNames: string[] };
+type DbDatabase = { status: 'loading' | 'ready'; schemas: DbSchema[] };
 
 /**
- * Cây đối tượng của một profile. `nodes` rỗng cho đến khi `ready`; `tableNames` cung cấp dữ liệu gợi ý SQL của SQLite.
- * DB nhiều database: `databases` là mọi database trên server, `dbs` là các database đã mở (kèm schema và `tableNames` riêng).
+ * Cây đối tượng của một profile. `nodes` rỗng cho đến khi `ready`.
+ * DB nhiều database: `databases` là mọi database trên server, `dbs` là các database đã mở (kèm schema).
  */
 type DbTree = {
   status: 'loading' | 'ready' | 'error';
   provider: Provider;
   nodes: TreeNodeData[];
-  tableNames: string[];
   databases: string[];
   dbs: Partial<Record<string, DbDatabase>>;
 };
@@ -104,13 +103,14 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
         undefined,
         `${SCOPE}/databaseLoaded`
       );
+      useSqlHintStore.getState().invalidateHints(profileId, database);
       return false;
     }
     set(
       state => {
         const tree = state.trees[profileId];
         if (!tree) return;
-        tree.dbs[database] = { status: 'ready', schemas, tableNames: listTableNames(schemas) };
+        tree.dbs[database] = { status: 'ready', schemas };
         state.expanded[key] ??= true;
         rebuild(state, profileId);
       },
@@ -141,7 +141,6 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
             status: schemas ? 'ready' : 'error',
             provider: profile.provider,
             nodes,
-            tableNames: schemas ? listTableNames(schemas) : [],
             databases: [],
             dbs: {},
           };
@@ -206,7 +205,6 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
       status: 'loading',
       provider,
       nodes: [],
-      tableNames: [],
       databases: previous?.databases ?? [],
       dbs: previous?.dbs ?? {},
     };
@@ -250,6 +248,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
         undefined,
         `${SCOPE}/refreshProfile`
       );
+      useSqlHintStore.getState().invalidateHints(profileId);
       await loadTree(profile);
     },
 
@@ -295,7 +294,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
         state => {
           const current = state.trees[profileId];
           if (!current) return;
-          current.dbs[database] = { status: 'loading', schemas: [], tableNames: [] };
+          current.dbs[database] = { status: 'loading', schemas: [] };
           rebuild(state, profileId);
         },
         undefined,
@@ -355,6 +354,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
         undefined,
         `${SCOPE}/closeDatabase`
       );
+      useSqlHintStore.getState().invalidateHints(profileId, database);
       return true;
     },
 
@@ -372,6 +372,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
         undefined,
         `${SCOPE}/dropProfile`
       );
+      useSqlHintStore.getState().invalidateHints(profileId);
     },
 
     reset: () => {
@@ -379,6 +380,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
       for (const controller of loads.values()) controller.abort();
       loads.clear();
       set({ opened: {}, trees: {}, expanded: {}, selected: null }, undefined, `${SCOPE}/reset`);
+      useSqlHintStore.getState().reset();
     },
   };
 }, 'DbTree');

@@ -249,6 +249,10 @@ impl Interrupt for Spy {
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(7_000_000_000);
 
 /// Actor đang chạy `run` với driver giả: kênh lệnh, request guard giữ sống và bộ đếm interrupt.
+fn schema_metadata_params() -> SchemaMetadataParams {
+    serde_json::from_value(json!({"connId": 1, "schema": null})).unwrap()
+}
+
 struct Rig {
     id: u64,
     tx: mpsc::Sender<Cmd>,
@@ -337,6 +341,12 @@ impl Rig {
         (rx.await.unwrap(), rid)
     }
 
+    async fn schema_metadata(&mut self) -> (DbResult<SchemaMetadataResult>, u64) {
+        let (job, rx, rid) = self.job(schema_metadata_params());
+        self.tx.send(Cmd::SchemaMetadata(job)).await.unwrap();
+        (rx.await.unwrap(), rid)
+    }
+
     async fn list_databases(&mut self) -> (DbResult<ListDatabasesResult>, u64) {
         let (job, rx, rid) = self.job(());
         self.tx.send(Cmd::ListDatabases(job)).await.unwrap();
@@ -421,6 +431,10 @@ async fn command_cancelled_before_running_never_reaches_the_driver() {
     let (job, rx, _) = rig.job(());
     job.cancel.cancel();
     rig.tx.send(Cmd::ListDatabases(job)).await.unwrap();
+    assert_eq!(code(rx.await.unwrap()), CANCELLED);
+    let (job, rx, _) = rig.job(schema_metadata_params());
+    job.cancel.cancel();
+    rig.tx.send(Cmd::SchemaMetadata(job)).await.unwrap();
     assert_eq!(code(rx.await.unwrap()), CANCELLED);
     let (job, rx, _) = rig.job(FetchParams {
         conn_id: 1,
@@ -556,6 +570,7 @@ async fn default_methods_return_invalid_request() {
         rig.schema_tree().await.0.err().unwrap(),
         rig.table_info("t").await.0.err().unwrap(),
         rig.list_databases().await.0.err().unwrap(),
+        rig.schema_metadata().await.0.err().unwrap(),
     ] {
         assert_eq!(res.code, INVALID_REQUEST);
         assert_eq!(res.message, "method not supported by driver");
@@ -571,6 +586,7 @@ async fn default_methods_return_invalid_request() {
 fn bare_driver_supports_no_optional_method() {
     let m = <Bare as Driver>::METHODS;
     assert!(!m.table_rows && !m.schema_tree && !m.table_info && !m.list_databases);
+    assert!(!m.schema_metadata);
 }
 
 // ---- Cursor và hold ----

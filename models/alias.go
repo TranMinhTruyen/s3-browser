@@ -237,6 +237,20 @@ type (
 	TableForeignKey = db.TableForeignKey
 	// TableInfoOutput tái xuất db.TableInfoOutput.
 	TableInfoOutput = db.TableInfoOutput
+	// SchemaMetadataInput tái xuất db.SchemaMetadataInput.
+	SchemaMetadataInput = db.SchemaMetadataInput
+	// SchemaMetadataOutput tái xuất db.SchemaMetadataOutput.
+	SchemaMetadataOutput = db.SchemaMetadataOutput
+	// MetaSchema tái xuất db.MetaSchema.
+	MetaSchema = db.MetaSchema
+	// MetaTable tái xuất db.MetaTable.
+	MetaTable = db.MetaTable
+	// MetaColumn tái xuất db.MetaColumn.
+	MetaColumn = db.MetaColumn
+	// MetaForeignKey tái xuất db.MetaForeignKey.
+	MetaForeignKey = db.MetaForeignKey
+	// RedisCommandDoc tái xuất db.RedisCommandDoc.
+	RedisCommandDoc = db.RedisCommandDoc
 )
 
 // Các hàm dùng chung.

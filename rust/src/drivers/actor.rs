@@ -23,8 +23,8 @@ use crate::drivers::common::{Cursor, Limits, RegistryGuard, cursor_not_found, ho
 use crate::drivers::{Cmd, Job};
 use crate::protocol::{
     CommitParams, CommitResult, DbError, DbResult, ExecuteResult, INVALID_REQUEST,
-    ListDatabasesResult, SchemaTreeResult, StatementResult, TableInfoResult, TableParams,
-    TableRowsParams,
+    ListDatabasesResult, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
+    StatementResult, TableInfoResult, TableParams, TableRowsParams,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -40,6 +40,7 @@ pub struct Methods {
     pub table_info: bool,
     pub list_databases: bool,
     pub commit: bool,
+    pub schema_metadata: bool,
 }
 
 impl Methods {
@@ -50,6 +51,7 @@ impl Methods {
         table_info: false,
         list_databases: false,
         commit: false,
+        schema_metadata: false,
     };
 }
 
@@ -174,6 +176,15 @@ pub trait Driver: Send + Sized + 'static {
         async { Err(unsupported()) }
     }
 
+    /// Schema, table/view, cột và khoá ngoại của cả database hoặc một schema.
+    fn schema_metadata(
+        &mut self,
+        _p: &SchemaMetadataParams,
+        _cancel: &CancelSignal,
+    ) -> impl Future<Output = DbResult<SchemaMetadataResult>> + Send {
+        async { Err(unsupported()) }
+    }
+
     /// Sau mỗi lệnh có request (trừ `fetch`) khi không còn cursor nào mượn `self`
     /// (SQL Server bỏ connection đã `stale`). Mặc định không làm gì.
     fn after_command(&mut self) {}
@@ -287,6 +298,12 @@ pub async fn run<D: Driver>(id: u64, mut driver: D, mut rx: mpsc::Receiver<Cmd>)
             }
             Cmd::Commit(job) => {
                 let res = driver.commit(&job.params, &job.cancel).await;
+                running.done();
+                driver.after_command();
+                reply(job, res);
+            }
+            Cmd::SchemaMetadata(job) => {
+                let res = driver.schema_metadata(&job.params, &job.cancel).await;
                 running.done();
                 driver.after_command();
                 reply(job, res);

@@ -37,6 +37,8 @@
 pub(super) mod actor;
 /// Tách văn bản thành các lệnh Redis.
 pub mod command;
+/// Đọc reply `COMMAND DOCS` thành danh sách lệnh và cú pháp.
+pub mod docs;
 /// Đổi reply của Redis thành bảng.
 pub mod value;
 

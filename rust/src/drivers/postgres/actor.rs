@@ -37,8 +37,8 @@ use crate::drivers::common::{
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
     CANCELLED, Column, CommitParams, CommitResult, DbError, DbResult, INTERNAL,
-    ListDatabasesResult, SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
-    TableInfoResult, TableParams, TableRowsParams,
+    ListDatabasesResult, SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
+    StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams,
 };
 use futures_util::{FutureExt, Stream, StreamExt};
 use std::future::Future;
@@ -351,6 +351,7 @@ impl Driver for PgActor {
         table_info: true,
         list_databases: true,
         commit: true,
+        schema_metadata: true,
     };
 
     /// `CancelRequest` chạy trên connection riêng nên có thể tới server SAU khi câu bị huỷ đã
@@ -404,6 +405,14 @@ impl Driver for PgActor {
         cancel: &CancelSignal,
     ) -> DbResult<TableInfoResult> {
         schema::table_info(&self.session.client, cancel, &p.schema, &p.table).await
+    }
+
+    async fn schema_metadata(
+        &mut self,
+        p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<SchemaMetadataResult> {
+        schema::schema_metadata(&self.session.client, cancel, p.schema.as_deref()).await
     }
 
     async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {

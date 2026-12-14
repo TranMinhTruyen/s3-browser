@@ -173,6 +173,12 @@ type tableInfoParams struct {
 	Table  string `json:"table"`
 }
 
+// schemaMetadataParams là tham số của phương thức native "schemaMetadata"; Schema nil = cả database.
+type schemaMetadataParams struct {
+	ConnId uint64  `json:"connId"`
+	Schema *string `json:"schema"`
+}
+
 // open mở kết nối đến file SQLite hoặc database trên server. Lỗi mở kết nối mạng được bọc thành openError.
 func (m *submoduleConnMng) open(ctx context.Context, p openParams) (uint64, error) {
 	res, err := callNative[connIdResult](ctx, m.native, "open", p)
@@ -532,6 +538,35 @@ func (m *submoduleConnMng) tableInfo(
 		return failCall(ctx, output, err, metaTimeout, map[string]any{"name": input.Table})
 	}
 	output.Body = res
+	return output
+}
+
+// schemaMetadata đọc schema, bảng, cột, khóa ngoại (Redis: danh sách lệnh) của database đã mở.
+// JSON của native được chuyển nguyên, không giải mã.
+func (m *submoduleConnMng) schemaMetadata(
+	ctx context.Context,
+	input models.SchemaMetadataInput,
+) models.Output[models.SchemaMetadataOutput] {
+	output := models.NewOutput[models.SchemaMetadataOutput]()
+
+	connId, db, err := m.dbConnOf(input.ProfileId, input.Database)
+	if err != nil {
+		return dbConnFail(m, output, input.ProfileId, db, err)
+	}
+
+	ctx, cancel := withCallContext(ctx, m.app.Context(), metaTimeout)
+	defer cancel()
+
+	params := schemaMetadataParams{ConnId: connId}
+	if input.Schema != "" {
+		params.Schema = &input.Schema
+	}
+	raw, err := callNativeRaw(ctx, m.native, "schemaMetadata", params)
+	if err != nil {
+		logCallFailure(ctx, m.logger, "read schema metadata failed", err, "profileId", input.ProfileId)
+		return failCall(ctx, output, err, metaTimeout, map[string]any{"name": db})
+	}
+	output.Body = models.SchemaMetadataOutput{}.WithRaw(raw)
 	return output
 }
 
