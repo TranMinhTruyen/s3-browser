@@ -190,7 +190,8 @@ impl<'a> Parser<'a> {
                 continue;
             }
             // `db.getCollection("c")` thay cho `db.c`.
-            if name == "getCollection" {
+            // Chỉ ngay sau `db`: `db.x.getCollection('y')` không bỏ im lặng phần `x`.
+            if name == "getCollection" && coll.is_empty() {
                 let mut call = self.call(name, at)?;
                 if let (1, Some(Value::String(c))) = (call.args.len(), call.args.pop()) {
                     coll = vec![c];
@@ -259,8 +260,10 @@ impl<'a> Parser<'a> {
 
     /// Đọc `(arg, arg, ...)` (dấu `(` đang ở `pos` sau khoảng trắng).
     fn call(&mut self, name: &str, at: usize) -> Res<Call> {
+        // Tự kiểm `(` để thiếu dấu (`.sort` cuối văn bản) báo lỗi thay vì vượt `pos` qua cuối chuỗi.
+        self.skip_ws();
         let paren = self.pos;
-        self.pos += 1;
+        self.eat('(')?;
         let mut args = Vec::new();
         loop {
             self.skip_ws();
@@ -317,6 +320,7 @@ impl<'a> Parser<'a> {
             let key = match self.peek() {
                 Some('}') => {
                     self.pos += 1;
+                    plain_tag_numbers(&mut map);
                     return Ok(Value::Object(map));
                 }
                 Some(q @ ('\'' | '"')) => self.string(q)?,
@@ -543,27 +547,70 @@ fn number(v: f64) -> Value {
     }
 }
 
-/// Số đọc lại từ giá trị `number()` tạo ra (hoặc thẻ số do người dùng viết).
-fn as_f64(v: &Value) -> Option<f64> {
+/// Thẻ số `{"$numberX": "<chuỗi>"}` (một khoá): trả khoá và chuỗi bên trong.
+fn number_tag(v: &Value) -> Option<(&str, &str)> {
     let o = v.as_object()?;
     let (k, s) = o.iter().next()?;
     (o.len() == 1 && matches!(k.as_str(), "$numberInt" | "$numberDouble" | "$numberLong"))
-        .then(|| s.as_str()?.parse().ok())?
+        .then(|| Some((k.as_str(), s.as_str()?)))?
 }
 
-/// Đối số số nguyên: chuỗi số hoặc số có giá trị nguyên vừa i64.
+/// Số đọc lại từ giá trị `number()` tạo ra (hoặc thẻ số do người dùng viết).
+fn as_f64(v: &Value) -> Option<f64> {
+    number_tag(v)?.1.parse().ok()
+}
+
+/// Số nguyên lớn nhất mà f64 biểu diễn chính xác và không nhập nhằng (2^53 - 1).
+const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+
+/// Đối số số nguyên: chuỗi số, thẻ `$numberInt`/`$numberLong` (parse thẳng, không qua f64),
+/// hoặc `$numberDouble` nguyên trong ±2^53 (literal lớn hơn đã mất chính xác khi đọc, nên từ chối).
 fn as_i64(v: &Value) -> Option<i64> {
     if let Some(s) = v.as_str() {
         return s.trim().parse().ok();
     }
-    let f = as_f64(v)?;
-    // Cận trên 2^63 loại trừ; so sánh trong f64 chính xác vì cả hai cận là luỹ thừa của 2.
-    ((-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&f) && f.fract() == 0.0)
-        .then(|| {
-            #[allow(clippy::cast_possible_truncation)]
-            let i = f as i64;
-            i
-        })
+    match number_tag(v)? {
+        ("$numberDouble", s) => {
+            let f: f64 = s.parse().ok()?;
+            (f.fract() == 0.0 && f.abs() <= MAX_SAFE_INTEGER).then(|| {
+                // Đã kiểm nguyên và trong ±2^53.
+                #[allow(clippy::cast_possible_truncation)]
+                let i = f as i64;
+                i
+            })
+        }
+        (_, s) => s.parse().ok(),
+    }
+}
+
+/// Số trơn bên trong thẻ Extended JSON (`$minKey`, `$maxKey`, `$date`, `t`/`i` của `$timestamp`)
+/// phải là số JSON, không phải `$numberInt`: `Bson::try_from` không nhận thẻ ở đó.
+/// `$numberLong` giữ nguyên vì `$date` nhận dạng đó.
+fn plain_tag_numbers(map: &mut Map<String, Value>) {
+    fn plain(v: &mut Value) {
+        if v.as_object()
+            .is_some_and(|o| !o.contains_key("$numberLong"))
+            && let Some(n) = as_i64(v)
+        {
+            *v = json!(n);
+        }
+    }
+    if map.len() != 1 {
+        return;
+    }
+    for (k, v) in map.iter_mut() {
+        match k.as_str() {
+            "$minKey" | "$maxKey" | "$date" => plain(v),
+            "$timestamp" => {
+                if let Some(o) = v.as_object_mut() {
+                    o.iter_mut()
+                        .filter(|(k, _)| matches!(k.as_str(), "t" | "i"))
+                        .for_each(|(_, v)| plain(v));
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Hàm dựng giá trị (`ObjectId("...")`, `NumberLong(5)`...). Lỗi báo tại `(`.
@@ -594,7 +641,10 @@ fn function(mut call: Call) -> Res<Value> {
         }
         "NumberLong" | "Long" => match call.args.first().filter(|_| n == 1).and_then(as_i64) {
             Some(v) => Ok(json!({"$numberLong": v.to_string()})),
-            None => bad(&call, "expected one integer or numeric string"),
+            None => bad(
+                &call,
+                "expected one integer (quote values beyond 2^53) or numeric string",
+            ),
         },
         "NumberInt" | "Int32" => {
             match call
@@ -746,16 +796,6 @@ fn into_map(v: Value) -> Map<String, Value> {
     }
 }
 
-/// Chép các khoá `keys` có trong `options` (đối số object tuỳ chọn) sang `dst`.
-fn copy_keys(dst: &mut Map<String, Value>, options: Option<Value>, keys: &[&str]) {
-    let mut options = into_map(options.unwrap_or_default());
-    for k in keys {
-        if let Some(v) = options.remove(*k) {
-            dst.insert((*k).to_owned(), v);
-        }
-    }
-}
-
 fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Value> {
     let c = coll.map(Value::String);
     let mut m = Map::new();
@@ -834,15 +874,32 @@ fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Val
                 },
             )?;
             call.want(2, Want::Object)?;
+            // Lệnh `update` thô hiểu document không có toán tử là THAY THẾ (ghi đè cả document),
+            // còn mongosh chặn ở client; luật theo khoá đầu như driver Node. Pipeline (mảng) bỏ qua.
+            if let Some(Value::Object(u)) = call.args.get(1) {
+                let operators = u.keys().next().is_some_and(|k| k.starts_with('$'));
+                if name == "replaceOne" && operators {
+                    return call
+                        .fail("replacement document must not contain update operators".into());
+                }
+                if name != "replaceOne" && !operators {
+                    return call
+                        .fail("update document requires update operators such as $set".into());
+                }
+            }
             let mut spec = Map::new();
             spec.insert("q".into(), call.take_or(0, Value::Null));
             spec.insert("u".into(), call.take_or(1, Value::Null));
             spec.insert("multi".into(), Value::Bool(name == "updateMany"));
-            copy_keys(
-                &mut spec,
-                call.take(2),
-                &["upsert", "arrayFilters", "collation", "hint"],
-            );
+            // Khoá lạ báo lỗi: bỏ im lặng (vd `sort`) có thể sửa nhầm document.
+            for (k, v) in into_map(call.take(2).unwrap_or_default()) {
+                if !matches!(k.as_str(), "upsert" | "arrayFilters" | "collation" | "hint") {
+                    return call.fail(format!(
+                        "unsupported option {k}; supported: upsert, arrayFilters, collation, hint"
+                    ));
+                }
+                spec.insert(k, v);
+            }
             m.insert("update".into(), c);
             m.insert("updates".into(), Value::Array(vec![Value::Object(spec)]));
         }

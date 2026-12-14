@@ -169,9 +169,10 @@ fn insert_update_delete_drop() {
     // Pipeline update (mảng) hợp lệ cho updateOne/updateMany.
     assert!(ok("db.c.updateOne({}, [{$set: {a: 1}}])")["updates"][0]["u"].is_array());
     let v = ok(
-        "db.c.updateOne({a: 1}, {$set: {b: 1}}, {upsert: true, hint: {a: 1}, arrayFilters: [], collation: {locale: 'en'}, junk: 1})",
+        "db.c.updateOne({a: 1}, {$set: {b: 1}}, {upsert: true, hint: {a: 1}, arrayFilters: [], collation: {locale: 'en'}})",
     );
     let spec = &v["updates"][0];
+    // B3: thứ tự khoá tuỳ chọn theo thứ tự người dùng gõ.
     assert_eq!(
         keys(spec),
         [
@@ -179,9 +180,9 @@ fn insert_update_delete_drop() {
             "u",
             "multi",
             "upsert",
+            "hint",
             "arrayFilters",
-            "collation",
-            "hint"
+            "collation"
         ]
     );
     assert_eq!(spec["upsert"], true);
@@ -786,4 +787,327 @@ fn scalar_wrappers_are_not_accepted_as_object_arguments() {
             e.reason
         );
     }
+}
+
+// ---- sửa vòng 1 (B1-B6) ----
+
+/// Lỗi `<reason>` tại dấu `(` (offset) cho `text`.
+fn err_at_paren(text: &str, needle: &str) {
+    let e = err(text);
+    assert!(e.reason.contains(needle), "{text}: {}", e.reason);
+    assert_eq!(text.as_bytes()[e.offset], b'(', "{text}");
+}
+
+/// B1: lệnh `update` thô hiểu document không có toán tử là thay thế (ghi đè cả document).
+#[test]
+fn b1_update_needs_operators_and_replace_must_not_have_them() {
+    for t in [
+        "db.c.updateOne({_id: 1}, {name: 'x'})",
+        "db.c.updateMany({_id: 1}, {name: 'x'})",
+        "db.c.updateOne({_id: 3}, {})",
+        "db.c.updateMany({}, {})",
+        "db.c.updateOne({}, {a: 1, $set: {b: 1}})",
+    ] {
+        err_at_paren(t, "requires update operators");
+    }
+    for t in [
+        "db.c.replaceOne({_id: 2}, {$set: {z: 1}})",
+        "db.c.replaceOne({_id: 2}, {$set: {z: 1}}, {upsert: true})",
+    ] {
+        err_at_paren(t, "must not contain update operators");
+    }
+    // Hợp lệ: toán tử, pipeline (mảng), replace thường và replace rỗng.
+    assert!(ok("db.c.updateOne({}, {$set: {a: 1}})")["updates"][0]["u"].is_object());
+    assert!(
+        ok("db.c.updateMany({}, {$unset: {a: ''}, $inc: {n: 1}})")["updates"][0]["u"].is_object()
+    );
+    assert!(ok("db.c.updateMany({}, [{$set: {a: 1}}])")["updates"][0]["u"].is_array());
+    assert_eq!(
+        ok("db.c.replaceOne({_id: 2}, {a: 1})")["updates"][0]["u"],
+        json!({"a": i(1)})
+    );
+    assert_eq!(
+        ok("db.c.replaceOne({_id: 2}, {})")["updates"][0]["u"],
+        json!({})
+    );
+    // Thứ tự lỗi cũ không đổi: đối số 3 sai kiểu vẫn báo trước luật toán tử.
+    assert_eq!(
+        err("db.c.updateOne({}, {a: 1}, 'x')").reason,
+        "updateOne: argument 3 must be an object"
+    );
+}
+
+/// B2: thiếu `(` sau tên method/chuỗi không được panic (trước đây `pos` vượt cuối hoặc vào giữa
+/// ký tự UTF-8).
+#[test]
+fn b2_missing_open_paren_after_chain_method_is_an_error_at_that_place() {
+    for (t, expected) in [
+        ("db.c.find().sort", "unexpected end of input"),
+        ("db.c.find().sort\ndb.c.drop()", "unexpected 'd'"),
+        ("db.c.find().sort é", "unexpected"),
+        ("db.c.find().limit;", "unexpected ';'"),
+        ("db.c.find().limit[5)", "unexpected '['"),
+        ("db.c.find().skip", "unexpected end of input"),
+    ] {
+        let e = err(t);
+        assert!(e.reason.starts_with(expected), "{t}: {}", e.reason);
+        assert!(e.reason.contains("'('"), "{t}: {}", e.reason);
+        assert!(t.is_char_boundary(e.offset), "{t}");
+        // Báo tại ký tự sai (hoặc cuối văn bản), không phải tại tên method.
+        assert!(e.offset >= t.find(['s', 'l']).unwrap(), "{t}");
+    }
+    let t = "db.c.find().sort";
+    assert_eq!(err(t).offset, t.len());
+    let t = "db.c.find().limit;";
+    assert_eq!(err(t).offset, t.find(';').unwrap());
+    let t = "db.c.find().limit[5)";
+    assert_eq!(err(t).offset, t.find('[').unwrap());
+    // Khoảng trắng/xuống dòng giữa tên và `(` vẫn hợp lệ.
+    assert_eq!(ok("db.c.find().limit\n  (3)")["limit"], i(3));
+    assert_eq!(
+        ok("db.c.find().sort /* c */ ({a: 1})")["sort"],
+        json!({"a": i(1)})
+    );
+}
+
+/// B2: mọi tiền tố và mọi lần bỏ một ký tự của văn bản mẫu (Unicode, regex, chuỗi, số, hàm) phải
+/// cho `Ok`/`Err`, không panic; offset luôn ở ranh giới ký tự.
+#[test]
+fn b2_every_char_boundary_truncation_never_panics() {
+    let samples = [
+        "db.c.find({'日本': 'é😀', a: /x\\/y[/]/gi, n: -1.5e3, l: NumberLong('5'), d: ISODate('2024-01-02T03:04:05.678Z'), o: ObjectId('507f1f77bcf86cd799439011'), s: 'a\\u00e9\\n'}, {b: 1}) // 日\n  .sort({a: -1}).limit(10).skip(2).batchSize(3)",
+        "db.c.updateOne({_id: 1}, {$set: {é: [1, 2.5, 'x', null, true,], t: {$timestamp: {t: 1, i: 2}}}}, {upsert: true, hint: {a: 1}}); {\"ping\": 1}",
+        "db.getCollection('日 本').aggregate([{$match: {a: new Date('2024-01-02')}}], {allowDiskUse: true}).日",
+        "db.c.find().sort\u{a0}é\u{3000}.limit /* 😀 */ (1);\u{2028}db.runCommand({ping: 1})",
+    ];
+    let mut checked = 0;
+    for s in samples {
+        let mut check = |t: &str| {
+            // `parse_one` chỉ được gọi sau `is_call` (command.rs); bỏ qua đầu vào không qua cổng đó.
+            if !is_call(t) {
+                return;
+            }
+            match parse_one(t) {
+                Ok((_, used)) => assert!(t.is_char_boundary(used) && used <= t.len(), "{t:?}"),
+                Err(e) => assert!(
+                    t.is_char_boundary(e.offset) && e.offset <= t.len(),
+                    "{t:?}: {e:?}"
+                ),
+            }
+            checked += 1;
+        };
+        for (at, _) in s.char_indices().chain([(s.len(), ' ')]) {
+            check(&s[..at]);
+            check(&s[at..]);
+        }
+        for (at, c) in s.char_indices() {
+            let mut t = String::from(&s[..at]);
+            t.push_str(&s[at + c.len_utf8()..]);
+            check(&t);
+        }
+    }
+    assert!(checked > 1000, "{checked}");
+}
+
+/// B3: khoá ngoài `upsert`, `arrayFilters`, `collation`, `hint` báo lỗi có tên khoá.
+#[test]
+fn b3_unknown_update_options_are_errors_naming_the_key() {
+    for (t, key) in [
+        (
+            "db.c.updateOne({}, {$set: {a: 1}}, {sort: {d: -1}})",
+            "sort",
+        ),
+        (
+            "db.c.updateMany({}, {$set: {a: 1}}, {upsret: true})",
+            "upsret",
+        ),
+        ("db.c.replaceOne({}, {a: 1}, {junk: 1})", "junk"),
+        (
+            "db.c.updateOne({}, {$set: {a: 1}}, {upsert: true, writeConcern: {w: 'majority'}})",
+            "writeConcern",
+        ),
+    ] {
+        let e = err(t);
+        assert!(
+            e.reason
+                .contains(&format!("unsupported option {key}; supported: ")),
+            "{t}: {}",
+            e.reason
+        );
+        assert_eq!(t.as_bytes()[e.offset], b'(', "{t}");
+    }
+    // Bốn khoá hỗ trợ vào `updates[0]` đúng giá trị; không có tuỳ chọn thì không thêm khoá.
+    let v = ok(
+        "db.c.updateMany({}, {$set: {a: 1}}, {collation: {locale: 'en'}, arrayFilters: [{x: 1}], hint: 'h', upsert: false})",
+    );
+    let s = &v["updates"][0];
+    assert_eq!(
+        keys(s),
+        [
+            "q",
+            "u",
+            "multi",
+            "collation",
+            "arrayFilters",
+            "hint",
+            "upsert"
+        ]
+    );
+    assert_eq!(s["multi"], true);
+    assert_eq!(s["upsert"], false);
+    assert_eq!(s["hint"], "h");
+    assert_eq!(
+        keys(&ok("db.c.updateOne({}, {$set: {a: 1}}, {})")["updates"][0]),
+        ["q", "u", "multi"]
+    );
+}
+
+/// Dạng canonical đủ 16 khoá Extended JSON (+ `$code` với `$scope`), dùng ở hai đường đọc.
+const CANONICAL_ALL: &str = r#"{"a": {"$oid": "507f1f77bcf86cd799439011"}, "b": {"$symbol": "s"}, "c": {"$numberInt": "-7"}, "d": {"$numberLong": "9007199254740993"}, "e": {"$numberDouble": "1.5"}, "f": {"$numberDecimal": "1.50"}, "g": {"$binary": {"base64": "AQID", "subType": "00"}}, "h": {"$uuid": "123e4567-e89b-12d3-a456-426614174000"}, "i": {"$date": {"$numberLong": "1704164645678"}}, "j": {"$regularExpression": {"pattern": "^a", "options": "i"}}, "k": {"$timestamp": {"t": 1, "i": 2}}, "l": {"$minKey": 1}, "m": {"$maxKey": 1}, "n": {"$code": "x"}, "o": {"$undefined": true}, "p": {"$dbPointer": {"$ref": "c", "$id": {"$oid": "507f1f77bcf86cd799439011"}}}, "q": {"$code": "y", "$scope": {"k": 1}}}"#;
+
+/// Giá trị BSON của `v` (mongosh) và của cùng văn bản qua `serde_json` (đường JSON).
+fn both_paths(
+    arg: &str,
+) -> (
+    Result<mongodb::bson::Bson, String>,
+    Result<mongodb::bson::Bson, String>,
+) {
+    use mongodb::bson::Bson;
+    let shell = lit(arg);
+    let json: Value = serde_json::from_str(arg).unwrap();
+    (
+        Bson::try_from(shell).map_err(|e| e.to_string()),
+        Bson::try_from(json).map_err(|e| e.to_string()),
+    )
+}
+
+/// B4: từng khoá Extended JSON viết tay cho cùng BSON ở đường mongosh và đường JSON.
+#[test]
+fn b4_each_extended_json_key_gives_the_same_bson_on_both_paths() {
+    let doc: Value = serde_json::from_str(CANONICAL_ALL).unwrap();
+    for (k, v) in doc.as_object().unwrap() {
+        let arg = serde_json::to_string(v).unwrap();
+        let (shell, json) = both_paths(&arg);
+        assert!(json.is_ok(), "{k}: đường JSON phải nhận {arg}: {json:?}");
+        assert_eq!(shell, json, "{k}: {arg}");
+    }
+}
+
+/// B4: cả document canonical đủ khoá dán vào `insertOne` cho cùng `Document` với đường JSON.
+#[test]
+fn b4_full_canonical_document_pasted_into_insert_one_equals_the_json_path() {
+    use mongodb::bson::Bson;
+    let (shell, json) = both_paths(CANONICAL_ALL);
+    let Ok(Bson::Document(json)) = json else {
+        panic!("đường JSON phải nhận document canonical: {json:?}");
+    };
+    assert_eq!(json.len(), 17);
+    assert_eq!(shell.unwrap(), Bson::Document(json));
+}
+
+#[test]
+fn b4_plain_numbers_inside_tags_become_json_numbers_and_other_forms_are_kept() {
+    // Số trơn trong thẻ thành số JSON.
+    assert_eq!(
+        lit("{$timestamp: {t: 1, i: 2}}"),
+        json!({"$timestamp": {"t": 1, "i": 2}})
+    );
+    assert_eq!(lit("{$minKey: 1}"), json!({"$minKey": 1}));
+    assert_eq!(lit("{$maxKey: 1}"), json!({"$maxKey": 1}));
+    assert_eq!(lit("{$date: 5}"), json!({"$date": 5}));
+    // `t` lớn hơn i32 (tới 2^32-1) vẫn là số JSON.
+    assert_eq!(
+        lit("{$timestamp: {t: 4294967295, i: 1}}"),
+        json!({"$timestamp": {"t": 4294967295u64, "i": 1}})
+    );
+    // `$date` dạng `$numberLong` và chuỗi giữ nguyên.
+    assert_eq!(
+        lit("{$date: {$numberLong: '5'}}"),
+        json!({"$date": {"$numberLong": "5"}})
+    );
+    assert_eq!(
+        lit("{$date: '2024-01-02T03:04:05Z'}"),
+        json!({"$date": "2024-01-02T03:04:05Z"})
+    );
+    // Object nhiều khoá không phải thẻ: số vẫn thành `$numberInt`.
+    assert_eq!(
+        lit("{$minKey: 1, x: 2}"),
+        json!({"$minKey": i(1), "x": i(2)})
+    );
+    // Khoá thường tên `t`/`i` ngoài `$timestamp` không bị đổi.
+    assert_eq!(lit("{t: 1}"), json!({"t": i(1)}));
+}
+
+/// B5: `NumberLong` không làm tròn im lặng từ 2^53.
+#[test]
+fn b5_number_long_rejects_values_that_lost_precision() {
+    assert_eq!(
+        lit("NumberLong(9007199254740991)"),
+        json!({"$numberLong": "9007199254740991"})
+    );
+    assert_eq!(
+        lit("NumberLong(-9007199254740991)"),
+        json!({"$numberLong": "-9007199254740991"})
+    );
+    for t in [
+        "db.c.deleteOne({_id: NumberLong(9007199254740993)})",
+        "db.c.deleteOne({_id: NumberLong(9007199254740992)})",
+        "db.c.deleteOne({_id: NumberLong(1e18)})",
+        "db.c.deleteOne({_id: Long(1e300)})",
+    ] {
+        let e = err(t);
+        assert!(
+            e.reason.starts_with("NumberLong: ") || e.reason.starts_with("Long: "),
+            "{t}: {}",
+            e.reason
+        );
+        assert!(
+            e.reason.contains("quote values beyond 2^53"),
+            "{t}: {}",
+            e.reason
+        );
+        assert_eq!(t.as_bytes()[e.offset], b'(', "{t}");
+    }
+    // Dạng chuỗi và `{$numberLong}` giữ nguyên giá trị đến 2^63-1.
+    assert_eq!(
+        lit("NumberLong('9007199254740993')"),
+        json!({"$numberLong": "9007199254740993"})
+    );
+    assert_eq!(
+        lit("NumberLong('9223372036854775807')"),
+        json!({"$numberLong": "9223372036854775807"})
+    );
+    assert_eq!(
+        lit("NumberLong({$numberLong: '9007199254740993'})"),
+        json!({"$numberLong": "9007199254740993"})
+    );
+    // Không đổi: số nguyên nhỏ, Long lớn hơn i32, NumberInt.
+    assert_eq!(lit("NumberLong(-5)"), json!({"$numberLong": "-5"}));
+    assert_eq!(
+        lit("Long(3000000000)"),
+        json!({"$numberLong": "3000000000"})
+    );
+    assert_eq!(lit("NumberInt(7)"), i(7));
+    assert_eq!(lit("NumberInt('-7')"), i(-7));
+    assert!(parse_one("db.c.find({a: NumberInt(3000000000)})").is_err());
+}
+
+/// B6: `getCollection` chỉ nhận ngay sau `db`.
+#[test]
+fn b6_get_collection_after_a_collection_name_is_unsupported() {
+    let t = "db.x.getCollection('y').drop()";
+    let e = err(t);
+    assert!(
+        e.reason.starts_with("unsupported method getCollection"),
+        "{}",
+        e.reason
+    );
+    assert_eq!(&t[e.offset..e.offset + 13], "getCollection");
+    assert!(
+        err("db.a.b.getCollection('y').find()")
+            .reason
+            .starts_with("unsupported method getCollection")
+    );
+    // Dạng hợp lệ không đổi.
+    assert_eq!(ok("db.getCollection('y').drop()"), json!({"drop": "y"}));
 }

@@ -194,6 +194,32 @@ mongo! {
         assert_eq!(flat, (0..25_000).collect::<Vec<i64>>());
     }
 
+    /// B1: `updateOne` thiếu toán tử bị chặn ở client, document giữ nguyên.
+    fn b1_update_without_operators_is_rejected_and_the_document_is_untouched(s: &Server) {
+        let (_owner, c, _db) = open_scratch(s, "sh_b1");
+        c.exec("db.c.insertOne({_id: 1, a: 1, keep: 1})");
+        let r = c.exec("db.c.updateOne({_id: 1}, {name: 'x'})");
+        let msg = st(&r, 0)["error"]["message"].as_str().unwrap_or_else(|| panic!("{r}"));
+        assert!(msg.starts_with("invalid command: updateOne: "), "{msg}");
+        assert!(msg.contains("requires update operators"), "{msg}");
+        let r = c.exec("db.c.replaceOne({_id: 1}, {$set: {z: 1}})");
+        assert!(st(&r, 0)["error"]["message"].as_str().unwrap().contains("must not contain update operators"), "{r}");
+        assert_eq!(c.docs("db.c.find({_id: 1})"), [json!({"_id": i(1), "a": i(1), "keep": i(1)})]);
+    }
+
+    /// B2: `.sort` thiếu `(` không làm chết actor; connection vẫn chạy lệnh sau đó.
+    fn b2_missing_paren_does_not_kill_the_connection(s: &Server) {
+        let (_owner, c, _db) = open_scratch(s, "sh_b2");
+        for text in ["db.c.find().sort", "db.c.find().sort é", "db.c.find().limit;"] {
+            let r = c.exec(text);
+            let msg = st(&r, 0)["error"]["message"].as_str().unwrap_or_else(|| panic!("{text}: {r}"));
+            assert!(msg.starts_with("invalid command: "), "{text}: {msg}");
+            assert!(!msg.contains("connection actor stopped"), "{text}: {msg}");
+            let p = c.exec(r#"{"ping": 1}"#);
+            assert!(st(&p, 0).get("error").is_none_or(Value::is_null), "{text}: {p}");
+        }
+    }
+
     fn shell_find_pages_like_the_json_command(s: &Server) {
         let (_owner, c, db) = open_scratch(s, "sh_page");
         c.seed(&db, "c", 2_500, 0);

@@ -269,6 +269,11 @@ test.describe('Cú pháp mongosh và kiểu số (N8, N20, Q47)', () => {
         text: '2. JSON: 3000000000 kiểu Int64',
         place: 'left',
       },
+    ]);
+    // Khung kết quả chỉ đủ chỗ cho một document: cuộn tới dòng cuối của document 2 rồi chụp ảnh riêng.
+    await treeItem(tree, 1, 'at').scrollIntoViewIfNeeded();
+    for (const path of ['neg', 'big', 'at']) await expect(treeItem(tree, 1, path)).toBeInViewport({ ratio: 1 });
+    await shot(page, 'VF-MSS-02-mongosh', [
       { target: treeItem(tree, 1, 'neg').locator('[data-type]'), text: '3. mongosh: -7 kiểu Int32', place: 'left' },
       {
         target: treeItem(tree, 1, 'big').locator('[data-type]'),

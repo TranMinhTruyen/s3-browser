@@ -81,4 +81,11 @@
 | 2026-12-10 | SP-21/mongo_shell_syntax | 5a | git-flow | - | XONG: tách từ origin/SP-21/release 7d4f6fd; git-flow đầu dừng vì memory/MEMORY.md bẩn (ngoài ngoại lệ), đã khôi phục tay rồi tách lại |
 | 2026-12-10 | SP-21/mongo_shell_syntax | plan | planner | - | SẴN SÀNG: N8, N20 (Q47), VF-MSS-01..04 mới; plan ~20,9 KB; chờ người dùng duyệt (Q70) |
 | 2026-12-10 | SP-21/mongo_shell_syntax | 5d | rust-native | logs/mongo_shell_syntax/001-rust-native.md | XONG N8+N20; fmt/clippy sạch; 10 test cũ command.rs fail do đổi hành vi có chủ ý, giao rust-tester |
+| 2026-12-14 | SP-21/mongo_shell_syntax | verify bù | verifier | 005-verifier.md | ĐẠT: s3b-check rust PASS, Playwright VF-MSS-01..04 ĐẠT |
+| 2026-12-14 | SP-21/mongo_shell_syntax | review bù 1 | code-reviewer | 006-code-reviewer.md | CHƯA ĐẠT: B1 critical, B2-B3 high, B4-B5 medium (chặn); B6, C1, P1 low |
+| 2026-12-14 | SP-21/mongo_shell_syntax | sửa 1 | rust-native | 007-rust-native.md | XONG B1-B6; 1 test cũ fail có chủ ý (junk, B3) giao rust-tester |
+| 2026-12-14 | SP-21/mongo_shell_syntax | sửa 1 | rust-tester | 008-rust-tester.md | XONG: B1-B6 và RG PASS; 2030 pass, 2 fail đo thời gian (chạy riêng PASS) |
+| 2026-12-14 | SP-21/mongo_shell_syntax | plan | planner | - | SẴN SÀNG: bổ sung luật B1-B6 và số đo P1 vào plan N8/N20, không đổi hợp đồng |
+| 2026-12-14 | SP-21/mongo_shell_syntax | verify 2 | verifier | 009-verifier.md | ĐẠT: s3b-check rust PASS, VF-MSS-01..04 ĐẠT; chép DLL mới vào build/bin |
+| 2026-12-14 | SP-21/mongo_shell_syntax | review 2 | code-reviewer | 010-code-reviewer.md | ĐẠT: B1-B6 sửa đúng, không phát hiện mới |
 <!-- end -->
