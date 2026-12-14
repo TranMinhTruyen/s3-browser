@@ -50,14 +50,16 @@ async function runSql(page: Page, sql: string) {
   await page.getByRole('button', { name: t(TAB, 'tooltip.execute'), exact: true }).click();
 }
 
-const rowsReturned = (n: string) =>
-  new RegExp(`^${t(TAB, 'message.rowsReturned', { n }).replace(/[()+]/g, '\\$&')} · `);
+/** Nhãn số hàng đã tải phía trên lưới kết quả. */
+const loadedRows = (page: Page, total: number) =>
+  page.getByText(t('pages/sql/tableStructure', 'loadedRows', { total: total.toLocaleString('en') }), { exact: true });
 
 test('create a SQLite profile and connect', async ({ page }) => {
   await switchMode(page, 'sql');
   await page.getByRole('button', { name: t(NAV, 'tooltip.createProfile'), exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByText(t(MODAL, 'form.dbType.sqlite'), { exact: true }).click();
+  await dialog.getByRole('combobox', { name: t(MODAL, 'form.label.dbType') }).click();
+  await page.getByRole('option', { name: t(MODAL, 'form.dbType.sqlite'), exact: true }).click();
   await dialog.getByRole('textbox', { name: t(MODAL, 'form.label.name') }).fill(PROFILE);
   await dialog.getByRole('textbox', { name: t(MODAL, 'form.label.filePath') }).fill(dbFile);
   await dialog.getByRole('button', { name: t(MODAL, 'form.button.create'), exact: true }).click();
@@ -89,12 +91,11 @@ test('run SQL and page through a large result', async ({ page }) => {
   await hideToasts(page);
   await runSql(page, 'SELECT * FROM users ORDER BY id');
 
-  // Trang đầu tiên có 10.000 hàng và dấu "+" khi cursor vẫn còn hàng.
-  const summary = page.getByText(rowsReturned('10000+'));
-  await expect(summary).toBeVisible({ timeout: 20_000 });
+  // Trang đầu tiên có 10.000 hàng.
+  await expect(loadedRows(page, 10_000)).toBeVisible({ timeout: 20_000 });
 
   // Cuộn đến cuối lưới sẽ tải các trang tiếp theo cho đến khi đọc hết các hàng.
-  const all = page.getByText(rowsReturned(String(USERS)));
+  const all = loadedRows(page, USERS);
   await expect(async () => {
     await page.evaluate(() => {
       const canvas = [...document.querySelectorAll<HTMLElement>('[class*="_canvas_"]')].find(c => c.offsetParent);
