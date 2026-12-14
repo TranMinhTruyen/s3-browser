@@ -9,6 +9,14 @@ type TableInfoInput struct {
 	Database string `json:"database,omitempty"`
 }
 
+// SchemaMetadataInput đọc metadata của database đã mở; Schema rỗng = cả database.
+type SchemaMetadataInput struct {
+	ProfileId string `json:"profileId"`
+	// Database rỗng = database đăng nhập. SQLite bỏ qua.
+	Database string `json:"database,omitempty"`
+	Schema   string `json:"schema,omitempty"`
+}
+
 // ExecuteSqlInput chạy Sql (một hoặc nhiều câu lệnh) trên kết nối của tab TabId.
 type ExecuteSqlInput struct {
 	ProfileId string `json:"profileId"`

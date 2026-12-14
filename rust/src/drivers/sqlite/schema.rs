@@ -6,8 +6,9 @@
 
 use super::actor::map_sqlx;
 use crate::protocol::{
-    ColumnInfo, ConstraintInfo, DbError, ForeignKeyInfo, IndexInfo, NamedOn, SchemaNode,
-    SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    ColumnInfo, ConstraintInfo, DbError, ForeignKeyInfo, IndexInfo, MetaColumn, MetaForeignKey,
+    MetaSchema, MetaTable, NamedOn, SchemaMetadataResult, SchemaNode, SchemaTreeResult,
+    TABLE_NOT_FOUND, TableInfoResult,
 };
 use sqlparser::ast::{ColumnOption, Statement, TableConstraint};
 use sqlparser::dialect::SQLiteDialect;
@@ -15,7 +16,7 @@ use sqlparser::parser::Parser;
 use sqlx::AssertSqlSafe;
 use sqlx::sqlite::SqliteConnection;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Lỗi khi đọc schema: không thấy table, hoặc lỗi từ sqlx. `enum` là kiểu "một trong các biến thể".
 pub enum SchemaError {
@@ -76,6 +77,193 @@ pub async fn schema_tree(conn: &mut SqliteConnection) -> Result<SchemaTreeResult
     Ok(SchemaTreeResult {
         schemas: vec![node],
     })
+}
+
+/// Điều kiện bỏ đối tượng nội bộ `sqlite_%` (cùng điều kiện với `schema_tree`).
+const USER_OBJECT: &str = "m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'";
+
+/// Gom các dòng `(bảng, cột, kiểu, notnull, pk)` đã sắp theo `(bảng, cid)` thành từng bảng.
+fn group_columns(rows: Vec<(String, String, String, i64, i64)>, view: bool) -> Vec<MetaTable> {
+    let mut out: Vec<MetaTable> = Vec::new();
+    for (table, name, ty, not_null, pk) in rows {
+        // Các cột của một bảng nằm liền nhau; tên khác tên bảng cuối nghĩa là sang bảng mới.
+        if out.last().is_none_or(|t| t.name != table) {
+            out.push(MetaTable {
+                name: table,
+                view,
+                columns: Vec::new(),
+                foreign_keys: Vec::new(),
+            });
+        }
+        if let Some(t) = out.last_mut() {
+            t.columns.push(MetaColumn {
+                name,
+                ty,
+                not_null: not_null != 0,
+                pk,
+            });
+        }
+    }
+    out
+}
+
+/// Phần đầu DDL của virtual table trong `sqlite_schema.sql`.
+const VIRTUAL_TABLE: &str = "CREATE VIRTUAL TABLE";
+
+/// Các đối tượng thoả `cond` (điều kiện trên bí danh `m`), chỉ có tên: `columns` rỗng.
+async fn bare_tables(
+    conn: &mut SqliteConnection,
+    cond: &str,
+    view: bool,
+) -> Result<Vec<MetaTable>, sqlx::Error> {
+    let names: Vec<(String,)> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT m.name FROM main.sqlite_schema m WHERE {cond} AND {USER_OBJECT} ORDER BY m.name"
+    )))
+    .persistent(false)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(names
+        .into_iter()
+        .map(|(name,)| MetaTable {
+            name,
+            view,
+            columns: Vec::new(),
+            foreign_keys: Vec::new(),
+        })
+        .collect())
+}
+
+/// Metadata của database `main` trong vài truy vấn (không N+1): bảng, view, cột, khoá ngoại.
+/// `schema` khác `main` thì rỗng. View hỏng (trỏ tới bảng đã xoá) hoặc virtual table thiếu module
+/// làm truy vấn cột lỗi; khi đó (và chưa bị huỷ) đối tượng đó chỉ lấy tên, `columns` rỗng.
+pub async fn schema_metadata(
+    conn: &mut SqliteConnection,
+    schema: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<SchemaMetadataResult, SchemaError> {
+    let mut result = SchemaMetadataResult {
+        schemas: Vec::new(),
+        commands: None,
+    };
+    if schema.is_some_and(|s| s != "main") {
+        return Ok(result);
+    }
+
+    // `table_xinfo` + `hidden <> 1` như `table_info`: giữ cột generated, bỏ cột ẩn của virtual table.
+    // `extra`: điều kiện AND thêm vào (rỗng hoặc bắt đầu bằng ` AND`).
+    let columns_sql = |kind: &str, extra: &str| {
+        format!(
+            "SELECT m.name, p.name, p.type, p.\"notnull\", p.pk FROM main.sqlite_schema m \
+             JOIN pragma_table_xinfo(m.name) p \
+             WHERE m.type = '{kind}' AND p.hidden <> 1 AND {USER_OBJECT}{extra} \
+             ORDER BY m.name, p.cid"
+        )
+    };
+    let mut tables = match sqlx::query_as(AssertSqlSafe(columns_sql("table", "")))
+        .persistent(false)
+        .fetch_all(&mut *conn)
+        .await
+    {
+        Ok(rows) => group_columns(rows, false),
+        Err(e) if cancel.load(Ordering::Relaxed) => return Err(e.into()),
+        Err(_) => {
+            // Virtual table thiếu module (vd. SpatiaLite) làm `pragma_table_xinfo` lỗi cả câu:
+            // đọc cột của bảng thường, còn virtual table chỉ lấy tên.
+            let mut tables = group_columns(
+                sqlx::query_as(AssertSqlSafe(columns_sql(
+                    "table",
+                    &format!(" AND m.sql NOT LIKE '{VIRTUAL_TABLE}%'"),
+                )))
+                .persistent(false)
+                .fetch_all(&mut *conn)
+                .await?,
+                false,
+            );
+            tables.extend(
+                bare_tables(
+                    conn,
+                    &format!("m.type = 'table' AND m.sql LIKE '{VIRTUAL_TABLE}%'"),
+                    false,
+                )
+                .await?,
+            );
+            tables
+        }
+    };
+    // Sắp theo tên trước vòng FK (tìm nhị phân); đường lùi thêm virtual table sau bảng thường.
+    tables.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let views = match sqlx::query_as(AssertSqlSafe(columns_sql("view", "")))
+        .persistent(false)
+        .fetch_all(&mut *conn)
+        .await
+    {
+        Ok(rows) => group_columns(rows, true),
+        Err(e) if cancel.load(Ordering::Relaxed) => return Err(e.into()),
+        Err(_) => bare_tables(conn, "m.type = 'view'", true).await?,
+    };
+
+    // Khoá ngoại; mỗi FK nhiều cột là nhiều dòng cùng `id`, `seq` tăng dần.
+    let fk_rows: Vec<(String, i64, String, String, Option<String>)> =
+        sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT m.name, f.id, f.\"table\", f.\"from\", f.\"to\" FROM main.sqlite_schema m \
+             JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND {USER_OBJECT} \
+             ORDER BY m.name, f.id, f.seq"
+        )))
+        .persistent(false)
+        .fetch_all(&mut *conn)
+        .await?;
+    // (bảng, id, bảng đích, cột nguồn, cột đích); `to` NULL được điền sau khi biết PK bảng đích.
+    let mut fks: Vec<(usize, i64, MetaForeignKey)> = Vec::new();
+    for (table, id, ref_table, from, to) in fk_rows {
+        let Ok(ti) = tables.binary_search_by(|t| t.name.as_str().cmp(&table)) else {
+            continue;
+        };
+        match fks.last_mut() {
+            Some((t, i, fk)) if *t == ti && *i == id => {
+                fk.columns.push(from);
+                fk.ref_columns.extend(to);
+            }
+            _ => fks.push((
+                ti,
+                id,
+                MetaForeignKey {
+                    name: format!("fk_{table}_{id}"),
+                    columns: vec![from],
+                    ref_schema: "main".to_owned(),
+                    ref_table,
+                    ref_columns: to.into_iter().collect(),
+                },
+            )),
+        }
+    }
+    for (ti, _, mut fk) in fks {
+        if fk.ref_columns.is_empty() {
+            // FK trỏ PK ngầm: lấy cột PK của bảng đích theo thứ tự trong khoá.
+            if let Some(target) = tables
+                .iter()
+                .find(|t| t.name.eq_ignore_ascii_case(&fk.ref_table))
+            {
+                let mut pk: Vec<&MetaColumn> = target.columns.iter().filter(|c| c.pk > 0).collect();
+                pk.sort_by_key(|c| c.pk);
+                fk.ref_columns = pk.into_iter().map(|c| c.name.clone()).collect();
+            }
+        }
+        tables[ti].foreign_keys.push(fk);
+    }
+    for t in &mut tables {
+        t.foreign_keys.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+
+    tables.extend(views);
+    tables.sort_by(|a, b| a.name.cmp(&b.name));
+    if !tables.is_empty() {
+        result.schemas.push(MetaSchema {
+            name: "main".to_owned(),
+            tables,
+        });
+    }
+    Ok(result)
 }
 
 /// Tìm table/view `table` trong `schema`: trả `(type, ddl)` hoặc `None` nếu không có.

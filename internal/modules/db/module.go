@@ -269,6 +269,14 @@ func (m *Module) GetTableInfo(
 	return m.connMng.tableInfo(ctx, input)
 }
 
+// GetSchemaMetadata đọc schema, bảng, cột và khóa ngoại của database đã mở (Redis: danh sách lệnh).
+func (m *Module) GetSchemaMetadata(
+	ctx context.Context,
+	input models.SchemaMetadataInput,
+) models.Output[models.SchemaMetadataOutput] {
+	return m.connMng.schemaMetadata(ctx, input)
+}
+
 // ExecuteSql chạy lần lượt các câu lệnh trong input.Sql trên kết nối của tab và dừng ở câu đầu tiên thất bại.
 // Lỗi SQL được ghi vào kết quả câu lệnh, không gửi dưới dạng thông báo.
 func (m *Module) ExecuteSql(

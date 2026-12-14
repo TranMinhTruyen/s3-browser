@@ -4,8 +4,8 @@ use crate::context::{self, CancelSignal};
 use crate::drivers::actor::{run, unsupported};
 use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    ExecuteParams, ExecuteResult, FetchParams, FetchResult, INVALID_REQUEST, TableParams,
-    TableRowsParams,
+    ExecuteParams, ExecuteResult, FetchParams, FetchResult, INVALID_REQUEST, SchemaMetadataParams,
+    SchemaMetadataResult, TableParams, TableRowsParams,
 };
 use serde_json::{Value as Json, json};
 use std::sync::Arc;
@@ -1070,4 +1070,57 @@ async fn databases_cancelled_while_config_get_is_pending() {
     });
     let e = err_of(databases(&mut s, &cancel).await);
     assert_eq!(e.code, crate::protocol::CANCELLED);
+}
+
+impl Rig {
+    async fn schema_metadata(
+        &mut self,
+        cancel: Arc<CancelSignal>,
+    ) -> DbResult<SchemaMetadataResult> {
+        let params: SchemaMetadataParams =
+            serde_json::from_value(json!({"connId": 1, "schema": null})).unwrap();
+        let (job, rx) = self.job(params, cancel);
+        self.tx.send(Cmd::SchemaMetadata(job)).await.unwrap();
+        rx.await.expect("actor trả lời")
+    }
+}
+
+#[tokio::test]
+async fn schema_metadata_without_command_docs_gives_null_commands_and_keeps_working() {
+    // Redis cũ/proxy không có `COMMAND DOCS`: trả lỗi cho lệnh đó.
+    let fake = Fake::start(|cmd| match cmd[0].to_ascii_uppercase().as_str() {
+        "COMMAND" => Some(Answer::raw("-ERR unknown command 'COMMAND'\r\n")),
+        "GET" => Some(Answer::raw("$1\r\nv\r\n")),
+        _ => None,
+    })
+    .await;
+    let mut rig = Rig::start(&fake).await;
+    let m = rig.schema_metadata(live_cancel()).await.expect("Ok");
+    assert!(m.schemas.is_empty());
+    assert!(m.commands.is_none());
+    assert_eq!(fake.count("COMMAND"), 1);
+    // Lỗi của server không làm hỏng connection.
+    assert!(rig.execute("GET k", 10).await.is_ok());
+    assert_eq!(fake.accepted(), 1);
+    rig.close().await;
+}
+
+#[tokio::test]
+async fn cancelling_command_docs_reports_cancelled_and_the_next_request_reconnects() {
+    let fake = Fake::start(|cmd| match cmd[0].to_ascii_uppercase().as_str() {
+        "COMMAND" => Some(Answer::Hang),
+        "GET" => Some(Answer::raw("$1\r\nv\r\n")),
+        _ => None,
+    })
+    .await;
+    let mut rig = Rig::start(&fake).await;
+    let cancel = live_cancel();
+    let (res, ()) = tokio::join!(rig.schema_metadata(cancel.clone()), async {
+        fake.wait_for("COMMAND", 1).await;
+        cancel.cancel();
+    });
+    assert_eq!(err_of(res).code, CANCELLED);
+    fake.wait_closed(1).await;
+    assert!(rig.execute("GET k", 10).await.is_ok());
+    rig.close().await;
 }

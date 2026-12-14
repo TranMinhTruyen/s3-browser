@@ -37,8 +37,8 @@ use crate::drivers::common::{
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
     CANCELLED, CONN_NOT_FOUND, Column, CommitParams, CommitResult, DbError, DbResult,
-    ListDatabasesResult, SQL_ERROR, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
-    TableInfoResult, TableParams, TableRowsParams,
+    ListDatabasesResult, SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
+    StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams,
 };
 use futures_util::FutureExt;
 use mysql_async::prelude::Queryable;
@@ -250,6 +250,7 @@ impl Driver for Session {
         table_info: true,
         list_databases: true,
         commit: true,
+        schema_metadata: true,
     };
 
     /// Connection đã hỏng thì từ chối `execute` ngay (schema và `tableRows` kiểm riêng ở `schema.rs`).
@@ -293,6 +294,14 @@ impl Driver for Session {
         cancel: &CancelSignal,
     ) -> DbResult<TableInfoResult> {
         schema::table_info(&mut self.conn, &self.shared, cancel, &p.schema, &p.table).await
+    }
+
+    async fn schema_metadata(
+        &mut self,
+        p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<SchemaMetadataResult> {
+        schema::schema_metadata(&mut self.conn, &self.shared, cancel, p.schema.as_deref()).await
     }
 
     async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {

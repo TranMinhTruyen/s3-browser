@@ -1,12 +1,13 @@
 import type { TreeNodeData } from '@mantine/core';
 import {
   FetchRows,
+  GetSchemaMetadata,
   GetSchemaTree,
   GetTableInfo,
   ListDatabases,
   OpenTableRows,
 } from '@wails/S3Browser/internal/handlers/dbhandler';
-import type { FetchRowsOutput, SchemaTreeOutput, TableInfoOutput } from '@wails/S3Browser/models';
+import type { FetchRowsOutput, SchemaMetadataOutput, SchemaTreeOutput, TableInfoOutput } from '@wails/S3Browser/models';
 import type { Output } from '@wails/S3Browser/models/common';
 import { JSONStream } from '@wailsio/runtime';
 import { isDraft, original } from 'immer';
@@ -189,11 +190,6 @@ export const buildDatabaseNodes = (
     };
   });
 
-/** Tên các bảng và view để gợi ý SQL tự động. */
-export const listTableNames = (schemas: DbSchema[]): string[] => [
-  ...new Set(schemas.flatMap(schema => [...(schema.tables ?? []), ...(schema.views ?? [])])),
-];
-
 /** Chỉ gửi `database` khi có (DB nhiều database) để lời gọi của SQLite giữ nguyên. */
 const withDatabase = (database: string | null) => (database === null ? {} : { database });
 
@@ -207,6 +203,26 @@ export const loadSchemas = async (
   const output = await callIPC(GetSchemaTree, [{ profileId, ...withDatabase(database) }], { signal, scope });
   return output ? (output.schemas ?? []) : null;
 };
+
+/**
+ * Schema, bảng, cột và khóa ngoại của `database` (null với SQLite/Redis), hoặc chỉ một `schema`; Redis: danh sách lệnh.
+ * `showMessage` false: nạp ngầm cho gợi ý, lỗi không hiện toast.
+ */
+export const loadSchemaMetadata = async (
+  profileId: string,
+  database: string | null,
+  schema: string | null,
+  signal: AbortSignal,
+  showMessage: boolean
+): Promise<SchemaMetadataOutput | null> =>
+  (await callIPC(
+    GetSchemaMetadata,
+    [{ profileId, ...withDatabase(database), ...(schema === null ? {} : { schema }) }],
+    {
+      signal,
+      showMessage,
+    }
+  )) ?? null;
 
 /** Các database trên server của profile nhiều database đã kết nối. */
 export const listDatabases = async (

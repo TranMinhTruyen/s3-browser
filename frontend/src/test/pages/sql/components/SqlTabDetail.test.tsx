@@ -1,7 +1,16 @@
+import { CompletionContext, type CompletionResult, type CompletionSource } from '@codemirror/autocomplete';
+import { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ConnectDb, ExecuteSql, FetchRows, OpenDatabase } from '@wails/S3Browser/internal/handlers/dbhandler';
+import {
+  ConnectDb,
+  ExecuteSql,
+  FetchRows,
+  GetSchemaTree,
+  ListDatabases,
+  OpenDatabase,
+} from '@wails/S3Browser/internal/handlers/dbhandler';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,11 +18,13 @@ import { callIPC } from '@/common/utils/ipcUtils';
 import SqlTabDetail from '@/pages/sql/components/SqlTabDetail';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
+import { useSqlHintStore } from '@/pages/sql/stores/sqlHintStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { formatEditorSql } from '@/pages/sql/utils/sqlFormat';
 import { createView } from '@/test/_helpers/codemirror';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { statement } from '@/test/_helpers/sqlStatement';
 
 type EditorProps = {
   viewRef: { current: EditorView | null };
@@ -46,6 +57,7 @@ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   FetchRows: vi.fn(),
   GetAllDbProfile: vi.fn(),
   OpenDatabase: vi.fn(),
+  GetSchemaMetadata: vi.fn(),
   GetSchemaTree: vi.fn(),
   ListDatabases: vi.fn(),
   CloseDatabase: vi.fn(),
@@ -85,6 +97,7 @@ function renderDetail(profileId: string | null = null) {
 }
 
 const views: EditorView[] = [];
+const ensureHints = vi.fn();
 
 describe('SqlTabDetail', () => {
   beforeEach(() => {
@@ -97,6 +110,10 @@ describe('SqlTabDetail', () => {
     });
     useSqlTabStore.getState().reset();
     useDbTreeStore.getState().reset();
+    useSqlHintStore.getState().reset();
+    // Việc nạp metadata được kiểm riêng ở sqlHintStore.test.ts; ở đây chỉ kiểm khi nào tab yêu cầu nạp.
+    ensureHints.mockReset().mockResolvedValue(undefined);
+    useSqlHintStore.setState({ ensureHints });
     editor.view = createView('select 1', { anchor: 0 });
     views.push(editor.view as EditorView);
     editor.mount = true;
@@ -136,85 +153,104 @@ describe('SqlTabDetail', () => {
   });
 
   describe('autocomplete schema', () => {
-    const schemaOf = () => (editor.props as { schema: unknown }).schema;
-    const setTree = (tableNames: string[]) =>
+    const editorProps = () => editor.props as { schema: unknown; defaultSchema: unknown; mode: unknown };
+    const meta = (...tables: string[]) => ({
+      schemas: [{ name: 'main', tables: tables.map(name => ({ name, view: false, columns: [] })) }],
+      commands: [],
+    });
+    const setHint = (key: string, value: unknown) =>
       act(() =>
-        useDbTreeStore.setState({
-          trees: { 'sqlite-1': { status: 'ready', provider: 'sqlite', nodes: [], tableNames, databases: [], dbs: {} } },
+        useSqlHintStore.setState({
+          hints: { [key]: { status: 'ready', meta: Object.freeze(value) as never } },
         })
       );
 
-    it('is empty for SQLite until its tree is loaded', () => {
-      addSqlite();
+    it('has only keywords for SQLite until its metadata is loaded', () => {
+      addSqlite(true);
       renderDetail('sqlite-1');
-      expect(schemaOf()).toBeUndefined();
+      expect(editorProps().schema).toBeUndefined();
+      expect(editorProps().defaultSchema).toBeUndefined();
+      expect(editorProps().mode).toBe('sql');
     });
 
-    it('lists the tables and views of the SQLite tree, and follows a refresh', () => {
-      addSqlite();
+    it('gives the editor the namespace and default schema built from the hint store, and follows a reload', () => {
+      addSqlite(true);
       renderDetail('sqlite-1');
 
-      setTree(['users', 'v_users']);
-      expect(schemaOf()).toEqual({ users: [], v_users: [] });
+      setHint('sqlite-1|', meta('users'));
+      expect(editorProps().schema).toMatchObject({ main: { children: { users: { children: [] } } } });
+      expect(editorProps().defaultSchema).toBe('main');
+      const first = editorProps().schema;
 
-      setTree(['orders']);
-      expect(schemaOf()).toEqual({ orders: [] });
+      setHint('sqlite-1|', meta('orders'));
+      expect(editorProps().schema).not.toBe(first);
+      expect(editorProps().schema).toMatchObject({ main: { children: { orders: {} } } });
     });
 
-    it('is empty again when the tree is dropped', () => {
-      addSqlite();
+    it('is empty again when the hint entry is invalidated', () => {
+      addSqlite(true);
       renderDetail('sqlite-1');
-      setTree(['users']);
+      setHint('sqlite-1|', meta('users'));
 
-      act(() => useDbTreeStore.getState().dropProfile('sqlite-1'));
+      act(() => useSqlHintStore.getState().invalidateHints('sqlite-1'));
 
-      expect(schemaOf()).toBeUndefined();
+      expect(editorProps().schema).toBeUndefined();
     });
 
-    const pgTree = (dbs: Record<string, string[]>, databases = Object.keys(dbs)) =>
+    it('uses the hints of the login database for PostgreSQL, with the public default schema', () => {
+      useDbProfileStore.setState(state => ({
+        dbProfiles: {
+          ...state.dbProfiles,
+          'mock-pg-local': { ...state.dbProfiles['mock-pg-local'], isConnected: true },
+        },
+      }));
+      renderDetail('mock-pg-local');
+      expect(editorProps().schema).toBeUndefined();
+
+      setHint('mock-pg-local|postgres', meta('users'));
+
+      expect(editorProps().schema).toMatchObject({ main: { children: { users: {} } } });
+      expect(editorProps().defaultSchema).toBe('public');
+    });
+
+    it('uses the hints of the database of the tab for PostgreSQL', () => {
+      useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+      renderDetail();
       act(() =>
-        useDbTreeStore.setState({
-          trees: {
-            'mock-pg-local': {
-              status: 'ready',
-              provider: 'postgres',
-              nodes: [],
-              tableNames: ['not-for-pg'],
-              databases,
-              dbs: Object.fromEntries(
-                Object.entries(dbs).map(([name, tableNames]) => [name, { status: 'ready', schemas: [], tableNames }])
-              ),
-            },
+        useSqlHintStore.setState({
+          hints: {
+            'mock-pg-local|postgres': { status: 'ready', meta: meta('users') as never },
+            'mock-pg-local|sales': { status: 'ready', meta: meta('invoices') as never },
           },
         })
       );
-
-    it('lists the tables of the login database of the PostgreSQL tree, not the SQLite list', () => {
-      renderDetail('mock-pg-local');
-      expect(schemaOf()).toBeUndefined();
-
-      pgTree({ postgres: ['users', 'orders'], sales: ['invoices'] });
-
-      expect(schemaOf()).toEqual({ users: [], orders: [] });
+      expect(editorProps().schema).toMatchObject({ main: { children: { invoices: {} } } });
     });
 
-    it('lists the tables of the database of the tab for PostgreSQL', () => {
-      useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+    it('has no schema without a profile and does not request metadata', () => {
       renderDetail();
-      pgTree({ postgres: ['users'], sales: ['invoices'] });
-      expect(schemaOf()).toEqual({ invoices: [] });
+      expect(editorProps().schema).toBeUndefined();
+      expect(ensureHints).not.toHaveBeenCalled();
     });
 
-    it('is empty for a PostgreSQL database that is not open yet', () => {
-      useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'hr');
-      renderDetail();
-      pgTree({ postgres: ['users'] }, ['hr', 'postgres']);
-      expect(schemaOf()).toBeUndefined();
+    it('does not use the hints of a loading or failed entry', () => {
+      addSqlite(true);
+      renderDetail('sqlite-1');
+      act(() => useSqlHintStore.setState({ hints: { 'sqlite-1|': { status: 'loading', meta: null } } }));
+      expect(editorProps().schema).toBeUndefined();
+      act(() => useSqlHintStore.setState({ hints: { 'sqlite-1|': { status: 'error', meta: null } } }));
+      expect(editorProps().schema).toBeUndefined();
     });
 
-    it('has no schema without a profile', () => {
-      renderDetail();
-      expect(schemaOf()).toBeUndefined();
+    it('ignores a tree that is not ready', () => {
+      addSqlite(true);
+      renderDetail('sqlite-1');
+      act(() =>
+        useDbTreeStore.setState({
+          trees: { 'sqlite-1': { status: 'loading', provider: 'sqlite', nodes: [], databases: [], dbs: {} } },
+        })
+      );
+      expect(ensureHints).not.toHaveBeenCalled();
     });
   });
 
@@ -365,9 +401,8 @@ describe('SqlTabDetail', () => {
             status: 'ready',
             provider: 'postgres',
             nodes: [],
-            tableNames: [],
             databases,
-            dbs: Object.fromEntries(dbs.map(name => [name, { status: 'ready', schemas: [], tableNames: [] }])),
+            dbs: Object.fromEntries(dbs.map(name => [name, { status: 'ready', schemas: [] }])),
           },
         },
       });
@@ -850,7 +885,7 @@ describe('SqlTabDetail', () => {
       });
     const seedTree = (provider: 'mongodb' | 'redis', databases: string[]) =>
       useDbTreeStore.setState({
-        trees: { nosql: { status: 'ready', provider, nodes: [], tableNames: [], databases, dbs: {} } },
+        trees: { nosql: { status: 'ready', provider, nodes: [], databases, dbs: {} } },
       });
     const pickers = () => screen.getAllByRole('button').filter(b => b.getAttribute('aria-haspopup') === 'listbox');
 
@@ -917,6 +952,357 @@ describe('SqlTabDetail', () => {
     it('gives the result panel no provider before a profile is chosen', () => {
       renderDetail();
       expect((result.props as { provider?: string | null }).provider ?? null).toBeNull();
+    });
+  });
+  describe('editor hints', () => {
+    const realInvalidate = useSqlHintStore.getState().invalidateHints;
+    const realOpen = useDbTreeStore.getState().openDatabase;
+    const invalidateHints = vi.fn();
+    const openDatabase = vi.fn();
+    const completionOf = (doc: string) =>
+      (editor.props as { completionSource: CompletionSource }).completionSource(
+        new CompletionContext(EditorState.create({ doc }), doc.length, true)
+      ) as CompletionResult | null;
+    const labels = (doc: string) => (completionOf(doc)?.options ?? []).map(o => o.label);
+    const seedTree = (id: string, provider: 'sqlite' | 'postgres', dbs: Record<string, 'loading' | 'ready'> = {}) =>
+      act(() =>
+        useDbTreeStore.setState({
+          trees: {
+            [id]: {
+              status: 'ready',
+              provider,
+              nodes: [],
+              databases: ['postgres', 'sales'],
+              dbs: Object.fromEntries(Object.entries(dbs).map(([name, status]) => [name, { status, schemas: [] }])),
+            },
+          },
+        })
+      );
+
+    beforeEach(() => {
+      invalidateHints.mockReset();
+      openDatabase.mockReset().mockResolvedValue(undefined);
+      useSqlHintStore.setState({ invalidateHints });
+      useDbTreeStore.setState({ openDatabase });
+    });
+
+    afterEach(() => {
+      useSqlHintStore.setState({ invalidateHints: realInvalidate });
+      useDbTreeStore.setState({ openDatabase: realOpen });
+    });
+
+    it('requests the hints of a connected SQLite profile once its tree is ready', () => {
+      addSqlite(true);
+      renderDetail('sqlite-1');
+      expect(ensureHints).not.toHaveBeenCalled();
+
+      seedTree('sqlite-1', 'sqlite');
+
+      expect(ensureHints).toHaveBeenCalledTimes(1);
+      expect(ensureHints).toHaveBeenCalledWith('sqlite-1', 'sqlite', null);
+      expect(openDatabase).not.toHaveBeenCalled();
+    });
+
+    it('does not request hints or open a database for a profile that is not connected', () => {
+      addSqlite(false);
+      renderDetail('sqlite-1');
+      seedTree('sqlite-1', 'sqlite');
+      expect(ensureHints).not.toHaveBeenCalled();
+      expect(openDatabase).not.toHaveBeenCalled();
+    });
+
+    it('does not request hints again once an entry exists', () => {
+      addSqlite(true);
+      act(() => useSqlHintStore.setState({ hints: { 'sqlite-1|': { status: 'error', meta: null } } }));
+      renderDetail('sqlite-1');
+      seedTree('sqlite-1', 'sqlite');
+      expect(ensureHints).not.toHaveBeenCalled();
+    });
+
+    it('requests the hints of the database of the tab when it is ready', () => {
+      useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      renderDetail();
+      seedTree('mock-pg-local', 'postgres', { sales: 'ready' });
+      expect(ensureHints).toHaveBeenCalledWith('mock-pg-local', 'postgres', 'sales');
+      expect(openDatabase).not.toHaveBeenCalled();
+    });
+
+    it('waits while the database is loading', () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      renderDetail('mock-pg-local');
+      seedTree('mock-pg-local', 'postgres', { postgres: 'loading' });
+      expect(ensureHints).not.toHaveBeenCalled();
+      expect(openDatabase).not.toHaveBeenCalled();
+    });
+
+    it('opens its closed database exactly once, and not again after a failed open or a tree reload', () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      renderDetail('mock-pg-local');
+
+      seedTree('mock-pg-local', 'postgres');
+      expect(openDatabase).toHaveBeenCalledTimes(1);
+      expect(openDatabase).toHaveBeenCalledWith('mock-pg-local', 'postgres');
+
+      // The open failed (database stays closed) and the tree is refreshed: no retry.
+      act(() =>
+        useDbTreeStore.setState({
+          trees: {
+            'mock-pg-local': { status: 'loading', provider: 'postgres', nodes: [], databases: [], dbs: {} },
+          },
+        })
+      );
+      seedTree('mock-pg-local', 'postgres');
+      expect(openDatabase).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not reopen a database the user closed on the tree', () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      renderDetail('mock-pg-local');
+      seedTree('mock-pg-local', 'postgres', { postgres: 'ready' });
+      expect(ensureHints).toHaveBeenCalledTimes(1);
+
+      seedTree('mock-pg-local', 'postgres');
+
+      expect(openDatabase).not.toHaveBeenCalled();
+    });
+
+    it('opens the database again after disconnecting and reconnecting', () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      renderDetail('mock-pg-local');
+      seedTree('mock-pg-local', 'postgres');
+      expect(openDatabase).toHaveBeenCalledTimes(1);
+
+      act(() => useDbProfileStore.getState().setConnected('mock-pg-local', false));
+      act(() => useDbProfileStore.getState().setConnected('mock-pg-local', true));
+
+      expect(openDatabase).toHaveBeenCalledTimes(2);
+    });
+
+    it('does nothing without a profile', () => {
+      renderDetail();
+      expect(ensureHints).not.toHaveBeenCalled();
+      expect(openDatabase).not.toHaveBeenCalled();
+    });
+
+    describe('after a run', () => {
+      const run = async (profile: string, sql: string, over: Record<string, unknown> = {}) => {
+        callIPCMock.mockResolvedValue({ statements: [statement({ sql, ...over })] } as never);
+        renderDetail(profile);
+        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+        await waitFor(() => expect((result.props as { statements: unknown[] }).statements).toHaveLength(1));
+      };
+
+      beforeEach(() => addSqlite(true));
+
+      it.each([['CREATE TABLE t2 (a int)'], ['  -- note\n drop table t2']])(
+        'invalidates the hints of the database after a schema change: %s',
+        async sql => {
+          await run('sqlite-1', sql);
+          expect(invalidateHints).toHaveBeenCalledTimes(1);
+          expect(invalidateHints).toHaveBeenCalledWith('sqlite-1', null);
+        }
+      );
+
+      it('keeps the hints after a statement that does not change the schema', async () => {
+        await run('sqlite-1', 'select 1');
+        expect(invalidateHints).not.toHaveBeenCalled();
+      });
+
+      it('keeps the hints when the schema change failed', async () => {
+        await run('sqlite-1', 'create table t2 (a int)', { error: 'boom' });
+        expect(invalidateHints).not.toHaveBeenCalled();
+      });
+
+      it('does not invalidate when the profile no longer exists after the run', async () => {
+        callIPCMock.mockImplementation((async () => {
+          useDbProfileStore.setState({ dbProfiles: {} });
+          return { statements: [statement({ sql: 'create table t (a int)' })] };
+        }) as never);
+        renderDetail('sqlite-1');
+        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+        await waitFor(() => expect((result.props as { statements: unknown[] }).statements).toHaveLength(1));
+        expect(invalidateHints).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('MongoDB', () => {
+      const meta = { schemas: [{ name: 'app', tables: [{ name: 'users', view: false, columns: [] }] }], commands: [] };
+      const setup = (hint?: unknown) => {
+        useDbProfileStore.setState({
+          dbProfiles: toProfileMap(
+            pgProfile('nosql', {
+              provider: 'mongodb',
+              name: 'Mongo',
+              isConnected: true,
+              config: { host: 'h', port: 1 },
+            })
+          ),
+        });
+        if (hint) useSqlHintStore.setState({ hints: { 'nosql|admin': { status: 'ready', meta: hint as never } } });
+        renderDetail('nosql');
+      };
+
+      it('uses the mongodb mode with collections from the hints', () => {
+        setup(meta);
+        expect((editor.props as { mode: string }).mode).toBe('mongodb');
+        expect((editor.props as { schema: unknown }).schema).toBeUndefined();
+        expect(labels('db.')).toContain('users');
+      });
+
+      it('suggests no collection until the hints are loaded', () => {
+        setup();
+        expect(labels('db.')).not.toContain('users');
+        expect(labels('db.')).toContain('getCollection');
+      });
+    });
+
+    describe('Redis', () => {
+      const setup = (hint?: unknown) => {
+        useDbProfileStore.setState({
+          dbProfiles: toProfileMap(
+            pgProfile('nosql', { provider: 'redis', name: 'Redis', isConnected: true, config: { host: 'h', port: 1 } })
+          ),
+        });
+        if (hint) useSqlHintStore.setState({ hints: { 'nosql|': { status: 'ready', meta: hint as never } } });
+        renderDetail('nosql');
+      };
+
+      it('uses the redis mode with the fixed command list until the server list is loaded', () => {
+        setup();
+        expect((editor.props as { mode: string }).mode).toBe('redis');
+        expect(labels('HS')).toContain('HSET');
+      });
+
+      it('uses the commands the server returned', () => {
+        setup({ schemas: [], commands: [{ name: 'FOO', syntax: 'FOO key', summary: 's', group: 'g' }] });
+        expect(labels('F')).toEqual(['FOO']);
+      });
+    });
+  });
+  describe('auto open after a failed open (B1, RG-F12-06)', () => {
+    const realOpen = useDbTreeStore.getState().openDatabase;
+    const pickers = () => screen.getAllByRole('button').filter(b => b.getAttribute('aria-haspopup') === 'listbox');
+    const seedTree = (dbs: Record<string, 'loading' | 'ready'>) =>
+      act(() =>
+        useDbTreeStore.setState({
+          trees: {
+            'mock-pg-local': {
+              status: 'ready',
+              provider: 'postgres',
+              nodes: [],
+              databases: ['postgres', 'sales'],
+              dbs: Object.fromEntries(Object.entries(dbs).map(([name, status]) => [name, { status, schemas: [] }])),
+            },
+          },
+        })
+      );
+    const opens = (database: string) =>
+      callIPCMock.mock.calls.filter(
+        ([binding, args]) => binding === OpenDatabase && (args as { database?: string }[])[0]?.database === database
+      );
+
+    afterEach(() => useDbTreeStore.setState({ openDatabase: realOpen }));
+
+    it('opens a database picked in the combobox once even when the open fails (no second call, no second toast)', async () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      callIPCMock.mockImplementation((async (binding: unknown) => (binding === OpenDatabase ? null : true)) as never);
+      seedTree({ postgres: 'ready' });
+      renderDetail('mock-pg-local');
+      await flush();
+      const user = userEvent.setup();
+
+      await user.click(pickers()[1]);
+      await user.click(await screen.findByRole('option', { name: 'sales', hidden: true }));
+
+      await waitFor(() => expect(opens('sales')).toHaveLength(1));
+      await waitFor(() => expect(useDbTreeStore.getState().trees['mock-pg-local']?.dbs.sales).toBeUndefined());
+      await flush();
+      expect(useSqlTabStore.getState().tabList[tabId()].database).toBe('sales');
+      expect(opens('sales')).toHaveLength(1);
+      expect(opens('postgres')).toHaveLength(0);
+    });
+
+    it('does not open a database that went from loading to closed without ever being ready', async () => {
+      const openDatabase = vi.fn().mockResolvedValue(true);
+      useDbTreeStore.setState({ openDatabase });
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      renderDetail('mock-pg-local');
+      seedTree({ postgres: 'loading' });
+
+      seedTree({});
+
+      expect(openDatabase).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('result paging does not invalidate the hints again (F12 T1)', () => {
+    it('keeps one invalidation after a DDL run when more rows are loaded', async () => {
+      const realInvalidate = useSqlHintStore.getState().invalidateHints;
+      const invalidateHints = vi.fn();
+      useSqlHintStore.setState({ invalidateHints });
+      addSqlite(true);
+      const statements = [
+        statement({ index: 0, sql: 'create table t2 (a int)', columns: [], rows: [], kind: 'ddl' }),
+        statement({ index: 1, sql: 'select a from t2', cursorId: 7, done: false }),
+      ];
+      callIPCMock.mockResolvedValue({ statements } as never);
+      renderDetail('sqlite-1');
+      await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+      await waitFor(() => expect((result.props as { statements: unknown[] }).statements).toHaveLength(2));
+      expect(invalidateHints).toHaveBeenCalledTimes(1);
+      const before = (result.props as { statements: unknown[] }).statements;
+
+      callIPCMock.mockResolvedValue({ rows: [['2']], done: true } as never);
+      await act(async () => (result.props as { onLoadMore: () => void }).onLoadMore());
+
+      expect(callIPCMock.mock.calls.some(c => c[0] === FetchRows)).toBe(true);
+      expect((result.props as { statements: unknown[] }).statements).not.toBe(before);
+      expect(invalidateHints).toHaveBeenCalledTimes(1);
+      useSqlHintStore.setState({ invalidateHints: realInvalidate });
+    });
+  });
+
+  describe('database the user closed on the tree (RG-F12-04)', () => {
+    it('stays closed after closeDatabase and a tree refresh: OpenDatabase is not called again', async () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+      useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'demo');
+      callIPCMock.mockImplementation((async (binding: unknown) => {
+        if (binding === ListDatabases) return { databases: ['demo', 'postgres'] };
+        if (binding === GetSchemaTree) return { schemas: [] };
+        return true;
+      }) as never);
+      const opened = () =>
+        callIPCMock.mock.calls.filter(
+          ([binding, args]) => binding === OpenDatabase && (args as { database?: string }[])[0]?.database === 'demo'
+        );
+      act(() =>
+        useDbTreeStore.setState({
+          trees: {
+            'mock-pg-local': {
+              status: 'ready',
+              provider: 'postgres',
+              nodes: [],
+              databases: ['demo', 'postgres'],
+              dbs: { demo: { status: 'ready', schemas: [] } },
+            },
+          },
+        })
+      );
+      renderDetail();
+      await flush();
+      expect(opened()).toHaveLength(0);
+
+      await act(async () => {
+        expect(await useDbTreeStore.getState().closeDatabase('mock-pg-local', 'demo')).toBe(true);
+      });
+      expect(useDbTreeStore.getState().trees['mock-pg-local']?.dbs.demo).toBeUndefined();
+      await act(async () => {
+        await useDbTreeStore.getState().refreshProfile('mock-pg-local');
+      });
+
+      expect(useDbTreeStore.getState().trees['mock-pg-local']?.dbs.demo).toBeUndefined();
+      expect(opened()).toHaveLength(0);
     });
   });
 });

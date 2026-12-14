@@ -12,7 +12,8 @@ use super::actor::{Session, bad_reply, drive};
 use crate::context::CancelSignal;
 use crate::drivers::common::cancelled;
 use crate::protocol::{
-    DbError, DbResult, ListDatabasesResult, SQL_ERROR, SchemaNode, SchemaTreeResult,
+    DbError, DbResult, ListDatabasesResult, MetaSchema, MetaTable, SQL_ERROR, SchemaMetadataResult,
+    SchemaNode, SchemaTreeResult,
 };
 use futures_util::StreamExt;
 use mongodb::Client;
@@ -91,6 +92,39 @@ pub async fn schema_tree(session: &Session, cancel: &CancelSignal) -> DbResult<S
     node.views.sort_unstable();
     Ok(SchemaTreeResult {
         schemas: vec![node],
+    })
+}
+
+/// Metadata của database của connection: một schema tên = database, mỗi collection/view là một
+/// "table" không có cột và khoá ngoại; database trống thì `schemas` rỗng.
+pub async fn schema_metadata(
+    session: &Session,
+    cancel: &CancelSignal,
+) -> DbResult<SchemaMetadataResult> {
+    let SchemaTreeResult { schemas } = schema_tree(session, cancel).await?;
+    let mut tables: Vec<MetaTable> = Vec::new();
+    for node in schemas {
+        for (names, view) in [(node.tables, false), (node.views, true)] {
+            tables.extend(names.into_iter().map(|name| MetaTable {
+                name,
+                view,
+                columns: Vec::new(),
+                foreign_keys: Vec::new(),
+            }));
+        }
+    }
+    tables.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    let schemas = if tables.is_empty() {
+        Vec::new()
+    } else {
+        vec![MetaSchema {
+            name: session.db.clone(),
+            tables,
+        }]
+    };
+    Ok(SchemaMetadataResult {
+        schemas,
+        commands: None,
     })
 }
 

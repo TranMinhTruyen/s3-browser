@@ -1,5 +1,6 @@
 import {
   FetchRows,
+  GetSchemaMetadata,
   GetSchemaTree,
   GetTableInfo,
   ListDatabases,
@@ -18,7 +19,7 @@ import {
   fetchTableRows,
   isNodeOf,
   listDatabases,
-  listTableNames,
+  loadSchemaMetadata,
   loadSchemas,
   loadTableInfo,
   type NodeMeta,
@@ -29,6 +30,7 @@ import {
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn(), showOutputMessages: vi.fn() }));
 vi.mock('@wailsio/runtime', () => ({ JSONStream: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
+  GetSchemaMetadata: vi.fn(),
   GetSchemaTree: vi.fn(),
   GetTableInfo: vi.fn(),
   ListDatabases: vi.fn(),
@@ -313,18 +315,28 @@ describe('buildTreeNodes', () => {
   });
 });
 
-describe('listTableNames', () => {
-  it('lists the tables and views once each, across schemas', () => {
-    expect(listTableNames([schema as never, { name: 'x', tables: ['c'], views: [] } as never])).toEqual([
-      'a',
-      'b',
-      'v',
-      'c',
-    ]);
+describe('loadSchemaMetadata', () => {
+  const meta = { schemas: [], commands: [] };
+
+  it('omits database and schema when both are null, and passes signal and showMessage', async () => {
+    callIPCMock.mockResolvedValue(meta as never);
+    expect(await loadSchemaMetadata('p1', null, null, signal, false)).toBe(meta);
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaMetadata, [{ profileId: 'p1' }], { signal, showMessage: false });
   });
 
-  it('copes with missing lists', () => {
-    expect(listTableNames([{ name: 'x' } as never])).toEqual([]);
+  it('sends the database and the schema when given', async () => {
+    callIPCMock.mockResolvedValue(meta as never);
+    await loadSchemaMetadata('p1', 'sales', 'public', signal, true);
+    expect(callIPCMock).toHaveBeenCalledWith(
+      GetSchemaMetadata,
+      [{ profileId: 'p1', database: 'sales', schema: 'public' }],
+      { signal, showMessage: true }
+    );
+  });
+
+  it('returns null when the call failed', async () => {
+    callIPCMock.mockResolvedValue(null);
+    expect(await loadSchemaMetadata('p1', null, null, signal, false)).toBeNull();
   });
 });
 

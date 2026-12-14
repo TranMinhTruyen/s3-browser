@@ -86,3 +86,19 @@ fn commands_not_gated_by_driver_are_supported_by_every_driver() {
     let (tx, _rx) = oneshot::channel();
     assert_eq!(allowed(&Cmd::Close(tx)), ALL);
 }
+
+#[test]
+fn schema_metadata_is_supported_by_all_seven_drivers() {
+    let p: crate::protocol::SchemaMetadataParams =
+        serde_json::from_value(json!({"connId": 1})).unwrap();
+    assert_eq!(allowed(&Cmd::SchemaMetadata(job(p))), ALL);
+}
+
+#[test]
+fn schema_metadata_gate_rejects_unknown_driver_and_closed_connection() {
+    let p: crate::protocol::SchemaMetadataParams =
+        serde_json::from_value(json!({"connId": 1})).unwrap();
+    let cmd = Cmd::SchemaMetadata(job(p));
+    assert!(!cmd.supported_by(Some("oracle")));
+    assert!(!cmd.supported_by(None));
+}

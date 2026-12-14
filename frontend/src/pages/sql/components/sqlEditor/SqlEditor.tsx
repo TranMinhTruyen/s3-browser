@@ -1,5 +1,6 @@
-import { acceptCompletion, autocompletion } from '@codemirror/autocomplete';
+import { acceptCompletion, autocompletion, type CompletionSource } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, redo } from '@codemirror/commands';
+import { javascriptLanguage } from '@codemirror/lang-javascript';
 import { MariaSQL, MSSQL, MySQL, PostgreSQL, SQLite, type SQLNamespace, StandardSQL, sql } from '@codemirror/lang-sql';
 import { bracketMatching, indentOnInput } from '@codemirror/language';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
@@ -7,6 +8,8 @@ import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, to
 import { memo, type RefObject, useEffect, useMemo, useRef } from 'react';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
 import { sqlEditorTheme } from '@/pages/sql/components/sqlEditor/sqlEditorTheme';
+
+export type EditorMode = 'sql' | 'mongodb' | 'redis';
 
 export type SqlDialect = 'postgresql' | 'sqlite' | 'mysql' | 'mariadb' | 'mssql' | null;
 
@@ -17,8 +20,14 @@ type SqlEditorProps = {
   initialDoc?: string;
   /** Phương ngữ SQL dùng để tô sáng; null nghĩa là SQL chuẩn. */
   dialect: SqlDialect;
-  /** Các bảng và cột được gợi ý tự động; undefined nghĩa là chỉ gợi ý từ khóa. */
+  /** `sql`: SQL theo `dialect`; `mongodb`: mongosh (JavaScript); `redis`: chữ thường, chỉ gợi ý lệnh. */
+  mode?: EditorMode;
+  /** Các schema, bảng và cột được gợi ý tự động (`sql`); undefined nghĩa là chỉ gợi ý từ khóa. */
   schema?: SQLNamespace;
+  /** Schema mặc định của dialect: bảng trong schema này gợi ý không cần tiền tố. */
+  defaultSchema?: string;
+  /** Nguồn gợi ý của `mongodb` và `redis`. */
+  completionSource?: CompletionSource;
   onFormat?: () => void;
   onFind?: () => void;
   onExecute?: () => void;
@@ -27,15 +36,25 @@ type SqlEditorProps = {
 };
 
 const DIALECTS = { postgresql: PostgreSQL, sqlite: SQLite, mysql: MySQL, mariadb: MariaSQL, mssql: MSSQL };
-const getLanguage = (dialect: SqlDialect, schema?: SQLNamespace) =>
-  sql({ dialect: dialect ? DIALECTS[dialect] : StandardSQL, schema });
+
+type LanguageOptions = Pick<SqlEditorProps, 'mode' | 'dialect' | 'schema' | 'defaultSchema' | 'completionSource'>;
+
+const getLanguage = ({ mode, dialect, schema, defaultSchema, completionSource }: LanguageOptions) => {
+  // Không gọi `javascript()`: nó thêm gợi ý keyword/snippet JS mà shell không chạy được.
+  if (mode === 'mongodb') return [javascriptLanguage, javascriptLanguage.data.of({ autocomplete: completionSource })];
+  if (mode === 'redis') return EditorState.languageData.of(() => [{ autocomplete: completionSource }]);
+  return sql({ dialect: dialect ? DIALECTS[dialect] : StandardSQL, schema, defaultSchema });
+};
 
 /** Trình soạn thảo SQL (CodeMirror 6). View chỉ tạo một lần; đổi phương ngữ/schema chỉ cấu hình lại ngôn ngữ. */
 function SqlEditor({
   viewRef,
   initialDoc = '',
   dialect,
+  mode = 'sql',
   schema,
+  defaultSchema,
+  completionSource,
   onFormat,
   onFind,
   onExecute,
@@ -45,7 +64,7 @@ function SqlEditor({
   const languageRef = useRef(new Compartment());
   // Các callback mới nhất để keymap sử dụng, nhờ đó không cần tạo lại view.
   const handlersRef = useRef({ onFormat, onFind, onExecute, onDocChange });
-  const languageOptionsRef = useRef({ dialect, schema });
+  const languageOptionsRef = useRef<LanguageOptions>({ mode, dialect, schema, defaultSchema, completionSource });
 
   useEffect(() => {
     handlersRef.current = { onFormat, onFind, onExecute, onDocChange };
@@ -67,7 +86,7 @@ function SqlEditor({
           highlightActiveLine(),
           bracketMatching(),
           indentOnInput(),
-          languageRef.current.of(getLanguage(languageOptionsRef.current.dialect, languageOptionsRef.current.schema)),
+          languageRef.current.of(getLanguage(languageOptionsRef.current)),
           // preventDefault ngăn WebView tự xử lý các phím này (tìm kiếm, thanh địa chỉ...).
           Prec.highest(
             keymap.of([
@@ -106,10 +125,18 @@ function SqlEditor({
   useEffect(() => {
     const prev = languageOptionsRef.current;
     // Khi mount, view đã được tạo với các giá trị này.
-    if (prev.dialect === dialect && prev.schema === schema) return;
-    languageOptionsRef.current = { dialect, schema };
-    viewRef.current?.dispatch({ effects: languageRef.current.reconfigure(getLanguage(dialect, schema)) });
-  }, [dialect, schema, viewRef]);
+    if (
+      prev.mode === mode &&
+      prev.dialect === dialect &&
+      prev.schema === schema &&
+      prev.defaultSchema === defaultSchema &&
+      prev.completionSource === completionSource
+    )
+      return;
+    const next = { mode, dialect, schema, defaultSchema, completionSource };
+    languageOptionsRef.current = next;
+    viewRef.current?.dispatch({ effects: languageRef.current.reconfigure(getLanguage(next)) });
+  }, [mode, dialect, schema, defaultSchema, completionSource, viewRef]);
 
   // CodeMirror lưu đệm chiều cao dòng và độ rộng ký tự: đo lại khi cỡ phông gốc thay đổi.
   const scale = useUiScale();
