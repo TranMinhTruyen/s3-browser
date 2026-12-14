@@ -26,9 +26,7 @@ export type BsonType =
   | 'DBPointer';
 
 export type MongoEditError =
-  | { kind: 'value'; value: string; type: BsonType }
-  | { kind: 'name' }
-  | { kind: 'exists'; name: string };
+  { kind: 'value'; value: string; type: BsonType } | { kind: 'name' } | { kind: 'exists'; name: string };
 
 type Summary = { document: (count: number) => string; array: (count: number) => string };
 

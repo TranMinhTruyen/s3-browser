@@ -20,8 +20,7 @@ type BucketDetailDrawerProps = {
 
 // `key` là bucket mà state thuộc về; state mang key khác được xem như đang tải.
 type DetailState =
-  | { key: string; status: 'loading' | 'error' }
-  | { key: string; status: 'done'; detail: BucketDetailOutput };
+  { key: string; status: 'loading' | 'error' } | { key: string; status: 'done'; detail: BucketDetailOutput };
 
 const OBJECT_LOCK_ENABLED = 'Enabled';
 
