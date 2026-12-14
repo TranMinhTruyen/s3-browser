@@ -5,7 +5,7 @@
 ## Chọn Go hay Rust cho chức năng mới
 
 - Trước khi làm một chức năng mới bằng Go, đánh giá chức năng đó có tốn nhiều tài nguyên không: xử lý hoặc giữ dữ liệu lớn trong RAM (hàng nghìn dòng/object trở lên, file lớn), tính toán nặng CPU (parse, chuyển đổi, nén, mã hoá, so sánh dữ liệu lớn), hoặc chạy lâu/song song nhiều.
-- Nếu có thì để **Rust làm** (thêm `method` trong `s3b_db.dll`, theo phân lớp và hợp đồng FFI ở `rust.md`). Go chỉ là cầu nối: nhận input từ WebView, kiểm input, gửi request sang Rust, rồi chuyển nguyên kết quả Rust đã xử lý về WebView để hiển thị (như `modules/db`), không xử lý lại dữ liệu.
+- Nếu có thì để **Rust làm** (thêm `method` trong DLL phù hợp, theo phân lớp và hợp đồng FFI ở `rust.md`). Go chỉ là cầu nối: nhận input từ WebView, kiểm input, gửi request sang Rust, rồi chuyển nguyên kết quả Rust đã xử lý về WebView để hiển thị (như `modules/db`), không xử lý lại dữ liệu.
 - Chức năng nhẹ (CRUD cấu hình, profile, setting, gọi API trả ít dữ liệu) vẫn viết bằng Go.
 - `planner` ghi rõ ở plan chức năng nào làm bằng Rust, chức năng nào bằng Go, kèm lý do. Không chắc thì hỏi người dùng theo luật 3 ở mục 4 của `CLAUDE.md`.
 

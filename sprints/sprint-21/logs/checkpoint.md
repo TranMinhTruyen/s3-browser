@@ -1,12 +1,12 @@
 # Checkpoint sprint-21
 - Cập nhật: 2026-12-14
 - Giai đoạn: B4
-- Branch đang làm: SP-21/mongo_shell_syntax (PR #72 mở, f34ce21, CI xanh, chưa merge)
+- Branch đang làm: SP-21/mongo_shell_syntax (PR #72 mở, 4b17f23 đã push, mô tả PR đã cập nhật, chờ CI rồi người dùng merge)
 - Bước hiện tại: 2026-12-14 verify + review bù (Q73=A): verifier 005 ĐẠT (s3b-check rust PASS, VF-MSS-01..04 ĐẠT); code-reviewer 006 vòng 1 CHƯA ĐẠT (chặn B1-B5); rust-native 007 XONG (B1-B6, chỉ shell.rs, API cho Go không đổi); rust-tester 008 XONG (B1-B6 + RG 4/4 PASS); planner đã bổ sung luật B1-B6 vào plan; verifier 009 ĐẠT (s3b-check rust PASS, VF-MSS-01..04 ĐẠT; mốc rust sửa=00bb2d6ae4f8 so với f34ce21); code-reviewer 010 vòng 2 ĐẠT (B1-B6 đã sửa đúng, không phát hiện mới); Q75=B đã duyệt: git-flow commit + push #72 (code Rust + sprints/sprint-21/) (snapshot review-1.diff, so origin/SP-21/release...HEAD). [trước đó: 2026-12-10 #71 merged (7d4f6fd) và #70 chore merged (0d5edb1); đã tách branch 6 SP-21/mongo_shell_syntax (git-flow, 7d4f6fd); planner đã đối chiếu plan (SẴN SÀNG), viết verify/mongo_shell_syntax/; Q70=A đã duyệt; 5d rust-native N8+N20 XONG (log 001); 5e rust-tester XONG (log 002) có 1 lỗi cho rust-native (Call::want shell.rs:676 nhận nhầm object thẻ EJSON); rust-native 003 XONG (sửa want, đổi tên Parser::expect->eat); rust-tester 004 PASS (RG 4/4); bước 9 verifier: gọi bị người dùng ngắt (chưa chạy, chưa có log 005); chờ chỉ thị. Cho reviewer: 001 quyết định ngoài plan (bỏ chú thích // và /* */ giữa lệnh kể cả JSON; ISODate("YYYY-MM-DD")=00:00 UTC; ObjectId()/ISODate() không đối số sinh giá trị mới; lỗi đối số báo tại dấu `(`; method lạ sau find() báo danh sách hỗ trợ). Mở (thấp) từ branch 5: review 007 Q1 comment Paths sql_file_output.go:30, T1 thêm case a.js RG-F10-03; ghi báo cáo. Tooltip openFile vẫn 'Open SQL file' (ngoài phạm vi R5, hỏi nếu muốn đổi)]
 - Mở (thấp): Q10, Q11 trong 030 (không chặn)
 - Mở (thấp): spec Playwright VF-MRC-14..21 chỉ chạy 1 cỡ, plan ghi 3 cỡ; scenario.md bảng trạng thái lệch (Q25)
 - Mở (thấp): đường nhập Mongo (command.rs, tab SQL) đổi -7 thành Int64 -> làm ở branch mongo_shell_syntax (Q47)
-- Bước tiếp theo: rust-native 007 -> rust-tester 008 -> planner bổ sung luật B1, B3 vào plan N8 -> verifier 009 -> code-reviewer vòng 2 (010, review-2.diff) -> git-flow commit + push #72 (hỏi người dùng trước) -> planner đối chiếu plan/sql_editor_hints.md (Q74=A, chỉ ghi sprints/) -> người dùng duyệt plan và merge #72 -> tách branch 7
+- Bước tiếp theo: CI #72 xanh -> người dùng merge #72 và dọn cây (.claude, CLAUDE.md, docs/conventions, sprints/_template, sprints/README.md) -> git-flow tách SP-21/sql_editor_hints từ origin/SP-21/release -> N9 (rust-native). Plan branch 7 SẴN SÀNG, đã duyệt (Q78), đã áp Q77.
 - Câu hỏi đang chờ: không
 - Báo người dùng: docs/conventions/frontend.md mục rem nên thêm ngoại lệ px cho padding bù đúng một viền px (review 038)
 - 2026-12-10 Q66: R12 ActionIcon trong ô lệch 0.5px (viền dưới) -> người dùng xác nhận đúng chỗ lệch, đi tiếp
@@ -21,6 +21,10 @@
 - Việc chuyển sprint sau (sprint-22): nút Import profile (FileUp) ở SqlHeaderButtonGroup và Export trong menu chuột phải profile SQL.
 
 ## Quyết định đã chốt
+- 2026-12-14 Q80: người dùng giao session chính sửa frontend/e2e/sql.spec.ts trực tiếp (không mở quyền e2e-writer). XONG: chọn loại DB qua combobox, đếm dòng theo nhãn loadedRows; 6/6 PASS, commit 4b17f23 trong #72. Việc e2e-writer sửa file này trong plan branch 7 coi như đã xong.
+- 2026-12-14 Q79=C: nâng Mantine ^9.9.1 (4 gói) và sửa helper test renderWithProviders (Popover hideDetached=false) trong #72; KHÔNG commit bun.lock. Local: vitest 4888 PASS với bộ phiên bản CI; Playwright sprint-21 trên app thật 30/31, VF-TDC-06 fail 1 lần, chạy lại 3/3 PASS.
+- 2026-12-14 Q77=C (khác đề xuất): gợi ý Mongo gồm cả method sau find() (sort, limit, skip, projection, batchSize) và hàm giá trị (ObjectId, ISODate, NumberLong...). Q78: DUYỆT plan branch 7, bắt đầu sau khi #72 merge; planner sửa plan theo Q77 trước.
+- 2026-12-14 Q76=B: sửa CI biome bằng cách ghim @biomejs/biome 2.6.11 và format lại 3 file, commit trong #72 (583e837); local biome/oxlint/tsc PASS, vitest 4888 PASS.
 - 2026-12-14 Q75=B: commit + push bản sửa B1-B6 lên #72, gồm 3 file Rust và sprints/sprint-21/**; không gồm .claude, CLAUDE.md, docs/conventions, sprints/_template, sprints/README.md, memory.
 - 2026-12-14 Q73=A: chạy verifier + code-reviewer bù cho PR #72 (thay phần bỏ qua của Q71), lỗi thì sửa trong #72. Q74=A: planner đối chiếu plan branch 7 và viết verify trước, chưa tách branch, chưa sửa code.
 - 2026-12-10 Q71=B (ngoại lệ do người dùng quyết): push ngay branch 6, BỎ QUA verifier và code-reviewer (chưa chạy). Q72=B: giữ nguyên commit local 8dbe4cf do người dùng tự tạo (lẫn memory/MEMORY.md và sprints/**), không reset; PR #72 kèm memory và sprint docs. Bước tiếp theo: chờ merge #72; verify/review bù sau nếu người dùng muốn.
@@ -68,10 +72,13 @@
 | SP-21/mongo_redis_connect | ĐÃ MERGE | N RT B GT F FT V R C P, R10 xong | - | 4/3 ĐẠT | verifier:029 ĐẠT | 2350d56 | #67 MERGED |
 | SP-21/sql_connect_modal | ĐÃ MERGE | B GT F FT V R C P | rust=e69de29bb2d1 go=4216548a7958 fe=8918f6f8c6ad | 1/3 ĐẠT | verifier:007, code-reviewer:008 | 053d298 | #68 merged |
 | SP-21/query_file_types | ĐÃ MERGE | B GT F FT V R C P | rust=e69de29bb2d1 go=3835f50d3a2c fe=4b4dd822bdba | 1/3 ĐẠT | code-reviewer:007, verifier:006 | 75b8c5f | #71 merged (7d4f6fd) |
-| SP-21/mongo_shell_syntax | ĐẠT, CHỜ COMMIT BẢN SỬA | N RT V R | - | 2/3 ĐẠT | code-reviewer:010, verifier:009 (review-2.diff) | f34ce21 + sửa chưa commit | #72 mở https://github.com/TranMinhTruyen/s3-browser/pull/72 |
+| SP-21/mongo_shell_syntax | ĐÃ PUSH, CHỜ MERGE | N RT V R C P | - | 2/3 ĐẠT | code-reviewer:010, verifier:009 (review-2.diff) | f34ce21, 1842da4, 583e837, e35d142, 4b17f23 | #72 mở https://github.com/TranMinhTruyen/s3-browser/pull/72 |
 | SP-21/table_data_commit | ĐÃ MERGE | N RT B GT F FT V R C P | (từ bc6ac67) rust=e69de29bb2d1 go=e69de29bb2d1 fe=e3c7abd59aa5 | 4 (Q65) ĐẠT | code-reviewer:038, verifier:037 | bc6ac67, 296600a, 6be0032 | #69 merged (39a5526) |
 
 ## Việc mở
+- frontend/e2e/sql.spec.ts:60 hỏng sẵn (spec sprint-20 bấm chữ "SQLite", loại DB nay là Select): ĐÃ SỬA ở 4b17f23 (Q80). Flaky: VF-TDC-06 cây không mở node postgres 1 lần trong 4 lần chạy, chưa rõ nguyên nhân.
+- CI #72 lần 2 (583e837): biome xanh, vitest 147 test FAIL vì CI cài @mantine/* 9.9.1 (máy 9.9.0); tái hiện được ở bản sao chỉ nâng Mantine. Popover 9.9.1 đặt visibility:hidden khi chưa định vị xong -> jsdom không thấy role=option. Chưa kiểm 9.9.1 trên app thật. Mô tả PR #72 đã cập nhật (người dùng đồng ý).
+- CI #72 (2026-12-14): `biome ci src` FAIL vì CI cài @biomejs/biome 2.6.11 (package.json `^2.6.10`, bun.lock bị gitignore), luật format mới báo mongoValue.ts, BucketDetailDrawer.tsx, ObjectDetailDrawer.tsx; 2.6.10 ở máy không lỗi. Không do code của branch. ĐÃ SỬA ở 583e837 (Q76).
 - Flaky (rust-tester 008): mssql abandoning_a_big_cursor_makes_the_next_command_fast (1,19 s) và mysql cancel_while_peeking...::mariadb (2,09 s) fail khi chạy toàn bộ, chạy riêng PASS.
 - Branch 6 review 006, low chưa sửa: C1 (`db.runCommand({})` báo lỗi thiếu dòng/cột, command.rs:179), P1 (insertMany 4,4 MB toàn số đạt đỉnh 491 MB RAM tạm; plan ước 2 lần).
 - Branch erd_view (R6): khi dùng @xyflow/react thì gỡ khỏi ignoreDependencies trong frontend/knip.json (Q64). bun.lock bị gitignore: máy khác cần bun install để có @mantine/dates.

@@ -6,13 +6,16 @@ Mỗi sprint là một thư mục `sprint-NN` (NN là số thứ tự 2 chữ s�
 sprints/
 ├── README.md
 ├── _template/
-│   └── requirement.md      mẫu viết yêu cầu, copy khi tạo sprint mới
+│   ├── requirement.md      mẫu viết yêu cầu, copy khi tạo sprint mới
+│   └── plan.md, plan-branch.md, checkpoint.md, progress.md, report.md   mẫu cho planner và orchestrator
 └── sprint-01/
     ├── requirement.md      (người dùng viết) một hoặc nhiều file .md yêu cầu
     ├── upload-folder.md    (tuỳ chọn) có thể tách mỗi tính năng một file
-    ├── investigation.md    (investigator sinh ra) file cần sửa, nơi gọi, test sẵn có — tìm bằng graphify
-    ├── plan.md             (planner sinh ra từ investigation.md) phân tích, câu hỏi, hợp đồng giữa các lớp, bảng branch, rủi ro
-    ├── plan/<slug>.md      (planner) task, test hồi quy, checklist của từng branch — agent chỉ đọc file branch mình
+    ├── investigation.md    (investigator sinh ra) file cần sửa, nơi gọi, test sẵn có — tìm bằng graphify; điều tra bổ sung ở investigation/bs-<n>.md
+    ├── plan.md             (planner sinh ra từ investigation.md) tóm tắt, câu hỏi, phần dùng chung, bảng branch, rủi ro
+    ├── plan/<slug>.md      (planner) hợp đồng giữa các lớp, task, test hồi quy, checklist của từng branch — agent chỉ đọc file branch mình
+    ├── plan/history.md     (planner) lịch sử thay đổi plan
+    ├── verify/<slug>/      (e2e-writer) kịch bản verify Playwright của từng branch, ảnh bằng chứng trong out/
     ├── logs/checkpoint.md  (orchestrator ghi) trạng thái hiện tại: bước đã đạt từng branch, bước tiếp theo, việc mở — để chạy lại hoặc làm nhiệm vụ con
     ├── logs/progress.md    (orchestrator ghi) nhật ký từng bước, chỉ để tra lịch sử
     ├── logs/<slug>/        (các agent ghi) log từng lần chạy: tiến độ, kết quả, lỗi; review-<n>.diff (snapshot cho review vòng sau)
@@ -30,7 +33,7 @@ sprints/
 
 ## Lưu ý
 
-- Investigator và planner đọc mọi file `.md` yêu cầu trong thư mục sprint, trừ `plan.md`, `plan/`, `logs/`, `report.md`, `investigation.md`, `testcases.md`; planner đọc thêm `investigation.md`.
+- Investigator và planner đọc mọi file `.md` yêu cầu trong thư mục sprint, trừ `plan.md`, `plan/`, `verify/`, `logs/`, `report.md`, `investigation.md`, `investigation/`, `testcases.md`; planner đọc thêm `investigation.md`.
 - Có thể sửa `requirement.md` rồi yêu cầu orchestrator lập lại plan.
 - Không đặt file cấu hình hay secret (access key, endpoint thật) trong thư mục sprint.
 - Môi trường test dùng chung (Docker Compose MinIO, LDAP, Floci, Keycloak, MinIO TLS) và danh sách profile/tài khoản test nằm ở `test-env/` (gốc repo), xem `test-env/README.txt` và `test-env/test-profiles.txt`. Sprint mới cần thêm môi trường thì bổ sung vào đó, không tạo bản riêng trong thư mục sprint.

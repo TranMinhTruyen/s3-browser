@@ -7,6 +7,16 @@
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000",
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "85"
   },
+  "disableClaudeAiConnectors": true,
+  "enabledPlugins": {
+    "marketing@synced": false,
+    "design@synced": false,
+    "unity@synced": false,
+    "ffmpeg-llm@synced": false,
+    "watch-video@synced": false,
+    "exe-news-motion-video@synced": false,
+    "spring-boot-best-practices@synced": false
+  },
   "permissions": {
     "allow": [
       "Bash(git status *)",
@@ -20,7 +30,6 @@
       "Bash(bunx oxlint *)",
       "Bash(bunx biome *)",
       "Bash(npx oxlint *)",
-      "Bash(npx biome *)",
       "WebFetch(domain:v3.wails.io)",
       "Bash(node_modules/.bin/tsc.exe *)",
       "Bash(node_modules/.bin/biome.exe *)",
@@ -58,6 +67,9 @@
       "Bash(graphify query *)",
       "Bash(graphify path *)",
       "Bash(graphify explain *)",
+      "Bash(graphify affected *)",
+      "Bash(graphify god-nodes *)",
+      "Bash(graphify update *)",
       "Bash(gh release list *)",
       "Bash(git fetch origin master)",
       "Bash(git fetch origin staging master)",

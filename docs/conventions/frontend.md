@@ -11,7 +11,7 @@ Alias: `@/` → `src`, `@components/`, `@common/`, `@wails/` → bindings.
 ## IPC
 
 - Mọi lời gọi backend đi qua `callIPC(binding, args, {scope, signal, showMessage, resolveAction, rejectAction})` trong `frontend/src/common/utils/ipcUtils.ts`.
-- `callIPC` trả về `body` hoặc `null`. Huỷ bằng `AbortController` signal.
+- `callIPC` trả về `body` hoặc `null`. Thao tác có thể huỷ thì truyền `signal` của `AbortController`.
 
 ## Store (zustand)
 

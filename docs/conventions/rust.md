@@ -1,10 +1,13 @@
-# Rust native (DB client)
+# Rust native (DB client, file `.sql`)
 
 > Tách từ `CLAUDE.md`. `CLAUDE.md` (luật chung, mục 1–4) vẫn áp dụng; file này chỉ nạp khi agent cần lớp này.
 
 ## Cấu trúc
 
-- Thư viện `s3b_db.dll` (Cargo workspace ở `rust/`, `crate-type = ["cdylib"]`), chỉ build Windows `x86_64-pc-windows-msvc`. Do agent `rust-native` viết.
+- Cargo workspace ở `rust/`, build 2 DLL, chỉ Windows `x86_64-pc-windows-msvc`. Do agent `rust-native` viết.
+  - `s3b_db.dll` (package gốc `s3b_db`): client database, mọi driver.
+  - `s3b_file.dll` (`crates/s3b_file`): đọc/ghi file `.sql` (dò encoding, đổi xuống dòng, kiểm file bị sửa ngoài). Chạy đồng bộ, không runtime, chỉ export hàm gọi và hàm free, không có `init`/`cancel`.
+  - `crates/s3b_ffi`: phần FFI dùng chung (`call`/`free`, đóng gói JSON, mã lỗi chung), không export hàm C nào.
 - Go load DLL **không dùng cgo** (`golang.org/x/sys/windows`, `CGO_ENABLED=0`), bằng đường dẫn tuyệt đối cạnh exe (`LOAD_LIBRARY_SEARCH_APPLICATION_DIR`). Lớp gọi DLL nằm trong `internal/modules/db`, do `go-backend` viết.
 - Luồng: React → `callIPC` → binding Go → `modules/db` → `s3b_call` (JSON) → Rust. Frontend không biết Rust tồn tại.
 - **Mọi việc với DB người dùng kết nối do Rust làm** (kết nối, chạy SQL/lệnh, tách câu, metadata/cây object, phân trang, chuyển kiểu dữ liệu, export/import, huỷ) để ưu tiên tối đa hiệu năng. `modules/db` của Go chỉ là interface: kiểm input, gửi request, map lỗi sang message, chuyển kết quả Rust trả về cho FE; không mở connection, không chạy hay phân tích SQL, không xử lý lại từng dòng dữ liệu. Thiếu khả năng nào thì thêm `method` bên Rust, không làm tạm ở Go. Ngoại lệ: DB nội bộ của app (xem mục Driver).
@@ -13,10 +16,10 @@
 
 ## Hợp đồng FFI
 
-- 4 hàm export: `s3b_init`, `s3b_call(req_ptr, req_len, out_ptr*, out_len*)`, `s3b_cancel(id)`, `s3b_free(ptr, len)`. Payload JSON, field camelCase.
+- `s3b_db.dll` có 4 hàm export: `s3b_init`, `s3b_call(req_ptr, req_len, out_ptr*, out_len*)`, `s3b_cancel(id)`, `s3b_free(ptr, len)`. Payload JSON, field camelCase.
 - Mọi hàm export bọc `catch_unwind`; Cargo profile `panic = "unwind"`. Không `unwrap`/`expect` ngoài test.
 - Buffer do Rust cấp chỉ giải phóng qua `s3b_free`; Rust không giữ con trỏ của Go sau khi hàm trả về.
-- ctx Go bị huỷ → `s3b_cancel`; Rust trả mã `cancelled` → Go trả `Result=false` im lặng.
+- Mỗi request đăng ký tín hiệu huỷ theo `id`. ctx Go bị huỷ → `s3b_cancel(id)`: huỷ future và, khi driver hỗ trợ, gửi lệnh huỷ lên server (ví dụ cancel token của PostgreSQL); Rust trả mã `cancelled` → Go trả `Result=false` im lặng.
 - Lỗi từ Rust có mã ổn định; Go map sang message code dạng `DBE<NNN>` trong `modules/db/module.go`, đủ key 7 ngôn ngữ trong `ipcMessage.json`.
 
 ## Hiệu năng và bộ nhớ
@@ -45,10 +48,10 @@
   | MongoDB | `mongodb` (đọc BSON thô, ghi thẳng Extended JSON v2 **canonical** ở `drivers/mongodb/ejson.rs` để FE giữ kiểu Int32/Int64/Double/Date) |
   | Redis | `redis` |
 
-- Một runtime `tokio` multi_thread duy nhất, tạo ở `s3b_init` (`context::init`); `ffi` chạy request bằng `block_on` ngay trên thread Go gọi, không tạo runtime mỗi lần gọi; gọi C API chặn thread thì bọc `block_in_place`. Go chuyển nguyên JSON kết quả của Rust ra FE (model `models/db` có `MarshalJSON`, xem tag `wailsgen` ở `go.md` mục Lệnh), không decode lại.
-- Mỗi tab một connection riêng; kết quả trả theo trang qua `cursorId`, không đọc cả kết quả vào RAM; export ghi thẳng ra file.
+- Một runtime `tokio` multi_thread duy nhất, tạo ở `s3b_init` (`context::init`); `ffi` chạy request bằng `block_on` ngay trên thread Go gọi, không tạo runtime mỗi lần gọi, không `block_on` lồng trong async; gọi C API chặn thread thì bọc `block_in_place`. Go chuyển nguyên JSON kết quả của Rust ra FE (model `models/db` có `MarshalJSON`, xem tag `wailsgen` ở `go.md` mục Lệnh), không decode lại.
+- Mỗi tab một connection riêng; kết quả trả theo trang qua `cursorId`, không đọc cả kết quả vào RAM; export ghi thẳng ra file. Đóng cursor/connection khi đóng tab hoặc request bị huỷ.
 - SQL Server: bỏ cursor lớn thì đóng TCP và nối lại; chỉ báo "connection was reset" khi phiên cũ đã đổi trạng thái (`USE`, `SET`, `#temp`, `EXECUTE AS`, `sp_*`, `BEGIN TRAN`/`DISTRIBUTED`), phiên sạch nối lại im lặng. TLS `disable` dùng `EncryptionLevel::Off` + `trust_cert()` (dữ liệu không mã hoá, bước đăng nhập vẫn mã hoá).
-- Không log secret hay dữ liệu truy vấn. SQLite của app (profile, setting) vẫn ở Go `modernc.org/sqlite`.
+- Không log password, connection string chứa secret hay dữ liệu truy vấn; credential chỉ giữ trong RAM, xoá khi đóng kết nối. SQLite của app (profile, setting) vẫn ở Go `modernc.org/sqlite`.
 
 ## Lệnh (chạy trong `rust/`)
 

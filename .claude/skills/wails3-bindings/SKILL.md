@@ -41,7 +41,7 @@ Mọi lệnh chạy ở gốc repo (trừ `tsc` chạy trong `frontend/`). Khôn
    Phân loại: `Only in frontend/bindings` là file **mới**, `Only in .../s3browser-bindings-before` là file **bị xoá**, `Files ... differ` là file **sửa**. Với file sửa, chạy `diff -u <snapshot>/<file> frontend/bindings/<file>` để biết hàm/model nào đổi tên, đổi tham số hay đổi kiểu trả về. Xong thì xoá snapshot bằng lệnh `rm -rf` ở Phần A bước 2.
    Không có snapshot (ví dụ `verifier` chạy riêng Phần B) thì bỏ qua bước này, ghi "không có snapshot".
 2. **Import trỏ tới binding không tồn tại**: grep mọi đường dẫn `@wails/...` trong `frontend/src` (pattern `from '@wails/[^']+'`), rồi kiểm tra từng đường dẫn có file `frontend/bindings/<path>.ts` hoặc thư mục `frontend/bindings/<path>/` tương ứng (dùng Glob). Đường dẫn không có là lỗi.
-3. **Type-check** toàn bộ frontend (chạy trong `frontend/`):
+3. **Type-check** toàn bộ frontend (chạy trong `frontend/`). `verifier` bỏ qua bước này vì `s3b-check verify` đã chạy `tsc`, dùng kết quả đó:
    - Windows: `node_modules/.bin/tsc.exe --noEmit`
    - macOS/Linux: `node_modules/.bin/tsc --noEmit`
    Không dùng `npx tsc`. Lỗi trong `bindings/` hoặc lỗi kiểu ở chỗ gọi binding là dấu hiệu Go và frontend lệch nhau.

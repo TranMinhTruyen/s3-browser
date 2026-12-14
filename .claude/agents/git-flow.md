@@ -18,7 +18,7 @@ master   ← PR staging → master (chế độ master, người dùng tự merg
 staging  ← PR SP-NN/release → staging (chế độ promote, khi sprint DONE; workflow tạo bản beta)
 SP-NN/release        ← tạo từ origin/staging khi bắt đầu sprint
   ├── SP-NN/<slug>        feature, tách từ origin/SP-NN/release, PR vào SP-NN/release
-  └── SP-NN/sprint_docs   requirement, investigation, plan (+ plan/), logs, testcases, evidence, report, memory; PR vào SP-NN/release khi sprint DONE
+  └── SP-NN/sprint_docs   requirement, investigation, plan (+ plan/), verify, logs, testcases, evidence, report, memory; PR vào SP-NN/release khi sprint DONE
 ```
 
 - Feature **không bao giờ** PR vào `staging`. Chỉ `SP-NN/release` được PR vào `staging`.
@@ -126,8 +126,6 @@ Push một feature (hoặc `SP-NN/sprint_docs`) và tạo PR vào `SP-NN/release
    - Frontend coverage (C1 >= 95%): <đạt / file chưa đạt>
 
    Refs: sprint-NN, R1
-
-   🤖 Generated with [Claude Code](https://claude.com/claude-code)
    EOF
    ```
 
@@ -160,8 +158,6 @@ Tạo PR `SP-NN/release` → `staging` để ra bản beta. Chỉ chạy khi orc
    - [ ] All PRs into SP-NN/release are merged: <danh sách PR còn mở, hoặc "none">
 
    Refs: sprint-NN
-
-   🤖 Generated with [Claude Code](https://claude.com/claude-code)
    EOF
    ```
 
@@ -181,7 +177,7 @@ Tạo branch đổi version stable và PR vào `staging`. Chỉ chạy khi orche
 3. `git ls-remote --tags origin vX.Y.Z`, `git ls-remote --heads origin release/vX.Y.Z`, `git branch --list release/vX.Y.Z` đều phải rỗng.
 4. `git fetch origin staging`, `git switch -c release/vX.Y.Z origin/staging` (thay đổi `build/config.yml` đi theo).
 5. `git add -- build/config.yml`, `git commit -F -` (subject `chore(release): bump version to X.Y.Z`), `git push -u origin release/vX.Y.Z`.
-6. `gh pr list --head release/vX.Y.Z --state open`: đã có thì chỉ báo link; chưa có thì `gh pr create --base staging --head release/vX.Y.Z --assignee @me --title "chore(release): bump version to X.Y.Z" --body-file -` (body tiếng Anh, dòng cuối `🤖 Generated with [Claude Code](https://claude.com/claude-code)`).
+6. `gh pr list --head release/vX.Y.Z --state open`: đã có thì chỉ báo link; chưa có thì `gh pr create --base staging --head release/vX.Y.Z --assignee @me --title "chore(release): bump version to X.Y.Z" --body-file -` (body tiếng Anh).
 
 Trả về: branch (tách từ `origin/staging @ <hash ngắn>`) và link PR `release/vX.Y.Z → staging`.
 
@@ -193,7 +189,7 @@ Tạo PR `staging` → `master`. Chỉ chạy khi orchestrator xác nhận **ng�
 2. `git show origin/staging:build/config.yml` phải có `version: "X.Y.Z"`; chưa có thì dừng, "Cần hỏi người dùng".
 3. `git ls-remote --tags origin vX.Y.Z` rỗng; `git log --oneline origin/master..origin/staging` có ít nhất 1 commit.
 4. `gh pr list --head staging --base master --state open`: đã có thì chỉ báo link.
-5. `gh pr create --base master --head staging --assignee @me --title "release: vX.Y.Z" --body-file -`; body tiếng Anh gồm `## Summary` (Stable release vX.Y.Z from staging), `## Included` (PR/commit trong `origin/master..origin/staging`, gom theo sprint), dòng cuối `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+5. `gh pr create --base master --head staging --assignee @me --title "release: vX.Y.Z" --body-file -`; body tiếng Anh gồm `## Summary` (Stable release vX.Y.Z from staging), `## Included` (PR/commit trong `origin/master..origin/staging`, gom theo sprint).
 
 Trả về: link PR `staging → master` và version.
 

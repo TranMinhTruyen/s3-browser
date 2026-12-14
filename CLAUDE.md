@@ -12,7 +12,15 @@ Không giả định, không che giấu chỗ mơ hồ, nêu rõ đánh đổi. 
 
 ## 2. Ưu tiên sự đơn giản
 
-Viết lượng code tối thiểu đủ giải quyết vấn đề. Không thêm tính năng ngoài yêu cầu, không abstraction cho code dùng một lần, không option/cấu hình không ai yêu cầu, không xử lý lỗi cho tình huống không thể xảy ra. Tự hỏi: kỹ sư cấp cao có thấy cách này quá phức tạp không? Có thì viết lại. Thứ tự ưu tiên: đúng đắn → hiệu năng → đơn giản, dễ hiểu → nhất quán.
+Viết lượng code tối thiểu đủ giải quyết vấn đề.
+
+- Không thêm tính năng ngoài yêu cầu
+- Không abstraction cho code dùng một lần
+- Không option/cấu hình không ai yêu cầu,
+- Không xử lý lỗi cho tình huống không thể xảy ra.
+- Nếu bạn viết 200 dòng trong khi chỉ cần 50 dòng là đủ, hãy viết lại.
+
+Tự hỏi: kỹ sư cấp cao có thấy cách này quá phức tạp không? Có thì viết lại. Thứ tự ưu tiên: đúng đắn → hiệu năng → đơn giản, dễ hiểu → nhất quán.
 
 ## 3. Tổng quan
 
@@ -29,7 +37,7 @@ Viết lượng code tối thiểu đủ giải quyết vấn đề. Không thê
    - Session chính và `orchestrator` (chạy bằng `claude --agent orchestrator`) dùng `AskUserQuestion`: mỗi câu 2–4 phương án loại trừ nhau, phương án đề xuất đặt đầu kèm `(Recommended)`, không tự thêm "Khác"; tối đa 4 câu mỗi poll; câu hỏi tự đủ nghĩa.
    - Subagent ghi mỗi câu kèm 2–4 phương án và phương án đề xuất vào mục "Cần hỏi người dùng" để bên gọi chuyển thành poll (bên gọi không có tool poll thì trả nguyên về session chính).
    - Chỉ hỏi dạng văn bản khi câu trả lời không thể là lựa chọn.
-4. Không sửa tay code sinh: `internal/pkg/db/sqlc/**`, `frontend/bindings/**` (chỉ qua lệnh sinh). Các đường dẫn này cùng `.claude/**`, `CLAUDE.md`, `docs/conventions/**`, `go.sum`, `.env*` bị chặn ghi trong `.claude/settings.json`.
+4. Không sửa tay code sinh: `internal/pkg/db/sqlc/**`, `frontend/bindings/**` (chỉ qua lệnh sinh). Các đường dẫn này cùng `.claude/**`, `CLAUDE.md`, `go.sum`, `.env*` bị chặn ghi trong `.claude/settings.json`; `docs/conventions/**` không bị chặn nhưng agent cũng không tự sửa (luật 7).
 5. Format/lint frontend chỉ bằng **biome** và **oxlint**.
 6. Gặp điểm chưa rõ giữa chừng thì **dừng task đó** và báo về.
 7. Thay đổi làm lệch quy ước ở file này hoặc `docs/conventions/` thì báo người dùng cập nhật (agent không tự sửa).
@@ -43,27 +51,31 @@ Viết lượng code tối thiểu đủ giải quyết vấn đề. Không thê
 
 | File | Nội dung | Ai đọc |
 | --- | --- | --- |
-| `process.md` | Quy trình B1–B7, luồng branch, version beta/stable, gọi agent ngoài sprint | `orchestrator`, `planner`, `git-flow`; session chính khi chạy sprint |
-| `logs.md` | `checkpoint.md`, `progress.md`, log agent trong sprint | mọi agent trong sprint (trừ `investigator`, `planner`) |
+| `process.md` | Quy trình B1–B7, luồng branch, version beta/stable, cập nhật graph, gọi agent ngoài sprint | `orchestrator`, `planner`, `git-flow`; session chính khi chạy sprint |
+| `logs.md` | `checkpoint.md`, `progress.md`, log agent trong sprint, mẫu "Báo cho planner" | mọi agent trong sprint (trừ `investigator`, `planner`) |
 | `go.md` | Go: chọn Go/Rust, phân lớp, Output/message, model, context/event, xác thực, DB, lệnh | `go-backend`, `go-tester`; `planner`, `code-reviewer`, `verifier` khi chạm Go |
-| `rust.md` | Rust `s3b_db.dll`: cấu trúc, hợp đồng FFI, driver, lệnh | `rust-native`, `rust-tester`; `go-backend` khi sửa `modules/db`; `planner`, `code-reviewer`, `verifier` khi chạm Rust |
+| `rust.md` | Rust `s3b_db.dll`, `s3b_file.dll`: cấu trúc, hợp đồng FFI, driver, lệnh | `rust-native`, `rust-tester`; `go-backend` khi sửa `modules/db`; `planner`, `code-reviewer`, `verifier` khi chạm Rust |
 | `frontend.md` | React: stack, IPC, store, component, rem/3 cỡ, i18n, lệnh | `react-frontend`, `react-tester`; `planner`, `code-reviewer`, `verifier` khi chạm FE |
-| `testing.md` | Coverage, test hồi quy, test Go tạm, vitest, QA/evidence | mọi tester, `verifier`, `code-reviewer`, `planner` |
+| `testing.md` | Coverage, test hồi quy, test Go tạm, vitest, verify Playwright, QA/evidence | mọi tester, `verifier`, `code-reviewer`; `e2e-writer` chỉ mục Verify Playwright |
+| `planning.md` | Chuẩn task, test hồi quy, chia branch, nhóm chạy, tự kiểm plan | `planner` (Pha 2) |
+| `review.md` | Checklist review theo lớp | `code-reviewer` |
+| `release.md` | B5–B7: báo cáo, quy tắc ghi memory, DONE, beta, stable | `orchestrator` |
 
 ## 6. Skill (`.claude/skills/<name>/SKILL.md`)
 
 - `wails3-bindings`: sinh lại bindings TS và kiểm frontend gọi đúng. `go-backend` chạy cả hai phần, `verifier` chỉ phần kiểm.
-- `new-sprint` (`/new-sprint <tên>`), `commit-message` (`/commit-message [gợi ý]`): chỉ người dùng gọi.
+- `grilling`: chất vấn plan/quyết định theo từng vòng câu hỏi. `planner` dùng ở Pha 1 (hỏi theo định dạng poll); người dùng cũng gọi trực tiếp được.
+- `new-sprint` (`/new-sprint <tên>`), `commit-message` (`/commit-message [gợi ý]`), `graphify` (`/graphify`, dựng lại graph): chỉ người dùng gọi. Agent dùng CLI `graphify` theo mục 8.
 
 ## 7. Memory
 
 - `memory/MEMORY.md`: chỉ trạng thái hiện tại (sprint đang dở, việc tiếp theo, việc chưa test tay), tối đa **30 dòng**; sprint DONE thì chuyển lịch sử sang `report.md` của sprint.
-- `memory/decisions.md` (quyết định kèm lý do) và `memory/pitfalls.md` (lỗi, bẫy): mỗi dòng `- YYYY-MM-DD [tag] ...`, **không** tự nạp. Agent grep tag lớp mình (`[frontend]`, `[test]`, `[rust]`, `[wails]`, `[sprint-NN]`...) trước khi làm; `investigator` chép mục liên quan vào `investigation.md`.
-- **Chỉ `orchestrator` ghi** (quy tắc ghi và giới hạn dòng trong `orchestrator.md`). Agent khác thấy điều cần nhớ thì ghi vào kết quả trả về.
+- `memory/decisions.md` (quyết định kèm lý do) và `memory/pitfalls.md` (lỗi, bẫy): mỗi dòng `- YYYY-MM-DD [tag] ...`, **không** tự nạp. Agent grep tag lớp mình (`[frontend]`, `[test]`, `[rust]`, `[wails]`, `[sprint-NN]`...) **và từ khoá/tên module** của task trước khi làm (nhiều dòng cũ chỉ có tag `[sprint-NN]`); `investigator` chép mục liên quan vào `investigation.md`.
+- **Chỉ `orchestrator` ghi** (quy tắc ghi và giới hạn dòng trong `docs/conventions/release.md`). Agent khác thấy điều cần nhớ thì ghi vào kết quả trả về.
 - Không ghi secret, endpoint thật, đường dẫn máy cá nhân. Memory mâu thuẫn với code hoặc quy ước thì tin code và quy ước, rồi báo để sửa memory.
 
 ## 8. graphify
 
 - Có `graphify-out/graph.json` thì với câu hỏi về codebase chạy `graphify query "<câu hỏi>"` trước lần grep/đọc file đầu tiên (`graphify path "<A>" "<B>"` cho quan hệ, `graphify explain "<khái niệm>"` cho một khái niệm), rồi chỉ đọc đúng dòng graph chỉ ra. Ghi quy tắc này vào prompt của mọi subagent có duyệt code.
 - Định hướng tổng quát: `graphify-out/wiki/index.md` nếu có; `GRAPH_REPORT.md` chỉ khi cần review kiến trúc tổng thể.
-- Sau khi sửa code chạy `graphify update .` (chỉ AST, không tốn phí API). Diff lớn ở `graphify-out/graph.json` trong PR là bình thường, không đề xuất bỏ.
+- Sau khi sửa code cần chạy `graphify update .` (chỉ AST, không tốn phí API): ngoài sprint session chính chạy, trong sprint chỉ `investigator` (đầu mỗi lần điều tra) và `orchestrator` (sau khi review đạt) chạy (`docs/conventions/process.md` mục "Cập nhật graph"). `graphify-out/` nằm trong `.gitignore`, không commit.

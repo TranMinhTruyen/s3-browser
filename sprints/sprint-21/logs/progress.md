@@ -88,4 +88,10 @@
 | 2026-12-14 | SP-21/mongo_shell_syntax | plan | planner | - | SẴN SÀNG: bổ sung luật B1-B6 và số đo P1 vào plan N8/N20, không đổi hợp đồng |
 | 2026-12-14 | SP-21/mongo_shell_syntax | verify 2 | verifier | 009-verifier.md | ĐẠT: s3b-check rust PASS, VF-MSS-01..04 ĐẠT; chép DLL mới vào build/bin |
 | 2026-12-14 | SP-21/mongo_shell_syntax | review 2 | code-reviewer | 010-code-reviewer.md | ĐẠT: B1-B6 sửa đúng, không phát hiện mới |
+| 2026-12-14 | SP-21/mongo_shell_syntax | commit+push | git-flow | - | XONG: 1842da4 push vào PR #72 (24 file); CI frontend FAIL ở bước biome (2.6.11 mới phát hành), không do branch |
+| 2026-12-14 | SP-21/mongo_shell_syntax | sửa CI | git-flow | - | XONG: 583e837 (4 file, ghim biome 2.6.11) push vào PR #72; mô tả PR chưa sửa |
+| 2026-12-14 | SP-21/sql_editor_hints | plan | investigator | investigation/bs-7.md | XONG: 18 chỗ plan lệch code, 8 điểm chưa rõ |
+| 2026-12-14 | SP-21/sql_editor_hints | plan | planner | plan/sql_editor_hints.md | CHỜ TRẢ LỜI Q77; plan viết trọn theo phương án A, hợp đồng không đổi |
+| 2026-12-14 | SP-21/mongo_shell_syntax | sửa CI 2 | git-flow | - | XONG: e35d142 (Mantine 9.9.1 + helper test) push vào PR #72 |
+| 2026-12-14 | SP-21/sql_editor_hints | plan | planner | plan/sql_editor_hints.md | SẴN SÀNG: áp Q77=C, 10 case VF; chờ Q80 |
 <!-- end -->
