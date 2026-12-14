@@ -211,7 +211,8 @@ mongo! {
             json!({"query": {"_id": 1}, "update": {"$set": {"v": -1}}, "new": true}),
             Some(&db),
         );
-        assert_eq!(c.doc(&fam)["value"]["v"], json!({"$numberLong": "-1"}));
+        // Số nguyên âm trơn qua đường JSON là Int32 (N20, Q47).
+        assert_eq!(c.doc(&fam)["value"]["v"], json!({"$numberInt": "-1"}));
     }
 
     fn several_commands_run_in_order_and_each_has_its_own_statement(s: &Server) {
@@ -1073,8 +1074,8 @@ mongo! {
             "i32": {"$numberInt": "5"}, "f64": {"$numberDouble": "1.5"},
             "whole": {"$numberDouble": "2.0"},
             "i64": {"$numberLong": "9007199254740993"},
-            // Số âm nhỏ vào qua `bson` thành Int64 (đường nhập, không đổi ở N15).
-            "neg": {"$numberLong": "-7"},
+            // Số âm trơn vừa i32 là Int32 như số dương (N20, Q47).
+            "neg": {"$numberInt": "-7"},
             "dec": {"$numberDecimal": "1.50"},
             "date": {"$date": {"$numberLong": "1577934245678"}},
             "old": {"$date": {"$numberLong": "-1000"}},
@@ -1108,6 +1109,17 @@ mongo! {
             raw,
             r#"{"_id":{"$numberInt":"1"},"a":{"$numberDouble":"1.0"},"b":{"$numberInt":"1"},"c":{"$numberDouble":"0.1"},"d":{"$numberDouble":"1e21"},"e":{"$numberLong":"5"}}"#
         );
+    }
+
+    fn json_path_keeps_int32_for_negative_integers_and_int64_beyond_i32(s: &Server) {
+        // N20 (Q47): `-7` là Int32, `3000000000` vẫn là Int64 ở đường JSON.
+        let c = s.conn();
+        let db = c.scratch_db("n20");
+        let docs = json!([{"_id": 1, "n": -7, "e": 3_000_000_000_i64}]);
+        c.exec(&cmd("insert", json!("c"), json!({"documents": docs}), Some(&db)));
+        let doc = c.doc(&find(&db, "c", json!({})));
+        assert_eq!(doc["n"], json!({"$numberInt": "-7"}));
+        assert_eq!(doc["e"], json!({"$numberLong": "3000000000"}));
     }
 
     fn a_multi_megabyte_document_round_trips(s: &Server) {

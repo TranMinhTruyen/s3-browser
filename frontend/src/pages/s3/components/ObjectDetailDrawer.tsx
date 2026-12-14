@@ -27,8 +27,7 @@ type ObjectDetailDrawerProps = {
 
 // `key` là đối tượng mà state thuộc về; state mang key khác được xem như đang tải.
 type DetailState =
-  | { key: string; status: 'loading' | 'error' }
-  | { key: string; status: 'done'; detail: ObjectDetailOutput };
+  { key: string; status: 'loading' | 'error' } | { key: string; status: 'done'; detail: ObjectDetailOutput };
 
 /** Ngăn bên phải hiển thị metadata của đối tượng đã chọn (tải theo nhu cầu, có thể hủy). */
 function ObjectDetailDrawer(props: ObjectDetailDrawerProps) {

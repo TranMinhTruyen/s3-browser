@@ -1,12 +1,12 @@
 # Checkpoint sprint-21
-- Cập nhật: 2026-12-10
+- Cập nhật: 2026-12-14
 - Giai đoạn: B4
-- Branch đang làm: SP-21/table_data_commit (tách từ 053d298, 2026-12-09)
-- Bước hiện tại: branch 4 XONG (commit + R11 + R12): 6be0032 đã push vào PR #69; DỪNG chờ người dùng merge #69
+- Branch đang làm: SP-21/mongo_shell_syntax (PR #72 mở, f34ce21, CI xanh, chưa merge)
+- Bước hiện tại: 2026-12-14 verify + review bù (Q73=A): verifier 005 ĐẠT (s3b-check rust PASS, VF-MSS-01..04 ĐẠT); code-reviewer 006 vòng 1 CHƯA ĐẠT (chặn B1-B5); rust-native 007 XONG (B1-B6, chỉ shell.rs, API cho Go không đổi); rust-tester 008 XONG (B1-B6 + RG 4/4 PASS); planner đã bổ sung luật B1-B6 vào plan; verifier 009 ĐẠT (s3b-check rust PASS, VF-MSS-01..04 ĐẠT; mốc rust sửa=00bb2d6ae4f8 so với f34ce21); code-reviewer 010 vòng 2 ĐẠT (B1-B6 đã sửa đúng, không phát hiện mới); Q75=B đã duyệt: git-flow commit + push #72 (code Rust + sprints/sprint-21/) (snapshot review-1.diff, so origin/SP-21/release...HEAD). [trước đó: 2026-12-10 #71 merged (7d4f6fd) và #70 chore merged (0d5edb1); đã tách branch 6 SP-21/mongo_shell_syntax (git-flow, 7d4f6fd); planner đã đối chiếu plan (SẴN SÀNG), viết verify/mongo_shell_syntax/; Q70=A đã duyệt; 5d rust-native N8+N20 XONG (log 001); 5e rust-tester XONG (log 002) có 1 lỗi cho rust-native (Call::want shell.rs:676 nhận nhầm object thẻ EJSON); rust-native 003 XONG (sửa want, đổi tên Parser::expect->eat); rust-tester 004 PASS (RG 4/4); bước 9 verifier: gọi bị người dùng ngắt (chưa chạy, chưa có log 005); chờ chỉ thị. Cho reviewer: 001 quyết định ngoài plan (bỏ chú thích // và /* */ giữa lệnh kể cả JSON; ISODate("YYYY-MM-DD")=00:00 UTC; ObjectId()/ISODate() không đối số sinh giá trị mới; lỗi đối số báo tại dấu `(`; method lạ sau find() báo danh sách hỗ trợ). Mở (thấp) từ branch 5: review 007 Q1 comment Paths sql_file_output.go:30, T1 thêm case a.js RG-F10-03; ghi báo cáo. Tooltip openFile vẫn 'Open SQL file' (ngoài phạm vi R5, hỏi nếu muốn đổi)]
 - Mở (thấp): Q10, Q11 trong 030 (không chặn)
 - Mở (thấp): spec Playwright VF-MRC-14..21 chỉ chạy 1 cỡ, plan ghi 3 cỡ; scenario.md bảng trạng thái lệch (Q25)
 - Mở (thấp): đường nhập Mongo (command.rs, tab SQL) đổi -7 thành Int64 -> làm ở branch mongo_shell_syntax (Q47)
-- Bước tiếp theo: người dùng merge #69 -> tách branch 5 SP-21/query_file_types (planner đối chiếu plan với code trước)
+- Bước tiếp theo: rust-native 007 -> rust-tester 008 -> planner bổ sung luật B1, B3 vào plan N8 -> verifier 009 -> code-reviewer vòng 2 (010, review-2.diff) -> git-flow commit + push #72 (hỏi người dùng trước) -> planner đối chiếu plan/sql_editor_hints.md (Q74=A, chỉ ghi sprints/) -> người dùng duyệt plan và merge #72 -> tách branch 7
 - Câu hỏi đang chờ: không
 - Báo người dùng: docs/conventions/frontend.md mục rem nên thêm ngoại lệ px cho padding bù đúng một viền px (review 038)
 - 2026-12-10 Q66: R12 ActionIcon trong ô lệch 0.5px (viền dưới) -> người dùng xác nhận đúng chỗ lệch, đi tiếp
@@ -21,6 +21,13 @@
 - Việc chuyển sprint sau (sprint-22): nút Import profile (FileUp) ở SqlHeaderButtonGroup và Export trong menu chuột phải profile SQL.
 
 ## Quyết định đã chốt
+- 2026-12-14 Q75=B: commit + push bản sửa B1-B6 lên #72, gồm 3 file Rust và sprints/sprint-21/**; không gồm .claude, CLAUDE.md, docs/conventions, sprints/_template, sprints/README.md, memory.
+- 2026-12-14 Q73=A: chạy verifier + code-reviewer bù cho PR #72 (thay phần bỏ qua của Q71), lỗi thì sửa trong #72. Q74=A: planner đối chiếu plan branch 7 và viết verify trước, chưa tách branch, chưa sửa code.
+- 2026-12-10 Q71=B (ngoại lệ do người dùng quyết): push ngay branch 6, BỎ QUA verifier và code-reviewer (chưa chạy). Q72=B: giữ nguyên commit local 8dbe4cf do người dùng tự tạo (lẫn memory/MEMORY.md và sprints/**), không reset; PR #72 kèm memory và sprint docs. Bước tiếp theo: chờ merge #72; verify/review bù sau nếu người dùng muốn.
+- 2026-12-10 Q70=A: duyệt plan branch 6 SP-21/mongo_shell_syntax (N8 rồi N20 cùng branch; RG-N8-01..02, RG-N20-01..02; VF-MSS-01..04). memory/MEMORY.md bẩn trên branch feature: git-flow commit KHÔNG đưa vào commit feature.
+- 2026-12-10 Q68b=A (người dùng xác nhận trực tiếp qua poll session chính): ngoại lệ một lần cho git-flow tách SP-21/ci_mem_bench. Q69 (Q2 cho chore)=Không chặn: tách branch 5 từ origin/SP-21/release ngay khi chore đã push và cây sạch, không chờ merge PR chore.
+- 2026-12-10 Q68=A: ngoại lệ ngoài bảng Branch (không sửa plan): git-flow tách SP-21/ci_mem_bench từ origin/SP-21/release, một commit chore(ci) đúng 3 file mem-bench, push + PR vào SP-21/release. Thay đổi dưới sprints/ để nguyên (Q13/Q20).
+- 2026-12-10 Q67=C: 3 file mem-bench (.github/workflows/mem-bench.yml, test-env/README.txt, test-env/mem-bench.ps1) vào MỘT commit chore riêng, không lẫn commit feature; chờ Q68 chọn branch.
 - 2026-12-10 Q64=A: knip FAIL có sẵn (@xyflow/react chưa dùng, dành cho erd_view R6; binary go) -> thêm @xyflow/react vào ignoreDependencies (ghi chú gỡ khi erd_view dùng) và go vào ignoreBinaries trong frontend/knip.json, sửa trong branch 4 (react-frontend).
 - 2026-12-10 Duyệt plan R11 (F23 @mantine/dates + util + DateTimePickerModal, F24 lưới SQL, F25 Mongo Grid/Tree; VF-TDC-12..19). Q61=A giữ phần lẻ giây và múi giờ cũ, chỉ thay ngày/giờ/phút/giây; Q62=B (KHÁC đề xuất): ô có giá trị không đọc được (infinity, 0000-00-00, số unix, chữ tự do) VẪN hiện nút, hộp mở ở thời điểm hiện tại, OK ghi đè bằng ngày giờ chuẩn; Q63=A Mongo dùng UTC như ô, ghi lại có Z.
 - 2026-12-10 R11 (người dùng, có ảnh Navicat): ô cột ngày tháng trong lưới sửa (tab Data) có nút "..." mở hộp chọn ngày giờ (lịch tháng + ô giờ, OK/Cancel). Q57=làm trong branch 4 SP-21/table_data_commit, thêm vào PR #69 (khác đề xuất branch mới; #69 phải verify/review lại); Q58=@mantine/dates (thêm dependency, dùng dayjs có sẵn); Q59=date, time, datetime/datetime2/timestamp(tz)/smalldatetime... của 5 DB SQL, hộp chỉ hiện lịch hoặc giờ tuỳ kiểu, SQLite chỉ khi khai báo kiểu ngày (DATE, DATETIME, TIMESTAMP); Q60=MongoDB ô BSON Date trong Grid và Tree cũng có nút, ghi lại dạng $date.
@@ -60,9 +67,13 @@
 | SP-21/mysql_mssql_connect | ĐÃ MERGE | N RT B GT F FT V R C P | - | 3/3 ĐẠT | code-reviewer:019 | 5543b32 | #66 merged |
 | SP-21/mongo_redis_connect | ĐÃ MERGE | N RT B GT F FT V R C P, R10 xong | - | 4/3 ĐẠT | verifier:029 ĐẠT | 2350d56 | #67 MERGED |
 | SP-21/sql_connect_modal | ĐÃ MERGE | B GT F FT V R C P | rust=e69de29bb2d1 go=4216548a7958 fe=8918f6f8c6ad | 1/3 ĐẠT | verifier:007, code-reviewer:008 | 053d298 | #68 merged |
-| SP-21/table_data_commit | CHỜ MERGE | N RT B GT F FT V R C P | (từ bc6ac67) rust=e69de29bb2d1 go=e69de29bb2d1 fe=e3c7abd59aa5 | 4 (Q65) ĐẠT | code-reviewer:038, verifier:037 | bc6ac67, 296600a, 6be0032 | #69 |
+| SP-21/query_file_types | ĐÃ MERGE | B GT F FT V R C P | rust=e69de29bb2d1 go=3835f50d3a2c fe=4b4dd822bdba | 1/3 ĐẠT | code-reviewer:007, verifier:006 | 75b8c5f | #71 merged (7d4f6fd) |
+| SP-21/mongo_shell_syntax | ĐẠT, CHỜ COMMIT BẢN SỬA | N RT V R | - | 2/3 ĐẠT | code-reviewer:010, verifier:009 (review-2.diff) | f34ce21 + sửa chưa commit | #72 mở https://github.com/TranMinhTruyen/s3-browser/pull/72 |
+| SP-21/table_data_commit | ĐÃ MERGE | N RT B GT F FT V R C P | (từ bc6ac67) rust=e69de29bb2d1 go=e69de29bb2d1 fe=e3c7abd59aa5 | 4 (Q65) ĐẠT | code-reviewer:038, verifier:037 | bc6ac67, 296600a, 6be0032 | #69 merged (39a5526) |
 
 ## Việc mở
+- Flaky (rust-tester 008): mssql abandoning_a_big_cursor_makes_the_next_command_fast (1,19 s) và mysql cancel_while_peeking...::mariadb (2,09 s) fail khi chạy toàn bộ, chạy riêng PASS.
+- Branch 6 review 006, low chưa sửa: C1 (`db.runCommand({})` báo lỗi thiếu dòng/cột, command.rs:179), P1 (insertMany 4,4 MB toàn số đạt đỉnh 491 MB RAM tạm; plan ước 2 lần).
 - Branch erd_view (R6): khi dùng @xyflow/react thì gỡ khỏi ignoreDependencies trong frontend/knip.json (Q64). bun.lock bị gitignore: máy khác cần bun install để có @mantine/dates.
 - N19 (rust-tester 022): nhánh ROLLBACK khi COMMIT TRANSACTION SQL Server lỗi không dựng được trên server thật (không có deferred constraint), chỉ phủ gián tiếp RG-N19-01. test-env thêm mongo-rs (E1): cần ghi memory [test] + báo người dùng file test-env đã đổi.
 - Cho code-reviewer (log 014): commit rỗng trả transaction:true (CommitResult::committed(0)) cả Mongo standalone; Go chỉ DBW001 khi !Transaction && Applied>0 nên không lộ ra UI. N7 tự chọn key `{}` cho insert không _id. Flaky: examples/db_bench bench_db_sqlite_measures_every_row_count (main.rs:1131) fail 1 lần, chạy lại PASS.
