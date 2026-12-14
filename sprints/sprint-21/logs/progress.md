@@ -94,4 +94,5 @@
 | 2026-12-14 | SP-21/sql_editor_hints | plan | planner | plan/sql_editor_hints.md | CHỜ TRẢ LỜI Q77; plan viết trọn theo phương án A, hợp đồng không đổi |
 | 2026-12-14 | SP-21/mongo_shell_syntax | sửa CI 2 | git-flow | - | XONG: e35d142 (Mantine 9.9.1 + helper test) push vào PR #72 |
 | 2026-12-14 | SP-21/sql_editor_hints | plan | planner | plan/sql_editor_hints.md | SẴN SÀNG: áp Q77=C, 10 case VF; chờ Q80 |
+| 2026-12-14 | SP-21/sql_editor_hints | B4 | orchestrator | - | #72 đã merge; bắt đầu branch 7, gọi git-flow branch |
 <!-- end -->
