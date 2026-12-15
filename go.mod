@@ -3,13 +3,13 @@ module S3Browser
 go 1.27
 
 require (
-	github.com/aws/aws-sdk-go-v2 v1.49.1
-	github.com/aws/aws-sdk-go-v2/config v1.33.30
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.11
-	github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager v0.6.6
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1
-	github.com/aws/aws-sdk-go-v2/service/sts v1.56.1
-	github.com/aws/smithy-go v1.30.0
+	github.com/aws/aws-sdk-go-v2 v1.50.0
+	github.com/aws/aws-sdk-go-v2/config v1.34.0
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.0
+	github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager v0.6.7
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.0
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.0
+	github.com/aws/smithy-go v1.31.0
 	github.com/google/uuid v1.6.0
 	github.com/minio/madmin-go/v4 v4.11.1
 	github.com/minio/minio-go/v7 v7.4.1
@@ -17,7 +17,7 @@ require (
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78
-	github.com/zalando/go-keyring v0.2.8
+	github.com/zalando/go-keyring v0.2.9
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
@@ -72,18 +72,18 @@ require (
 	github.com/ashanbrown/makezero/v2 v2.2.1 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/atterpac/refresh v1.1.4 // indirect
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.13 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.28 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.17 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.15.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.40.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.45.0 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.31 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.14 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.17 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.17 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.29 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.18 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.0 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
@@ -219,7 +219,7 @@ require (
 	github.com/kevinburke/ssh_config v1.4.0 // indirect
 	github.com/kisielk/errcheck v1.30.0 // indirect
 	github.com/kkHAIKE/contextcheck v1.1.6 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/klauspost/pgzip v1.2.6 // indirect
 	github.com/kulti/thelper v0.7.1 // indirect
@@ -366,7 +366,7 @@ require (
 	github.com/yuin/goldmark v1.7.17 // indirect
 	github.com/yuin/goldmark-emoji v1.0.6 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
-	github.com/zeebo/xxh3 v1.2.0 // indirect
+	github.com/zeebo/xxh3 v1.2.1 // indirect
 	gitlab.com/bosi/decorder v0.4.2 // indirect
 	gitlab.com/digitalxero/go-conventional-commit v1.0.7 // indirect
 	go-simpler.org/musttag v0.14.0 // indirect

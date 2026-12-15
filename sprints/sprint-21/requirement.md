@@ -61,9 +61,9 @@ Hoàn tất các việc còn lại của sprint-19: chế độ SQL dùng đư�
   - [ ] Chuỗi mới (tên bộ lọc, thông báo) đủ 7 ngôn ngữ; đúng ở 3 cỡ giao diện.
 
 ### R6: ERD cho các DB SQL
-- **Mô tả:** Người dùng chuột phải một schema/database trên cây object → "Xem ERD" thì mở một tab mới vẽ sơ đồ quan hệ của schema đó bằng `@xyflow/react` (đã có trong `package.json`, bản 13): mỗi bảng là một node có danh sách cột, đường nối theo khoá ngoại. Chỉ xem, không sửa cấu trúc (đã chốt 2026-12-03).
+- **Mô tả:** Người dùng chuột phải một schema/database trên cây object → "Xem ERD" thì mở sơ đồ trong **cửa sổ ERD riêng** (đổi 2026-12-15, trước đó là tab trong cửa sổ chính), vẽ sơ đồ quan hệ của schema đó bằng `@xyflow/react` (đã có trong `package.json`, bản 13): mỗi bảng là một node có danh sách cột, đường nối theo khoá ngoại. Chỉ xem, không sửa cấu trúc (đã chốt 2026-12-03), trừ việc tạo khoá ngoại bằng nút New Foreign Key (bổ sung 2026-12-15).
 - **Nền tảng:** chế độ SQL: SQLite, PostgreSQL, MySQL, MariaDB, SQL Server. MongoDB và Redis không có ERD (không có khoá ngoại).
-- **Màn hình liên quan:** navbar SQL (menu chuột phải schema/database), tab ERD mới
+- **Màn hình liên quan:** navbar SQL (menu chuột phải schema/database), cửa sổ ERD mới
 - **Tiêu chí chấp nhận:**
   - [ ] **Dữ liệu một lần gọi:** lệnh Rust mới (ví dụ `schemaRelations {connId, schema}`) trả cột (tên, kiểu, NOT NULL), khoá chính và khoá ngoại (kể cả khoá nhiều cột) của mọi bảng trong schema trong một lần gọi, không gọi `tableInfo` lần lượt từng bảng. Go chỉ chuyển tiếp, timeout metadata như `GetSchemaTree`. MySQL, MariaDB, SQL Server cần đọc schema xong ở R1 trước.
   - [ ] **Node bảng:** tên bảng (kèm schema), danh sách cột có đánh dấu PK/FK và kiểu dữ liệu; view không vẽ hoặc vẽ khác bảng (planner đề xuất).
@@ -73,6 +73,22 @@ Hoàn tất các việc còn lại của sprint-19: chế độ SQL dùng đư�
   - [ ] **Hiệu năng:** màn ERD (`@xyflow/react`, `elkjs`) tải lazy, không làm nặng bundle chính; schema nhiều bảng chỉ render phần đang thấy (`onlyRenderVisibleElements`). Ghi lại thời gian đọc + xếp + vẽ cho schema khoảng 200 bảng.
   - [ ] Schema không có bảng hoặc không có khoá ngoại vẫn vẽ đúng (trạng thái rỗng / các bảng rời).
   - [ ] Theme sáng/tối đúng màu app (CSS `@xyflow/react/dist/style.css` chỉnh theo theme); chuỗi mới đủ 7 ngôn ngữ; đúng ở 3 cỡ giao diện.
+  - [ ] **Cửa sổ ERD (bổ sung 2026-12-15, kiểu Model Workspace của Navicat):**
+    - Chỉ có một cửa sổ ERD, mỗi profile + database + schema là một tab. Mở schema đã có tab thì chuyển sang tab đó; cửa sổ đang mở thì được đưa lên trước.
+    - Đóng cửa sổ ERD không ảnh hưởng cửa sổ chính. Đóng cửa sổ chính thì đóng luôn cửa sổ ERD và thoát app. Không lưu/khôi phục tab ERD khi mở lại app.
+    - Ngắt kết nối profile: tab ERD của profile vẫn giữ sơ đồ, vẫn kéo/zoom được, hiện thông báo mất kết nối và tắt Refresh, New Foreign Key; kết nối lại thì dùng lại được.
+    - Double click bảng: mở tab TableStructure ở cửa sổ chính và đưa cửa sổ chính lên trước.
+    - Theme, ngôn ngữ, phông, cỡ giao diện đổi ở cửa sổ chính thì cửa sổ ERD đổi theo.
+  - [ ] **Bố cục như Navicat (bổ sung 2026-12-15):**
+    - Trên: thanh công cụ. Giữa: sơ đồ. Có minimap và điều khiển zoom.
+    - Panel trái: danh sách bảng và khoá ngoại, có ô tìm kiếm; click thì sơ đồ chọn và nhảy tới đối tượng đó.
+    - Panel phải: thuộc tính của bảng hoặc khoá ngoại đang chọn, **chỉ xem**. Sửa thuộc tính không thuộc sprint này.
+  - [ ] **Tạo khoá ngoại (bổ sung 2026-12-15, làm chung branch `erd_view`):**
+    - Thanh công cụ của ERD có nút New Foreign Key, bấm để bật/tắt chế độ nối.
+    - Trong chế độ nối: click cột chứa FK, rồi click cột được tham chiếu; có đường nối tạm theo chuột sau lần click đầu; Esc để huỷ. Mỗi lần tạo một cặp cột (không làm khoá nhiều cột).
+    - Chọn đủ 2 cột thì mở hộp thoại xác nhận: tên constraint (điền sẵn, sửa được), ON DELETE, ON UPDATE, câu `ALTER TABLE` xem trước. Chỉ chạy khi bấm Create.
+    - Thành công thì đóng hộp thoại và ERD tự tải lại, hiện đường nối mới. Lỗi từ database (sai kiểu, cột đích không UNIQUE/PK, dữ liệu vi phạm, thiếu quyền) hiện ngay trong hộp thoại, giữ nguyên nội dung đã nhập.
+    - Áp dụng cho PostgreSQL, MySQL, MariaDB, SQL Server. SQLite: nút bị tắt kèm tooltip giải thích không thêm được khoá ngoại vào bảng có sẵn.
 
 ### R7: Hint khi gõ query theo từng loại DB
 - **Mô tả:** Khi gõ trong tab SQL, editor gợi ý keyword/hàm đúng loại DB của connection và gợi ý schema, table/view, cột (hoặc collection) của database đang connect. Hiện editor chỉ có dialect `postgresql`/`sqlite` (DB khác dùng `StandardSQL`) và chỉ gợi ý tên table/view lấy từ cây, chưa có cột (`SqlEditor.tsx`, `SqlTabDetail.tsx`).
@@ -89,7 +105,7 @@ Hoàn tất các việc còn lại của sprint-19: chế độ SQL dùng đư�
   - [ ] Đúng ở theme sáng/tối và 3 cỡ giao diện; chuỗi mới (nếu có) đủ 7 ngôn ngữ.
 
 ## Ngoài phạm vi
-- Export/import dữ liệu bảng, sửa cấu trúc bảng (DDL qua giao diện).
+- Export/import dữ liệu bảng, sửa cấu trúc bảng (DDL qua giao diện), trừ tạo khoá ngoại ở ERD (R6).
 - Build macOS/Linux.
 
 ## Ràng buộc / ghi chú

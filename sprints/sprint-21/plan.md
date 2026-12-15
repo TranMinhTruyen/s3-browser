@@ -1,6 +1,6 @@
 # Plan sprint-21
 
-- Trạng thái: SẴN SÀNG (branch 1–9 và 3b; N13 R-refactor ở branch 3); R10 (branch 3: N15, F19–F22) SẴN SÀNG (người dùng duyệt 2026-12-09, Q36–Q42 đã trả lời); R11 (branch 4: F23–F25) SẴN SÀNG (người dùng duyệt 2026-12-10; Q61=A, Q62=B, Q63=A); branch 7 `sql_editor_hints`: SẴN SÀNG (người dùng duyệt 2026-12-14, Q77=C, Q78), bắt đầu sau khi PR #72 merge
+- Trạng thái: SẴN SÀNG (branch 1–9 và 3b; N13 R-refactor ở branch 3); R10 (branch 3: N15, F19–F22) SẴN SÀNG (người dùng duyệt 2026-12-09, Q36–Q42 đã trả lời); R11 (branch 4: F23–F25) SẴN SÀNG (người dùng duyệt 2026-12-10; Q61=A, Q62=B, Q63=A); branch 7 `sql_editor_hints`: SẴN SÀNG (người dùng duyệt 2026-12-14, Q77=C, Q78), bắt đầu sau khi PR #72 merge (đã merge #73); branch 8 `erd_view`: CHỜ DUYỆT bản viết lại 2026-12-15 (Q91)
 - Cập nhật: 2026-12-14
 
 ## 0. Tóm tắt yêu cầu
@@ -9,7 +9,7 @@
 - R3: Known issues low của sprint-19: P1, B3, B4 (R1), B2 + `closeAll` (#46), T3/T4/C2/P5 (R3), Q6/Q8 (R2), làm tròn `estimateSize` 6 list S3 cũ.
 - R4: Tài liệu chế độ SQL (README, user guide + PDF, ARCHITECTURE) 7 ngôn ngữ, ảnh `shots.mjs`.
 - R5: Open/Save/Save as/kéo thả file query cho 7 DB (`.sql`; `.js`, `.mongodb`; `.redis`, `.txt`), bộ lọc hộp thoại theo nhóm, tên mặc định theo provider, giữ mọi hành vi file của sprint-20.
-- R6: Tab ERD theo schema (5 DB SQL) bằng `@xyflow/react` 13 + `elkjs` trong Web Worker, dữ liệu một lần gọi Rust.
+- R6 (đổi 2026-12-15): ERD theo schema (5 DB SQL) trong **cửa sổ riêng nhiều tab**, bố cục kiểu Navicat, bằng `@xyflow/react` 13 + `elkjs` trong Web Worker; dữ liệu một lần gọi Rust; tạo khoá ngoại từ sơ đồ (4 DB, trừ SQLite).
 - R7: Hint editor theo DB: dialect đúng loại, schema/bảng/view/cột kèm kiểu (một lệnh Rust dùng chung R6, cache FE), MongoDB collection + lệnh, Redis tên lệnh.
 - R8 (thêm 2026-12-04, poll người dùng, ghi ở `logs/checkpoint.md`): nút Connect (PlugZap) ở thanh nút chế độ SQL (`SqlHeaderButtonGroup`, đang `notifyNoBackend`) mở modal kết nối giống S3 (`showConnectModal({mode:'connect'})`): nhập thông tin rồi kết nối ngay; thông tin nhập tay **luôn** lưu thành profile, mật khẩu chỉ lưu khi tick "Save password". Không làm: nút Import profile (FileUp), Export ở menu chuột phải (sprint-22).
 - R9 (thêm 2026-12-07, người dùng, ghi ở `logs/checkpoint.md`): refactor `rust/src` để đường request còn 4 lớp `ffi` → `dispatch` → `actor::run<D: Driver>` → `impl Driver`; **không** đổi hành vi, hợp đồng JSON với Go; test Rust hiện có phải pass (chỉ sửa đường dẫn import/tên module, không đổi assert). Hướng người dùng chốt: bỏ `dispatch::call` (ffi tự `block_on`, giữ `catch_unwind`), gộp `route` + `drivers::request` vào `dispatch` (`ask`), một `run` generic thay 6 bản chép, trait `Driver` (future `Send` như `Cursor`), gộp `runtime.rs` + `registry.rs` thành `context.rs`, `spawn_actor` chung, giữ actor/mpsc/oneshot/cursor trên stack, thêm `rust/README.md`, không `dyn` ở đường nóng. Làm ở branch 3 (`mongo_redis_connect`, task N13).
@@ -31,7 +31,7 @@
 - R3: P1 [DbProfiles.tsx:220-224](frontend/src/pages/sql/navbar/DbProfiles.tsx) (`flattenTreeData` tạo `flat` mới mỗi lần, `DbTreeRow` memo vô hiệu); B3 [sqlite/actor.rs:119-126](rust/src/drivers/sqlite/actor.rs) + `hold` ở `drivers/common.rs` (chưa đọc); B4 [DbProfiles.tsx:199-201](frontend/src/pages/sql/navbar/DbProfiles.tsx) + [dbTreeStore.ts:203-221](frontend/src/pages/sql/stores/dbTreeStore.ts) `needsLoad` khi `status === 'error'`; B2 [submodule_conn_mng.go:390-416](internal/modules/db/submodule_conn_mng.go); `closeAll` [submodule_conn_mng.go:303-318](internal/modules/db/submodule_conn_mng.go) không đánh dấu `opening`/`dbOpening`; Q6 [submodule_profile_mng.go:126-144](internal/modules/db/submodule_profile_mng.go); Q8 [sqlite/split.rs:40-71](rust/src/drivers/sqlite/split.rs) cắt theo byte; `estimateSize` không làm tròn ở `ConnectionProfiles.tsx:217`, `BucketListView.tsx:237`, `ObjectListView.tsx:236`, `DataGrid.tsx:98,109`, `UploadFileList.tsx:178`, `HistoryModal.tsx:153`. T3/T4/C2/P5: **không còn định nghĩa trong repo** (`sprints/sprint-19/report.md:84` chỉ ghi nhãn, C2 là lỗi quy trình commit `dc5d07e`).
 - R4: README/ARCHITECTURE/user guide 7 ngôn ngữ chưa có phần SQL (README.md:24 còn ghi "in development"); `shots.mjs` chưa có kịch bản chế độ SQL.
 - R5: Go lọc `.sql` ở [submodule_sql_file_mng.go:53,77,90-92,187](internal/modules/db/submodule_sql_file_mng.go); `ChooseSqlFiles()` không tham số, `ChooseSqlSavePathInput{FileName}` ([sql_file_input.go:3-6](models/db/sql_file_input.go)); FE `DEFAULT_FILE_NAME = 'query.sql'` ([sqlFile.ts:14](frontend/src/pages/sql/utils/sqlFile.ts)), toast `toast.skippedFiles` ghi ".sql" ([sqlTab.json:42](frontend/src/locales/en/pages/sql/sqlTab.json)); `s3b_file.dll` không ràng buộc đuôi.
-- R6: chưa có mã ERD; `@xyflow/react` 13.0.3 đã cài, chưa ai import; `elkjs` chưa có; không có lệnh Rust lấy cột + PK + FK cả schema; node `schema` của cây không có `data-*` cho menu ([DbTreeRow.tsx:87-88](frontend/src/pages/sql/navbar/DbTreeRow.tsx)). API `@xyflow/react` 13 và `elkjs` worker trên Vite 8/WebView2: chưa xác minh.
+- R6: chưa có mã ERD; `@xyflow/react` đã cài (13.1.0, kiểm 2026-12-15), chưa ai import; `elkjs` chưa có; không có lệnh Rust lấy cột + PK + FK cả schema; node `schema` của cây không có `data-*` cho menu ([DbTreeRow.tsx:87-88](frontend/src/pages/sql/navbar/DbTreeRow.tsx)). API `@xyflow/react` 13 và `elkjs` worker trên Vite 8/WebView2: chưa xác minh.
 - R7: [SqlEditor.tsx:11,28-30,97-103](frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx) chỉ `postgresql|sqlite`; `@codemirror/lang-sql` 6.10.0 có `MSSQL`, `MySQL`, `MariaSQL`; [SqlTabDetail.tsx:23-24,60-67](frontend/src/pages/sql/components/SqlTabDetail.tsx) `toNamespace` cột luôn `[]`, tên bảng không có schema. `SQLNamespace` nhận `Completion` có `detail` (kiểu cột) và `SQLConfig.defaultSchema` (lang-sql index.d.ts:125-162, điều tra bổ sung #1 mục 7). `@codemirror/lang-javascript`, `lang-json`, `elkjs` chưa cài.
 - R8 (investigation.md "Điều tra bổ sung #2 (2026-12-04): nút Connect SQL", mục 2.1–2.3, gọi tắt **IB2**): nút Connect gọi `notifyNoBackend` ([SqlHeaderButtonGroup.tsx:26](frontend/src/pages/sql/navbar/SqlHeaderButtonGroup.tsx)); `ConnectDb` chỉ nhận `DbProfileRefInput{ProfileId, Database}` ([db_profile_input.go:38-42](models/db/db_profile_input.go)) và `connect` lấy mật khẩu từ `profile.Secret` đã lưu ([submodule_conn_mng.go:140-144,190-240](internal/modules/db/submodule_conn_mng.go)) — không có đường mang mật khẩu nhập tay; `DbProfileModal` chỉ lưu, không connect, không có ô Save password, luôn gửi `secret` ([dbProfileSchema.ts:129](frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts)); `saveDbProfile` trả `boolean`, không trả id ([dbProfileStore.ts:143-154](frontend/src/pages/sql/stores/dbProfileStore.ts)). Mẫu S3: Go probe trước, lỗi thì không lưu, thành công mới `CreateProfile` rồi giữ kết nối theo id mới, secret chỉ lưu khi `SavePassword` ([submodule_connection_mng.go:112-148](internal/modules/bucket/submodule_connection_mng.go)); S3 có thêm chế độ `manualconnect` để nhập secret chưa lưu khi kết nối profile có sẵn ([ConnectModal.tsx:74-80](frontend/src/pages/s3/modals/connect/ConnectModal.tsx)). `ConnectModal` S3 không dùng lại được cho DB (IB2 2.3).
 - R10 (`investigation-5.md`, gọi tắt **IB5**; Go không chạm): Mongo rẽ nhánh sang `JsonDocumentList` ở [SqlResultPanel.tsx:46,67-76,106-126](frontend/src/pages/sql/components/sqlResult/SqlResultPanel.tsx) và [TableDataView.tsx:31,114-152,181-201](frontend/src/pages/sql/components/tableStructure/TableDataView.tsx) (Mongo ẩn nút sửa, nhưng `useTableEdits` đã chạy cho mọi provider); `DataGrid` virtualize hàng + cột, độ rộng/chọn/sửa theo **chỉ số cột** (IB5 5.1 dòng "Bẫy"); `useTableEdits` giữ giá trị chuỗi theo `(hàng, cột)`, `getChangeSet` chưa ai gọi; Rust ghi document **relaxed**: Int32/Int64 cùng là số JSON, Date ISO ([ejson.rs:120-129,198-230](rust/src/drivers/mongodb/ejson.rs)) — không phân biệt Int32/Int64, Int64 > 2^53 mất chính xác khi FE `JSON.parse`; không có component cây/chế độ xem dùng lại (IB5 5.1). Hướng ghi của `command.rs` với số có thẻ canonical: chưa xác minh (IB5 5.2).
@@ -39,7 +39,7 @@
 - Hiện trạng bổ sung (điều tra bổ sung #1): `hold` ([common.rs:321-384](rust/src/drivers/common.rs)) nhả cursor khi có lệnh khác tới connection; MongoDB `authSource` cố định `admin`, `database` rỗng → `admin` ([mongodb/mod.rs:91-120](rust/src/drivers/mongodb/mod.rs)); Redis `database` phải là số ≥ 0 ([redis/mod.rs:69-104](rust/src/drivers/redis/mod.rs)); MySQL/SQL Server chưa có quote định danh, `table_info`; Mongo chưa có `ClientSession`/transaction, ghi theo `_id` khả thi bằng lệnh `insert/update/delete` (`Kind::Write`); `errorCodeMessage` map `invalidRequest`→DBE001 … `tableNotFound`→DBE007, còn lại→DBE008 ([submodule_native_mng.go:224-277](internal/modules/db/submodule_native_mng.go)).
 
 ### 1.2 Bảng tác động (symbol đang có bị sửa)
-Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`; R1 → `mysql_mssql_connect`, `mongo_redis_connect`; R2 → `table_data_commit`; R5 → `query_file_types`; R7 → `mongo_shell_syntax`, `sql_editor_hints`; R6 → `erd_view`; R4 → `sql_mode_docs`. Symbol mới thêm ở Pha 2 (không có nơi gọi cũ): `Cmd::Commit`, `Cmd::SchemaMetadata`, `CommitTableChanges`, `GetSchemaMetadata`, `sqlHintStore`, `JsonDocumentList`, `ErdView`.
+Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`; R1 → `mysql_mssql_connect`, `mongo_redis_connect`; R2 → `table_data_commit`; R5 → `query_file_types`; R7 → `mongo_shell_syntax`, `sql_editor_hints`; R6 → `erd_view`; R4 → `sql_mode_docs`. Symbol mới thêm ở Pha 2 (không có nơi gọi cũ): `Cmd::Commit`, `Cmd::SchemaMetadata`, `CommitTableChanges`, `GetSchemaMetadata`, `sqlHintStore`, `JsonDocumentList`; branch 8: `Cmd::CreateForeignKey`, `CreateForeignKey`, `OpenErd`, `TakeErdRequests`, `erdStore`, `ErdApp`.
 
 | Symbol | Vị trí | Loại thay đổi | Nơi gọi (trực tiếp → gián tiếp) | Test sẵn có | Rủi ro | Yêu cầu |
 |---|---|---|---|---|---|---|
@@ -59,7 +59,10 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 | `useTableEdits`/`getChangeSet`, `TableDataView` (Commit), `useTableRows` | useTableEdits.ts:34,119; TableDataView.tsx:29,123 | hành vi | `TableStructureDetail` → `SqlTabPage` | `hooks/useTableEdits.test.ts`, `tableStructure/TableDataView.test.tsx`, `TableStructureDetail.data.test.tsx`, `hooks/useTableRows.test.tsx` | trung bình | R2 |
 | `SqlResultPanel` / `DataGrid` | sqlResult/SqlResultPanel.tsx; DataGrid.tsx:98,109 | hành vi (MongoDB JSON; làm tròn estimateSize) | tab SQL, tab Data | `sqlResult/*.test.tsx`, `dataGrid/DataGrid*.test.tsx` | trung bình | R1, R3 |
 | `estimateSize` các list S3 | ConnectionProfiles.tsx:217, BucketListView.tsx:237, ObjectListView.tsx:236, UploadFileList.tsx:178, HistoryModal.tsx:153 | chỉ nội bộ | các page S3 | test cùng tên trong `frontend/src/test/pages/s3/**` | thấp | R3 |
-| `SqlTab`, `openTableTab`, `closeProfileTables`, `serializeTabs`, `restoreTabs` | sqlTabStore.ts:21,302-343,549-601 | hành vi (tab ERD) | `DbProfiles`, `TabStrip`, `useSqlTabPersistence` | `stores/sqlTabStore*.test.ts` | trung bình | R6 |
+| `attach`, `removeProfile`, `openDatabase`, `closeDatabase` (Go) | internal/modules/db/submodule_conn_mng.go:246,271,602,674 | hành vi (phát `db:connection-changed`) | `ConnectDb`, `ConnectDbWithInput`, `DisconnectDb`, `DeleteDbProfile`, `OpenDatabase`, `CloseDatabase` | không (Go test tạm) | trung bình | R6 (RG-B9-01) |
+| `main()`, `backgroundColour` | main.go:65,140 | hành vi (`Name: "main"`, đóng cửa sổ ERD theo) | khởi động app | không | trung bình | R6 (RG-B10-01) |
+| `main.tsx`, `App`, `MainLayout`, `SqlWorkspace` | frontend/src/main.tsx; App.tsx; components/layouts/MainLayout.tsx; pages/sql/SqlWorkspace.tsx | hành vi (rẽ nhánh cửa sổ ERD, nghe event mới) | khởi động, đổi chế độ, kéo thả file | test cùng tên | trung bình | R6 (RG-F26-01..02, RG-F15-03) |
+| `DbTreeRow`, `DbProfiles` (menu chuột phải) | navbar/DbTreeRow.tsx; DbProfiles.tsx | hành vi (mục "View ERD") | `SqlNavbar` | `navbar/*.test.tsx` | thấp | R6 (RG-F15-01) |
 | `SqlHeaderButtonGroup` (nút Connect) | SqlHeaderButtonGroup.tsx:26 | hành vi (toast no-backend → mở modal) | IB2 2.3 dòng 1 | `SqlHeaderButtonGroup.test.tsx:40-48` (đổi theo R8), :31-38, :50-91 giữ | thấp | R8 (RG-F18-01) |
 | `DbProfiles.onClickConnect` | DbProfiles.tsx:89-96 | hành vi (profile mạng `hasSecret=false` → mở modal Connect, Q16) | IB2 2.1 dòng 2 | `DbProfiles.test.tsx:155-163,372-379` (chỉ đổi chuẩn bị) | trung bình | R8 (RG-F18-02, RG-F18-03) |
 | `DbProfileModal`, `dbProfileSchema` (`DbProfileForm`, thêm `toConnectDbInput`) | DbProfileModal.tsx:104,223-230,296-303; dbProfileSchema.ts:21-34,115 | hành vi (thêm chế độ connect; tạo/sửa giữ nguyên) | IB2 2.3 dòng 2–3; IB2 2.3 "File ảnh hưởng" | `DbProfileModal.test.tsx`, `dbProfileSchema.test.ts` | trung bình (branch 3 cũng sửa) | R8 (RG-F16-02, RG-F17-01..02) |
@@ -149,6 +152,16 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 | Q63 | R11 MongoDB: ô Date đang hiện giờ UTC (`…Z`); hộp chọn theo | A: UTC như ô, ghi lại có `Z`<br>B: giờ máy, đổi sang UTC khi ghi | A | A (2026-12-10): UTC như ô |
 | Q77 | R7 MongoDB (branch 7): ngoài hai chỗ requirement nêu (sau `db.` và sau `db.<collection>.`), có gợi ý thêm không | A: chỉ hai chỗ đó<br>B: thêm `sort`, `limit`, `skip`, `projection`, `batchSize` sau `find(...).`<br>C: như B, thêm hàm giá trị (`ObjectId`, `ISODate`, `NumberLong`...) | A | **C** (2026-12-14, khác đề xuất): collection, method, method con trỏ sau `find(...)` và hàm giá trị khi gõ giá trị |
 | Q78 | Duyệt plan branch 7 `SP-21/sql_editor_hints` | — | — | Duyệt (2026-12-14); bắt đầu sau khi PR #72 merge; sửa theo Q77 không cần duyệt lại |
+| Q82 | R6: nút New Foreign Key làm ở đâu | A: branch riêng sau `erd_view`<br>B: gộp vào `erd_view`<br>C: để sprint-22 | A | B (2026-12-15) |
+| Q83 | R6: cách chọn hai cột | A: click lần lượt hai cột<br>B: kéo từ cột này sang cột kia<br>C: chọn trong hộp thoại | A | A (2026-12-15): cột chứa FK trước, cột được tham chiếu sau; Esc huỷ |
+| Q84 | R6: chọn xong hai cột thì làm gì | A: hộp thoại xác nhận rồi chạy<br>B: chạy ngay<br>C: mở SQL trong tab query | A | A (2026-12-15): tên, ON DELETE, ON UPDATE, SQL xem trước |
+| Q85 | R6: SQLite không thêm được FK vào bảng có sẵn | A: tắt nút, có tooltip<br>B: tự tạo lại bảng | A | A (2026-12-15) |
+| Q86 | R6: ERD mở ở đâu | (người dùng yêu cầu trực tiếp) | — | Cửa sổ riêng như Navicat (2026-12-15), thay tab trong cửa sổ chính |
+| Q87 | R6: số cửa sổ | A: một cửa sổ, nhiều tab<br>B: mỗi schema một cửa sổ | A | A (2026-12-15): mở lại thì chuyển tab cũ và đưa cửa sổ lên trước |
+| Q88 | R6: phạm vi giao diện đợt này | A: cửa sổ + sơ đồ + tạo FK<br>B: thêm danh sách object bên trái<br>C: đủ bố cục như Navicat<br>D: chuyển cả ERD sang sprint-22 | A | C (2026-12-15): panel trái danh sách, panel phải thuộc tính chỉ xem |
+| Q89 | R6: đóng cửa sổ chính khi ERD đang mở | A: đóng luôn ERD, thoát app<br>B: giữ ERD | A | A (2026-12-15) |
+| Q90 | R6: ngắt kết nối khi ERD đang mở | A: giữ sơ đồ, khoá thao tác<br>B: đóng tab ERD | A | A (2026-12-15): bật lại khi kết nối lại |
+| Q91 | Duyệt plan branch 8 `SP-21/erd_view` (viết lại 2026-12-15) | — | — | Chờ người dùng |
 
 ## 3. Quyết định kỹ thuật
 
@@ -171,7 +184,7 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 - R2: Commit chạy trên connection của tab (lệnh mới kết thúc cursor đang `hold`); Rust tự đọc PK (dùng `table_info` của driver), FE gửi `ChangeSet` + `{database, schema, table}`; giá trị gửi dạng chuỗi, Rust bind tham số và ép theo kiểu khai báo của cột; `null` = SQL NULL, `""` = chuỗi rỗng; mỗi câu UPDATE/DELETE phải ảnh hưởng đúng 1 dòng, khác 1 thì lỗi và rollback (tránh sửa/xoá nhầm nhiều dòng ở bảng không PK có dòng trùng) — căn cứ: requirement R2, ràng buộc Go/Rust.
 - R6/R7: một lệnh Rust `schemaMetadata {connId, schema}` (`schema` null = cả database) trả bảng/view, cột (tên, kiểu, NOT NULL, PK) và FK (nhiều cột) — R7 dùng cột/kiểu, R6 dùng thêm FK; MongoDB trả collection, Redis trả danh sách lệnh (`COMMAND DOCS`, lỗi thì FE dùng danh sách cố định) — căn cứ: requirement R7 "một lệnh dùng chung với R6".
 - R7: nạp lại cache hint khi Refresh cây, đóng database, ngắt kết nối hoặc khi câu vừa chạy (không lỗi) bắt đầu bằng `CREATE|ALTER|DROP|RENAME` hoặc chứa `sp_rename` (MongoDB: khoá đầu `create|drop|renameCollection|dropDatabase`, hoặc mongosh `db.createCollection(`, `db.dropDatabase(`, `db.<c>.drop(`), nhận biết ở FE trên `StatementResult.sql`, không đổi hợp đồng Rust — căn cứ: investigation 10 #25, CLAUDE.md §2.
-- R6: view không vẽ (ERD chỉ thể hiện bảng và FK); tab ERD không lưu/khôi phục như tab bảng — căn cứ: requirement R6 "planner đề xuất", sqlTabStore.ts:549-601.
+- R6: view không vẽ (ERD chỉ thể hiện bảng và FK); tab ERD không lưu/khôi phục khi mở lại app — căn cứ: requirement R6.
 - Q2: 9 branch tuần tự, branch sau tách từ `SP-21/release` **sau khi** PR branch trước đã merge, nên branch sau được dùng code branch trước (bảng mục 5 ghi rõ dùng gì) — căn cứ: Q2=A. Lệch `process.md` B3.5, ghi ở mục 9.
 - Database mặc định khi ô Database để trống: PostgreSQL `postgres`, MySQL/MariaDB `information_schema`, SQL Server `master`, MongoDB `admin`, Redis `0` (Go `defaultDatabases` và FE `DEFAULT_DATABASE` cùng giá trị) — căn cứ: database luôn tồn tại và người dùng có quyền đọc; MongoDB/Redis khớp mặc định của Rust ([mongodb/mod.rs:91-96](rust/src/drivers/mongodb/mod.rs), [redis/mod.rs:95-104](rust/src/drivers/redis/mod.rs)).
 - MySQL/MariaDB và MongoDB không có tầng schema trên cây (`FLAT_PROVIDERS`); SQL Server, PostgreSQL có; SQLite giữ cây cũ — căn cứ: MySQL schema = database (investigation 10 #20), quyết định cây MongoDB ở trên.
@@ -186,8 +199,12 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 - R6/R7 dạng `schemaMetadata`: `schemas[].tables[]` có `view`, `columns[]` (`name`, `type`, `notNull`, `pk` vị trí trong PK, 0 = không), `foreignKeys[]` (`name`, `columns`, `refSchema`, `refTable`, `refColumns`); `commands` chỉ Redis (`COMMAND DOCS`, lỗi → `null`, FE dùng danh sách cố định 93 lệnh ở `utils/redisCommands.ts`); MongoDB trả collection/view không cột; `schema` null = cả database. Go chuyển nguyên JSON (raw) — căn cứ: requirement R6/R7, không N+1.
 - R7 cache hint ở store riêng `sqlHintStore` theo `profileId|database` (Redis `profileId|`), nạp qua connection cây (`dbConnOf`, không dùng connection tab để không làm mất cursor kết quả đang giữ); tab có database chưa mở trên cây thì mở qua `dbTreeStore.openDatabase` một lần cho mỗi profile + database, người dùng đóng thì không mở lại (các quyết định chi tiết: `plan/sql_editor_hints.md` mục Quyết định kỹ thuật); bỏ `tableNames`/`listTableNames` của cây — căn cứ: `hold` nhả cursor khi có lệnh khác (common.rs:381-384).
 - R7 namespace SQL lồng `schema → bảng → cột` với `defaultSchema` (`main`, `public`, `dbo`, MySQL/MariaDB tên database) để vừa gõ thẳng tên bảng vừa gõ `schema.`; cột là `Completion` có `detail` = kiểu — căn cứ: lang-sql `SQLConfig.defaultSchema`, `Completion.detail`.
-- R6: dữ liệu ERD dùng `GetSchemaMetadata` với `schema` (không thêm lệnh); bảng ngoài schema được FK tham chiếu vẽ thành node "ghost" viền nét đứt; một edge cho mỗi cặp cột FK (`smoothstep`, mũi tên tới cột được tham chiếu); kích thước node cố định theo rem (16rem, header 2rem, hàng 1.5rem) để ELK tính trước khi vẽ, đổi cỡ giao diện thì xếp lại; `elkjs` qua `elkjs/lib/elk-api` + `elk-worker.min.js?url` (worker cổ điển, không đổi `vite.config.ts`); nút zoom/fit tự làm bằng `ActionIcon` + tooltip i18n thay `<Controls>` mặc định (nhãn tiếng Anh cố định); `@xyflow/react/style.css` import trong chunk lazy; `forceColorMode` theo `useComputedColorScheme` — căn cứ: reactflow.dev migrate-to-v13 (đã tra 2026-12-03), README kieler/elkjs (investigation bổ sung #1 mục 11).
+- R6: dữ liệu ERD dùng `GetSchemaMetadata` với `schema` (lệnh mới duy nhất là `createForeignKey` để tạo khoá ngoại); bảng ngoài schema được FK tham chiếu vẽ thành node "ghost" viền nét đứt; một edge cho mỗi cặp cột FK (`smoothstep`, mũi tên tới cột được tham chiếu); kích thước node cố định theo rem (16rem, header 2rem, hàng 1.5rem) để ELK tính trước khi vẽ, đổi cỡ giao diện thì xếp lại; `elkjs` qua `elkjs/lib/elk-api` + `elk-worker.min.js?url` (worker cổ điển, không đổi `vite.config.ts`); nút zoom/fit tự làm bằng `ActionIcon` + tooltip i18n thay `<Controls>` mặc định (nhãn tiếng Anh cố định); `@xyflow/react/style.css` import trong chunk lazy; `forceColorMode` theo `useComputedColorScheme` — căn cứ: reactflow.dev migrate-to-v13 (đã tra 2026-12-03), README kieler/elkjs (investigation bổ sung #1 mục 11).
 - R6 menu: "View ERD" ở node schema (SQLite, PostgreSQL, SQL Server) và node database đã mở của MySQL/MariaDB; MongoDB/Redis không có — căn cứ: investigation 10 #19, #20.
+- R6 cửa sổ (Q86, Q87, Q89): Go tạo một cửa sổ tên `erd` trỏ `/?window=erd`; `main.tsx` rẽ nhánh theo tham số này bằng import động, trang ERD không khôi phục và không ghi `tabs.json`. Mỗi cửa sổ có JS riêng nên trao đổi qua event (§4.2.7). Yêu cầu mở nằm trong hàng chờ ở Go và trang ERD tự lấy, vì trang mới tạo chưa kịp đăng ký event. Cửa sổ chính đóng thì đóng cửa sổ `erd`, Wails tự thoát khi hết cửa sổ — căn cứ: source Wails v3.1.0 (`window_manager.go`, `webview_window.go`, `application.go`; docs trả 403).
+- R6 thiết lập: FE cửa sổ chính phát `setting:applied` (không phát từ Go) vì nút Apply chỉ giữ thiết lập trong phiên, Go không biết — căn cứ: `settingStore.ts` `apply`.
+- R6 tạo FK (Q83, Q84): Rust dựng cả câu xem trước (`dryRun`) lẫn câu chạy nên hai câu không lệch nhau; mỗi lần một cặp cột; đường nối tạm tự vẽ vì `connectOnClick` của React Flow không vẽ đường theo chuột; nạp lại sau khi tạo giữ nguyên vị trí bảng — căn cứ: requirement "Chia Go/Rust".
+- R6 mất kết nối (Q90): ngoài Refresh và New Foreign Key, double click mở TableStructure cũng tắt (tab đó cần kết nối).
 - R4 làm cuối bởi `react-frontend` (như sprint-15), ảnh SQL chụp trên SQLite demo do script tạo (không cần Docker) — căn cứ: Q1, memory sprint-15.
 - P-01 (N12): rustls 0.23.48 deprecate `rustls::crypto::ring::default_provider` ("no support for post-quantum algorithms"); giữ provider `ring` và gắn `#[allow(deprecated)]` cấp hàm kèm comment ở `tls.rs` (2 hàm) và câu `let` ở `tests/mssql_provider.rs:105`. Không chuyển `aws_lc_rs` (thêm dependency build C `aws-lc-sys`, phải đồng bộ feature `tokio-rustls`/`mysql_async`/`tiberius`/`mongodb`, đổi hành vi TLS: ngoài phạm vi đã duyệt); feature `ring` không có hàm dựng provider thay thế không deprecated (`Ring`, `SUPPORTED_SIG_ALGS` private) — căn cứ: investigation.md bổ sung #2 mục 2-3, rustls nội bộ cũng gọi dưới `#[allow(deprecated)]`, `rust.md` mục Lệnh (clippy `--all-targets -D warnings`).
 - R8 thứ tự lưu/kết nối (IB2 Q-C2): theo đúng mẫu S3 `connectAction` (submodule_connection_mng.go:112-148): Go `validateConfig` → mở kết nối bằng thông tin nhập (mật khẩu lấy từ input, không từ DB app) → lỗi thì trả lỗi kết nối cũ (DBE016...), **không** lưu, modal giữ mở để sửa → thành công mới tạo profile (secret chỉ `seal` khi `savePassword`, không thì NULL) rồi giữ kết nối theo id mới; tạo profile lỗi thì đóng kết nối vừa mở và trả lỗi tạo profile. "Luôn lưu" hiểu là mọi lần Connect thành công đều tạo profile, không có tuỳ chọn bỏ lưu — căn cứ: yêu cầu "giống S3", tránh sinh profile rác mỗi lần gõ sai.
@@ -251,6 +268,7 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 | `tableRows` | có | có | có | có | có | — | 2, 3 |
 | `commit` | có | có | có | có | có | — | 4 |
 | `schemaMetadata` | có | có | có | có | có | có | 7 |
+| `createForeignKey` | — | có | có | có | — | — | 8 |
 
 Dạng kết quả các lệnh đã có không đổi. `listDatabases` Redis: `{"databases": ["0", "1", …, "15"]}` (theo `CONFIG GET databases`, lỗi → 16). `schemaTree` MySQL/MariaDB: một `SchemaNode` tên = database; MongoDB: một `SchemaNode` tên = database, `tables` = collection, `views` = view, `indexes`/`triggers` rỗng.
 
@@ -319,6 +337,18 @@ Thứ tự: schema, bảng, FK theo tên; cột theo vị trí khai báo; schema
 
 - Mẫu một dòng: `{"_id":{"$oid":"65f0c0ffee0123456789abcd"},"qty":{"$numberInt":"5"},"price":{"$numberDouble":"1.5"},"at":{"$date":{"$numberLong":"1704164645678"}},"tags":["x"]}`.
 - Chiều ghi (branch 4, §4.1.2): FE gửi document canonical đúng dạng trên (cả document, kể cả field không sửa); Rust đọc phải giữ kiểu (`$numberInt` → Int32, `$numberLong` → Int64, `$numberDouble` → Double, `$date` → Date).
+
+#### 4.1.7 `createForeignKey` (branch 8, R6)
+Request: `{"method": "createForeignKey", "params": {"connId": 3, "schema": "public", "table": "orders", "column": "user_id", "refSchema": "public", "refTable": "users", "refColumn": "id", "name": "fk_orders_user_id", "onDelete": "NO ACTION", "onUpdate": "CASCADE", "dryRun": true}}`
+Response: `{"sql": "ALTER TABLE \"public\".\"orders\" ADD CONSTRAINT \"fk_orders_user_id\" FOREIGN KEY (\"user_id\") REFERENCES \"public\".\"users\" (\"id\") ON DELETE NO ACTION ON UPDATE CASCADE"}`. `dryRun` true: chỉ dựng câu, không gửi tới database.
+
+| Driver | Giá trị `onDelete`, `onUpdate` |
+|---|---|
+| postgres | `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, `SET DEFAULT` |
+| mysql, mariadb | `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL` |
+| sqlserver | `NO ACTION`, `CASCADE`, `SET NULL`, `SET DEFAULT` |
+
+Giá trị khác hoặc tên rỗng → `invalidRequest`. Database từ chối → `sqlError` kèm thông báo gốc (Go: DBE006, `errorDetail`). Profile read-only chỉ có ở SQLite, mà SQLite không hỗ trợ lệnh này.
 
 ### 4.2 Go ↔ Frontend
 #### 4.2.1 Provider và mặc định (branch 2, 3)
@@ -421,7 +451,7 @@ type MetaForeignKey struct {
 type RedisCommandDoc struct { Name string `json:"name"`; Syntax string `json:"syntax"`; Summary string `json:"summary"`; Group string `json:"group"` }
 ```
 - Chạy trên connection cây (`dbConnOf`), timeout `metaTimeout`; lỗi: DBE014 (chưa kết nối), DBE017 (database chưa mở), DBE015 (quá hạn), mã Rust khác qua `failCall`.
-- Không có event mới trong sprint.
+- Branch 7 không có event mới (event của branch 8: §4.2.7).
 
 #### 4.2.5 `ConnectDbWithInput`, `TestDbConnection` (branch 3b, R8)
 ```go
@@ -453,7 +483,54 @@ func (h *DbHandler) TestDbConnection(ctx context.Context, input models.ConnectDb
 
 - Mật khẩu dùng để mở: Id rỗng → `profile.secret`; Id có → `profile.secret` nếu khác rỗng, không thì secret đã lưu. SQLite bỏ qua secret và `savePassword`. Timeout `metaTimeout`. Không có message code, event mới.
 
-### 4.3 Message code mới (branch 4)
+#### 4.2.6 `CreateForeignKey`, `OpenErd`, `TakeErdRequests` (branch 8, R6)
+```go
+func (h *DbHandler) CreateForeignKey(ctx context.Context, input models.CreateForeignKeyInput) models.Output[models.CreateForeignKeyOutput]
+func (h *DbHandler) OpenErd(input models.OpenErdInput) models.Output[bool]
+func (h *DbHandler) TakeErdRequests() models.Output[[]models.ErdRequest]
+
+// models/db/query_input.go
+type CreateForeignKeyInput struct {
+    ProfileId string `json:"profileId"`
+    Database  string `json:"database,omitempty"`
+    Schema    string `json:"schema"`
+    Table     string `json:"table"`
+    Column    string `json:"column"`
+    RefSchema string `json:"refSchema"`
+    RefTable  string `json:"refTable"`
+    RefColumn string `json:"refColumn"`
+    Name      string `json:"name"`
+    OnDelete  string `json:"onDelete"`
+    OnUpdate  string `json:"onUpdate"`
+    DryRun    bool   `json:"dryRun"`
+}
+// models/db/schema_output.go
+type CreateForeignKeyOutput struct { Sql string `json:"sql"` }
+// models/db/erd_input.go
+type ErdRequest struct {
+    ProfileId   string `json:"profileId"`
+    ProfileName string `json:"profileName"`
+    Provider    string `json:"provider"`
+    Database    string `json:"database"` // rỗng với SQLite
+    Schema      string `json:"schema"`
+}
+type OpenErdInput struct { Request ErdRequest `json:"request"`; Dark bool `json:"dark"` }
+```
+- `CreateForeignKey` chạy trên connection cây (`dbConnOf`), timeout `queryTimeout` (kiểm dữ liệu của bảng lớn có thể lâu); lỗi như §4.2.4; chạy thật thành công → DBS002.
+
+#### 4.2.7 Event giữa hai cửa sổ (branch 8, R6)
+Event tới mọi cửa sổ; cửa sổ không liên quan thì không đăng ký. Đăng ký kiểu ở `events.go` của module `db`/`setting`.
+
+| Event | Payload | Bên phát | Bên nhận |
+|---|---|---|---|
+| `db:connection-changed` | `DbConnectionChanged {profileId, database, connected}`; ngắt với `database` rỗng = cả hồ sơ | Go (B9) | ERD |
+| `db:schema-changed` | `DbSchemaChanged {profileId, database}` | ERD, sau khi tạo FK | chính (xoá cache hint) |
+| `db:open-table` | `DbOpenTable {profileId, database, schema, table}` | ERD | chính |
+| `db:erd-requested` | không có | Go (B10) | ERD, gọi `TakeErdRequests` |
+| `setting:applied` | `AppSettings` | chính | ERD |
+| `setting:sync-requested` | không có | ERD, khi mở | chính, phát lại `setting:applied` |
+
+### 4.3 Message code mới (branch 4, 8)
 | Mã | Loại | Nội dung en | Params |
 |---|---|---|---|
 | DBE023 | Error | The profile is read-only, changes cannot be committed. | — |
@@ -462,6 +539,7 @@ func (h *DbHandler) TestDbConnection(ctx context.Context, input models.ConnectDb
 | DBE026 | Error | Cannot delete row [{key}]: {detail} | `key`, `detail` |
 | DBW001 | Warn | {applied} change(s) before it were already saved because this MongoDB server is not a replica set and cannot roll back. The data was reloaded. | `applied` |
 | DBS001 | Success | Committed {count} change(s). | `count` |
+| DBS002 (8) | Success | Foreign key [{name}] was created. | `name` |
 | C000018 | Confirm (`confirmModal.json`) | Commit {total} change(s)? {count} row(s) will be deleted. | `total`, `count` |
 
 - DBE024–DBE026 có `errorDetail` rỗng (thông báo DB chỉ nằm trong `detail`); fallback DBE008 (kind lạ) có `errorDetail` = thông báo DB (vòng sửa 1, B8). Nội dung en, params không đổi; FE không đổi.
@@ -498,10 +576,14 @@ func (h *DbHandler) TestDbConnection(ctx context.Context, input models.ConnectDb
 | R5 (5) | `pages/sql/sqlTab.json` | `fileFilter.all` / `fileFilter.sql` / `fileFilter.mongodb` / `fileFilter.redis` | All query files / SQL files / MongoDB files / Redis files | — |
 | R5 (5) | `pages/sql/sqlTab.json` | `toast.skippedFiles` (sửa) | {{count}} dropped item(s) were skipped because they are not query files (.sql, .js, .mongodb, .redis, .txt). | `count` |
 | R6 (8) | `pages/sql/sqlNavbar.json` | `contextMenu.viewErd` | View ERD | — |
-| R6 (8) | `pages/sql/sqlTab.json` | `erd.title` | ERD {{schema}} | `schema` |
-| R6 (8) | `pages/sql/sqlTab.json` | `erd.loading` / `erd.loadError` / `erd.layoutError` / `erd.empty` | Loading diagram… / Cannot read the schema. / Cannot arrange the diagram. / No tables in this schema. | — |
-| R6 (8) | `pages/sql/sqlTab.json` | `erd.refresh` / `erd.fitView` / `erd.zoomIn` / `erd.zoomOut` | Refresh / Fit view / Zoom in / Zoom out | — |
-| R6 (8) | `pages/sql/sqlTab.json` | `erd.primaryKey` / `erd.foreignKey` | PK / FK | — |
+| R6 (8) | `pages/erd/erd.json` (tạo) | `erd.title` / `erd.noTab` | ERD {{schema}} / No diagram is open. Right-click a schema in the main window and choose View ERD. | `schema` |
+| R6 (8) | `pages/erd/erd.json` (tạo) | `erd.loading` / `erd.loadError` / `erd.layoutError` / `erd.empty` / `erd.disconnected` | Loading diagram… / Cannot read the schema. / Cannot arrange the diagram. / No tables in this schema. / The connection is closed. Reconnect in the main window to refresh or edit. | — |
+| R6 (8) | `pages/erd/erd.json` (tạo) | `erd.refresh` / `erd.fitView` / `erd.zoomIn` / `erd.zoomOut` / `erd.toggleObjects` / `erd.toggleProperties` | Refresh / Fit view / Zoom in / Zoom out / Object list / Properties | — |
+| R6 (8) | `pages/erd/erd.json` (tạo) | `erd.primaryKey` / `erd.foreignKey` / `erd.tables` / `erd.foreignKeys` / `erd.search` | PK / FK / Tables / Foreign keys / Search tables and foreign keys | — |
+| R6 (8) | `pages/erd/erd.json` (tạo) | `erd.noSelection` / `erd.schema` / `erd.name` / `erd.columns` / `erd.notNull` / `erd.referencedTable` / `erd.referencedColumns` | Select a table or foreign key to see its properties. / Schema / Name / Columns / Not null / Referenced table / Referenced columns | — |
+| R6 (8) | `pages/erd/erd.json` (tạo) | `erd.fk.new` / `erd.fk.sqliteUnsupported` / `erd.fk.pickSource` / `erd.fk.pickTarget` | New Foreign Key / SQLite cannot add a foreign key to an existing table. / Click the column that will hold the foreign key. Esc to cancel. / Click the column it references. Esc to cancel. | — |
+| R6 (8) | `pages/erd/erd.json` (tạo) | `erd.fk.constraintName` / `erd.fk.onDelete` / `erd.fk.onUpdate` / `erd.fk.preview` / `erd.fk.create` | Constraint name / ON DELETE / ON UPDATE / SQL preview / Create | — |
+| R6 (8) | `pages/erd/erd.json` (tạo) | `erd.fk.notCreated` | The database accepted the command but did not create foreign key "{{name}}". The table engine may not support foreign keys. | `name` |
 | R8 (3b) | `pages/sql/modals/dbProfileModal.json` | `title.connect` | Connect to database | — |
 | R8 (3b) | `pages/sql/modals/dbProfileModal.json` | `form.label.savePassword` | Save password | — |
 | R8 (3b) | `pages/sql/modals/dbProfileModal.json` | `form.button.testConnection` | Test connection | — |
@@ -534,10 +616,10 @@ Thứ tự bắt buộc (Q2=A): branch sau chỉ tách từ `origin/SP-21/releas
 | 5 | SP-21/query_file_types | R5 | B5, F10 | RG-B5-01..02, RG-F10-01..03 | [plan/query_file_types.md](plan/query_file_types.md) | merge #4 (`Provider` 7 giá trị) |
 | 6 | SP-21/mongo_shell_syntax | R7 (Q10), Q47 | N8, N20 | RG-N8-01..02, RG-N20-01..02; VF-MSS-01..04 | [plan/mongo_shell_syntax.md](plan/mongo_shell_syntax.md) | merge #5 |
 | 7 | SP-21/sql_editor_hints | R7 | N9, N10, N11, B6, F11, F12 | RG-N9-01..03, RG-N10-01, RG-N11-01, RG-B6-01, RG-F11-01..03, RG-F12-01..06; VF-SEH-01..10 | [plan/sql_editor_hints.md](plan/sql_editor_hints.md) | merge #6 (method mongosh để gợi ý) |
-| 8 | SP-21/erd_view | R6 | F13, F14, F15 | RG-F15-01..04 | [plan/erd_view.md](plan/erd_view.md) | merge #7 (`schemaMetadata`, `GetSchemaMetadata`, `loadSchemaMetadata`) |
+| 8 | SP-21/erd_view | R6 (Q82–Q90) | N21, B9, B10, F13, F26, F14, F27, F28, F15 | RG-N21-01, RG-B9-01, RG-B10-01, RG-F26-01..02, RG-F15-01..03; VF-ERD-01..11 | [plan/erd_view.md](plan/erd_view.md) | merge #7 (`schemaMetadata`, `GetSchemaMetadata`, `loadSchemaMetadata`, `invalidateHints`) |
 | 9 | SP-21/sql_mode_docs | R4 | D1, D2, D3, D4 | RG-D1-01, RG-D2-01 | [plan/sql_mode_docs.md](plan/sql_mode_docs.md) | merge #8 (tài liệu mô tả UI cuối) |
 
-Tổng: 48 task (N 15, B 7, F 22, D 4), 96 kịch bản RG. Vòng sửa 1 branch 4 (2026-12-10) thêm 6 task (N16–N19, B8, E1) và 5 RG (RG-N16-01, RG-N17-01, RG-N18-01, RG-N19-01, RG-B8-01). R11 (2026-12-10) thêm 3 task (F23–F25) và 8 RG (RG-F23-01..08) vào branch 4. Đối chiếu branch 7 (2026-12-14) thêm 4 RG (RG-N9-02, RG-F11-02, RG-F12-04..05), không thêm task.
+Tổng: 48 task (N 15, B 7, F 22, D 4), 96 kịch bản RG. Vòng sửa 1 branch 4 (2026-12-10) thêm 6 task (N16–N19, B8, E1) và 5 RG (RG-N16-01, RG-N17-01, RG-N18-01, RG-N19-01, RG-B8-01). R11 (2026-12-10) thêm 3 task (F23–F25) và 8 RG (RG-F23-01..08) vào branch 4. Đối chiếu branch 7 (2026-12-14) thêm 4 RG (RG-N9-02, RG-F11-02, RG-F12-04..05), không thêm task. Viết lại branch 8 (2026-12-15) thêm 6 task (N21, B9, B10, F26–F28); RG của branch 8 từ 4 thành 8 (bỏ RG-F15-04, nội dung RG-F15-03 đổi).
 
 ## 6. Thứ tự thực hiện (tuần tự, xong branch này mới sang branch sau)
 Với từng branch theo bảng mục 5: tách branch từ `origin/SP-21/release` (git-flow) → task N → rust-tester (Docker `S3B_REQUIRE_DB=1` khi branch có test DB mạng) → task B → `go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts` → go-tester (test tạm, xoá sau khi chạy) → task F (branch 9: task D) → react-tester → verifier → code-reviewer → commit, push, PR vào `SP-21/release` (git-flow) → **chờ người dùng merge PR** → branch kế tiếp. Branch không có task của một lớp thì bỏ bước của lớp đó.
@@ -593,6 +675,11 @@ Với từng branch theo bảng mục 5: tách branch từ `origin/SP-21/release
 | 47 | Branch 7 (review 011 Q1): PostgreSQL cho phép bảng không có cột (`CREATE TABLE t()`), `schemaMetadata` không trả bảng đó nên không có trong gợi ý và ERD (branch 8) | low | Chấp nhận, không sửa; ghi vào report |
 | 48 | Branch 7 (review 011 B3): file SQLite có ít nhất một virtual table thiếu module thì mọi virtual table của file (kể cả FTS5 đọc được) chỉ gợi ý tên, không có cột | low | Chấp nhận: bảng thường vẫn đủ cột và FK; ghi vào report |
 | 49 | Branch 7 N10 (rust-tester 014): `schemaMetadata` SQL Server với 1.000 bảng × 50 cột mất 2,63 s và 3,14 s (mục tiêu 2 s chỉ ghi nhận). Editor vẫn gõ được và có keyword, nhưng lệnh khác trên cùng connection cây phải chờ lượt nạp xong; ERD (branch 8) hiện `erd.loading` trong lúc đó. Chưa đo cỡ lớn hơn | low | Chấp nhận, không tối ưu trong branch này: truy vấn không N+1, còn xa timeout 30 s, chưa rõ phần nào chậm. Ghi vào report; đo lại cùng đợt đo hiệu năng SQL đã hoãn |
+| 50 | Branch 8: nhiều cửa sổ của Wails v3.1.0 mới kiểm bằng đọc source (docs 403), chưa chạy trên WebView2; server mode không mở cửa sổ thật nên Playwright không phủ mở/focus/đóng | medium | B10 làm trước phần FE để phát hiện sớm; VF-ERD-11 test tay |
+| 51 | Branch 8 có 9 task và plan vượt ngân sách 25 KB, do gộp tạo FK (Q82) và đủ bố cục (Q88) | medium | Thứ tự task cho phép dừng sau F27: sơ đồ và cửa sổ đã dùng được, F28 tách ra PR sau nếu cần (hỏi người dùng) |
+| 52 | Branch 8: `ALTER TABLE` chờ khoá hoặc kiểm bảng lớn giữ connection cây tới 5 phút, lệnh khác của database đó phải chờ | medium | Huỷ được từ hộp thoại; tab SQL dùng connection riêng nên không bị chặn |
+| 53 | Branch 8: MySQL/MariaDB bỏ qua FK không báo lỗi ở engine không hỗ trợ (MyISAM) | low | Nạp lại rồi so tên, không có thì cảnh báo `erd.fk.notCreated` |
+| 54 | Branch 8: cửa sổ ERD là một WebView nữa nên tốn thêm RAM | low | Chỉ tạo khi mở ERD; ghi số đo vào report |
 | 13 | rustls bản sau có thể bỏ hẳn `ring::default_provider` (sau deprecated 0.23.48); TLS chưa có nhóm trao đổi khoá hậu lượng tử | low | N12 chỉ gỡ cảnh báo; khi bump rustls lớn thì mở việc chuyển `aws_lc_rs` (cần người dùng duyệt dependency) |
 
 ## 8. Tiêu chí hoàn thành sprint
@@ -602,7 +689,7 @@ Với từng branch theo bảng mục 5: tách branch từ `origin/SP-21/release
 - [ ] R3: B3, P1, B4, B2, `closeAll`, Q6, Q8, `estimateSize` 6 list đã sửa; T3/T4/C2/P5 đóng (Q3) và ghi trong report.
 - [ ] R4: README, user guide + PDF, ARCHITECTURE có phần SQL đủ 7 ngôn ngữ, ảnh có ghi chú.
 - [ ] R5: Open/Save as/kéo thả `.sql`, `.js`, `.mongodb`, `.redis`, `.txt`; bộ lọc và tên mặc định theo provider; hành vi file sprint-20 giữ nguyên.
-- [ ] R6: "View ERD" vẽ bảng + FK (nhiều cột, tự tham chiếu, khác schema) cho 5 DB SQL; tải lazy; số đo 200 bảng có trong report.
+- [ ] R6: "View ERD" mở cửa sổ ERD riêng nhiều tab, vẽ bảng + FK (nhiều cột, tự tham chiếu, khác schema) cho 5 DB SQL, đủ bố cục; tạo khoá ngoại ở PostgreSQL, MySQL, MariaDB, SQL Server; đóng cửa sổ chính thì thoát app; tải lazy; số đo 200 bảng có trong report.
 - [ ] R8: nút Connect chế độ SQL mở modal Connect; Test connection không lưu; Connect thành công tạo profile đang kết nối, mật khẩu chỉ lưu khi tick Save password (bỏ tick sẵn); Connect từ danh sách profile mạng chưa lưu mật khẩu mở modal điền sẵn để nhập mật khẩu; Create/Edit profile như cũ.
 - [ ] R10: tab Data collection và kết quả tab SQL MongoDB mặc định Grid; nút Grid/Tree/JSON góc dưới phải; Grid mở rộng/thu gọn cột Document/Array từng cấp bằng nút ở tiêu đề và trong ô (Q39=C); Tree thụt lề + cột kiểu (Int32/Int64/Double/Date phân biệt đúng); tab Data sửa ô/node, thêm/xoá document, thêm field ở Tree, xoá field ở Tree/Grid (Q41=B), Rollback, Changed rows (Commit khoá tới branch 4); tab SQL và JSON chỉ xem; đúng ở 3 cỡ.
 - [ ] R11: tab Data 5 DB SQL và MongoDB (Grid, Tree): ô đang sửa của cột ngày/giờ (Q59) hoặc ô Date (Q60) có nút "..." → hộp lịch/giờ theo kiểu → OK ghi giá trị mới giữ phần lẻ/offset (Q61), Cancel không đổi → Commit ghi đúng lên server; ô không đọc được không có nút (Q62); Mongo theo UTC (Q63); đúng ở 3 cỡ.
@@ -652,3 +739,4 @@ Với từng branch theo bảng mục 5: tách branch từ `origin/SP-21/release
 - 2026-12-14: áp Q77=C, Q78 (duyệt branch 7): `plan/sql_editor_hints.md` Quyết định kỹ thuật, F12 bước 3 (nhánh d method con trỏ, e hàm giá trị, f), case test F12, VF-SEH-09..10, giao `e2e-writer` sửa `frontend/e2e/sql.spec.ts:60`, checklist, tiêu chí, ghi chú `package.json` (biome 2.6.11, Mantine ^9.9.1). `plan.md`: trạng thái, §2, §5, §7 #45–#46, §8, §9. Không đổi mã task/RG, hợp đồng.
 - 2026-12-14: review vòng 1 branch 7 (log `logs/sql_editor_hints/011-code-reviewer.md`: P1, B1, B2, B3, C1, T1): `plan/sql_editor_hints.md` thêm "Sửa sau review vòng 1"; sửa C2, N9 bước 4 (chữ ký có `cancel`, đường lùi virtual table), N10 bước 1 (3 truy vấn không join), F11 bước 4 (nhánh lỗi `loadDbSchemas`), F12 bước 2 (mốc Redis 7.4), F12 bước 5 (ghi ref cả khi `loading`), case mới, checklist; thêm RG-N9-03, RG-F11-03, RG-F12-06. `plan.md` §5, §7 #45, #47 (Q1 không sửa), #48. Không đổi hợp đồng §4.1.3, §4.2.4, kịch bản verify.
 - 2026-12-14: số đo SQL Server của N10 vượt 2 s (log `logs/sql_editor_hints/014-rust-tester.md`): giữ mức chỉ ghi nhận, không thêm task. `plan/sql_editor_hints.md` N10 (Hiệu năng), checklist verifier; `plan.md` §7 #49.
+- 2026-12-15: viết lại branch 8 `SP-21/erd_view` theo yêu cầu người dùng (Q82–Q90): ERD ở cửa sổ riêng nhiều tab, bố cục Navicat, tạo khoá ngoại. `plan/erd_view.md` viết lại toàn bộ; bỏ phần tab ERD trong `sqlTabStore`, `SqlTabPage`, `SqlTabLabel`. `plan.md`: §0, §1.1, §1.2, §2, §3, §4.1.1, §4.1.7, §4.2.6, §4.2.7, §4.3, §4.4, §5, §7 #50–#54, §8. `plan/sql_mode_docs.md` sửa các chỗ nói về ERD. Chờ duyệt (Q91).

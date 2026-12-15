@@ -1,118 +1,229 @@
 # Plan SP-21/erd_view (R6)
 
-- Thứ tự: branch 8/9. Tách từ `origin/SP-21/release` sau khi PR `SP-21/sql_editor_hints` đã merge (Q2). Dùng lệnh `schemaMetadata` + `GetSchemaMetadata` + `loadSchemaMetadata` (branch 7) — không thêm lệnh Rust/Go.
-- Hợp đồng dùng: `plan.md` §4.1.3 (dạng `schemaMetadata`), §4.2.4 (`GetSchemaMetadata` với `schema`), §4.4 nhóm R6.
-- Quyết định liên quan (`plan.md` §3): view không vẽ; tab ERD không lưu/khôi phục; `@xyflow/react` 13 (`@xyflow/react/style.css`, `forceColorMode`, `onNodesChange` nhận `NodeChangeset` dùng `changes.applyTo`, `onlyRenderVisibleElements`) — tra reactflow.dev/learn/troubleshooting/migrate-to-v13; `elkjs` qua `elk-api` + `workerUrl`.
+- Thứ tự: branch 8/9. Tách từ `origin/SP-21/release` (PR #73 đã merge). Viết lại 2026-12-15 theo Q82–Q90: ERD ở cửa sổ riêng, bố cục Navicat, tạo khoá ngoại.
+- Hợp đồng: `plan.md` §4.1.3, §4.1.7 (Rust `createForeignKey`), §4.2.4, §4.2.6 (Go), §4.2.7 (event), §4.3 (DBS002), §4.4 nhóm R6.
+- Quyết định: `plan.md` §3 các dòng R6. Rủi ro: §7 #3, #49–#54.
+- API `@xyflow/react` lấy theo `node_modules/@xyflow/react/dist/index.d.ts` (đang cài 13.1.0), CSS `@xyflow/react/dist/style.css`.
+
+## Thứ tự chạy
+N21 → rust-tester → B9 → B10 → sinh bindings → go-tester → F13 → F26 → F14 → F27 → F28 → F15 → react-tester → e2e-writer → verifier → code-reviewer. Chạy tuần tự: các task F dùng kết quả của nhau, B9 và B10 cùng sửa `module.go`, `events.go`.
 
 ## Task native (rust-native)
-không có (branch 7 đã có `schemaMetadata` đủ FK).
+
+### N21: Lệnh `createForeignKey`
+- Mục tiêu: dựng câu `ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY` theo dialect, trả câu (`dryRun`) hoặc chạy rồi trả câu.
+- File: `rust/src/drivers/foreign_key.rs` (tạo); `rust/src/protocol/mod.rs`, `rust/src/dispatch.rs`, `rust/src/drivers/{mod,actor}.rs`, `rust/src/drivers/{postgres,mysql,sqlserver}/actor.rs`, `rust/README.md` (sửa).
+- Bước thực hiện:
+  1. `protocol/mod.rs`: `CreateForeignKeyParams`, `CreateForeignKeyResult { sql }` đúng §4.1.7.
+  2. `foreign_key.rs`: `build_sql(dialect: Dialect, p: &CreateForeignKeyParams, quote: fn(&str) -> String) -> DbResult<String>`, dùng `commit::Dialect`. `name` rỗng sau `trim`, hoặc `onDelete`/`onUpdate` ngoài danh sách của dialect (§4.1.7) → `invalidRequest`. Mọi tên đi qua `quote`; hành động chỉ ghép từ hằng trong danh sách, không ghép chuỗi của người gọi.
+  3. `drivers/mod.rs`: `Cmd::CreateForeignKey(Job<…>)` và nhánh ở các `match` đang có `SchemaMetadata` (dòng 75, 91, 107, 124).
+  4. `drivers/actor.rs`: field `create_foreign_key` trong `Methods` và `NONE`; method trait mặc định trả lỗi không hỗ trợ; nhánh `run` theo khung `Cmd::SchemaMetadata` (dòng 305).
+  5. Ba driver: bật trong `METHODS`, dựng câu bằng `build_sql`, `dry_run` thì trả ngay; ngược lại chạy một câu rồi trả: PostgreSQL `batch_execute` bọc `or_cancel`; MySQL/MariaDB `exec_simple` (`mysql/actor.rs:372`); SQL Server `batch` (`sqlserver/actor.rs:490`).
+  6. `dispatch.rs`: route `createForeignKey` theo mẫu `schemaMetadata` (dòng 136). `rust/README.md`: thêm dòng vào bảng method.
+- Dùng lại: `Dialect`, `quote_ident` của từng `schema.rs`, `or_cancel`, `exec_simple`, `batch`.
+- Hiệu năng: một câu, không đọc schema trước.
+- Hành vi cũ phải giữ: lệnh cũ và bảng driver hỗ trợ không đổi (RG-N21-01).
+- Không được làm: không bật cho SQLite, MongoDB, Redis; không kiểm kiểu cột (để database báo).
+- Phụ thuộc: không có.
+- Tiêu chí xong: `dryRun` không tạo gì; chạy thật tạo FK đọc lại được bằng `schemaMetadata`; lỗi database trả `sqlError` kèm thông báo gốc.
 
 ## Task backend (go-backend)
-không có.
+
+### B9: `CreateForeignKey` và event trạng thái kết nối
+- Mục tiêu: FE gọi được N21; mọi cửa sổ biết khi một database mở hoặc đóng.
+- File: `models/db/query_input.go`, `models/db/schema_output.go`, `models/alias.go`, `internal/modules/db/{module,events,submodule_conn_mng}.go`, `internal/handlers/db_handler.go`, `internal/modules/setting/events.go` (tạo), `frontend/src/locales/<7>/messages/ipcMessage.json` (DBS002).
+- Bước thực hiện:
+  1. Model §4.2.6 và ba payload `db:*` của §4.2.7 (`models/db/event_output.go`, tạo), kèm alias. `submodule_conn_mng.go`: `createForeignKey(ctx, input)` theo khung `schemaMetadata` (dòng 546), timeout `queryTimeout`; không phải `DryRun` và thành công thì thêm message `DBS002` theo cách `DBS001`. Module và handler chuyển tiếp mỏng.
+  2. `events.go`: hằng và `RegisterEvent` cho ba event `db:*` của B9 ở §4.2.7; `setting/events.go`: hai event `setting:*`.
+  3. `submodule_conn_mng.go`: `emitConn(profileId, database string, connected bool)` gọi `m.app.Event.Emit`, luôn **sau khi** nhả `m.mu`. Phát ở: `attach` khi không `raced` (`p.Database` nếu `multiDatabase`, không thì rỗng); `openDatabase` khi `keep`; `closeDatabase` khi database đang mở; `removeProfile` khi hồ sơ có trong `mains` (database rỗng = cả hồ sơ; bỏ `defer Unlock`, nhả khoá trước khi phát).
+- Dùng lại: `dbConnOf`, `dbConnFail`, `failCall`, `withCallContext`.
+- Hiệu năng: event chỉ phát khi trạng thái đổi.
+- Hành vi cũ phải giữ: kết quả trả về của connect/disconnect/open/close (RG-B9-01).
+- Không được làm: không đổi chữ ký bốn hàm trên; không phát event khi đang giữ khoá.
+- Phụ thuộc: N21.
+- Tiêu chí xong: gọi xem trước không phát DBS002; ngắt kết nối phát đúng một event.
+
+### B10: Cửa sổ ERD
+- Mục tiêu: `OpenErd` mở cửa sổ `erd` hoặc đưa cửa sổ đang mở lên trước; đóng cửa sổ chính thì đóng luôn cửa sổ ERD.
+- File: `internal/modules/db/submodule_erd_mng.go` (tạo); `internal/modules/db/{module,events}.go`, `internal/handlers/db_handler.go`, `models/db/erd_input.go` (tạo), `models/alias.go`, `internal/pkg/utils/window.go` (tạo), `main.go` (sửa).
+- Bước thực hiện:
+  1. `window.go`: `WindowBackground(dark bool) application.RGBA` mang hai màu đang nằm trong `backgroundColour` (`main.go:65`); `backgroundColour` gọi lại hàm này.
+  2. `submodule_erd_mng.go`: `mu sync.Mutex`, `pending []ErdRequest`.
+     - `open(input)`: giữ `mu`, thêm `input.Request` vào `pending`; `app.Window.GetByName("erd")` có → `UnMinimise()`, `Focus()`; không có → `app.Window.NewWithOptions` với `Name: "erd"`, `Title: "ERD"`, `URL: "/?window=erd"`, `Width: 1280`, `Height: 800`, `MinWidth: 1024`, `MinHeight: 640`, `Frameless: true`, `BackgroundColour: WindowBackground(input.Dark)`. Nhả `mu`, phát `db:erd-requested`.
+     - `take()`: trả `pending` và đặt lại rỗng, dưới `mu`.
+  3. `main.go`: cửa sổ chính thêm `Name: "main"`; `mainWindow.OnWindowEvent(events.Common.WindowClosing, …)` tìm cửa sổ `erd`, có thì `Close()`. Không gọi `Quit()`: Wails tự thoát khi đóng cửa sổ cuối.
+- Dùng lại: mẫu submodule trong `module.go:133`.
+- Hiệu năng: cửa sổ chỉ tạo khi người dùng mở ERD.
+- Hành vi cũ phải giữ: màu nền và cách đóng cửa sổ chính khi không có ERD (RG-B10-01).
+- Không được làm: không bật `EnableFileDrop` cho cửa sổ ERD; không lưu vị trí cửa sổ.
+- Phụ thuộc: B9.
+- Tiêu chí xong: `OpenErd` hai lần chỉ có một cửa sổ, `TakeErdRequests` trả đủ hai yêu cầu đúng thứ tự, gọi lại trả rỗng.
 
 ## Task frontend (react-frontend)
 
-### F13: Dựng đồ thị và xếp vị trí bằng elkjs trong Web Worker (R6)
-- Mục tiêu: đổi metadata một schema thành node/edge của React Flow và tính vị trí bằng ELK ngoài luồng chính.
-- File:
-  - `frontend/package.json`, `frontend/bun.lock` (sửa: thêm `elkjs` bản mới nhất, `bun add elkjs` trong `frontend/`)
-  - `frontend/src/pages/sql/utils/erdGraph.ts` (tạo)
-  - `frontend/src/pages/sql/utils/erdLayout.ts` (tạo)
+### F13: Dựng đồ thị và xếp vị trí bằng elkjs trong Web Worker
+- Mục tiêu: đổi metadata một schema thành node/edge và tính vị trí ngoài luồng chính.
+- File: `frontend/package.json`, `frontend/bun.lock` (`bun add elkjs`); `frontend/src/pages/erd/utils/erdGraph.ts`, `erdLayout.ts` (tạo).
 - Bước thực hiện:
   1. `erdGraph.ts`:
-     - `export type ErdColumn = { name: string; type: string; notNull: boolean; pk: boolean; fk: boolean }`; `export type ErdTableData = { schema: string; table: string; columns: ErdColumn[]; ghost: boolean }`.
-     - `buildErdGraph(meta: SchemaMetadataOutput, schema: string): { nodes: Node<ErdTableData, 'erdTable'>[]; edges: Edge[] }`: chỉ bảng `view === false` của schema đó; node id `` `${schema}.${table}` ``, `type: 'erdTable'`, `position: {x: 0, y: 0}`; cột `fk = true` khi nằm trong `columns` của một FK. Edge cho **mỗi cặp cột** của mỗi FK: id `` `${fk.name}:${i}` ``, `source` bảng có FK, `sourceHandle` `` `${col}:s` ``, `target` `` `${refSchema}.${refTable}` ``, `targetHandle` `` `${refCol}:t` ``, `type: 'smoothstep'`, `markerEnd` `MarkerType.ArrowClosed`. FK trỏ bảng ngoài schema (hoặc bảng không có trong kết quả): thêm một node `ghost: true` cho bảng đó (id theo `refSchema.refTable`, cột = các `refColumns` được tham chiếu, `type` rỗng), không trùng lặp. FK tự tham chiếu giữ `source === target`.
-  2. `erdLayout.ts`:
-     - `import ELK from 'elkjs/lib/elk-api'` và `import workerUrl from 'elkjs/lib/elk-worker.min.js?url'`; một instance `new ELK({ workerUrl })` tạo lười ở lần gọi đầu, dùng lại cho mọi tab.
-     - `layoutErd(nodes, edges, size: (n) => { width: number; height: number }): Promise<Node[]>`: đồ thị ELK gốc `layoutOptions` `{ 'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.layered.spacing.nodeNodeBetweenLayers': '80', 'elk.spacing.nodeNode': '40', 'elk.spacing.componentComponent': '60' }`, mỗi node `{ id, width, height }`, mỗi edge `{ id, sources: [source], targets: [target] }`; trả node với `position` `{x, y}` từ ELK.
-     - Kích thước node (px, tính trên cỡ phông gốc hiện tại `rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize)`): `width = 16 * rootPx`, `height = (2 + 1.5 * số cột) * rootPx` (khớp CSS của F14: header 2rem, hàng 1.5rem, rộng 16rem).
-     - Bản dev và bản build phải tải được worker trong WebView2: không tải được (lỗi `Worker`/ELK) → `layoutErd` reject; F14 hiện `erd.layoutError`. Agent chạy `wails3 dev` (task `dev`) mở ERD một lần để kiểm; không chạy được trong WebView2 → dừng, báo planner (không chuyển sang `elk.bundled.js` chạy luồng chính).
-- Dùng lại: kiểu `Node`, `Edge`, `MarkerType` của `@xyflow/react` (đã cài 13.0.3); `SchemaMetadataOutput` binding (branch 7).
-- Hiệu năng: ELK trong Worker (không khoá UI); một instance ELK; dựng đồ thị O(bảng + FK).
+     - `erdTableId(schema, table)` = hai tên qua `encodeURIComponent`, nối bằng `/` (không trùng khi tên có dấu chấm).
+     - `buildErdGraph(meta, schema): { tables: ErdTable[]; fks: ErdFk[] }`: chỉ bảng `view === false`. `ErdTable = { id, schema, table, columns: { name, type, notNull, pk, fk }[], ghost }`. `ErdFk = { id, name, sourceId, columns, targetId, refSchema, refTable, refColumns }`, `id` = `` `${sourceId}#${thứ tự FK trong bảng}` ``. FK trỏ bảng không có trong kết quả → một bảng `ghost: true`, cột là các `refColumns` được tham chiếu, không trùng.
+     - `toEdges(fks): Edge[]`: một edge cho mỗi cặp cột, id `` `${fk.id}:${i}` ``, handle `` `${col}:s` `` → `` `${refCol}:t` ``, `type: 'smoothstep'`, `MarkerType.ArrowClosed`, `data.fkId`; `label` = tên FK, chỉ ở cặp đầu.
+  2. `erdLayout.ts`: `import ELK from 'elkjs/lib/elk-api'`, `import workerUrl from 'elkjs/lib/elk-worker.min.js?url'`; một instance tạo ở lần gọi đầu. `erdNodeSize(table)`: rộng `16 * rootPx`, cao `(2 + 1.5 * số cột) * rootPx`, `rootPx` là cỡ phông gốc. `layoutErd(tables, fks): Promise<Record<string, { x, y }>>` với `layered`, `RIGHT`, khoảng cách lớp `80`, node `40`, component `60`.
+  3. Chạy `wails3 dev`, mở ERD một lần: worker không tải được trong WebView2 → dừng, báo planner; không chuyển sang `elk.bundled.js` ở luồng chính.
+- Hiệu năng: ELK trong Worker; dựng đồ thị O(bảng + FK).
 - Hành vi cũ phải giữ: không có.
-- Không được làm: không import `elkjs` hay `@xyflow/react` từ file nằm trong bundle chính (chỉ từ module lazy của F14); không lưu vị trí.
-- Phụ thuộc: không có.
-- Tiêu chí xong: unit test `buildErdGraph`: 3 bảng + 1 view + FK 2 cột + FK tự tham chiếu + FK sang schema khác → 3 node bảng + 1 ghost, view không có, 2 edge cho FK 2 cột; `layoutErd` (mock `elkjs/lib/elk-api`) trả vị trí theo id.
+- Không được làm: không import `elkjs`, `@xyflow/react` ngoài `pages/erd`.
+- Phụ thuộc: B10 (bindings).
+- Tiêu chí xong: 3 bảng + 1 view + FK 2 cột + FK tự tham chiếu + FK sang schema khác → 3 bảng, 1 ghost, 4 edge.
 
-### F14: Màn ERD (R6)
-- Mục tiêu: tab ERD vẽ bảng (tên kèm schema, cột đánh dấu PK/FK, kiểu), đường nối FK, kéo/zoom/fit/minimap, double click mở TableStructure, nút Refresh; trạng thái tải/rỗng/lỗi.
-- File:
-  - `frontend/src/pages/sql/components/erd/ErdView.tsx` (tạo, `export default`, chỉ được import qua `React.lazy`)
-  - `frontend/src/pages/sql/components/erd/ErdTableNode.tsx` (tạo)
-  - `frontend/src/pages/sql/components/erd/ErdView.module.css` (tạo)
-  - `frontend/src/locales/<7>/pages/sql/sqlTab.json` (sửa: key `erd.*`)
+### F26: Trang cửa sổ ERD, store, thanh tab, đồng bộ thiết lập
+- Mục tiêu: `/?window=erd` hiện trang ERD có nhiều tab, theo thiết lập và trạng thái kết nối của cửa sổ chính.
+- File: `frontend/src/main.tsx`, `frontend/src/App.tsx` (sửa); `frontend/src/common/hooks/useSettingBroadcast.ts`; `frontend/src/pages/erd/ErdApp.tsx`, `pages/erd/stores/erdStore.ts`, `pages/erd/hooks/useErdEvents.ts`, `pages/erd/components/ErdTabs.tsx`; `frontend/src/locales/<7>/pages/erd/erd.json` (tạo); `locales/<7>/resource.ts` (sửa).
 - Bước thực hiện:
-  1. `ErdView({ tabId })`: đọc `profileId`, `database`, `erd.schema` của tab từ `useSqlTabStore`; `ReactFlowProvider` bọc nội dung; import `@xyflow/react/style.css` và CSS module.
-  2. Nạp: `load()` = `performance.mark('erd:start')` → `loadSchemaMetadata(profileId, database, schema, signal, true)` → `signal.aborted` → return → `null` → trạng thái `error` → `mark('erd:fetched')` → `buildErdGraph` → `layoutErd` (lỗi → trạng thái `layoutError`) → `mark('erd:laid-out')` → `setNodes`/`setEdges` → sau khung vẽ kế tiếp (`requestAnimationFrame`) `fitView()` và `mark('erd:rendered')`; `performance.measure` `erd:fetch`, `erd:layout`, `erd:render`, `erd:total` và `console.debug('erd', schema, số bảng, các measure)`. Gọi `load()` khi mount và khi bấm Refresh (abort lượt trước); unmount → abort. Cỡ giao diện đổi (`useUiScale`) khi đã có node → chạy lại `layoutErd` với node hiện có (vị trí kéo tay bị thay).
-  3. `ReactFlow` props: `nodes`, `edges`, `nodeTypes` (hằng ngoài component: `{ erdTable: ErdTableNode }`), `onNodesChange={changes => setNodes(n => changes.applyTo(n))}`, `nodesConnectable={false}`, `edgesFocusable={false}`, `elementsSelectable` mặc định, `onlyRenderVisibleElements`, `minZoom={0.1}`, `forceColorMode` = `useComputedColorScheme('light')`, `onNodeDoubleClick={(_, node) => openTableTab(profileId, database, node.data.schema, node.data.table)}`, `proOptions={{ hideAttribution: true }}`. Con: `<Background />`, `<MiniMap pannable zoomable />`, `<Panel position="top-right">` chứa `ActionIcon` + `tooltip` (wrapper sẵn có của app) cho Refresh (`erd.refresh`), Fit view (`erd.fitView`), Zoom in (`erd.zoomIn`), Zoom out (`erd.zoomOut`) gọi `useReactFlow().fitView/zoomIn/zoomOut`; không dùng `<Controls>` mặc định (nhãn tiếng Anh cố định).
-  4. Trạng thái: đang nạp → `Loader` giữa khung + `erd.loading`; `error` → chữ `erd.loadError` + nút Refresh (toast lỗi do `callIPC` hiện một lần); `layoutError` → chữ `erd.layoutError`; không có bảng → chữ `erd.empty` (vẫn có Panel Refresh). Bảng không có FK → node rời, không edge.
-  5. `ErdTableNode` (`memo`): khung rộng `16rem`; header cao `2rem`: `TruncatedText` `` `${schema}.${table}` ``; ghost có viền nét đứt (`border-style: dashed`) và chữ mờ; mỗi cột một hàng cao `1.5rem` (`flex`, `overflow: hidden`): badge `PK` (`erd.primaryKey`) / `FK` (`erd.foreignKey`) bề rộng cố định `1.75rem`, tên cột `TruncatedText` (đậm khi PK), kiểu cột `TruncatedText` màu dimmed căn phải tối đa `6rem`, cột `notNull` thêm dấu `*` sau tên. Mỗi hàng có hai `Handle` ẩn (`opacity: 0`, `isConnectable={false}`): `type="target"` `Position.Left` id `` `${col}:t` `` và `type="source"` `Position.Right` id `` `${col}:s` ``.
-  6. CSS module: khung ERD `height: 100%`, `minHeight: 0`; node dùng `var(--mantine-color-body)`, `var(--mantine-color-default-border)`, `var(--mantine-color-text)`, header `var(--mantine-color-default-hover)`; ghi đè biến `--xy-*` của nền, edge, minimap theo biến Mantine (tên biến lấy đúng từ `node_modules/@xyflow/react/dist/style.css`) để sáng/tối đúng màu app.
-  7. i18n 7 ngôn ngữ (§4.4 nhóm R6): `erd.title`, `erd.loading`, `erd.loadError`, `erd.layoutError`, `erd.empty`, `erd.refresh`, `erd.fitView`, `erd.zoomIn`, `erd.zoomOut`, `erd.primaryKey`, `erd.foreignKey`.
-- Dùng lại: `TruncatedText` (`components/display/TruncatedText`), wrapper `ActionIcon` + `tooltip` của app, `useUiScale`, `openTableTab` (sqlTabStore.ts:302), `loadSchemaMetadata`.
-- Hiệu năng: `onlyRenderVisibleElements`; `nodeTypes` hằng; node `memo`; layout trong Worker; ERD và thư viện nằm trong chunk lazy. Ghi `erd:*` cho schema 200 bảng (verifier đo).
-- Hành vi cũ phải giữ: không có (component mới).
-- Không được làm: không sửa cấu trúc bảng; không lưu vị trí node; không tạo connection riêng cho tab ERD.
+  1. `main.tsx`: `isErd = new URLSearchParams(location.search).get('window') === 'erd'`. `isErd` → chỉ `await useSettingStore.getState().load()`, rồi `import('@/pages/erd/ErdApp')`; ngược lại → `loadStartupData()` rồi `import('./App')` như cũ. Provider bọc ngoài dùng chung. Trang ERD không gọi `restoreTabsFromDisk`, `useTabPersistence`, `useCredentialExpiring`, `AppUpdateToast`.
+  2. `useSettingBroadcast` (gọi trong `App`): `applied` của `settingStore` đổi, hoặc nhận `setting:sync-requested` → `Events.Emit('setting:applied', applied)`.
+  3. `erdStore` (`createAppStore`, `SCOPE = 'Erd'`): `tabs: Record<id, ErdTab>`, `order`, `activeTab`. `ErdTab = { request, status: 'loading' | 'ready' | 'error' | 'layoutError', connected, tables, fks, positions, rootPx, viewport, selected: { kind: 'table' | 'fk', id } | null }`; id = JSON của `[profileId, database, schema]`.
+     - `openErd(request)`: có tab thì kích hoạt và đặt `connected = true`; `status` là `error` thì nạp lại. Chưa có thì tạo và `load`.
+     - `load(id, { keepPositions })`: abort lượt trước của tab → `loadSchemaMetadata(profileId, database || null, schema, signal, true)` → kiểm `signal.aborted` → `buildErdGraph` → `layoutErd`. `keepPositions` và mọi bảng đã có vị trí → bỏ qua ELK. Đo bằng `performance.measure` `erd:fetch`, `erd:layout`; không dùng `console.*`.
+     - `relayout(id)`, `closeTab(id)` (abort, chọn tab kề), `setConnected(profileId, database, connected)` (ngắt với database rỗng = mọi tab của hồ sơ; còn lại khớp cả database), `select`, `saveView(id, positions, viewport)`.
+  4. `useErdEvents`: đăng ký `db:erd-requested`, `db:connection-changed`, `setting:applied` (→ `applySettings(normalizeSettings(...))`); **sau đó** gọi `TakeErdRequests` và phát `setting:sync-requested`. Kết quả `TakeErdRequests` luôn ghi vào store, kể cả khi effect đã dọn (StrictMode mount hai lần, yêu cầu chỉ lấy được một lần).
+  5. `ErdTabs`: Mantine `Tabs` trong `TabScroller`; nhãn `erd.title`, tooltip thêm tên hồ sơ; nút đóng mỗi tab. Đóng tab cuối thì hiện `erd.noTab`, cửa sổ vẫn mở.
+  6. `ErdApp`: header kéo được (cùng cách `MainLayout`) chứa `ErdTabs` và `WindowControls`; `Toaster`; canvas gắn `key={activeTab}`.
+- Dùng lại: `WindowControls`, `TabScroller`, `loadSchemaMetadata`, `applySettings`, `normalizeSettings`.
+- Hiệu năng: chỉ canvas của tab đang chọn được mount; hai entry là hai chunk động.
+- Hành vi cũ phải giữ: khởi động cửa sổ chính (RG-F26-01); thiết lập (RG-F26-02).
+- Không được làm: cửa sổ ERD không ghi `tabs.json`, `settings.json`.
 - Phụ thuộc: F13.
-- UI 3 cỡ: mọi kích thước node bằng rem (16rem / 2rem / 1.5rem / 1.75rem / 6rem), khớp công thức px của `layoutErd`; đổi cỡ → xếp lại (bước 2); chữ dài cắt bằng `TruncatedText`.
-- Tiêu chí xong: schema PG 3 bảng có FK → 3 node, edge từ cột FK tới cột PK; double click node → tab TableStructure; Refresh sau khi thêm bảng bằng SQL → node mới; schema rỗng → "No tables in this schema."; theme tối → nền/node tối.
+- UI 3 cỡ: header cao bằng header chính, nhãn tab `TruncatedText`.
+- Tiêu chí xong: mở `/?window=erd` không đổi `tabs.json`; đổi theme ở cửa sổ chính thì ERD đổi theo.
 
-### F15: Tab ERD trong store, nhãn tab, menu "View ERD" (R6)
-- Mục tiêu: mở tab ERD từ menu chuột phải schema (và database MySQL/MariaDB), một tab cho mỗi profile + database + schema, đóng theo profile/database, không lưu.
-- File:
-  - `frontend/src/pages/sql/stores/sqlTabStore.ts` (sửa)
-  - `frontend/src/pages/sql/SqlTabPage.tsx` (sửa), `frontend/src/pages/sql/components/SqlTabLabel.tsx` (sửa)
-  - `frontend/src/pages/sql/navbar/DbTreeRow.tsx` (sửa), `frontend/src/pages/sql/navbar/DbProfiles.tsx` (sửa)
-  - `frontend/src/locales/<7>/pages/sql/sqlNavbar.json` (sửa: `contextMenu.viewErd`)
+### F14: Sơ đồ và thanh công cụ
+- Mục tiêu: vẽ bảng và FK, kéo/zoom/fit/minimap, Refresh, double click mở TableStructure.
+- File: `frontend/src/pages/erd/components/ErdCanvas.tsx`, `ErdTableNode.tsx`, `ErdToolbar.tsx`, `ErdCanvas.module.css` (tạo); `frontend/knip.json` (gỡ `@xyflow/react`).
 - Bước thực hiện:
-  1. `sqlTabStore.ts`: `SqlTab` thêm `erd?: { schema: string }`; action `openErdTab(profileId: string, database: string | null, schema: string): void` theo đúng khung `openTableTab` (tìm tab cùng `profileId`, `database`, `erd.schema` → kích hoạt; không có → tạo `{ profileId, database, erd: { schema } }`, `queryByTab[tabId] = ''`, kích hoạt). `closeProfileTables`: tab có `table` **hoặc** `erd` đều đóng; điều kiện "còn tab SQL" đổi thành `!table && !erd`. `serializeTabs`/`restoreTabs`: bỏ tab có `erd` như tab có `table`.
-  2. `SqlTabPage.tsx`: `const ErdView = lazy(() => import('@/pages/sql/components/erd/ErdView'))`; `TabDetail` chọn theo loại (`table` → `TableStructureDetail`, `erd` → `<Suspense fallback={<Center h="100%"><Loader size="sm" /></Center>}><ErdView tabId={tabId} /></Suspense>`, khác → `SqlTabDetail`); selector trả chuỗi loại (`'table' | 'erd' | 'sql' | undefined`).
-  3. `SqlTabLabel.tsx`: tab `erd` → icon `Network` (lucide-react) `1rem` + `TruncatedText` `t('erd.title', { schema })`.
-  4. `DbTreeRow.tsx`: node `schema` gắn `data-profile-key={profileKey}`, `data-kind="schema"`, `data-schema={meta.name}`, `data-schema-database={meta.database ?? ''}`; node `database` giữ `data-profile-key`/`data-database` như branch 3 và thêm `data-kind="database"`. Không đặt `data-database` cho node schema (giữ menu database như cũ).
-  5. `DbProfiles.tsx`: `onContextMenuRows` đọc thêm `data-kind`, `data-schema`, `data-schema-database` → state `menuErd: { database: string | null; schema: string } | null`: node schema → `{ database: schemaDatabase || null, schema }`; node database của provider `mysql`/`mariadb` có trạng thái `ready` → `{ database, schema: database }`; còn lại `null`. Reset ở `onChangeMenu(false)`. Menu: `menuErd !== null` và provider thuộc `sqlite | postgres | mysql | mariadb | sqlserver` → `Menu.Item` `leftSection={<Network size="1rem" />}` nhãn `contextMenu.viewErd` gọi `openErdTab(menuKey, menuErd.database, menuErd.schema)`; với node schema đây là mục duy nhất (không hiện mục profile/database); với node database MySQL/MariaDB đặt trên mục Close database.
-  6. i18n 7 ngôn ngữ: `sqlNavbar.json` `contextMenu.viewErd`.
-- Dùng lại: `openTableTab`, `closeProfileTables`, `Menu.ContextMenu` chung, `TruncatedText`.
-- Hiệu năng: menu chung không đổi; `TabDetail` selector trả chuỗi (không re-render khi tab khác đổi).
-- Hành vi cũ phải giữ: menu database (open/close) và profile như cũ (RG-F15-01); tab bảng mở/đóng/không lưu như cũ (RG-F15-02); `closeProfileTables` tạo tab SQL mới khi không còn tab SQL (RG-F15-03); khôi phục workspace bỏ tab không phải SQL (RG-F15-04).
-- Không được làm: không lưu tab ERD vào `tabs.json`; không đổi `submodule_tab_mng.go`, `TabStrip.tsx`.
+  1. `ErdCanvas({ tabId })` trong `ReactFlowProvider`: node dựng từ `tables` + `positions`, giữ ở state cục bộ; `onNodesChange` dùng `changes.applyTo`; unmount → `saveView`. Prop: `nodeTypes` (hằng ngoài component), `nodesConnectable={false}`, `connectOnClick={false}`, `edgesFocusable={false}`, `deleteKeyCode={null}`, `onlyRenderVisibleElements`, `minZoom={0.1}`, `forceColorMode` theo `useComputedColorScheme('light')`. Con: `Background`, `MiniMap pannable zoomable`. Lần vẽ đầu của tab chưa có `viewport` → `fitView()` và `performance.measure('erd:render')`; có thì khôi phục.
+  2. Click node hoặc edge → `select`; click nền → bỏ chọn. Double click node khi `connected` → `Events.Emit('db:open-table', …)`, rồi `Window.Get('main')` `UnMinimise()`, `Focus()`.
+  3. `ErdTableNode` (`memo`): rộng `16rem`; header `2rem` `TruncatedText` `schema.table`; mỗi cột `1.5rem`: badge PK/FK `1.75rem`, tên (đậm khi PK, `*` khi NOT NULL), kiểu mờ căn phải tối đa `6rem`. Ghost viền nét đứt. Mỗi hàng hai `Handle` ẩn `isConnectable={false}`.
+  4. `ErdToolbar`: Refresh, New Foreign Key (F28), Zoom in, Zoom out, Fit view, ẩn/hiện panel trái, ẩn/hiện panel phải; dùng `ActionIcon` + `tooltip`. Refresh tắt khi `loading` hoặc mất kết nối.
+  5. Trạng thái: `loading` → `Loader` + `erd.loading`; `error`, `layoutError`, schema rỗng → chữ tương ứng, Refresh vẫn dùng được. `connected === false` → dải `erd.disconnected` trên sơ đồ, kéo/zoom vẫn chạy.
+  6. Cỡ giao diện đổi (`useUiScale`), hoặc tab được chọn có `rootPx` khác hiện tại → `relayout`.
+  7. CSS: ghi đè biến `--xy-*` bằng biến Mantine.
+- Dùng lại: `TruncatedText`, `ActionIcon`, `useUiScale`.
+- Hiệu năng: node `memo`; kéo không ghi vào store; chỉ render phần đang thấy.
+- Hành vi cũ phải giữ: không có.
+- Không được làm: không dùng `<Controls>`; không lưu vị trí ra đĩa.
+- Phụ thuộc: F26.
+- UI 3 cỡ: kích thước rem khớp `erdNodeSize`.
+- Tiêu chí xong: chuyển tab rồi quay lại giữ vị trí đã kéo và mức zoom.
+
+### F27: Panel trái và panel phải
+- Mục tiêu: tìm và nhảy tới bảng/FK; xem thuộc tính đối tượng đang chọn.
+- File: `frontend/src/pages/erd/components/ErdObjectList.tsx`, `ErdPropertyPanel.tsx` (tạo), `ErdApp.tsx` (sửa).
+- Bước thực hiện:
+  1. `ErdApp`: `Splitter` ba vùng 18% / còn lại / 22%.
+  2. `ErdObjectList`: `SearchInput`, hai nhóm `erd.tables`, `erd.foreignKeys` kèm số lượng, một danh sách `useVirtualizer`; lọc theo tên, không phân biệt hoa thường. Click → `select` và `setCenter` tới node (FK: node nguồn), giữ mức zoom.
+  3. `ErdPropertyPanel`, chỉ xem. Bảng: schema, tên, số cột, danh sách cột (tên, kiểu, PK, NOT NULL). FK: tên, bảng và cột nguồn, bảng và cột đích, ON DELETE, ON UPDATE; hai giá trị sau lấy từ `loadTableInfo` của bảng nguồn (khớp theo `columns` và `refColumns`), abort khi đổi lựa chọn. Mất kết nối hoặc không khớp → hiện `—`, không gọi. Chưa chọn → `erd.noSelection`.
+- Dùng lại: `SearchInput`, `loadTableInfo`, `useRemeasureOnScale`, `TruncatedText`.
+- Hiệu năng: danh sách ảo hoá; chỉ đọc chi tiết của FK đang chọn.
+- Hành vi cũ phải giữ: không có.
+- Không được làm: không có ô nhập sửa thuộc tính.
 - Phụ thuộc: F14.
-- UI 3 cỡ: icon `1rem`, chữ `TruncatedText` trong `Group wrap="nowrap"` như nhãn tab bảng.
-- Tiêu chí xong: chuột phải schema `public` → "View ERD" → tab "ERD public"; mở lần hai chuyển sang tab cũ; MySQL chuột phải database đã mở → "View ERD"; MongoDB/Redis không có mục; ngắt kết nối profile → tab ERD đóng; khởi động lại app → tab ERD không còn.
+- UI 3 cỡ: hàng danh sách `2rem`.
+- Tiêu chí xong: gõ tên bảng, click → bảng nằm giữa sơ đồ, panel phải hiện đúng cột.
+
+### F28: New Foreign Key
+- Mục tiêu: click hai cột, xác nhận, tạo khoá ngoại, sơ đồ hiện đường nối mới.
+- File: `frontend/src/pages/erd/hooks/useFkPicker.ts`, `pages/erd/components/ErdConnectLine.tsx`, `pages/erd/modals/CreateForeignKeyModal.tsx`, `pages/erd/utils/foreignKey.ts` (tạo); `ErdCanvas.tsx`, `ErdTableNode.tsx`, `ErdToolbar.tsx` (sửa).
+- Bước thực hiện:
+  1. Nút bật/tắt chế độ nối. Tắt nút khi: SQLite (tooltip `erd.fk.sqliteUnsupported`), mất kết nối, chưa `ready`.
+  2. `useFkPicker`: `{ active, source: { tableId, column } | null }`, truyền xuống node bằng context. Click cột lần một → `source` (cột của ghost không chọn được, vì không biết đủ cột của bảng đó); lần hai → mở hộp thoại, thoát chế độ nối; click lại đúng cột nguồn → bỏ chọn cột. Esc: có `source` thì bỏ `source`, không có thì thoát. Mất kết nối hoặc đổi tab → thoát. Khi bật: `nodesDraggable={false}`, hàng cột có viền hover, hiện dải `erd.fk.pickSource` / `erd.fk.pickTarget`.
+  3. `ErdConnectLine`: `<path>` trong `ViewportPortal`, từ mép hàng nguồn (tính từ vị trí node và `erdNodeSize`) tới con trỏ (`screenToFlowPosition`); cập nhật thẳng `d` qua ref, không setState theo `mousemove`.
+  4. `foreignKey.ts`: `FK_ACTIONS` theo provider (§4.1.7); `defaultFkName(table, column, existing)` = `` `fk_${table}_${column}` `` cắt còn 60 byte UTF-8 (không cắt giữa ký tự), trùng tên thì thêm `_2`, `_3`.
+  5. `CreateForeignKeyModal`: cột nguồn → cột đích (chỉ xem), tên, ON DELETE, ON UPDATE (mặc định `NO ACTION`), khung SQL xem trước lấy từ `CreateForeignKey` với `dryRun: true` (debounce 300 ms, abort lượt trước). Tên rỗng → lỗi ở ô, tắt Create. Create → `dryRun: false`, `showMessage: false`; lỗi → hiện thông báo và `errorDetail` ngay trong hộp thoại, giữ nội dung. Thành công → `showOutputMessages`, đóng, phát `db:schema-changed`, `load(id, { keepPositions: true })`. Huỷ khi đang chạy → abort, đóng, rồi cũng `load` lại vì câu lệnh có thể đã chạy xong.
+  6. Sau khi nạp lại mà không có FK tên đó (so không phân biệt hoa thường) → toast cảnh báo `erd.fk.notCreated` (MySQL bỏ qua FK ở engine không hỗ trợ như MyISAM).
+- Dùng lại: `createMantineModal`, `FieldInput`, `SelectInput`; footer Huỷ trái, Create phải, body trong `Paper withBorder`.
+- Hiệu năng: di chuột không render lại node.
+- Hành vi cũ phải giữ: không có.
+- Không được làm: không dựng SQL ở FE; không tạo khoá nhiều cột; không sửa/xoá FK.
+- Phụ thuộc: F27.
+- UI 3 cỡ: hộp thoại rộng `36rem`; khung SQL xuống dòng.
+- Tiêu chí xong: tạo được FK ở PG, MySQL, MariaDB, SQL Server; sai kiểu cột thì lỗi hiện trong hộp thoại.
+
+### F15: Menu "View ERD" và phía cửa sổ chính
+- Mục tiêu: mở ERD từ cây; cửa sổ chính phản ứng với yêu cầu từ cửa sổ ERD.
+- File: `frontend/src/pages/sql/navbar/DbTreeRow.tsx`, `DbProfiles.tsx`, `frontend/src/pages/sql/SqlWorkspace.tsx`, `frontend/src/components/layouts/MainLayout.tsx`, `frontend/src/locales/<7>/pages/sql/sqlNavbar.json` (sửa).
+- Bước thực hiện:
+  1. `DbTreeRow`: node `schema` gắn `data-profile-key`, `data-schema`, `data-schema-database` (`meta.database ?? ''`); không gắn `data-database`.
+  2. `DbProfiles`: state `menuErd: { database, schema } | null`, đọc ở `onContextMenuRows`: node schema → từ `data-*`; node database `ready` của MySQL/MariaDB → `schema` = tên database; còn lại `null`. Đặt lại ở `onChangeMenu(false)` và `onScroll`. Mục `contextMenu.viewErd` (icon `Network`) chỉ hiện với 5 provider SQL: ở node schema là mục duy nhất, ở database MySQL/MariaDB đứng trên Close database. Handler gọi `OpenErd` với `dark` theo `useComputedColorScheme`.
+  3. `MainLayout`: nhận `db:open-table` → `onChangeMode('SQL')`.
+  4. `SqlWorkspace` (khi `tabsReady`): `db:open-table` → `openTableTab`; `db:schema-changed` → `invalidateHints(profileId, database || null)`.
+- Dùng lại: `openTableTab`, `invalidateHints`, `Menu.ContextMenu` chung.
+- Hiệu năng: không thêm menu cho từng hàng.
+- Hành vi cũ phải giữ: menu hồ sơ/database (RG-F15-01); `openTableTab` (RG-F15-02); event kéo thả file (RG-F15-03).
+- Không được làm: không sửa `sqlTabStore`, `SqlTabPage`, `TabStrip`.
+- Phụ thuộc: F28.
+- UI 3 cỡ: icon `1rem`.
+- Tiêu chí xong: chuột phải schema `public` → "View ERD" mở cửa sổ; MongoDB, Redis không có mục.
 
 ## Test
 
 ### Case mới
-| Task | Tester | File / hàm cần test | Case cần phủ (input → mong đợi) |
+| Task | Tester | File / hàm | Case |
 |---|---|---|---|
-| F13 | react-tester | `test/pages/sql/utils/erdGraph.test.ts`, `utils/erdLayout.test.ts` (mock `elkjs/lib/elk-api`) | như tiêu chí F13; ghost không trùng; schema rỗng; layout reject khi ELK lỗi; instance ELK tạo một lần; kích thước theo `rootPx` 14/16/18 |
-| F14 | react-tester | `test/pages/sql/components/erd/ErdView.test.tsx`, `ErdTableNode.test.tsx` (mock `@xyflow/react` tối thiểu: `ReactFlow` render node qua `nodeTypes`) | loading/error/layoutError/empty; Refresh abort lượt trước; unmount không set state; double click gọi `openTableTab`; nút Panel gọi `fitView/zoomIn/zoomOut`; node PK/FK/notNull/ghost; đổi scale → layout lại |
-| F15 | react-tester | `stores/sqlTabStore.erd.test.ts`, `SqlTabPage.test.tsx`, `SqlTabLabel.test.tsx`, `navbar/DbProfiles.test.tsx`, `navbar/DbTreeRow.test.tsx` | `openErdTab` tạo/kích hoạt; `closeProfileTables` đóng ERD; serialize bỏ ERD; menu schema/database MySQL/Mongo không có; data-attr schema |
+| N21 | rust-tester | unit `foreign_key.rs`; `tests/{postgres,mysql,mssql}_metadata.rs` | câu đúng từng dialect; tên có dấu quote, dấu chấm; hành động ngoài danh sách, tên rỗng → `invalidRequest`; `dryRun` không tạo; tạo thật rồi đọc lại; sai kiểu cột → `sqlError`; huỷ; SQLite/Mongo/Redis không hỗ trợ |
+| B9, B10 | go-tester | test tạm `submodule_conn_mng`, `submodule_erd_mng` | message khi `dryRun`/chạy; chưa kết nối DBE014; event ở attach, raced, open, close, remove; `take` lấy một lần |
+| F13 | react-tester | `erdGraph`, `erdLayout` (mock `elk-api`) | tiêu chí F13; tên có dấu chấm; ELK lỗi → reject; một instance; 14/16/18 px |
+| F26 | react-tester | `erdStore`, `useErdEvents`, `ErdTabs`, `ErdApp`, `useSettingBroadcast` | mở trùng; abort; đóng tab đang nạp; `keepPositions`; ngắt theo hồ sơ/theo database; StrictMode không mất yêu cầu |
+| F14, F27 | react-tester | `ErdCanvas`, `ErdTableNode`, `ErdToolbar`, `ErdObjectList`, `ErdPropertyPanel` | mọi trạng thái; chọn; double click khi có/mất kết nối; lưu view; tìm; FK không khớp |
+| F28 | react-tester | `useFkPicker`, `ErdConnectLine`, `foreignKey`, `CreateForeignKeyModal` | hai click, Esc, ghost, mất kết nối giữa chừng; tên trùng/dài/CJK; xem trước cũ bị bỏ; lỗi giữ nội dung; huỷ; `notCreated` |
+| F15 | react-tester | `DbTreeRow`, `DbProfiles`, `MainLayout`, `SqlWorkspace` | menu theo provider; hai event |
 
 ### Test hồi quy
-| Mã | Tester | Đối tượng (qua nơi gọi) | Chuẩn bị | Thao tác (hành vi cũ) | Mong đợi cũ |
-|---|---|---|---|---|---|
-| RG-F15-01 | react-tester | `DbProfiles` menu | profile PG đã kết nối, database `ready` và `closed` | chuột phải node database; chuột phải thẻ profile | Close database / Open database; Connect/Disconnect/Refresh/Edit/Delete như cũ |
-| RG-F15-02 | react-tester | `openTableTab` | tab bảng đã mở | mở lại cùng bảng | chuyển sang tab cũ, không tạo tab mới |
-| RG-F15-03 | react-tester | `closeProfileTables` | chỉ còn tab bảng + tab ERD của profile | gọi | đóng cả hai, tạo một tab SQL mới và kích hoạt |
-| RG-F15-04 | react-tester | `serializeTabs`/`restoreTabs` | tab SQL có file + tab bảng + tab ERD | serialize rồi restore | chỉ tab SQL được lưu/khôi phục, `activeTab` như cũ |
+| Mã | Tester | Đối tượng | Thao tác | Mong đợi cũ |
+|---|---|---|---|---|
+| RG-N21-01 | rust-tester | `dispatch`, `supported_by` | gọi các lệnh cũ trên 7 driver | kết quả và bảng hỗ trợ như cũ |
+| RG-B9-01 | go-tester | connect, disconnect, openDatabase, closeDatabase, DeleteDbProfile | gọi, gồm connect hai lần và đóng lúc đang mở | Output như cũ, không khoá chết |
+| RG-B10-01 | go-tester | `backgroundColour` | dark, light, auto × osDark | hai màu như cũ |
+| RG-F26-01 | react-tester | `main.tsx`, `startup.ts` | mở `/` | `loadStartupData` chạy trước render, `App` hiện |
+| RG-F26-02 | react-tester | `settingStore` | load, save, apply, revert | giá trị và số lần gọi IPC như cũ |
+| RG-F15-01 | react-tester | `DbProfiles` menu | chuột phải thẻ hồ sơ; database mở/đóng | mục menu như cũ |
+| RG-F15-02 | react-tester | `openTableTab` | mở lại cùng bảng từ cây | chuyển sang tab cũ |
+| RG-F15-03 | react-tester | `SqlWorkspace` | phát `db:sql-files-dropped` | mở file như cũ |
 
-- Test cũ phải pass nguyên trạng: `test/pages/sql/stores/sqlTabStore.tables.test.ts`, `sqlTabStore.test.ts`, `sqlTabStore.dirty.test.ts`, `hooks/useSqlTabPersistence.test.ts`, `components/tabs/*` (TabStrip).
-- Test cũ được phép sửa theo plan: không có.
+- Test cũ phải pass nguyên trạng: toàn bộ `frontend/src/test/pages/sql/**`, `test/components/**`, `rust/tests/**`.
+- Test cũ được phép sửa: không có.
 
 ## Checklist verifier
-- [ ] coverage include: `erdGraph.ts`, `erdLayout.ts`, `components/erd/ErdView.tsx`, `components/erd/ErdTableNode.tsx`, `sqlTabStore.ts`, `SqlTabPage.tsx`, `SqlTabLabel.tsx`, `DbTreeRow.tsx`, `DbProfiles.tsx`.
-- [ ] `vite build`: `@xyflow/react`, `elkjs` và `ErdView` nằm trong chunk riêng (không ở chunk entry); `elk-worker.min.js` có trong `dist/assets`.
-- [ ] Đo ERD schema PG 200 bảng (Docker, script tạo bảng + 199 FK): ghi `erd:fetch`, `erd:layout`, `erd:render`, `erd:total` (đọc từ `console.debug`) vào log verifier.
-- [ ] key `erd.*` (11) và `contextMenu.viewErd` đủ 7 ngôn ngữ; `knip` không báo dependency thừa.
-- [ ] test tay (ghi vào report): ERD trong `wails3 dev` và bản build WebView2 (worker tải được), theme sáng/tối, 3 cỡ.
+- [ ] Coverage ≥ 95% cho mọi file trong `pages/erd/**`, `useSettingBroadcast.ts`, `DbTreeRow.tsx`, `DbProfiles.tsx`, `SqlWorkspace.tsx`, `MainLayout.tsx`.
+- [ ] `vite build`: `@xyflow/react`, `elkjs` không nằm trong chunk mà cửa sổ chính tải; có `elk-worker.min.js` trong `dist/assets`.
+- [ ] Đo PG 200 bảng, 199 FK: ghi `erd:fetch`, `erd:layout`, `erd:render` (đọc `performance.getEntriesByType('measure')`).
+- [ ] Key `erd.*`, `contextMenu.viewErd`, DBS002 đủ 7 ngôn ngữ; `knip` sạch.
 
 ## Checklist review
-- [ ] bất biến: `signal.aborted` sau `await` trong `ErdView`; `elkjs`/`@xyflow/react` chỉ import từ module lazy; không lưu vị trí; tab ERD không vào `serializeTabs`.
-- [ ] hành vi cũ phải đọc lại: RG-F15-01..04.
-- [ ] rủi ro: Worker trong WebView2 (chưa xác minh); React Flow trong tab ẩn `display-none` (fitView chỉ gọi khi đã vẽ); 200 bảng × nhiều cột ở minimap.
-- [ ] không được đổi: Rust, Go, `TabStrip.tsx`, `submodule_tab_mng.go`, `vite.config.ts` (không cần cấu hình worker vì dùng `?url`).
+- [ ] Không phát event khi giữ `m.mu`; đăng ký event trước `TakeErdRequests`; kiểm `signal.aborted` sau mỗi `await`.
+- [ ] Mọi tên trong SQL qua `quote_ident`; hành động chỉ từ danh sách.
+- [ ] Cửa sổ ERD không ghi `tabs.json`, không hiện toast cập nhật/credential lần hai.
+- [ ] Đọc lại RG-B9-01, RG-F26-01, RG-F15-01.
+
+## Verify Playwright
+Server mode không mở cửa sổ thật: spec bấm "View ERD" ở trang chính và mở trang thứ hai `/?window=erd` trong cùng context.
+
+| Mã | Yêu cầu | Case → mong đợi | Cách | Docker |
+|---|---|---|---|---|
+| VF-ERD-01 | R6 | PG, "View ERD" ở schema → trang ERD có tab, đủ bảng, đường FK (2 cột, tự tham chiếu, schema khác) | auto-ui | `db` |
+| VF-ERD-02 | R6 | Mở lại schema cũ → không thêm tab; mở schema thứ hai → 2 tab; kéo bảng, đổi tab, quay lại → vị trí giữ nguyên | auto-ui | `db` |
+| VF-ERD-03 | R6 | Tìm bảng ở panel trái, click → bảng được chọn, panel phải đúng cột; chọn FK → đúng ON DELETE | auto-ui | `db` |
+| VF-ERD-04 | R6 | PG: New Foreign Key, click 2 cột → xem trước có `ALTER TABLE`; Create → có đường nối mới, database có constraint | auto-ui | `db` |
+| VF-ERD-05 | R6 | PG: chọn cột sai kiểu, Create → lỗi trong hộp thoại, tên đã sửa còn nguyên; Esc khi đang chọn cột → huỷ | auto-ui | `db` |
+| VF-ERD-06 | R6 | MySQL, MariaDB, SQL Server: tạo FK với ON DELETE CASCADE → có trong database | auto-ui | `db`, `mssql` |
+| VF-ERD-07 | R6 | SQLite: ERD vẽ được, nút New Foreign Key tắt, có tooltip | auto-ui | không cần |
+| VF-ERD-08 | R6 | Ngắt kết nối ở trang chính → ERD còn sơ đồ, có thông báo, Refresh và New Foreign Key tắt; kết nối lại → bật | auto-ui | `db` |
+| VF-ERD-09 | R6 | Double click bảng → trang chính ở chế độ SQL, mở tab bảng đó | auto-ui | `db` |
+| VF-ERD-10 | R6 | Đổi theme, cỡ, ngôn ngữ ở trang chính → trang ERD đổi theo; 3 cỡ không cắt chữ | auto-ui | `db` |
+| VF-ERD-11 | R6 | App thật: mở, đưa lên trước, thu nhỏ rồi mở lại; đóng ERD thì app còn chạy; đóng cửa sổ chính thì thoát app; worker ELK chạy ở bản dev và bản build | manual (cửa sổ native) | không cần |
 
 ## Tiêu chí xong của branch
-- [ ] Chuột phải schema (SQLite/PG/SQL Server) hoặc database (MySQL/MariaDB) → "View ERD" → tab vẽ bảng + FK (kể cả nhiều cột, tự tham chiếu, sang schema khác).
-- [ ] Kéo, zoom, fit, minimap, Refresh, double click mở TableStructure; schema rỗng/không FK đúng; sáng/tối và 3 cỡ đúng.
-- [ ] ERD tải lazy; có số đo 200 bảng.
+- [ ] 5 DB SQL xem được ERD trong cửa sổ riêng, nhiều tab, đủ bố cục; 4 DB tạo được khoá ngoại.
+- [ ] VF-ERD-01..10 đạt; VF-ERD-11 người dùng xác nhận.
+- [ ] Có số đo 200 bảng trong report.

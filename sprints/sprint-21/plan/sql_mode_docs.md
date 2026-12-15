@@ -25,7 +25,7 @@ không có.
      - `sql-profile-modal`: modal tạo profile, ô loại DB mở danh sách 7 loại.
      - `sql-editor`: tab SQL có câu `SELECT` 3 dòng, popup gợi ý cột kèm kiểu đang mở (gõ `o.` sau alias), kết quả lưới bên dưới sau Ctrl+E.
      - `sql-table-data`: tab TableStructure `orders`, tab Data có 1 ô đã sửa và 1 dòng thêm (chưa Commit), thấy nút Commit/Rollback và "Changed rows".
-     - `sql-erd`: tab ERD schema `main` sau khi fit view.
+     - `sql-erd`: cửa sổ ERD của schema `main` sau khi fit view (chụp ở trang `/?window=erd` sau khi bấm "View ERD" ở trang chính).
   3. `annotations.json`: khoá cho 5 ảnh, mỗi khoá đủ 7 ngôn ngữ (`en`, `vi`, `ja`, `zh-CN`, `zh-TW`, `ru`, `de`), chữ ghi chú dùng đúng nhãn UI của locale tương ứng; vị trí ghi chú theo selector như các khoá S3 hiện có.
 - Dùng lại: hạ tầng `shots.mjs` (server mode, `page.route` giả hộp thoại, đọc method id từ bindings, cắt ảnh + ghi chú), `annotations.json` (thiếu khoá thì script thoát — memory 2026-11-08).
 - Hiệu năng: không chạm app.
@@ -51,7 +51,7 @@ không có.
 - Mục tiêu: chương "SQL mode" trong user guide và PDF dựng lại.
 - File: `docs/user-guide/<7 mã>/user-guide.md` (sửa), `docs/user-guide/<7 mã>/S3Browser-user-guide.<mã>.pdf` (sinh lại bằng `docs/scripts/build-pdf.mjs`)
 - Bước thực hiện:
-  1. Bản `en`, chương mới sau các chương S3, gồm mục: chuyển chế độ S3/SQL; tạo profile theo từng loại DB (trường, cổng mặc định, database mặc định, TLS và CA file, SQLite read-only); kết nối và cây (database mở/đóng, Redis db số, MongoDB collection); tab SQL (Ctrl+E chạy, Ctrl+Q định dạng, Ctrl+F tìm/thay, gợi ý theo DB, chọn database của tab); MongoDB (lệnh JSON và cú pháp mongosh được hỗ trợ — liệt kê đúng bảng method của plan branch `mongo_shell_syntax`); Redis; file query (Open/Save/Save as, đuôi theo DB, kéo thả, encoding); tab Data (Fetch all, sửa ô, thêm/xoá dòng, Commit, Rollback, xác nhận khi xoá, MongoDB standalone ghi một phần); ERD (mở, thao tác, Refresh). Chèn 5 ảnh `sql-*`.
+  1. Bản `en`, chương mới sau các chương S3, gồm mục: chuyển chế độ S3/SQL; tạo profile theo từng loại DB (trường, cổng mặc định, database mặc định, TLS và CA file, SQLite read-only); kết nối và cây (database mở/đóng, Redis db số, MongoDB collection); tab SQL (Ctrl+E chạy, Ctrl+Q định dạng, Ctrl+F tìm/thay, gợi ý theo DB, chọn database của tab); MongoDB (lệnh JSON và cú pháp mongosh được hỗ trợ — liệt kê đúng bảng method của plan branch `mongo_shell_syntax`); Redis; file query (Open/Save/Save as, đuôi theo DB, kéo thả, encoding); tab Data (Fetch all, sửa ô, thêm/xoá dòng, Commit, Rollback, xác nhận khi xoá, MongoDB standalone ghi một phần); ERD (mở cửa sổ riêng, tab, hai panel, Refresh, tạo khoá ngoại và giới hạn của SQLite, trạng thái mất kết nối). Chèn 5 ảnh `sql-*`.
   2. Dịch 6 ngôn ngữ, ảnh theo thư mục ngôn ngữ; chạy `build-pdf.mjs` cho 7 bản.
 - Dùng lại: cấu trúc chương và cách chèn ảnh của user guide hiện có; `build-pdf.mjs`.
 - Hiệu năng: không chạm app.
@@ -64,7 +64,7 @@ không có.
 - Mục tiêu: mục 2.11 (chế độ SQL) mô tả kiến trúc sau sprint-21.
 - File: `docs/ARCHITECTURE.md` và 6 bản dịch `docs/ARCHITECTURE.<mã>.md` (sửa)
 - Bước thực hiện:
-  1. Bản `en`: luồng FE store (`dbProfileStore`, `dbTreeStore`, `sqlTabStore`, `sqlHintStore`) → binding `DbHandler` → Go `internal/modules/db` (kiểm/lưu profile, mã hoá secret, chuyển tiếp, ánh xạ mã lỗi DBE) → `s3b_db.dll` (FFI JSON, actor mỗi connection, cursor trang 10.000 dòng, 7 driver) và `s3b_file.dll`; bảng method Rust (`open`, `close`, `execute`, `fetch`, `schemaTree`, `listDatabases`, `tableInfo`, `tableRows`, `commit`, `schemaMetadata`) với driver hỗ trợ theo `plan.md` §4.1; ERD lazy + elkjs Worker; chọn Go/Rust theo `docs/conventions/go.md`.
+  1. Bản `en`: luồng FE store (`dbProfileStore`, `dbTreeStore`, `sqlTabStore`, `sqlHintStore`) → binding `DbHandler` → Go `internal/modules/db` (kiểm/lưu profile, mã hoá secret, chuyển tiếp, ánh xạ mã lỗi DBE) → `s3b_db.dll` (FFI JSON, actor mỗi connection, cursor trang 10.000 dòng, 7 driver) và `s3b_file.dll`; bảng method Rust (`open`, `close`, `execute`, `fetch`, `schemaTree`, `listDatabases`, `tableInfo`, `tableRows`, `commit`, `schemaMetadata`, `createForeignKey`) với driver hỗ trợ theo `plan.md` §4.1; ERD ở cửa sổ riêng (`/?window=erd`, event giữa hai cửa sổ theo `plan.md` §4.2.7) + elkjs Worker; chọn Go/Rust theo `docs/conventions/go.md`.
   2. Dịch 6 ngôn ngữ cùng cấu trúc.
 - Dùng lại: mục 2.11 hiện có.
 - Hiệu năng: không chạm app.
