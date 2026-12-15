@@ -202,7 +202,7 @@ describe('applySettings', () => {
     await applySettings({ ...DEFAULT_SETTINGS, language });
 
     const family = document.documentElement.style.getPropertyValue('--mantine-font-family');
-    expect(family).toBe(getFontFamily('nunito', language));
+    expect(family).toBe(getFontFamily(DEFAULT_SETTINGS.font, language));
     expect(family).toContain(included);
     expect(family).not.toContain(excluded);
   });
@@ -430,6 +430,14 @@ describe('getFontFamily', () => {
     expect(family.startsWith('Arial, ')).toBe(true);
     expect(family.endsWith('sans-serif')).toBe(true);
     for (const font of fonts) expect(family).toContain(font);
+  });
+
+  it('has sf-pro as the default font, with its stack before the CJK fallback', () => {
+    expect(DEFAULT_SETTINGS.font).toBe('sf-pro');
+    expect(getFontFamily('sf-pro', 'en')).toMatch(/^"SF Pro Text", "SF Pro", "Inter", "Segoe UI", "Yu Gothic UI"/);
+    expect(getFontFamily('sf-pro', 'zh-CN')).toMatch(
+      /^"SF Pro Text", "SF Pro", "Inter", "Segoe UI", "Microsoft YaHei UI"/
+    );
   });
 
   it('keeps the font stack of each font before the fallback', () => {

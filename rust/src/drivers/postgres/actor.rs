@@ -34,11 +34,13 @@ use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, Peeked, affected_statement, cancelled, first_words,
     is_cancel_safe, millis_between, rows_statement, statement_error, track_tx,
 };
+use crate::drivers::foreign_key;
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
-    CANCELLED, Column, CommitParams, CommitResult, DbError, DbResult, INTERNAL,
-    ListDatabasesResult, SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
-    StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams,
+    CANCELLED, Column, CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult,
+    DbError, DbResult, INTERNAL, ListDatabasesResult, SQL_ERROR, SchemaMetadataParams,
+    SchemaMetadataResult, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult,
+    TableParams, TableRowsParams,
 };
 use futures_util::{FutureExt, Stream, StreamExt};
 use std::future::Future;
@@ -352,6 +354,7 @@ impl Driver for PgActor {
         list_databases: true,
         commit: true,
         schema_metadata: true,
+        create_foreign_key: true,
     };
 
     /// `CancelRequest` chạy trên connection riêng nên có thể tới server SAU khi câu bị huỷ đã
@@ -428,6 +431,18 @@ impl Driver for PgActor {
             &info.columns,
         )?;
         commit_planned(&mut self.session.client, &planned, cancel).await
+    }
+
+    async fn create_foreign_key(
+        &mut self,
+        p: &CreateForeignKeyParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<CreateForeignKeyResult> {
+        let sql = foreign_key::build_sql(commit::Dialect::Postgres, p, schema::quote_ident)?;
+        if !p.dry_run {
+            or_cancel(cancel, self.session.client.batch_execute(&sql)).await?;
+        }
+        Ok(CreateForeignKeyResult { sql })
     }
 
     async fn close(self) {

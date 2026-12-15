@@ -7,7 +7,8 @@
     "export": "Export",
     "delete": "Delete",
     "openDatabase": "Open database",
-    "closeDatabase": "Close database"
+    "closeDatabase": "Close database",
+    "viewErd": "View ERD"
   },
   "tooltip": {
     "connect": "Connect",

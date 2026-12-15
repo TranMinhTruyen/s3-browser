@@ -102,7 +102,7 @@ SQLite 文件 `data.db` 位于应用数据目录 (见 `internal/pkg/portable`；
 
 主题、字体、语言、开机自启以及更新选项 (`autoUpdate`、`betaUpdate`) 保存在与 `data.db` 相同数据目录下的 `settings.json` 中 (不在 SQLite 中)。
 
-- `GetSettings`、`SaveSettings`、`ResetSettings` (`SettingHandler`)。值会按固定列表校验 (`submodule_setting_mng.go` 中的 `languages` 包含 7 个语言代码)；文件缺失或损坏时回退到默认值 (`light`、`nunito`、`en`、自动更新开启)，未知值只重置该字段。
+- `GetSettings`、`SaveSettings`、`ResetSettings` (`SettingHandler`)。值会按固定列表校验 (`submodule_setting_mng.go` 中的 `languages` 包含 7 个语言代码)；文件缺失或损坏时回退到默认值 (`light`、`sf-pro`、`en`、自动更新开启)，未知值只重置该字段。
 - 写入在互斥锁下以原子方式进行 (临时文件 + rename)。`ResetSettings` 只返回默认值；在 Save 之前不会写入任何内容。
 - `SaveSettings` 成功后，handler 会把 `betaUpdate` 和 `autoUpdate` 传给 `update.Module` (`SetBeta`、`SetAutoUpdate`)。
 - 开机自启会写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`autostart_windows.go`)。便携版和其他操作系统不支持 (`autostartSupported=false`)。Save 先写文件，再写注册表；如果注册表失败，文件保留旧值，并返回警告 `STE003`。

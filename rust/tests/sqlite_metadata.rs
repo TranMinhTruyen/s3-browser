@@ -227,3 +227,88 @@ fn virtual_table_with_missing_module_keeps_other_tables_complete() {
     assert_eq!(find(&m, "v")["columns"][0]["name"], "id");
     call("close", json!({"connId": conn}));
 }
+
+fn fk_of(db: &Db, table: &str) -> Value {
+    find(&meta(db, None), table)["foreignKeys"].clone()
+}
+
+#[test]
+fn fk_target_names_are_normalized_to_real_case() {
+    let db = Db::new();
+    ok(&db.exec(
+        "CREATE TABLE users(id INT PRIMARY KEY); \
+         CREATE TABLE c(u INT REFERENCES Users(ID))",
+    ));
+    let fk = fk_of(&db, "c");
+    assert_eq!(fk[0]["refTable"], "users");
+    assert_eq!(fk[0]["refColumns"], json!(["id"]));
+}
+
+#[test]
+fn implicit_pk_target_uses_real_table_name_and_pk_order() {
+    let db = Db::new();
+    ok(&db.exec(
+        "CREATE TABLE users(id INT PRIMARY KEY); \
+         CREATE TABLE pair(a INT, b INT, PRIMARY KEY(b, a)); \
+         CREATE TABLE c1(u INT REFERENCES USERS); \
+         CREATE TABLE c2(x INT, y INT, FOREIGN KEY (x, y) REFERENCES PAIR)",
+    ));
+    let m = meta(&db, None);
+    let fk1 = find(&m, "c1")["foreignKeys"].clone();
+    assert_eq!(fk1[0]["refTable"], "users");
+    assert_eq!(fk1[0]["refColumns"], json!(["id"]));
+    let fk2 = find(&m, "c2")["foreignKeys"].clone();
+    assert_eq!(fk2[0]["refTable"], "pair");
+    assert_eq!(fk2[0]["refColumns"], json!(["b", "a"]));
+}
+
+#[test]
+fn multi_column_fk_mixed_case_keeps_real_names_and_order() {
+    let db = Db::new();
+    ok(&db.exec(
+        "CREATE TABLE Parent(Aa INT, Bb INT, PRIMARY KEY(Aa, Bb)); \
+         CREATE TABLE c(x INT, y INT, FOREIGN KEY (y, x) REFERENCES PARENT(bB, AA))",
+    ));
+    let fk = fk_of(&db, "c");
+    assert_eq!(fk[0]["refTable"], "Parent");
+    assert_eq!(fk[0]["columns"], json!(["y", "x"]));
+    assert_eq!(fk[0]["refColumns"], json!(["Bb", "Aa"]));
+}
+
+#[test]
+fn missing_target_table_or_column_keeps_written_names() {
+    let db = Db::new();
+    // FK không bị ép khi tạo bảng, nên đích không tồn tại vẫn tạo được.
+    ok(&db.exec(
+        "CREATE TABLE p(id INT PRIMARY KEY); \
+         CREATE TABLE no_table(a INT REFERENCES Ghost(Gid)); \
+         CREATE TABLE no_table_implicit(a INT REFERENCES Ghost); \
+         CREATE TABLE no_col(a INT REFERENCES P(Nope))",
+    ));
+    let m = meta(&db, None);
+    let fk = find(&m, "no_table")["foreignKeys"].clone();
+    assert_eq!(fk[0]["refTable"], "Ghost");
+    assert_eq!(fk[0]["refColumns"], json!(["Gid"]));
+    let fk = find(&m, "no_table_implicit")["foreignKeys"].clone();
+    assert_eq!(fk[0]["refTable"], "Ghost");
+    assert_eq!(fk[0]["refColumns"], json!([]));
+    // bảng đích có thật nhưng cột không có: bảng được chuẩn hoá, cột giữ nguyên
+    let fk = find(&m, "no_col")["foreignKeys"].clone();
+    assert_eq!(fk[0]["refTable"], "p");
+    assert_eq!(fk[0]["refColumns"], json!(["Nope"]));
+}
+
+#[test]
+fn self_reference_with_different_case_is_normalized() {
+    let db = Db::new();
+    ok(&db.exec(
+        "CREATE TABLE Node(Id INTEGER PRIMARY KEY, parent INT REFERENCES NODE(ID), \
+         other INT REFERENCES node)",
+    ));
+    let fk = fk_of(&db, "Node");
+    assert_eq!(fk.as_array().unwrap().len(), 2);
+    for f in fk.as_array().unwrap() {
+        assert_eq!(f["refTable"], "Node");
+        assert_eq!(f["refColumns"], json!(["Id"]));
+    }
+}

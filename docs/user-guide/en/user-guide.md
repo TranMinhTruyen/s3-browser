@@ -343,7 +343,7 @@ Click the **Settings** button (gear icon) at the top right, left of the download
 ![Settings](images/02-settings.png)
 
 - **Theme**: Light, Dark or Follow system.
-- **Font**: Nunito, System UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace or JetBrains Mono.
+- **Font**: SF Pro (Inter), Nunito, System UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace or JetBrains Mono.
 - **Language**: English, Tiếng Việt, 日本語, 简体中文, 繁體中文, Русский or Deutsch. The whole interface changes, including messages.
 - **Launch on Windows startup**: start S3Browser when you sign in to Windows. Only shown in the installed Windows version (not the portable one).
 - **Automatically check for and download updates** and **Receive beta (pre-release) versions**: see [Updates](#102-updates). These two switches take effect as soon as you change them, without **Apply** or **Save**; only **Save** keeps them after you restart the app.
@@ -353,7 +353,7 @@ Every change is previewed immediately. Then choose:
 - **Save**: keep the settings, also after restarting the app.
 - **Apply**: keep the settings until you close the app, including the two update switches; the dialog stays open. Launch on Windows startup is written to Windows at once by Apply, and Cancel does not undo it.
 - **Cancel**: undo the changes made since the last Apply or Save, including the two update switches. The dialog closes.
-- **Reset to default**: put the form back to the defaults (Light, Nunito, English, **Launch on Windows startup** off). The two update switches are also reset at once, like a manual change: **Automatically check for and download updates** on and **Receive beta (pre-release) versions** off. Click **Save** to keep the defaults; **Cancel** undoes the reset.
+- **Reset to default**: put the form back to the defaults (Light, SF Pro (Inter), English, **Launch on Windows startup** off). The two update switches are also reset at once, like a manual change: **Automatically check for and download updates** on and **Receive beta (pre-release) versions** off. Click **Save** to keep the defaults; **Cancel** undoes the reset.
 
 If you close the window with **X**, the Esc key or a click outside it while some changes are neither saved nor applied, the warning **Unsaved settings** appears ("You have settings that are not saved or applied. What do you want to do?"): **Go back** keeps the window open with your changes, **Discard changes** undoes them and closes the window, and **Save** saves them (the window stays open if saving fails). Without changes, the window just closes.
 

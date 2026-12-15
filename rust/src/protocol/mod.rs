@@ -186,7 +186,32 @@ pub struct SchemaMetadataParams {
     pub schema: Option<String>,
 }
 
+/// Params của `createForeignKey`: thêm khoá ngoại `table.column` -> `refTable.refColumn`.
+/// `dryRun` true: chỉ dựng câu, không gửi tới database.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateForeignKeyParams {
+    pub conn_id: u64,
+    pub schema: String,
+    pub table: String,
+    pub column: String,
+    pub ref_schema: String,
+    pub ref_table: String,
+    pub ref_column: String,
+    pub name: String,
+    pub on_delete: String,
+    pub on_update: String,
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
 // ---- Kết quả ----
+
+/// Kết quả `createForeignKey`: câu đã dựng (và đã chạy khi không phải `dryRun`).
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct CreateForeignKeyResult {
+    pub sql: String,
+}
 
 /// Kết quả `open`: id connection để dùng cho các request sau.
 #[derive(Serialize)]

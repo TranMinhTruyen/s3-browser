@@ -98,6 +98,9 @@ var (
 
 	// DBS001 - Đã ghi {count} thay đổi.
 	DBS001 = "DBS001"
+
+	// DBS002 - Đã tạo khóa ngoại [{name}].
+	DBS002 = "DBS002"
 )
 
 const (
@@ -127,6 +130,7 @@ type Module struct {
 	queryMng   *submoduleQueryMng
 	nativeMng  *submoduleNativeMng
 	sqlFileMng *submoduleSqlFileMng
+	erdMng     *submoduleErdMng
 }
 
 // NewModule tạo module cơ sở dữ liệu. Hai thư viện native (s3b_db, s3b_file) đều chỉ được nạp ở lần gọi đầu tiên.
@@ -145,6 +149,7 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
 		queryMng:   newSubmoduleQueryMng(app, logger, native, conns),
 		nativeMng:  native,
 		sqlFileMng: newSubmoduleSqlFileMng(app, logger, fileNative),
+		erdMng:     newSubmoduleErdMng(app, logger),
 	}
 }
 
@@ -275,6 +280,29 @@ func (m *Module) GetSchemaMetadata(
 	input models.SchemaMetadataInput,
 ) models.Output[models.SchemaMetadataOutput] {
 	return m.connMng.schemaMetadata(ctx, input)
+}
+
+// CreateForeignKey tạo khóa ngoại trên database đã mở; input.DryRun chỉ trả câu lệnh, không chạy.
+func (m *Module) CreateForeignKey(
+	ctx context.Context,
+	input models.CreateForeignKeyInput,
+) models.Output[models.CreateForeignKeyOutput] {
+	return m.connMng.createForeignKey(ctx, input)
+}
+
+// OpenErd mở cửa sổ ERD (hoặc đưa cửa sổ đang mở lên trước) và đưa yêu cầu vào hàng chờ của cửa sổ đó.
+func (m *Module) OpenErd(input models.OpenErdInput) models.Output[bool] {
+	return m.erdMng.open(input)
+}
+
+// TakeErdRequests lấy và xóa các yêu cầu mở ERD đang chờ, theo thứ tự đã gửi.
+func (m *Module) TakeErdRequests() models.Output[[]models.ErdRequest] {
+	return m.erdMng.take()
+}
+
+// CloseErd đóng cửa sổ ERD nếu đang mở.
+func (m *Module) CloseErd() {
+	m.erdMng.close()
 }
 
 // ExecuteSql chạy lần lượt các câu lệnh trong input.Sql trên kết nối của tab và dừng ở câu đầu tiên thất bại.

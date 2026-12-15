@@ -179,6 +179,21 @@ type schemaMetadataParams struct {
 	Schema *string `json:"schema"`
 }
 
+// createForeignKeyParams là tham số của phương thức native "createForeignKey".
+type createForeignKeyParams struct {
+	ConnId    uint64 `json:"connId"`
+	Schema    string `json:"schema"`
+	Table     string `json:"table"`
+	Column    string `json:"column"`
+	RefSchema string `json:"refSchema"`
+	RefTable  string `json:"refTable"`
+	RefColumn string `json:"refColumn"`
+	Name      string `json:"name"`
+	OnDelete  string `json:"onDelete"`
+	OnUpdate  string `json:"onUpdate"`
+	DryRun    bool   `json:"dryRun"`
+}
+
 // open mở kết nối đến file SQLite hoặc database trên server. Lỗi mở kết nối mạng được bọc thành openError.
 func (m *submoduleConnMng) open(ctx context.Context, p openParams) (uint64, error) {
 	res, err := callNative[connIdResult](ctx, m.native, "open", p)
@@ -256,7 +271,24 @@ func (m *submoduleConnMng) attach(profileId string, connId uint64, p openParams)
 	m.mu.Unlock()
 	if raced {
 		m.closeConns(connId)
+		return
 	}
+	m.emitConn(profileId, mainDatabase(p), true)
+}
+
+// mainDatabase trả tên database của kết nối chính: rỗng với SQLite.
+func mainDatabase(p openParams) string {
+	if multiDatabase(p.Driver) {
+		return p.Database
+	}
+	return ""
+}
+
+// emitConn báo cho mọi cửa sổ biết database (rỗng = cả hồ sơ) vừa mở hoặc đóng. Gọi khi không giữ khóa.
+func (m *submoduleConnMng) emitConn(profileId, database string, connected bool) {
+	m.app.Event.Emit(EventConnectionChanged, models.DbConnectionChanged{
+		ProfileId: profileId, Database: database, Connected: connected,
+	})
 }
 
 // disconnect đóng kết nối chính và các kết nối tab của hồ sơ.
@@ -267,13 +299,13 @@ func (m *submoduleConnMng) disconnect(profileId string) models.Output[bool] {
 	return output
 }
 
-// removeProfile gỡ các kết nối của hồ sơ khỏi map và trả về id của chúng để đóng.
+// removeProfile gỡ các kết nối của hồ sơ khỏi map và trả về id của chúng để đóng. Hồ sơ đang kết nối thì phát
+// event ngắt (database rỗng) sau khi nhả khóa.
 func (m *submoduleConnMng) removeProfile(profileId string) []uint64 {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
 	var ids []uint64
-	if main, ok := m.mains[profileId]; ok {
+	main, connected := m.mains[profileId]
+	if connected {
 		ids = append(ids, main.connId)
 		ids = appendOpenDbs(ids, main)
 		delete(m.mains, profileId)
@@ -283,6 +315,10 @@ func (m *submoduleConnMng) removeProfile(profileId string) []uint64 {
 			ids = append(ids, tab.connId)
 			delete(m.tabs, tabId)
 		}
+	}
+	m.mu.Unlock()
+	if connected {
+		m.emitConn(profileId, "", false)
 	}
 	return ids
 }
@@ -570,6 +606,37 @@ func (m *submoduleConnMng) schemaMetadata(
 	return output
 }
 
+// createForeignKey tạo khóa ngoại trên database đã mở. Thông báo DBS002 chỉ có khi chạy thật thành công.
+func (m *submoduleConnMng) createForeignKey(
+	ctx context.Context,
+	input models.CreateForeignKeyInput,
+) models.Output[models.CreateForeignKeyOutput] {
+	output := models.NewOutput[models.CreateForeignKeyOutput]()
+
+	connId, db, err := m.dbConnOf(input.ProfileId, input.Database)
+	if err != nil {
+		return dbConnFail(m, output, input.ProfileId, db, err)
+	}
+
+	ctx, cancel := withCallContext(ctx, m.app.Context(), queryTimeout)
+	defer cancel()
+
+	res, err := callNative[models.CreateForeignKeyOutput](ctx, m.native, "createForeignKey", createForeignKeyParams{
+		connId, input.Schema, input.Table, input.Column, input.RefSchema, input.RefTable, input.RefColumn,
+		input.Name, input.OnDelete, input.OnUpdate, input.DryRun,
+	})
+	if err != nil {
+		logCallFailure(ctx, m.logger, "create foreign key failed", err, "profileId", input.ProfileId)
+		return failCall(ctx, output, err, queryTimeout, map[string]any{"name": input.Name})
+	}
+	output.Body = res
+	if input.DryRun {
+		return output
+	}
+	return *output.AddMessage(models.NewParamsMessage(cnst.MessageTypeSuccess, cnst.Db, DBS002, "",
+		map[string]any{"name": input.Name}))
+}
+
 // listDatabases liệt kê database trên server của hồ sơ server đã kết nối.
 func (m *submoduleConnMng) listDatabases(
 	ctx context.Context,
@@ -654,6 +721,9 @@ func (m *submoduleConnMng) openDatabase(ctx context.Context, profileId, database
 	}
 	m.mu.Unlock()
 
+	if keep {
+		m.emitConn(profileId, db, true)
+	}
 	if !keep {
 		if connId != main.connId {
 			m.closeConns(connId)
@@ -683,7 +753,8 @@ func (m *submoduleConnMng) closeDatabase(profileId, database string) models.Outp
 		return output
 	}
 	db := dbName(main, database)
-	if id, open := main.dbs[db]; open {
+	id, wasOpen := main.dbs[db]
+	if wasOpen {
 		delete(main.dbs, db)
 		if id != main.connId {
 			ids = append(ids, id)
@@ -712,6 +783,10 @@ func (m *submoduleConnMng) closeDatabase(profileId, database string) models.Outp
 	}
 	m.mu.Unlock()
 
+	// Phát trước khi đóng (có thể chậm) để event mở lại không đến trước event đóng này.
+	if wasOpen {
+		m.emitConn(profileId, db, false)
+	}
 	m.closeConns(ids...)
 	return output
 }

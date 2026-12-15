@@ -343,7 +343,7 @@ Bấm nút **Cài đặt** (biểu tượng bánh răng) ở góc trên bên ph�
 ![Cài đặt](images/02-settings.png)
 
 - **Giao diện**: Sáng, Tối hoặc Theo hệ thống.
-- **Phông chữ**: Nunito, System UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace hoặc JetBrains Mono.
+- **Phông chữ**: SF Pro (Inter), Nunito, System UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace hoặc JetBrains Mono.
 - **Ngôn ngữ**: English, Tiếng Việt, 日本語, 简体中文, 繁體中文, Русский hoặc Deutsch. Toàn bộ giao diện, kể cả thông báo, đổi theo.
 - **Khởi động cùng Windows**: mở S3Browser khi đăng nhập Windows. Chỉ hiện ở bản cài đặt trên Windows (không có ở bản portable).
 - **Tự động kiểm tra và tải bản cập nhật** và **Nhận bản beta (thử nghiệm)**: xem [Cập nhật](#102-cập-nhật). Hai công tắc này có hiệu lực ngay khi bạn gạt, không cần **Áp dụng** hay **Lưu**; chỉ **Lưu** mới giữ chúng sau khi mở lại app.
@@ -353,7 +353,7 @@ Mọi thay đổi được xem trước ngay. Sau đó chọn:
 - **Lưu**: giữ cài đặt, kể cả sau khi mở lại app.
 - **Áp dụng**: giữ cài đặt đến khi đóng app, gồm cả hai công tắc cập nhật; hộp thoại vẫn mở. Áp dụng ghi tùy chọn Khởi động cùng Windows vào Windows ngay, và Hủy không hoàn tác được.
 - **Hủy**: bỏ các thay đổi kể từ lần Áp dụng hoặc Lưu gần nhất, gồm cả hai công tắc cập nhật. Hộp thoại đóng lại.
-- **Đặt lại mặc định**: đưa form về mặc định (Sáng, Nunito, English, **Khởi động cùng Windows** tắt). Hai công tắc cập nhật cũng được đặt lại ngay, như khi bạn gạt tay: **Tự động kiểm tra và tải bản cập nhật** bật và **Nhận bản beta (thử nghiệm)** tắt. Bấm **Lưu** để giữ mặc định; **Hủy** hoàn tác việc đặt lại.
+- **Đặt lại mặc định**: đưa form về mặc định (Sáng, SF Pro (Inter), English, **Khởi động cùng Windows** tắt). Hai công tắc cập nhật cũng được đặt lại ngay, như khi bạn gạt tay: **Tự động kiểm tra và tải bản cập nhật** bật và **Nhận bản beta (thử nghiệm)** tắt. Bấm **Lưu** để giữ mặc định; **Hủy** hoàn tác việc đặt lại.
 
 Nếu bạn đóng cửa sổ bằng **X**, phím Esc hoặc nhấp ra ngoài khi còn thay đổi chưa lưu và chưa áp dụng, cảnh báo **Cài đặt chưa được lưu** xuất hiện ("Bạn có thay đổi cài đặt chưa được lưu hoặc áp dụng. Bạn muốn làm gì?"): **Quay lại** giữ cửa sổ mở cùng các thay đổi, **Bỏ thay đổi** hoàn tác chúng và đóng cửa sổ, **Lưu** lưu chúng (cửa sổ vẫn mở nếu lưu lỗi). Không có thay đổi thì cửa sổ đóng ngay.
 

@@ -345,7 +345,7 @@ Klicken Sie oben rechts, links von der Schaltfläche für den Download-Verlauf, 
 ![Einstellungen](images/02-settings.png)
 
 - **Design**: Hell, Dunkel oder Systemvorgabe.
-- **Schriftart**: Nunito, System-UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace oder JetBrains Mono.
+- **Schriftart**: SF Pro (Inter), Nunito, System-UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace oder JetBrains Mono.
 - **Sprache**: English, Tiếng Việt, 日本語, 简体中文, 繁體中文, Русский oder Deutsch. Die gesamte Oberfläche ändert sich, einschließlich der Meldungen.
 - **Beim Windows-Start starten**: startet S3Browser, wenn Sie sich bei Windows anmelden. Wird nur in der installierten Windows-Version angezeigt (nicht in der portablen).
 - **Updates automatisch suchen und herunterladen** und **Beta-Versionen (Vorabversionen) erhalten**: siehe [Updates](#102-updates). Diese beiden Schalter wirken sofort beim Umschalten, ohne **Übernehmen** oder **Speichern**; nur mit **Speichern** bleiben sie nach einem Neustart der App erhalten.
@@ -355,7 +355,7 @@ Jede Änderung wird sofort als Vorschau angezeigt. Wählen Sie dann:
 - **Speichern**: behält die Einstellungen, auch nach einem Neustart der App.
 - **Übernehmen**: behält die Einstellungen, bis Sie die App schließen, einschließlich der beiden Update-Schalter; der Dialog bleibt geöffnet. „Beim Windows-Start starten“ wird durch Übernehmen sofort in Windows geschrieben; Abbrechen macht das nicht rückgängig.
 - **Abbrechen**: macht die Änderungen seit dem letzten Übernehmen oder Speichern rückgängig, einschließlich der beiden Update-Schalter. Der Dialog wird geschlossen.
-- **Zurücksetzen**: setzt das Formular auf die Standardwerte zurück (Hell, Nunito, English, **Beim Windows-Start starten** aus). Die beiden Update-Schalter werden ebenfalls sofort zurückgesetzt, wie bei manuellem Umschalten: **Updates automatisch suchen und herunterladen** an und **Beta-Versionen (Vorabversionen) erhalten** aus. Klicken Sie auf **Speichern**, um die Standardwerte zu behalten; **Abbrechen** macht das Zurücksetzen rückgängig.
+- **Zurücksetzen**: setzt das Formular auf die Standardwerte zurück (Hell, SF Pro (Inter), English, **Beim Windows-Start starten** aus). Die beiden Update-Schalter werden ebenfalls sofort zurückgesetzt, wie bei manuellem Umschalten: **Updates automatisch suchen und herunterladen** an und **Beta-Versionen (Vorabversionen) erhalten** aus. Klicken Sie auf **Speichern**, um die Standardwerte zu behalten; **Abbrechen** macht das Zurücksetzen rückgängig.
 
 Wenn Sie das Fenster mit **X**, der Esc-Taste oder einem Klick außerhalb schließen, während es Änderungen gibt, die weder gespeichert noch übernommen wurden, erscheint die Warnung **Nicht gespeicherte Einstellungen** („Es gibt Einstellungen, die weder gespeichert noch angewendet wurden. Was möchten Sie tun?“): **Zurück** lässt das Fenster mit Ihren Änderungen geöffnet, **Änderungen verwerfen** macht sie rückgängig und schließt das Fenster, **Speichern** speichert sie (schlägt das Speichern fehl, bleibt das Fenster geöffnet). Ohne Änderungen wird das Fenster einfach geschlossen.
 

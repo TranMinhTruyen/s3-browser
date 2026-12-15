@@ -44,6 +44,7 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
   const { node, level, hasChildren, expanded } = flat;
   const meta = node.nodeProps as NodeMeta;
   const isDatabase = meta.kind === 'database';
+  const isSchema = meta.kind === 'schema';
   const { Icon, color: kindColor } = KIND_ICON[meta.kind];
   const color = isDatabase && meta.state !== 'ready' ? 'var(--mantine-color-dimmed)' : kindColor;
 
@@ -69,8 +70,10 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
     <div
       className={classes.row}
       data-selected={selected || undefined}
-      data-profile-key={isDatabase && !meta.leaf ? profileKey : undefined}
+      data-profile-key={isSchema || (isDatabase && !meta.leaf) ? profileKey : undefined}
       data-database={isDatabase && !meta.leaf ? meta.name : undefined}
+      data-schema={isSchema ? meta.name : undefined}
+      data-schema-database={isSchema ? (meta.database ?? '') : undefined}
       style={{ paddingLeft: `${BASE_INDENT + (level - 1) * INDENT}rem` }}
       onClick={onClickRow}
       onDoubleClick={onDoubleClickRow}

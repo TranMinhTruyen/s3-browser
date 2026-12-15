@@ -5,6 +5,7 @@ import confirmModal from '@/locales/de/components/modals/confirmModal.json';
 import settingModal from '@/locales/de/components/modals/settingModal.json';
 import ipcMessage from '@/locales/de/messages/ipcMessage.json';
 import validateMessage from '@/locales/de/messages/validateMessage.json';
+import erd from '@/locales/de/pages/erd/erd.json';
 import bucketPage from '@/locales/de/pages/s3/bucket/page.json';
 import bucketDetailDrawer from '@/locales/de/pages/s3/bucketDetailDrawer.json';
 import bucketPicker from '@/locales/de/pages/s3/components/bucketPicker.json';
@@ -65,6 +66,7 @@ const germanResource: ResourceLanguage = {
   bucketDetailDrawer: bucketDetailDrawer,
   objectDetailDrawer: objectDetailDrawer,
   tabLayout: tabLayout,
+  erd: erd,
   sqlNavbar: sqlNavbar,
   sqlTab: sqlTab,
   tableStructure: tableStructure,

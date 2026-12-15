@@ -121,7 +121,8 @@
     "DBE025": "Cannot insert row [{key}]: {detail}",
     "DBE026": "Cannot delete row [{key}]: {detail}",
     "DBW001": "{applied} change(s) before it were already saved because this MongoDB server is not a replica set and cannot roll back. The data was reloaded.",
-    "DBS001": "Committed {count} change(s)."
+    "DBS001": "Committed {count} change(s).",
+    "DBS002": "Foreign key [{name}] was created."
   },
   "master": {
     "MTE001": "Error while loading master data."

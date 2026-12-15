@@ -1,12 +1,14 @@
-import { type FlattenedTreeNodeData, Menu, Text } from '@mantine/core';
+import { type FlattenedTreeNodeData, Menu, Text, useComputedColorScheme } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { FileDown, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
+import { OpenErd } from '@wails/S3Browser/internal/handlers/dbhandler';
+import { FileDown, Network, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+import { callIPC } from '@/common/utils/ipcUtils';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
 import DbProfileItem, { CARD_HEIGHT } from '@/pages/sql/navbar/DbProfileItem';
@@ -51,12 +53,16 @@ function DbProfiles() {
   const [menuKey, setMenuKey] = useState<string | null>(null);
   // Menu mở trên node database (PostgreSQL) thì chỉ có mục mở/đóng database.
   const [menuDb, setMenuDb] = useState<string | null>(null);
+  // Schema được click phải; menu khi đó chỉ có mục View ERD.
+  const [menuSchema, setMenuSchema] = useState<{ database: string; schema: string } | null>(null);
+  const scheme = useComputedColorScheme('light');
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const keys = useDbProfileStore(useShallow(s => Object.keys(s.dbProfiles)));
   // Chỉ cần cờ kết nối của hồ sơ sở hữu menu dùng chung (undefined = không có menu / đã xóa).
   const menuConnected = useDbProfileStore(s => (menuKey ? s.dbProfiles[menuKey]?.isConnected : undefined));
   const menuBusy = useDbProfileStore(s => !!(menuKey && s.busy[menuKey]));
+  const menuProvider = useDbProfileStore(s => (menuKey ? s.dbProfiles[menuKey]?.provider : undefined));
   const getDbProfileById = useDbProfileStore(s => s.getDbProfileById);
   const removeDbProfile = useDbProfileStore(s => s.removeDbProfile);
   const connectDbProfile = useDbProfileStore(s => s.connectDbProfile);
@@ -158,6 +164,8 @@ function DbProfiles() {
     if (row?.dataset.profileKey) {
       setMenuKey(row.dataset.profileKey);
       setMenuDb(row.dataset.database ?? null);
+      const { schema, schemaDatabase = '' } = row.dataset;
+      setMenuSchema(schema === undefined ? null : { database: schemaDatabase, schema });
     } else e.preventDefault();
   }, []);
 
@@ -165,6 +173,7 @@ function DbProfiles() {
     if (!opened) {
       setMenuKey(null);
       setMenuDb(null);
+      setMenuSchema(null);
     }
   }, []);
 
@@ -191,6 +200,19 @@ function DbProfiles() {
     () => menuKey && menuDb !== null && onClickCloseDatabase(menuKey, menuDb),
     [menuKey, menuDb, onClickCloseDatabase]
   );
+  // MySQL/MariaDB không có tầng schema: database đã mở chính là schema.
+  const isFlatSql = menuProvider === 'mysql' || menuProvider === 'mariadb';
+  const menuErd = useMemo(() => {
+    if (menuSchema) return menuSchema;
+    return isFlatSql && menuDb !== null && menuDbStatus === 'ready' ? { database: menuDb, schema: menuDb } : null;
+  }, [menuSchema, isFlatSql, menuDb, menuDbStatus]);
+  const onClickMenuViewErd = useCallback(async () => {
+    const profile = menuKey ? getDbProfileById(menuKey) : undefined;
+    if (!profile || !menuErd) return;
+    const { id: profileId, name: profileName, provider } = profile;
+    await callIPC(OpenErd, [{ request: { profileId, profileName, provider, ...menuErd }, dark: scheme === 'dark' }]);
+  }, [menuKey, menuErd, getDbProfileById, scheme]);
+
   const onClickMenuConnect = useCallback(() => menuKey && onClickConnect(menuKey), [menuKey, onClickConnect]);
   const onClickMenuDisconnect = useCallback(() => menuKey && onClickDisconnect(menuKey), [menuKey, onClickDisconnect]);
   const onClickMenuRefresh = useCallback(() => menuKey && refreshTreeProfile(menuKey), [menuKey, refreshTreeProfile]);
@@ -298,6 +320,7 @@ function DbProfiles() {
     const onScroll = () => {
       setMenuKey(null);
       setMenuDb(null);
+      setMenuSchema(null);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
@@ -376,6 +399,11 @@ function DbProfiles() {
         </Menu.ContextMenu>
 
         <Menu.Dropdown>
+          {menuErd && (
+            <Menu.Item leftSection={<Network size="1rem" />} onClick={onClickMenuViewErd}>
+              {t('contextMenu.viewErd')}
+            </Menu.Item>
+          )}
           {menuDbStatus !== null && menuDbStatus !== 'ready' && (
             <Menu.Item
               leftSection={<PlugZap size="1rem" />}
@@ -394,7 +422,7 @@ function DbProfiles() {
               {t('contextMenu.closeDatabase')}
             </Menu.Item>
           )}
-          {menuDbStatus === null && (
+          {menuDbStatus === null && !menuSchema && (
             <>
               {!menuConnected && (
                 <Menu.Item leftSection={<PlugZap size="1rem" />} disabled={menuBusy} onClick={onClickMenuConnect}>

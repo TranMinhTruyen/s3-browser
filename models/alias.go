@@ -237,6 +237,20 @@ type (
 	TableForeignKey = db.TableForeignKey
 	// TableInfoOutput tái xuất db.TableInfoOutput.
 	TableInfoOutput = db.TableInfoOutput
+	// CreateForeignKeyInput tái xuất db.CreateForeignKeyInput.
+	CreateForeignKeyInput = db.CreateForeignKeyInput
+	// CreateForeignKeyOutput tái xuất db.CreateForeignKeyOutput.
+	CreateForeignKeyOutput = db.CreateForeignKeyOutput
+	// ErdRequest tái xuất db.ErdRequest.
+	ErdRequest = db.ErdRequest
+	// OpenErdInput tái xuất db.OpenErdInput.
+	OpenErdInput = db.OpenErdInput
+	// DbConnectionChanged tái xuất db.DbConnectionChanged.
+	DbConnectionChanged = db.DbConnectionChanged
+	// DbSchemaChanged tái xuất db.DbSchemaChanged.
+	DbSchemaChanged = db.DbSchemaChanged
+	// DbOpenTable tái xuất db.DbOpenTable.
+	DbOpenTable = db.DbOpenTable
 	// SchemaMetadataInput tái xuất db.SchemaMetadataInput.
 	SchemaMetadataInput = db.SchemaMetadataInput
 	// SchemaMetadataOutput tái xuất db.SchemaMetadataOutput.

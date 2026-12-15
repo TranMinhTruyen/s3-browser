@@ -17,6 +17,7 @@
       "auto": "Systemvorgabe"
     },
     "font": {
+      "sf-pro": "SF Pro (Inter)",
       "nunito": "Nunito",
       "system-ui": "System-UI",
       "segoe-ui": "Segoe UI",

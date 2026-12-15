@@ -8,9 +8,9 @@
 use crate::context;
 use crate::drivers::{Cmd, Job, mongodb, mysql, postgres, redis, sqlite, sqlserver};
 use crate::protocol::{
-    CONN_NOT_FOUND, CommitParams, ConnParams, DbError, DbResult, Empty, ExecuteParams, FetchParams,
-    INVALID_REQUEST, OpenParams, OpenResult, Request, SchemaMetadataParams, TableParams,
-    TableRowsParams, error_response, ok_response,
+    CONN_NOT_FOUND, CommitParams, ConnParams, CreateForeignKeyParams, DbError, DbResult, Empty,
+    ExecuteParams, FetchParams, INVALID_REQUEST, OpenParams, OpenResult, Request,
+    SchemaMetadataParams, TableParams, TableRowsParams, error_response, ok_response,
 };
 use s3b_ffi::parse_params;
 use tokio::sync::oneshot;
@@ -136,6 +136,12 @@ async fn route(req: &Request<'_>) -> DbResult<Vec<u8>> {
             let p: SchemaMetadataParams = parse_params(raw)?;
             let conn_id = p.conn_id;
             let r = ask(id, conn_id, p, Cmd::SchemaMetadata).await?;
+            Ok(ok_response(&r))
+        }
+        "createForeignKey" => {
+            let p: CreateForeignKeyParams = parse_params(raw)?;
+            let conn_id = p.conn_id;
+            let r = ask(id, conn_id, p, Cmd::CreateForeignKey).await?;
             Ok(ok_response(&r))
         }
         "tableRows" => {

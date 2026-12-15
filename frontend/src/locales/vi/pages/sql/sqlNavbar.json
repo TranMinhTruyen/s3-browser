@@ -7,7 +7,8 @@
     "export": "Xuất",
     "delete": "Xóa",
     "openDatabase": "Mở cơ sở dữ liệu",
-    "closeDatabase": "Đóng cơ sở dữ liệu"
+    "closeDatabase": "Đóng cơ sở dữ liệu",
+    "viewErd": "Xem ERD"
   },
   "tooltip": {
     "connect": "Kết nối",

@@ -102,7 +102,7 @@ Die SQLite-Datei `data.db` liegt im Datenverzeichnis der App (siehe `internal/pk
 
 Design, Schriftart, Sprache, Start mit dem System und die Update-Optionen (`autoUpdate`, `betaUpdate`) stehen in `settings.json` im selben Datenverzeichnis wie `data.db` (nicht in SQLite).
 
-- `GetSettings`, `SaveSettings`, `ResetSettings` (`SettingHandler`). Werte werden gegen feste Listen geprüft (`languages` in `submodule_setting_mng.go` enthält die 7 Sprachcodes); eine fehlende oder beschädigte Datei fällt auf die Standardwerte zurück (`light`, `nunito`, `en`, automatisches Update an), ein unbekannter Wert setzt nur sein Feld zurück.
+- `GetSettings`, `SaveSettings`, `ResetSettings` (`SettingHandler`). Werte werden gegen feste Listen geprüft (`languages` in `submodule_setting_mng.go` enthält die 7 Sprachcodes); eine fehlende oder beschädigte Datei fällt auf die Standardwerte zurück (`light`, `sf-pro`, `en`, automatisches Update an), ein unbekannter Wert setzt nur sein Feld zurück.
 - Schreibvorgänge sind atomar (temporäre Datei + rename) unter einem Mutex. `ResetSettings` gibt nur die Standardwerte zurück; bis zu Save wird nichts geschrieben.
 - Nach erfolgreichem `SaveSettings` übergibt der Handler `betaUpdate` und `autoUpdate` an `update.Module` (`SetBeta`, `SetAutoUpdate`).
 - Der Start mit dem System schreibt `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`autostart_windows.go`). In der portablen Version und auf anderen Betriebssystemen wird er nicht unterstützt (`autostartSupported=false`). Save schreibt zuerst die Datei, dann die Registrierung; schlägt die Registrierung fehl, behält die Datei den alten Wert und die Warnung `STE003` wird zurückgegeben.

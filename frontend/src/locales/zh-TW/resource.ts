@@ -5,6 +5,7 @@ import confirmModal from '@/locales/zh-TW/components/modals/confirmModal.json';
 import settingModal from '@/locales/zh-TW/components/modals/settingModal.json';
 import ipcMessage from '@/locales/zh-TW/messages/ipcMessage.json';
 import validateMessage from '@/locales/zh-TW/messages/validateMessage.json';
+import erd from '@/locales/zh-TW/pages/erd/erd.json';
 import bucketPage from '@/locales/zh-TW/pages/s3/bucket/page.json';
 import bucketDetailDrawer from '@/locales/zh-TW/pages/s3/bucketDetailDrawer.json';
 import bucketPicker from '@/locales/zh-TW/pages/s3/components/bucketPicker.json';
@@ -65,6 +66,7 @@ const traditionalChineseResource: ResourceLanguage = {
   bucketDetailDrawer: bucketDetailDrawer,
   objectDetailDrawer: objectDetailDrawer,
   tabLayout: tabLayout,
+  erd: erd,
   sqlNavbar: sqlNavbar,
   sqlTab: sqlTab,
   tableStructure: tableStructure,

@@ -5,6 +5,7 @@ import confirmModal from '@/locales/en/components/modals/confirmModal.json';
 import settingModal from '@/locales/en/components/modals/settingModal.json';
 import ipcMessage from '@/locales/en/messages/ipcMessage.json';
 import validateMessage from '@/locales/en/messages/validateMessage.json';
+import erd from '@/locales/en/pages/erd/erd.json';
 import bucketPage from '@/locales/en/pages/s3/bucket/page.json';
 import bucketDetailDrawer from '@/locales/en/pages/s3/bucketDetailDrawer.json';
 import bucketPicker from '@/locales/en/pages/s3/components/bucketPicker.json';
@@ -65,6 +66,7 @@ const englishResource: ResourceLanguage = {
   bucketDetailDrawer: bucketDetailDrawer,
   objectDetailDrawer: objectDetailDrawer,
   tabLayout: tabLayout,
+  erd: erd,
   sqlNavbar: sqlNavbar,
   sqlTab: sqlTab,
   tableStructure: tableStructure,

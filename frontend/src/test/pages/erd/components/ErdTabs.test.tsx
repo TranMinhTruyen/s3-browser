@@ -1,0 +1,104 @@
+import { act, fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ErdTabs from '@/pages/erd/components/ErdTabs';
+import { useErdStore } from '@/pages/erd/stores/erdStore';
+import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
+import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+
+const closeTab = vi.fn();
+const setActiveTab = vi.fn();
+const other = erdRequest({ schema: 'sales', database: '', profileName: '' });
+
+/** Hai tab: `public` (đang chọn) và `sales` (không database, không tên hồ sơ). */
+const seedTwo = () => {
+  seedErdTab();
+  const otherId = erdTabId(other);
+  useErdStore.setState(s => ({
+    tabs: { ...s.tabs, [otherId]: { ...s.tabs[erdTabId()], request: other } },
+    order: [erdTabId(), otherId],
+    closeTab,
+    setActiveTab,
+  }));
+  return otherId;
+};
+const tabs = () => screen.getAllByRole('tab');
+const closeButtons = () => screen.getAllByRole('button', { name: 'Close tab' });
+
+describe('ErdTabs', () => {
+  beforeEach(() => {
+    closeTab.mockReset();
+    setActiveTab.mockReset();
+  });
+
+  it('shows one tab per diagram, labelled with the schema, and the active one selected', () => {
+    seedTwo();
+    renderWithProviders(<ErdTabs />);
+
+    expect(tabs().map(t => t.textContent)).toEqual(['ERD public', 'ERD sales']);
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('shows no tab when none is open', () => {
+    useErdStore.setState({ tabs: {}, order: [], activeTab: '' });
+    renderWithProviders(<ErdTabs />);
+
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+  });
+
+  it('activates a tab when it is clicked', async () => {
+    seedTwo();
+    renderWithProviders(<ErdTabs />);
+
+    await userEvent.click(tabs()[1]);
+
+    expect(setActiveTab).toHaveBeenCalledWith(erdTabId(other));
+  });
+
+  it('closes a tab from its close button without activating it', async () => {
+    seedTwo();
+    renderWithProviders(<ErdTabs />);
+
+    await userEvent.click(closeButtons()[1]);
+
+    expect(closeTab).toHaveBeenCalledWith(erdTabId(other));
+    expect(setActiveTab).not.toHaveBeenCalled();
+  });
+
+  it('closes the tab that is active too', async () => {
+    seedTwo();
+    renderWithProviders(<ErdTabs />);
+
+    await userEvent.click(closeButtons()[0]);
+
+    expect(closeTab).toHaveBeenCalledWith(erdTabId());
+  });
+
+  it('tells the schema, profile and database in the tooltip, leaving out the empty ones', async () => {
+    seedTwo();
+    renderWithProviders(<ErdTabs />);
+
+    fireEvent.mouseEnter(screen.getByText('ERD public'));
+    expect(await screen.findByText('ERD public · Local PG · app')).toBeInTheDocument();
+    fireEvent.mouseLeave(screen.getByText('ERD public'));
+
+    fireEvent.mouseEnter(screen.getByText('ERD sales'));
+    expect(await screen.findByText('ERD sales', { selector: '[role="tooltip"]' })).toBeInTheDocument();
+  });
+
+  it('adds a tab when a new request is opened', () => {
+    seedTwo();
+    renderWithProviders(<ErdTabs />);
+
+    act(() => {
+      const third = erdRequest({ schema: 'hr' });
+      useErdStore.setState(s => ({
+        tabs: { ...s.tabs, [erdTabId(third)]: { ...s.tabs[erdTabId()], request: third } },
+        order: [...s.order, erdTabId(third)],
+      }));
+    });
+
+    expect(tabs().map(t => t.textContent)).toEqual(['ERD public', 'ERD sales', 'ERD hr']);
+  });
+});

@@ -1,0 +1,40 @@
+{
+  "erd": {
+    "title": "ERD {{schema}}",
+    "noTab": "開いている図はありません。メインウィンドウでスキーマを右クリックし、View ERD を選択してください。",
+    "loading": "図を読み込み中…",
+    "loadError": "スキーマを読み取れません。",
+    "layoutError": "図を配置できません。",
+    "empty": "このスキーマにテーブルはありません。",
+    "disconnected": "接続が閉じています。更新や編集するには、メインウィンドウでこのデータベースを開き直してください。",
+    "refresh": "更新",
+    "fitView": "全体表示",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "toggleObjects": "オブジェクト一覧",
+    "toggleProperties": "プロパティ",
+    "primaryKey": "PK",
+    "foreignKey": "FK",
+    "tables": "テーブル",
+    "foreignKeys": "外部キー",
+    "search": "テーブルと外部キーを検索",
+    "noSelection": "テーブルまたは外部キーを選択するとプロパティが表示されます。",
+    "schema": "スキーマ",
+    "columns": "列",
+    "notNull": "NOT NULL",
+    "referencedTable": "参照先テーブル",
+    "referencedColumns": "参照先の列",
+    "fk": {
+      "new": "新しい外部キー",
+      "sqliteUnsupported": "SQLite では既存のテーブルに外部キーを追加できません。",
+      "pickSource": "外部キーを持たせる列をクリックしてください。Esc でキャンセル。",
+      "pickTarget": "参照先の列をクリックしてください。Esc でキャンセル。",
+      "constraintName": "制約名",
+      "onDelete": "ON DELETE",
+      "onUpdate": "ON UPDATE",
+      "preview": "SQL プレビュー",
+      "create": "作成",
+      "notCreated": "データベースはコマンドを受け付けましたが、外部キー「{{name}}」は作成されませんでした。テーブルエンジンが外部キーをサポートしていない可能性があります。"
+    }
+  }
+}

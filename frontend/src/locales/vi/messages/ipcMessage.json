@@ -121,7 +121,8 @@
     "DBE025": "Không thể thêm hàng [{key}]: {detail}",
     "DBE026": "Không thể xóa hàng [{key}]: {detail}",
     "DBW001": "{applied} thay đổi trước đó đã được lưu vì máy chủ MongoDB này không phải replica set nên không thể hoàn tác. Dữ liệu đã được tải lại.",
-    "DBS001": "Đã ghi {count} thay đổi."
+    "DBS001": "Đã ghi {count} thay đổi.",
+    "DBS002": "Đã tạo khóa ngoại [{name}]."
   },
   "master": {
     "MTE001": "Lỗi khi tải dữ liệu master"

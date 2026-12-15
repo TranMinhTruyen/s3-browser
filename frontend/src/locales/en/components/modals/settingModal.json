@@ -13,6 +13,7 @@
     "size": { "small": "Small", "medium": "Medium", "large": "Large" },
     "theme": { "light": "Light", "dark": "Dark", "auto": "Follow system" },
     "font": {
+      "sf-pro": "SF Pro (Inter)",
       "nunito": "Nunito",
       "system-ui": "System UI",
       "segoe-ui": "Segoe UI",

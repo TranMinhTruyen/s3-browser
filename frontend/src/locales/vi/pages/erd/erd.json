@@ -1,0 +1,40 @@
+{
+  "erd": {
+    "title": "ERD {{schema}}",
+    "noTab": "Chưa mở sơ đồ nào. Nhấp chuột phải vào một schema ở cửa sổ chính và chọn View ERD.",
+    "loading": "Đang tải sơ đồ…",
+    "loadError": "Không đọc được schema.",
+    "layoutError": "Không sắp xếp được sơ đồ.",
+    "empty": "Schema này không có bảng nào.",
+    "disconnected": "Kết nối đã đóng. Hãy mở lại cơ sở dữ liệu này ở cửa sổ chính để làm mới hoặc chỉnh sửa.",
+    "refresh": "Làm mới",
+    "fitView": "Vừa khung nhìn",
+    "zoomIn": "Phóng to",
+    "zoomOut": "Thu nhỏ",
+    "toggleObjects": "Danh sách đối tượng",
+    "toggleProperties": "Thuộc tính",
+    "primaryKey": "PK",
+    "foreignKey": "FK",
+    "tables": "Bảng",
+    "foreignKeys": "Khoá ngoại",
+    "search": "Tìm bảng và khoá ngoại",
+    "noSelection": "Chọn một bảng hoặc khoá ngoại để xem thuộc tính.",
+    "schema": "Schema",
+    "columns": "Cột",
+    "notNull": "Không null",
+    "referencedTable": "Bảng được tham chiếu",
+    "referencedColumns": "Cột được tham chiếu",
+    "fk": {
+      "new": "Khoá ngoại mới",
+      "sqliteUnsupported": "SQLite không thể thêm khoá ngoại vào bảng đã có.",
+      "pickSource": "Nhấp vào cột sẽ chứa khoá ngoại. Nhấn Esc để huỷ.",
+      "pickTarget": "Nhấp vào cột được tham chiếu. Nhấn Esc để huỷ.",
+      "constraintName": "Tên ràng buộc",
+      "onDelete": "ON DELETE",
+      "onUpdate": "ON UPDATE",
+      "preview": "Xem trước SQL",
+      "create": "Tạo",
+      "notCreated": "Cơ sở dữ liệu đã nhận lệnh nhưng không tạo khoá ngoại \"{{name}}\". Engine của bảng có thể không hỗ trợ khoá ngoại."
+    }
+  }
+}

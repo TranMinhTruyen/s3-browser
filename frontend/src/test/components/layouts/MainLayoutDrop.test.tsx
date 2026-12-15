@@ -14,13 +14,16 @@ vi.mock('@/components/modals/lazyModals', () => ({
   showSettingModal: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
-vi.mock('@wailsio/runtime', () => ({
-  Window: { IsMaximised: () => Promise.resolve(false), Minimise: vi.fn(), ToggleMaximise: vi.fn(), Close: vi.fn() },
-  Events: {
-    On: () => () => {},
-    Types: { Common: { WindowMaximise: 'max', WindowUnMaximise: 'unmax', WindowRestore: 'restore' } },
-  },
-}));
+vi.mock('@wailsio/runtime', async () => {
+  const { wailsRuntimeMock } = await import('@/test/_helpers/wailsRuntimeMock');
+  return wailsRuntimeMock({
+    Window: { IsMaximised: () => Promise.resolve(false), Minimise: vi.fn(), ToggleMaximise: vi.fn(), Close: vi.fn() },
+    Events: {
+      On: () => () => {},
+      Types: { Common: { WindowMaximise: 'max', WindowUnMaximise: 'unmax', WindowRestore: 'restore' } },
+    },
+  });
+});
 
 const root = (container: HTMLElement) => container.querySelector<HTMLElement>('.mantine-AppShell-root') as HTMLElement;
 

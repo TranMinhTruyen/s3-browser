@@ -22,6 +22,8 @@ const CJK_FALLBACKS: Partial<Record<(typeof LANGUAGES)[number], string>> = {
 
 /** Các phông có thể chọn: key (lưu trong settings.json) -> CSS font-family chưa kèm phông dự phòng CJK. */
 const FONT_STACKS = {
+  // Giấy phép SF Pro không cho đóng gói: dùng bản có sẵn trên máy, không có thì dùng Inter đi kèm app.
+  'sf-pro': '"SF Pro Text", "SF Pro", "Inter", "Segoe UI"',
   nunito: '"Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI"',
   'system-ui': 'system-ui, -apple-system',
   'segoe-ui': '"Segoe UI"',
@@ -66,7 +68,7 @@ export interface AppSettingValues {
 
 export const DEFAULT_SETTINGS: AppSettingValues = {
   theme: 'light',
-  font: 'nunito',
+  font: 'sf-pro',
   size: 'medium',
   language: 'en',
   launchOnStartup: false,

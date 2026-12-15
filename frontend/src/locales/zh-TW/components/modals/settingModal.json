@@ -17,6 +17,7 @@
       "auto": "跟隨系統"
     },
     "font": {
+      "sf-pro": "SF Pro (Inter)",
       "nunito": "Nunito",
       "system-ui": "系統介面",
       "segoe-ui": "Segoe UI",
