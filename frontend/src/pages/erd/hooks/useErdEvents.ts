@@ -14,7 +14,7 @@ const takeRequests = async () => {
 };
 
 /**
- * Cửa sổ ERD nghe event từ cửa sổ chính: yêu cầu mở tab, đổi trạng thái kết nối, đổi thiết lập.
+ * Cửa sổ ERD nghe event từ cửa sổ chính: yêu cầu mở tab, đổi trạng thái kết nối (kèm danh sách hồ sơ), đổi thiết lập.
  * Đăng ký event trước rồi mới lấy yêu cầu đang chờ và xin đồng bộ thiết lập, để không lỡ yêu cầu đến giữa chừng.
  * Kết quả của `TakeErdRequests` luôn được ghi vào store dù effect đã dọn (StrictMode chạy effect hai lần).
  */
@@ -27,12 +27,14 @@ export function useErdEvents(): void {
       Events.On(AppEvents.DbConnectionChanged, e => {
         const { profileId, database, connected } = e.data;
         useErdStore.getState().setConnected(profileId, database, connected);
+        void useErdStore.getState().loadProfiles();
       }),
       Events.On(AppEvents.SettingApplied, e => {
         useSettingStore.getState().sync(normalizeSettings(e.data));
       }),
     ];
     void takeRequests();
+    void useErdStore.getState().loadProfiles();
     void Events.Emit(AppEvents.SettingSyncRequested);
     return () => unsubscribes.forEach(unsubscribe => unsubscribe());
   }, []);

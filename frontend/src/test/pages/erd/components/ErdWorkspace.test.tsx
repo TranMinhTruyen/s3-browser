@@ -81,6 +81,17 @@ describe('ErdWorkspace', () => {
     expect(screen.getByRole('button', { name: `canvas ${tabId} false` })).toBeInTheDocument();
   });
 
+  it('an empty tab shows the toolbar and a hint instead of the panes', () => {
+    const blank = erdRequest({ profileId: '', profileName: '', provider: '', database: '', schema: '' });
+    const id = seedErdTab({ status: 'new', connected: false, tables: [], fks: [] }, blank);
+    renderWithProviders(<ErdWorkspace tabId={id} />);
+
+    expect(toolbar()).toBeInTheDocument();
+    expect(screen.getByText('Choose a profile and a database above to view its diagram.')).toBeInTheDocument();
+    expect(screen.queryByTestId('splitter')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^objects/)).not.toBeInTheDocument();
+  });
+
   it.each([
     ['a connected, ready diagram', {}, 'postgres', 'true'],
     ['a closed connection', { connected: false }, 'postgres', 'false'],

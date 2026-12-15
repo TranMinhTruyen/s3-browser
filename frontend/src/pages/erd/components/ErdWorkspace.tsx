@@ -1,7 +1,8 @@
-import { Splitter } from '@mantine/core';
+import { Center, Splitter, Text } from '@mantine/core';
 import type { UseSplitterReturnValue } from '@mantine/hooks';
 import { ReactFlowProvider } from '@xyflow/react';
 import { useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import ErdCanvas from '@/pages/erd/components/ErdCanvas';
 import ErdObjectList from '@/pages/erd/components/ErdObjectList';
 import ErdPropertyPanel from '@/pages/erd/components/ErdPropertyPanel';
@@ -14,6 +15,8 @@ const PROPERTY_PANE = 2;
 
 /** Nội dung một tab ERD: thanh công cụ, danh sách đối tượng, sơ đồ và thuộc tính. */
 function ErdWorkspace({ tabId }: { tabId: string }) {
+  const { t } = useTranslation('erd');
+  const isNew = useErdStore(s => s.tabs[tabId].status === 'new');
   const canCreateFk = useErdStore(s => {
     const tab = s.tabs[tabId];
     return tab.connected && tab.status === 'ready' && tab.request.provider !== 'sqlite';
@@ -40,24 +43,32 @@ function ErdWorkspace({ tabId }: { tabId: string }) {
             onToggleObjects={onToggleObjects}
             onToggleProperties={onToggleProperties}
           />
-          <Splitter
-            splitterRef={splitterRef}
-            onCollapseChange={onCollapseChange}
-            lineSize={1}
-            withHandle={false}
-            handleColor="var(--ds-hairline)"
-            style={{ flex: 1, minHeight: 0 }}
-          >
-            <Splitter.Pane defaultSize="18%" min="12%" collapsible className="ds-panel">
-              <ErdObjectList tabId={tabId} />
-            </Splitter.Pane>
-            <Splitter.Pane defaultSize="60%" min="30%">
-              <ErdCanvas tabId={tabId} />
-            </Splitter.Pane>
-            <Splitter.Pane defaultSize="22%" min="14%" collapsible className="ds-panel">
-              <ErdPropertyPanel tabId={tabId} />
-            </Splitter.Pane>
-          </Splitter>
+          {isNew ? (
+            <Center flex={1} p="xl">
+              <Text c="var(--ds-muted)" ta="center" maw="30rem">
+                {t('erd.picker.hint')}
+              </Text>
+            </Center>
+          ) : (
+            <Splitter
+              splitterRef={splitterRef}
+              onCollapseChange={onCollapseChange}
+              lineSize={1}
+              withHandle={false}
+              handleColor="var(--ds-hairline)"
+              style={{ flex: 1, minHeight: 0 }}
+            >
+              <Splitter.Pane defaultSize="18%" min="12%" collapsible className="ds-panel">
+                <ErdObjectList tabId={tabId} />
+              </Splitter.Pane>
+              <Splitter.Pane defaultSize="60%" min="30%">
+                <ErdCanvas tabId={tabId} />
+              </Splitter.Pane>
+              <Splitter.Pane defaultSize="22%" min="14%" collapsible className="ds-panel">
+                <ErdPropertyPanel tabId={tabId} />
+              </Splitter.Pane>
+            </Splitter>
+          )}
         </div>
       </FkPickerProvider>
     </ReactFlowProvider>

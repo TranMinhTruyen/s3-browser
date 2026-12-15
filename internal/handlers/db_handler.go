@@ -20,7 +20,7 @@ func NewDbHandler(db *db.Module) *DbHandler {
 	}
 }
 
-// GetAllDbProfile liệt kê các hồ sơ cơ sở dữ liệu đã lưu.
+// GetAllDbProfile liệt kê các hồ sơ cơ sở dữ liệu đã lưu và id các hồ sơ đang kết nối.
 func (h *DbHandler) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
 	return h.db.GetAllDbProfile()
 }

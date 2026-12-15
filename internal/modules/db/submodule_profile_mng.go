@@ -184,7 +184,7 @@ func (m *submoduleProfileMng) prepare(
 	return string(raw), secret, err
 }
 
-// getAll liệt kê hồ sơ theo thứ tự từ cũ đến mới.
+// getAll liệt kê hồ sơ theo thứ tự từ cũ đến mới, kèm id các hồ sơ đang kết nối.
 func (m *submoduleProfileMng) getAll() models.Output[models.GetAllDbProfileOutput] {
 	output := models.NewOutput[models.GetAllDbProfileOutput]()
 
@@ -194,6 +194,7 @@ func (m *submoduleProfileMng) getAll() models.Output[models.GetAllDbProfileOutpu
 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE012, err.Error()))
 	}
 
+	output.Body.ConnectedIds = m.conns.connectedIds()
 	output.Body.DbProfiles = make([]models.DbProfileOutput, 0, len(rows))
 	for _, row := range rows {
 		profile, err := toOutput(row)

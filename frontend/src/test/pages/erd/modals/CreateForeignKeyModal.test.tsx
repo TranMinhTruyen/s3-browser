@@ -35,9 +35,12 @@ type Result = { status: 'created'; name: string } | { status: 'aborted' } | null
 
 const user = () => userEvent.setup();
 const flush = () => act(async () => {});
-/** Chờ lượt xem trước (sau 300 ms debounce) đủ `count` lần gọi, rồi để kết quả được ghi vào state. */
 /** Chờ qua thời gian debounce của xem trước (300 ms) để kiểm một lệnh KHÔNG được gửi. */
 const waitDebounce = () => act(async () => new Promise(resolve => setTimeout(resolve, 400)));
+/**
+ * Chờ lượt xem trước (sau 300 ms debounce) đủ `count` lần gọi, rồi để kết quả được ghi vào state. Gọi trước khi đổi mock
+ * cho lệnh thật, nếu không lượt xem trước đến muộn (máy chậm) sẽ nhận mock đó.
+ */
 const settle = async (count = 1) => {
   await waitFor(() => expect(calls(true).length).toBeGreaterThanOrEqual(count));
   await flush();
@@ -299,6 +302,7 @@ describe('CreateForeignKeyModal', () => {
     it('shows the message without detail when the backend gives none', async () => {
       const u = user();
       await open();
+      await settle();
       bindingMock.mockResolvedValue(failed([dbError()]));
 
       await u.click(createButton());
@@ -311,6 +315,7 @@ describe('CreateForeignKeyModal', () => {
     it('shows no message in the dialog when a failed answer carries none', async () => {
       const u = user();
       await open();
+      await settle();
       bindingMock.mockResolvedValue(failed([]));
 
       await u.click(createButton());
@@ -323,6 +328,7 @@ describe('CreateForeignKeyModal', () => {
     it('relies on the generic toast when the call itself throws, and stays open', async () => {
       const u = user();
       await open();
+      await settle();
       bindingMock.mockRejectedValue(new Error('network'));
 
       await u.click(createButton());
@@ -336,6 +342,7 @@ describe('CreateForeignKeyModal', () => {
     it('clears the previous error when it runs again, and can then succeed', async () => {
       const u = user();
       const { promise } = await open();
+      await settle();
       bindingMock.mockResolvedValueOnce(failed([dbError()]));
       await u.click(createButton());
       await flush();

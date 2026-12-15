@@ -1,7 +1,16 @@
 {
   "erd": {
     "title": "ERD {{schema}}",
-    "noTab": "Chưa mở sơ đồ nào. Nhấp chuột phải vào một schema ở cửa sổ chính và chọn View ERD.",
+    "noTab": "Chưa mở sơ đồ nào. Nhấn + để chọn cơ sở dữ liệu, hoặc nhấp chuột phải vào một schema ở cửa sổ chính và chọn View ERD.",
+    "newTab": "Sơ đồ mới",
+    "picker": {
+      "hint": "Chọn profile và cơ sở dữ liệu ở trên để xem sơ đồ.",
+      "connectedOnly": "Danh sách chỉ gồm các profile đang kết nối ở cửa sổ chính.",
+      "profile": "Profile",
+      "database": "Cơ sở dữ liệu",
+      "searchSchema": "Tìm schema",
+      "emptySchema": "Không tìm thấy schema"
+    },
     "loading": "Đang tải sơ đồ…",
     "loadError": "Không đọc được schema.",
     "layoutError": "Không sắp xếp được sơ đồ.",

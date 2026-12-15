@@ -1,7 +1,16 @@
 {
   "erd": {
     "title": "ERD {{schema}}",
-    "noTab": "没有打开的关系图。请在主窗口中右键单击架构并选择 View ERD。",
+    "noTab": "没有打开的关系图。请按 + 选择数据库，或在主窗口中右键单击架构并选择 View ERD。",
+    "newTab": "新建关系图",
+    "picker": {
+      "hint": "请在上方选择配置文件和数据库以查看关系图。",
+      "connectedOnly": "仅列出主窗口中已连接的配置文件。",
+      "profile": "配置文件",
+      "database": "数据库",
+      "searchSchema": "搜索架构",
+      "emptySchema": "未找到架构"
+    },
     "loading": "正在加载关系图…",
     "loadError": "无法读取架构。",
     "layoutError": "无法排列关系图。",

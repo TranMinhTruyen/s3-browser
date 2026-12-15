@@ -60,6 +60,8 @@ export function seedErdTab(extra: Partial<ErdTab> = {}, request: ErdRequest = er
   const id = erdTabId(request);
   const tab: ErdTab = {
     request,
+    pick: null,
+    schemas: null,
     status: 'ready',
     connected: true,
     tables: [USERS, ORDERS],

@@ -1,7 +1,16 @@
 {
   "erd": {
     "title": "ERD {{schema}}",
-    "noTab": "沒有開啟的關聯圖。請在主視窗中對結構描述按右鍵並選擇 View ERD。",
+    "noTab": "沒有開啟的關聯圖。請按 + 選擇資料庫，或在主視窗中對結構描述按右鍵並選擇 View ERD。",
+    "newTab": "新增關聯圖",
+    "picker": {
+      "hint": "請在上方選擇設定檔和資料庫以檢視關聯圖。",
+      "connectedOnly": "僅列出主視窗中已連線的設定檔。",
+      "profile": "設定檔",
+      "database": "資料庫",
+      "searchSchema": "搜尋結構描述",
+      "emptySchema": "找不到結構描述"
+    },
     "loading": "正在載入關聯圖…",
     "loadError": "無法讀取結構描述。",
     "layoutError": "無法排列關聯圖。",

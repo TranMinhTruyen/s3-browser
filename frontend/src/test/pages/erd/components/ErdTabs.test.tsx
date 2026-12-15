@@ -8,6 +8,7 @@ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const closeTab = vi.fn();
 const setActiveTab = vi.fn();
+const addTab = vi.fn();
 const other = erdRequest({ schema: 'sales', database: '', profileName: '' });
 
 /** Hai tab: `public` (đang chọn) và `sales` (không database, không tên hồ sơ). */
@@ -29,6 +30,8 @@ describe('ErdTabs', () => {
   beforeEach(() => {
     closeTab.mockReset();
     setActiveTab.mockReset();
+    addTab.mockReset();
+    useErdStore.setState({ addTab } as never);
   });
 
   it('shows one tab per diagram, labelled with the schema, and the active one selected', () => {
@@ -100,5 +103,53 @@ describe('ErdTabs', () => {
     });
 
     expect(tabs().map(t => t.textContent)).toEqual(['ERD public', 'ERD sales', 'ERD hr']);
+  });
+
+  describe('add tab', () => {
+    it('the + button adds an empty tab', async () => {
+      seedTwo();
+      useErdStore.setState({ addTab } as never);
+      renderWithProviders(<ErdTabs />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add tab' }));
+
+      expect(addTab).toHaveBeenCalledTimes(1);
+    });
+
+    it('is there when no tab is open', () => {
+      useErdStore.setState({ tabs: {}, order: [], activeTab: '', addTab } as never);
+      renderWithProviders(<ErdTabs />);
+
+      expect(screen.getByRole('button', { name: 'Add tab' })).toBeInTheDocument();
+    });
+
+    it('titles an empty tab "New diagram" instead of an empty schema', () => {
+      seedErdTab({ status: 'new' }, erdRequest({ schema: '', database: '', profileName: '' }));
+      renderWithProviders(<ErdTabs />);
+
+      expect(tabs().map(t => t.textContent)).toEqual(['New diagram']);
+    });
+
+    it('scrolls the active tab into view when it changes', () => {
+      const scrollIntoView = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
+      scrollIntoView.mockClear();
+      seedTwo();
+      renderWithProviders(<ErdTabs />);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+      scrollIntoView.mockClear();
+      act(() => useErdStore.setState({ activeTab: erdTabId(other) }));
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not scroll when there is no active tab', () => {
+      const scrollIntoView = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
+      scrollIntoView.mockClear();
+      useErdStore.setState({ tabs: {}, order: [], activeTab: '', addTab } as never);
+      renderWithProviders(<ErdTabs />);
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
   });
 });

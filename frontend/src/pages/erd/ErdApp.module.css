@@ -50,3 +50,8 @@
 .close.close:hover {
   background-color: color-mix(in srgb, var(--ds-ink) 12%, transparent);
 }
+
+/* Chữ trong ô chọn bằng cỡ chữ của ô nhập (Text mặc định cỡ md). */
+.picker {
+  --mantine-font-size-md: var(--mantine-font-size-sm);
+}

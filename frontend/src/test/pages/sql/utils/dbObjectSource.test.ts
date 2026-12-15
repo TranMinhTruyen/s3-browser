@@ -356,6 +356,15 @@ describe('loadSchemas', () => {
     });
   });
 
+  it('works without a scope (the ERD window passes none)', async () => {
+    callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
+    expect(await loadSchemas('p1', 'sales', signal)).toEqual([schema]);
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'p1', database: 'sales' }], {
+      signal,
+      scope: undefined,
+    });
+  });
+
   it('returns an empty list when the body has no schemas', async () => {
     callIPCMock.mockResolvedValue({} as never);
     expect(await loadSchemas('p1', null, signal, 'scope')).toEqual([]);

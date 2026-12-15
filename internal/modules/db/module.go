@@ -188,7 +188,7 @@ func (m *Module) Loaded() bool {
 	return m.nativeMng.loaded()
 }
 
-// GetAllDbProfile trả về danh sách hồ sơ cơ sở dữ liệu đã lưu.
+// GetAllDbProfile trả về danh sách hồ sơ cơ sở dữ liệu đã lưu và id các hồ sơ đang kết nối.
 func (m *Module) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
 	return m.profileMng.getAll()
 }

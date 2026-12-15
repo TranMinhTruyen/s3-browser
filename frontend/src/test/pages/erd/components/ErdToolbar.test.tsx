@@ -7,7 +7,12 @@ import { useErdStore } from '@/pages/erd/stores/erdStore';
 import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
+vi.mock('@/pages/erd/components/ErdPickers', () => ({
+  default: ({ tabId }: { tabId: string }) => <div>pickers {tabId}</div>,
+}));
+
 const load = vi.fn();
+const loadSchemaNames = vi.fn();
 const onToggleFk = vi.fn();
 const onToggleObjects = vi.fn();
 const onToggleProperties = vi.fn();
@@ -35,27 +40,30 @@ const fkButton = () => screen.getByRole('button', { name: 'New Foreign Key' });
 describe('ErdToolbar', () => {
   beforeEach(() => {
     load.mockReset();
+    loadSchemaNames.mockReset();
     onToggleFk.mockReset();
     onToggleObjects.mockReset();
     onToggleProperties.mockReset();
     seedErdTab();
-    useErdStore.setState({ load } as never);
+    useErdStore.setState({ load, loadSchemaNames } as never);
   });
 
-  it('shows the schema and the profile name with the database', () => {
+  it('shows the pickers of its tab', () => {
     renderToolbar();
 
-    expect(screen.getByText('public')).toBeInTheDocument();
-    expect(screen.getByText('Local PG · app')).toBeInTheDocument();
+    expect(screen.getByText(`pickers ${erdTabId()}`)).toBeInTheDocument();
   });
 
-  it('shows only the profile name for a provider without database', () => {
-    const sqlite = erdRequest({ database: '', provider: 'sqlite' });
-    seedErdTab({}, sqlite);
-    useErdStore.setState({ load } as never);
-    renderToolbar({}, erdTabId(sqlite));
+  describe('empty tab', () => {
+    const blank = erdRequest({ profileId: '', profileName: '', provider: '', database: '', schema: '' });
 
-    expect(screen.getByText('Local PG')).toBeInTheDocument();
+    it('keeps only the pickers: no refresh, panel toggles or New Foreign Key', () => {
+      const id = seedErdTab({ status: 'new', connected: false, tables: [], fks: [] }, blank);
+      renderToolbar({}, id);
+
+      expect(screen.getByText(`pickers ${id}`)).toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
   });
 
   describe('Refresh', () => {
@@ -67,12 +75,20 @@ describe('ErdToolbar', () => {
       expect(load).toHaveBeenCalledWith(erdTabId(), { keepPositions: true });
     });
 
+    it('reloads the schema list too, so a new schema shows up in the picker', async () => {
+      renderToolbar();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId());
+    });
+
     it.each([
       ['loading', { status: 'loading' as const }],
       ['disconnected', { connected: false }],
     ])('is disabled when the tab is %s', (_, patch) => {
       seedErdTab(patch);
-      useErdStore.setState({ load } as never);
+      useErdStore.setState({ load, loadSchemaNames } as never);
       renderToolbar();
 
       expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
@@ -80,7 +96,7 @@ describe('ErdToolbar', () => {
 
     it.each(['error', 'layoutError'] as const)('is usable in the %s state so the user can retry', status => {
       seedErdTab({ status });
-      useErdStore.setState({ load } as never);
+      useErdStore.setState({ load, loadSchemaNames } as never);
       renderToolbar();
 
       expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
@@ -129,7 +145,7 @@ describe('ErdToolbar', () => {
 
     it('explains why on SQLite, through a tooltip on the wrapper', async () => {
       seedErdTab({}, erdRequest({ provider: 'sqlite' }));
-      useErdStore.setState({ load } as never);
+      useErdStore.setState({ load, loadSchemaNames } as never);
       renderToolbar({ canCreateFk: false });
 
       fireEvent.mouseEnter(fkButton().parentElement as HTMLElement);

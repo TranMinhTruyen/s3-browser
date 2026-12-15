@@ -198,7 +198,7 @@ export const loadSchemas = async (
   profileId: string,
   database: string | null,
   signal: AbortSignal,
-  scope: string
+  scope?: string
 ): Promise<DbSchema[] | null> => {
   const output = await callIPC(GetSchemaTree, [{ profileId, ...withDatabase(database) }], { signal, scope });
   return output ? (output.schemas ?? []) : null;

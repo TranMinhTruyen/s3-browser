@@ -51,6 +51,31 @@ describe('Combobox', () => {
     expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
   });
 
+  it('uses the label as the placeholder and keeps the clear button by default', () => {
+    renderWithProviders(<Combobox label="Pick" data={data} value="a" />);
+
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+  });
+
+  it('shows `placeholder` instead of the label when nothing is selected', () => {
+    renderWithProviders(<Combobox label="Pick" placeholder="Choose one" data={data} />);
+
+    expect(screen.getByRole('button', { name: /Pick/ })).toHaveTextContent('Choose one');
+  });
+
+  it('shows `placeholder` without any label', () => {
+    renderWithProviders(<Combobox placeholder="Choose one" data={data} />);
+
+    expect(screen.getByRole('button')).toHaveTextContent('Choose one');
+  });
+
+  it('has no clear button with clearable={false} even when a value is selected', () => {
+    renderWithProviders(<Combobox label="Pick" data={data} value="a" clearable={false} />);
+
+    expect(screen.getByRole('button', { name: /Pick/ })).toHaveTextContent('Alpha');
+    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+  });
+
   it('selects an option, reports it and shows its name', async () => {
     const onChange = vi.fn();
     renderWithProviders(<Combobox label="Pick" data={data} onChange={onChange} />);

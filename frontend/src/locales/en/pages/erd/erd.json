@@ -1,7 +1,16 @@
 {
   "erd": {
     "title": "ERD {{schema}}",
-    "noTab": "No diagram is open. Right-click a schema in the main window and choose View ERD.",
+    "noTab": "No diagram is open. Press + to choose a database, or right-click a schema in the main window and choose View ERD.",
+    "newTab": "New diagram",
+    "picker": {
+      "hint": "Choose a profile and a database above to view its diagram.",
+      "connectedOnly": "Only profiles connected in the main window are listed.",
+      "profile": "Profile",
+      "database": "Database",
+      "searchSchema": "Search schema",
+      "emptySchema": "No schemas found"
+    },
     "loading": "Loading diagram…",
     "loadError": "Cannot read the schema.",
     "layoutError": "Cannot arrange the diagram.",

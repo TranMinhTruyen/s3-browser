@@ -48,8 +48,11 @@ describe('ErdApp', () => {
     renderWithProviders(<ErdApp />);
 
     expect(
-      screen.getByText('No diagram is open. Right-click a schema in the main window and choose View ERD.')
+      screen.getByText(
+        'No diagram is open. Press + to choose a database, or right-click a schema in the main window and choose View ERD.'
+      )
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add tab' })).toBeInTheDocument();
     expect(screen.queryByText(/^workspace/)).not.toBeInTheDocument();
     expect(screen.getByText('window controls')).toBeInTheDocument();
     expect(screen.getByText('toaster')).toBeInTheDocument();

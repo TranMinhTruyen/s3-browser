@@ -401,6 +401,17 @@ func (m *submoduleConnMng) mainOf(profileId string) (mainConn, bool) {
 	return main, ok
 }
 
+// connectedIds trả id các hồ sơ đang kết nối, không theo thứ tự nào.
+func (m *submoduleConnMng) connectedIds() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	ids := make([]string, 0, len(m.mains))
+	for id := range m.mains {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 // tabOf trả về kết nối của tab.
 func (m *submoduleConnMng) tabOf(tabId string) (tabConn, bool) {
 	m.mu.RLock()

@@ -29,6 +29,7 @@ describe('useErdEvents', () => {
   const openErd = vi.fn();
   const setConnected = vi.fn();
   const sync = vi.fn();
+  const loadProfiles = vi.fn();
 
   beforeEach(() => {
     off.mockReset();
@@ -38,7 +39,8 @@ describe('useErdEvents', () => {
     openErd.mockReset();
     setConnected.mockReset();
     sync.mockReset();
-    useErdStore.setState({ tabs: {}, order: [], activeTab: '', openErd, setConnected } as never);
+    loadProfiles.mockReset();
+    useErdStore.setState({ tabs: {}, order: [], activeTab: '', openErd, setConnected, loadProfiles } as never);
     useSettingStore.setState({ sync } as never);
   });
 
@@ -93,6 +95,16 @@ describe('useErdEvents', () => {
 
     expect(setConnected).toHaveBeenNthCalledWith(1, 'p1', 'db', false);
     expect(setConnected).toHaveBeenNthCalledWith(2, 'p1', '', true);
+  });
+
+  it('loads the connected profiles on start and again on every connection change', () => {
+    renderHook(() => useErdEvents());
+    expect(loadProfiles).toHaveBeenCalledTimes(1);
+
+    handlerOf(AppEvents.DbConnectionChanged)({ data: { profileId: 'p1', database: 'db', connected: true } });
+    handlerOf(AppEvents.DbConnectionChanged)({ data: { profileId: 'p2', database: '', connected: false } });
+
+    expect(loadProfiles).toHaveBeenCalledTimes(3);
   });
 
   it('syncs the setting store with the normalized settings of setting:applied', () => {

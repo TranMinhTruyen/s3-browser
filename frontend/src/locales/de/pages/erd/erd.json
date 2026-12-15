@@ -1,7 +1,16 @@
 {
   "erd": {
     "title": "ERD {{schema}}",
-    "noTab": "Kein Diagramm geöffnet. Klicken Sie im Hauptfenster mit der rechten Maustaste auf ein Schema und wählen Sie View ERD.",
+    "noTab": "Kein Diagramm geöffnet. Drücken Sie +, um eine Datenbank auszuwählen, oder klicken Sie im Hauptfenster mit der rechten Maustaste auf ein Schema und wählen Sie View ERD.",
+    "newTab": "Neues Diagramm",
+    "picker": {
+      "hint": "Wählen Sie oben ein Profil und eine Datenbank aus, um das Diagramm anzuzeigen.",
+      "connectedOnly": "Es werden nur Profile aufgeführt, die im Hauptfenster verbunden sind.",
+      "profile": "Profil",
+      "database": "Datenbank",
+      "searchSchema": "Schema suchen",
+      "emptySchema": "Keine Schemas gefunden"
+    },
     "loading": "Diagramm wird geladen…",
     "loadError": "Das Schema kann nicht gelesen werden.",
     "layoutError": "Das Diagramm kann nicht angeordnet werden.",

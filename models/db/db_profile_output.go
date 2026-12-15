@@ -10,7 +10,9 @@ type DbProfileOutput struct {
 	HasSecret bool            `json:"hasSecret"`
 }
 
-// GetAllDbProfileOutput liệt kê hồ sơ cơ sở dữ liệu đã lưu theo thứ tự từ cũ đến mới.
+// GetAllDbProfileOutput liệt kê hồ sơ cơ sở dữ liệu đã lưu theo thứ tự từ cũ đến mới. ConnectedIds là id các hồ sơ
+// đang kết nối, cho cửa sổ ERD (cửa sổ chính tự giữ trạng thái kết nối).
 type GetAllDbProfileOutput struct {
-	DbProfiles []DbProfileOutput `json:"dbProfiles"`
+	DbProfiles   []DbProfileOutput `json:"dbProfiles"`
+	ConnectedIds []string          `json:"connectedIds"`
 }
