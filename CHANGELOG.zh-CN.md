@@ -5,7 +5,7 @@
 本项目的所有重要变更均记录在此文件中。
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [1.1.0-beta.21] - 2026-12-16
 
 ### 新增
 

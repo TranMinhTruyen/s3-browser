@@ -5,7 +5,7 @@
 このプロジェクトの主な変更はすべてこのファイルに記録します。
 形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に基づきます。
 
-## [Unreleased]
+## [1.1.0-beta.21] - 2026-12-16
 
 ### 追加
 

@@ -4,12 +4,12 @@
 
 ## 1. Trạng thái hiện tại (cập nhật 2026-12-16)
 
-- **Sprint-21** (nối 5 DB mạng, Commit dữ liệu bảng, modal Connect, loại file query, mongosh, gợi ý editor, ERD, tài liệu SQL): mọi branch của plan đã merge vào `SP-21/release` (PR #65–#76), **chờ người dùng test và báo DONE** (`sprints/sprint-21/report.md`).
+- **Sprint-21** (nối 5 DB mạng, Commit dữ liệu bảng, modal Connect, loại file query, mongosh, gợi ý editor, ERD, tài liệu SQL): mọi branch của plan đã merge vào `SP-21/release` (PR #65–#76), **DONE 2026-12-16**, chờ người dùng merge PR `SP-21/release` → `staging` (`sprints/sprint-21/report.md`).
   - Ba lỗi tab SQL (Run chạy vùng chọn, hỏi mật khẩu khi kết nối từ tab, chặn 100 tab) đã sửa thẳng trên `SP-21/release`; VF-SEH-05 (Redis) cần chạy lại sau khi khởi động lại Docker.
-  - Việc tiếp theo: người dùng test tay, rồi B6 (version beta, đổi `[Unreleased]` trong 7 CHANGELOG, PR `SP-21/release` → `staging`).
+  - Việc tiếp theo: sprint-22 (chưa có requirement).
   - Chuyển sang sprint-22: Import profile (FileUp) ở `SqlHeaderButtonGroup`, Export trong menu chuột phải profile SQL.
 - Planner được chia task trong một branch thành nhóm song song (`process.md`, planner bước 13b); mọi branch có kịch bản verify Playwright (`docs/conventions/testing.md`).
-- **Release**: stable mới nhất `1.0.1` (`master`); beta mới nhất `1.1.0-beta.20`. Chỉ build Windows.
+- **Release**: stable mới nhất `1.0.1` (`master`); beta mới nhất `1.1.0-beta.21` (ra khi PR trên được merge). Chỉ build Windows.
 - **Hoãn**: đo hiệu năng sprint-20 (R1 đo lại, R2, R3), đo một lần khi chức năng SQL hoàn thiện (`sprints/sprint-20/measurements.md`).
 
 ## 2. Chưa test tay (gặp lỗi thì mở sprint sửa)

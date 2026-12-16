@@ -5,7 +5,7 @@
 本專案的所有重要變更皆記錄於此檔案。
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
-## [Unreleased]
+## [1.1.0-beta.21] - 2026-12-16
 
 ### 新增
 

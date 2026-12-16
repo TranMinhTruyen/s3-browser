@@ -5,7 +5,7 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
-## [Unreleased]
+## [1.1.0-beta.21] - 2026-12-16
 
 ### Hinzugefügt
 

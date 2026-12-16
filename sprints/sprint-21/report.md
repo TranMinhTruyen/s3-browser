@@ -1,5 +1,5 @@
 ## Kết quả sprint-21
-- Trạng thái: Chờ test (R1–R12 đã code xong; người dùng chưa báo DONE, chưa chọn version beta)
+- Trạng thái: DONE 2026-12-16 (người dùng báo `sprint-21 DONE`). Version beta `1.1.0-beta.21`.
 - Tổng thay đổi qua PR: 12 PR đã merge vào `SP-21/release` (bảng dưới), cộng phần sửa ba lỗi tab SQL làm thẳng trên release (Q94).
 
 ### Branch

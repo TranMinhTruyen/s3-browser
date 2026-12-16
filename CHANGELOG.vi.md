@@ -5,7 +5,7 @@
 Mọi thay đổi đáng chú ý của dự án được ghi trong file này.
 Định dạng dựa theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.1.0-beta.21] - 2026-12-16
 
 ### Thêm mới
 
