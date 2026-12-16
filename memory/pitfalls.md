@@ -84,6 +84,11 @@
 - 2026-11-23 [frontend] Fetch all ở tab Data của profile PostgreSQL vẫn tải từng trang — mock `getMockRows` bỏ qua cờ `all` — mock phải tôn trọng mọi tham số mới của `fetchTableRows`.
 - 2026-11-23 [frontend] Chữ cạnh label Checkbox Mantine `xs` lệch ~1px dù cùng `lh` — dùng checkbox không `label` + `<Text component="label" htmlFor>` cùng kiểu chữ bên cạnh.
 - 2026-12-02 [ci] `quality.yml` chạy Ubuntu với `GOOS=windows` nên `go tool golangci-lint`/`go tool wails3` build thành `.exe` Windows, chạy báo "exec format error" — `go tool` dùng GOOS của môi trường — build tool với `GOOS= GOARCH=` vào `$RUNNER_TEMP` rồi chạy với `GOOS=windows` (ea2736d, vào thẳng `SP-20/release`).
+- 2026-12-16 [test] [sprint-21] Spec Redis (cổng 10035) fail ở bước kết nối dù container healthy — Docker Desktop hỏng chuyển cổng, host gửi PING bị ECONNRESET — người dùng khởi động lại Docker Desktop, không sửa code.
+- 2026-12-16 [frontend] [sprint-21] `await Modal.show()` treo mãi khi modal thành công — `handler.hide()` không resolve promise, chỉ đóng bằng X/Escape mới trả `cancelValue` — gọi `handler.resolve(giá trị)` trước `hide()`.
+- 2026-12-16 [docs] [sprint-21] `**…。**` hoặc `**…（…）**` dính chữ CJK không hiện đậm — luật delimiter của CommonMark — đưa dấu câu ra ngoài `**`, kiểm bằng markdown-it.
+- 2026-12-14 [ci] [frontend] [sprint-21] CI đỏ mà máy xanh — `bun.lock` bị gitignore nên CI cài bản mới hơn (biome, Mantine Popover 9.9.1 ẩn option trong jsdom) — ghim biome; helper test tắt `hideDetached`.
+- 2026-12-09 [frontend] [sql] [sprint-21] Reload trang khi backend còn kết nối DB thì FE không biết `isConnected` — `loadDbProfiles` không lấy trạng thái — spec phải ngắt kết nối trước khi mở page mới.
 
 ## Tóm tắt cũ
 

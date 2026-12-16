@@ -1,0 +1,2208 @@
+diff --git a/frontend/src/components/inputs/combobox/Combobox.tsx b/frontend/src/components/inputs/combobox/Combobox.tsx
+index 28f6355..3c8249d 100644
+--- a/frontend/src/components/inputs/combobox/Combobox.tsx
++++ b/frontend/src/components/inputs/combobox/Combobox.tsx
+@@ -24,6 +24,10 @@ type ComboboxItem = { name: string; value: string };
+ type ComboboxProps = Omit<MComboboxProps, 'store' | 'onOptionSubmit' | 'children'> &
+   Omit<Partial<GetInputPropsReturnType>, 'onChange' | 'value'> & {
+     label?: string;
++    /** Chữ hiện khi chưa chọn; mặc định là `label`. */
++    placeholder?: string;
++    /** Có nút xóa lựa chọn. Mặc định là true. */
++    clearable?: boolean;
+     data: ComboboxItem[];
+     value?: string | null;
+     defaultValue?: string | null;
+@@ -57,6 +61,8 @@ const ComboboxOption = memo(function ComboboxOption({ item, active }: { item: Co
+ function Combobox(props: ComboboxProps) {
+   const {
+     label,
++    placeholder = label,
++    clearable = true,
+     data,
+     value,
+     defaultValue,
+@@ -102,7 +108,7 @@ function Combobox(props: ComboboxProps) {
+   const onChangeKeyword = useCallback((e: ChangeEvent<HTMLInputElement>) => setKeyword(e.currentTarget.value), []);
+ 
+   const selected = !isNullOrEmpty(current) ? itemsByValue.get(current) : undefined;
+-  const showClear = !isNullOrEmpty(current) && !disabled;
++  const showClear = clearable && !isNullOrEmpty(current) && !disabled;
+ 
+   return (
+     <MCombobox
+@@ -133,7 +139,11 @@ function Combobox(props: ComboboxProps) {
+           rightSectionPointerEvents={showClear ? 'all' : 'none'}
+           onClick={onClickToggle}
+         >
+-          {selected ? <TruncatedText>{selected.name}</TruncatedText> : <Input.Placeholder>{label}</Input.Placeholder>}
++          {selected ? (
++            <TruncatedText>{selected.name}</TruncatedText>
++          ) : (
++            <Input.Placeholder>{placeholder}</Input.Placeholder>
++          )}
+         </InputBase>
+       </MCombobox.Target>
+ 
+diff --git a/frontend/src/locales/de/pages/erd/erd.json b/frontend/src/locales/de/pages/erd/erd.json
+index daf1283..cb47015 100644
+--- a/frontend/src/locales/de/pages/erd/erd.json
++++ b/frontend/src/locales/de/pages/erd/erd.json
+@@ -1,7 +1,16 @@
+ {
+   "erd": {
+     "title": "ERD {{schema}}",
+-    "noTab": "Kein Diagramm geöffnet. Klicken Sie im Hauptfenster mit der rechten Maustaste auf ein Schema und wählen Sie View ERD.",
++    "noTab": "Kein Diagramm geöffnet. Drücken Sie +, um eine Datenbank auszuwählen, oder klicken Sie im Hauptfenster mit der rechten Maustaste auf ein Schema und wählen Sie View ERD.",
++    "newTab": "Neues Diagramm",
++    "picker": {
++      "hint": "Wählen Sie oben ein Profil und eine Datenbank aus, um das Diagramm anzuzeigen.",
++      "connectedOnly": "Es werden nur Profile aufgeführt, die im Hauptfenster verbunden sind.",
++      "profile": "Profil",
++      "database": "Datenbank",
++      "searchSchema": "Schema suchen",
++      "emptySchema": "Keine Schemas gefunden"
++    },
+     "loading": "Diagramm wird geladen…",
+     "loadError": "Das Schema kann nicht gelesen werden.",
+     "layoutError": "Das Diagramm kann nicht angeordnet werden.",
+diff --git a/frontend/src/locales/en/pages/erd/erd.json b/frontend/src/locales/en/pages/erd/erd.json
+index ae14693..5bf4ebb 100644
+--- a/frontend/src/locales/en/pages/erd/erd.json
++++ b/frontend/src/locales/en/pages/erd/erd.json
+@@ -1,7 +1,16 @@
+ {
+   "erd": {
+     "title": "ERD {{schema}}",
+-    "noTab": "No diagram is open. Right-click a schema in the main window and choose View ERD.",
++    "noTab": "No diagram is open. Press + to choose a database, or right-click a schema in the main window and choose View ERD.",
++    "newTab": "New diagram",
++    "picker": {
++      "hint": "Choose a profile and a database above to view its diagram.",
++      "connectedOnly": "Only profiles connected in the main window are listed.",
++      "profile": "Profile",
++      "database": "Database",
++      "searchSchema": "Search schema",
++      "emptySchema": "No schemas found"
++    },
+     "loading": "Loading diagram…",
+     "loadError": "Cannot read the schema.",
+     "layoutError": "Cannot arrange the diagram.",
+diff --git a/frontend/src/locales/ja/pages/erd/erd.json b/frontend/src/locales/ja/pages/erd/erd.json
+index 7822722..98eccbb 100644
+--- a/frontend/src/locales/ja/pages/erd/erd.json
++++ b/frontend/src/locales/ja/pages/erd/erd.json
+@@ -1,7 +1,16 @@
+ {
+   "erd": {
+     "title": "ERD {{schema}}",
+-    "noTab": "開いている図はありません。メインウィンドウでスキーマを右クリックし、View ERD を選択してください。",
++    "noTab": "開いている図はありません。+ を押してデータベースを選択するか、メインウィンドウでスキーマを右クリックして View ERD を選択してください。",
++    "newTab": "新しい図",
++    "picker": {
++      "hint": "図を表示するには、上でプロファイルとデータベースを選択してください。",
++      "connectedOnly": "メインウィンドウで接続中のプロファイルのみ表示されます。",
++      "profile": "プロファイル",
++      "database": "データベース",
++      "searchSchema": "スキーマを検索",
++      "emptySchema": "スキーマが見つかりません"
++    },
+     "loading": "図を読み込み中…",
+     "loadError": "スキーマを読み取れません。",
+     "layoutError": "図を配置できません。",
+diff --git a/frontend/src/locales/ru/pages/erd/erd.json b/frontend/src/locales/ru/pages/erd/erd.json
+index a86758d..aa3e22a 100644
+--- a/frontend/src/locales/ru/pages/erd/erd.json
++++ b/frontend/src/locales/ru/pages/erd/erd.json
+@@ -1,7 +1,16 @@
+ {
+   "erd": {
+     "title": "ERD {{schema}}",
+-    "noTab": "Нет открытых диаграмм. Щёлкните схему правой кнопкой мыши в главном окне и выберите View ERD.",
++    "noTab": "Нет открытых диаграмм. Нажмите +, чтобы выбрать базу данных, или щёлкните схему правой кнопкой мыши в главном окне и выберите View ERD.",
++    "newTab": "Новая диаграмма",
++    "picker": {
++      "hint": "Выберите выше профиль и базу данных, чтобы открыть диаграмму.",
++      "connectedOnly": "Показаны только профили, подключённые в главном окне.",
++      "profile": "Профиль",
++      "database": "База данных",
++      "searchSchema": "Поиск схемы",
++      "emptySchema": "Схемы не найдены"
++    },
+     "loading": "Загрузка диаграммы…",
+     "loadError": "Не удалось прочитать схему.",
+     "layoutError": "Не удалось расположить диаграмму.",
+diff --git a/frontend/src/locales/vi/pages/erd/erd.json b/frontend/src/locales/vi/pages/erd/erd.json
+index c333941..4b6ff0b 100644
+--- a/frontend/src/locales/vi/pages/erd/erd.json
++++ b/frontend/src/locales/vi/pages/erd/erd.json
+@@ -1,7 +1,16 @@
+ {
+   "erd": {
+     "title": "ERD {{schema}}",
+-    "noTab": "Chưa mở sơ đồ nào. Nhấp chuột phải vào một schema ở cửa sổ chính và chọn View ERD.",
++    "noTab": "Chưa mở sơ đồ nào. Nhấn + để chọn cơ sở dữ liệu, hoặc nhấp chuột phải vào một schema ở cửa sổ chính và chọn View ERD.",
++    "newTab": "Sơ đồ mới",
++    "picker": {
++      "hint": "Chọn profile và cơ sở dữ liệu ở trên để xem sơ đồ.",
++      "connectedOnly": "Danh sách chỉ gồm các profile đang kết nối ở cửa sổ chính.",
++      "profile": "Profile",
++      "database": "Cơ sở dữ liệu",
++      "searchSchema": "Tìm schema",
++      "emptySchema": "Không tìm thấy schema"
++    },
+     "loading": "Đang tải sơ đồ…",
+     "loadError": "Không đọc được schema.",
+     "layoutError": "Không sắp xếp được sơ đồ.",
+diff --git a/frontend/src/locales/zh-CN/pages/erd/erd.json b/frontend/src/locales/zh-CN/pages/erd/erd.json
+index 669e1c2..f3a5b01 100644
+--- a/frontend/src/locales/zh-CN/pages/erd/erd.json
++++ b/frontend/src/locales/zh-CN/pages/erd/erd.json
+@@ -1,7 +1,16 @@
+ {
+   "erd": {
+     "title": "ERD {{schema}}",
+-    "noTab": "没有打开的关系图。请在主窗口中右键单击架构并选择 View ERD。",
++    "noTab": "没有打开的关系图。请按 + 选择数据库，或在主窗口中右键单击架构并选择 View ERD。",
++    "newTab": "新建关系图",
++    "picker": {
++      "hint": "请在上方选择配置文件和数据库以查看关系图。",
++      "connectedOnly": "仅列出主窗口中已连接的配置文件。",
++      "profile": "配置文件",
++      "database": "数据库",
++      "searchSchema": "搜索架构",
++      "emptySchema": "未找到架构"
++    },
+     "loading": "正在加载关系图…",
+     "loadError": "无法读取架构。",
+     "layoutError": "无法排列关系图。",
+diff --git a/frontend/src/locales/zh-TW/pages/erd/erd.json b/frontend/src/locales/zh-TW/pages/erd/erd.json
+index d3d536b..3560a7f 100644
+--- a/frontend/src/locales/zh-TW/pages/erd/erd.json
++++ b/frontend/src/locales/zh-TW/pages/erd/erd.json
+@@ -1,7 +1,16 @@
+ {
+   "erd": {
+     "title": "ERD {{schema}}",
+-    "noTab": "沒有開啟的關聯圖。請在主視窗中對結構描述按右鍵並選擇 View ERD。",
++    "noTab": "沒有開啟的關聯圖。請按 + 選擇資料庫，或在主視窗中對結構描述按右鍵並選擇 View ERD。",
++    "newTab": "新增關聯圖",
++    "picker": {
++      "hint": "請在上方選擇設定檔和資料庫以檢視關聯圖。",
++      "connectedOnly": "僅列出主視窗中已連線的設定檔。",
++      "profile": "設定檔",
++      "database": "資料庫",
++      "searchSchema": "搜尋結構描述",
++      "emptySchema": "找不到結構描述"
++    },
+     "loading": "正在載入關聯圖…",
+     "loadError": "無法讀取結構描述。",
+     "layoutError": "無法排列關聯圖。",
+diff --git a/frontend/src/pages/erd/ErdApp.module.css b/frontend/src/pages/erd/ErdApp.module.css
+index d4bce85..194f6e6 100644
+--- a/frontend/src/pages/erd/ErdApp.module.css
++++ b/frontend/src/pages/erd/ErdApp.module.css
+@@ -50,3 +50,8 @@
+ .close.close:hover {
+   background-color: color-mix(in srgb, var(--ds-ink) 12%, transparent);
+ }
++
++/* Chữ trong ô chọn bằng cỡ chữ của ô nhập (Text mặc định cỡ md). */
++.picker {
++  --mantine-font-size-md: var(--mantine-font-size-sm);
++}
+diff --git a/frontend/src/pages/erd/components/ErdTabs.tsx b/frontend/src/pages/erd/components/ErdTabs.tsx
+index 7460a2b..f2c7c83 100644
+--- a/frontend/src/pages/erd/components/ErdTabs.tsx
++++ b/frontend/src/pages/erd/components/ErdTabs.tsx
+@@ -1,6 +1,8 @@
+ import { CloseButton, Tabs } from '@mantine/core';
+-import { type MouseEvent, memo, useCallback } from 'react';
++import { Plus } from 'lucide-react';
++import { type MouseEvent, memo, useCallback, useEffect, useRef } from 'react';
+ import { useTranslation } from 'react-i18next';
++import ActionIcon from '@/components/buttons/ActionIcon';
+ import TruncatedText from '@/components/display/TruncatedText';
+ import TabScroller from '@/components/tabs/TabScroller';
+ import classes from '@/pages/erd/ErdApp.module.css';
+@@ -20,7 +22,7 @@ const ErdTabItem = memo(function ErdTabItem({ tabId }: { tabId: string }) {
+     [closeTab, tabId]
+   );
+ 
+-  const title = t('erd.title', { schema: request.schema });
++  const title = request.schema ? t('erd.title', { schema: request.schema }) : t('erd.newTab');
+   return (
+     <Tabs.Tab
+       value={tabId}
+@@ -48,24 +50,36 @@ const ErdTabItem = memo(function ErdTabItem({ tabId }: { tabId: string }) {
+   );
+ });
+ 
+-/** Dải tab sơ đồ trên thanh tiêu đề; mỗi hồ sơ + database + schema là một tab. */
++/** Dải tab sơ đồ trên thanh tiêu đề; mỗi hồ sơ + database + schema là một tab; nút + thêm tab trống. */
+ function ErdTabs() {
++  const { t } = useTranslation();
+   const order = useErdStore(s => s.order);
+   const activeTab = useErdStore(s => s.activeTab);
+   const setActiveTab = useErdStore(s => s.setActiveTab);
++  const addTab = useErdStore(s => s.addTab);
++
++  // Tab vừa thêm hoặc vừa chọn phải nằm trong vùng thấy được của dải tab.
++  const scrollerRef = useRef<HTMLDivElement>(null);
++  useEffect(() => {
++    if (activeTab)
++      scrollerRef.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
++  }, [activeTab]);
+ 
+   const onChangeTab = useCallback((value: string | null) => value && setActiveTab(value), [setActiveTab]);
+ 
+   return (
+     <Tabs value={activeTab} onChange={onChangeTab} variant="pills">
+-      <div style={{ display: 'flex' }}>
+-        <TabScroller>
++      <div style={{ display: 'flex', alignItems: 'center' }}>
++        <TabScroller ref={scrollerRef}>
+           <Tabs.List style={{ flexWrap: 'nowrap', gap: '0.25rem', width: 'max-content' }}>
+             {order.map(id => (
+               <ErdTabItem key={id} tabId={id} />
+             ))}
+           </Tabs.List>
+         </TabScroller>
++        <ActionIcon className="ds-quiet" ml="0.25rem" onClick={addTab} tooltip={t('common:tab.add')}>
++          <Plus />
++        </ActionIcon>
+       </div>
+     </Tabs>
+   );
+diff --git a/frontend/src/pages/erd/components/ErdToolbar.tsx b/frontend/src/pages/erd/components/ErdToolbar.tsx
+index ba9da82..e1a850d 100644
+--- a/frontend/src/pages/erd/components/ErdToolbar.tsx
++++ b/frontend/src/pages/erd/components/ErdToolbar.tsx
+@@ -1,10 +1,10 @@
+-import { Group, Stack, Tooltip } from '@mantine/core';
++import { Group, Tooltip } from '@mantine/core';
+ import { PanelLeft, PanelRight, RefreshCw, Spline } from 'lucide-react';
+ import { useCallback } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import Button from '@/components/buttons/Button';
+-import TruncatedText from '@/components/display/TruncatedText';
++import ErdPickers from '@/pages/erd/components/ErdPickers';
+ import { useFkPickerContext } from '@/pages/erd/hooks/useFkPicker';
+ import { useErdStore } from '@/pages/erd/stores/erdStore';
+ 
+@@ -17,62 +17,64 @@ type ErdToolbarProps = {
+   onToggleProperties: () => void;
+ };
+ 
+-/** Thanh công cụ: tên schema bên trái; làm mới, ẩn/hiện panel và New Foreign Key bên phải. Nút zoom nằm trên sơ đồ. */
++/** Thanh công cụ: ô chọn hồ sơ, database, schema bên trái; làm mới, ẩn/hiện panel và New Foreign Key bên phải (ẩn ở tab trống). Nút zoom nằm trên sơ đồ. */
+ function ErdToolbar(props: ErdToolbarProps) {
+   const { tabId, canCreateFk, objectsOpen, propertiesOpen, onToggleObjects, onToggleProperties } = props;
+   const { t } = useTranslation('erd');
+-  const request = useErdStore(s => s.tabs[tabId].request);
++  const provider = useErdStore(s => s.tabs[tabId].request.provider);
++  const isNew = useErdStore(s => s.tabs[tabId].status === 'new');
+   const canRefresh = useErdStore(s => s.tabs[tabId].connected && s.tabs[tabId].status !== 'loading');
+   const load = useErdStore(s => s.load);
++  const loadSchemaNames = useErdStore(s => s.loadSchemaNames);
+   const { active, onToggle } = useFkPickerContext();
+ 
+-  const onClickRefresh = useCallback(() => void load(tabId, { keepPositions: true }), [load, tabId]);
++  const onClickRefresh = useCallback(() => {
++    void load(tabId, { keepPositions: true });
++    void loadSchemaNames(tabId);
++  }, [load, loadSchemaNames, tabId]);
+ 
+   return (
+     <Group className="ds-bar" gap="0.75rem" wrap="nowrap" justify="space-between">
+-      <Stack gap={0} miw={0}>
+-        <TruncatedText className="ds-title">{request.schema}</TruncatedText>
+-        <TruncatedText size="xs" c="dimmed">
+-          {[request.profileName, request.database].filter(Boolean).join(' · ')}
+-        </TruncatedText>
+-      </Stack>
++      <ErdPickers tabId={tabId} />
+ 
+-      <Group gap="0.25rem" wrap="nowrap" style={{ flexShrink: 0 }}>
+-        <ActionIcon className="ds-quiet" tooltip={t('erd.refresh')} disabled={!canRefresh} onClick={onClickRefresh}>
+-          <RefreshCw size="1.125rem" />
+-        </ActionIcon>
+-        <ActionIcon
+-          className="ds-quiet"
+-          tooltip={t('erd.toggleObjects')}
+-          aria-pressed={objectsOpen}
+-          onClick={onToggleObjects}
+-        >
+-          <PanelLeft size="1.125rem" />
+-        </ActionIcon>
+-        <ActionIcon
+-          className="ds-quiet"
+-          tooltip={t('erd.toggleProperties')}
+-          aria-pressed={propertiesOpen}
+-          onClick={onToggleProperties}
+-        >
+-          <PanelRight size="1.125rem" />
+-        </ActionIcon>
+-        <Tooltip label={t('erd.fk.sqliteUnsupported')} disabled={request.provider !== 'sqlite'}>
+-          {/* span: trình duyệt không gửi sự kiện rê chuột tới nút bị tắt nên tooltip cần phần tử bọc. */}
+-          <span style={{ display: 'inline-flex', marginLeft: '0.5rem' }}>
+-            <Button
+-              className="ds-pill"
+-              variant={active ? 'outline' : 'filled'}
+-              leftSection={<Spline size="1rem" />}
+-              aria-pressed={active}
+-              disabled={!canCreateFk}
+-              onClick={onToggle}
+-            >
+-              {t('erd.fk.new')}
+-            </Button>
+-          </span>
+-        </Tooltip>
+-      </Group>
++      {!isNew && (
++        <Group gap="0.25rem" wrap="nowrap" style={{ flexShrink: 0 }}>
++          <ActionIcon className="ds-quiet" tooltip={t('erd.refresh')} disabled={!canRefresh} onClick={onClickRefresh}>
++            <RefreshCw size="1.125rem" />
++          </ActionIcon>
++          <ActionIcon
++            className="ds-quiet"
++            tooltip={t('erd.toggleObjects')}
++            aria-pressed={objectsOpen}
++            onClick={onToggleObjects}
++          >
++            <PanelLeft size="1.125rem" />
++          </ActionIcon>
++          <ActionIcon
++            className="ds-quiet"
++            tooltip={t('erd.toggleProperties')}
++            aria-pressed={propertiesOpen}
++            onClick={onToggleProperties}
++          >
++            <PanelRight size="1.125rem" />
++          </ActionIcon>
++          <Tooltip label={t('erd.fk.sqliteUnsupported')} disabled={provider !== 'sqlite'}>
++            {/* span: trình duyệt không gửi sự kiện rê chuột tới nút bị tắt nên tooltip cần phần tử bọc. */}
++            <span style={{ display: 'inline-flex', marginLeft: '0.5rem' }}>
++              <Button
++                className="ds-pill"
++                variant={active ? 'outline' : 'filled'}
++                leftSection={<Spline size="1rem" />}
++                aria-pressed={active}
++                disabled={!canCreateFk}
++                onClick={onToggle}
++              >
++                {t('erd.fk.new')}
++              </Button>
++            </span>
++          </Tooltip>
++        </Group>
++      )}
+     </Group>
+   );
+ }
+diff --git a/frontend/src/pages/erd/components/ErdWorkspace.tsx b/frontend/src/pages/erd/components/ErdWorkspace.tsx
+index 6721540..405f826 100644
+--- a/frontend/src/pages/erd/components/ErdWorkspace.tsx
++++ b/frontend/src/pages/erd/components/ErdWorkspace.tsx
+@@ -1,7 +1,8 @@
+-import { Splitter } from '@mantine/core';
++import { Center, Splitter, Text } from '@mantine/core';
+ import type { UseSplitterReturnValue } from '@mantine/hooks';
+ import { ReactFlowProvider } from '@xyflow/react';
+ import { useCallback, useRef, useState } from 'react';
++import { useTranslation } from 'react-i18next';
+ import ErdCanvas from '@/pages/erd/components/ErdCanvas';
+ import ErdObjectList from '@/pages/erd/components/ErdObjectList';
+ import ErdPropertyPanel from '@/pages/erd/components/ErdPropertyPanel';
+@@ -14,6 +15,8 @@ const PROPERTY_PANE = 2;
+ 
+ /** Nội dung một tab ERD: thanh công cụ, danh sách đối tượng, sơ đồ và thuộc tính. */
+ function ErdWorkspace({ tabId }: { tabId: string }) {
++  const { t } = useTranslation('erd');
++  const isNew = useErdStore(s => s.tabs[tabId].status === 'new');
+   const canCreateFk = useErdStore(s => {
+     const tab = s.tabs[tabId];
+     return tab.connected && tab.status === 'ready' && tab.request.provider !== 'sqlite';
+@@ -40,24 +43,32 @@ function ErdWorkspace({ tabId }: { tabId: string }) {
+             onToggleObjects={onToggleObjects}
+             onToggleProperties={onToggleProperties}
+           />
+-          <Splitter
+-            splitterRef={splitterRef}
+-            onCollapseChange={onCollapseChange}
+-            lineSize={1}
+-            withHandle={false}
+-            handleColor="var(--ds-hairline)"
+-            style={{ flex: 1, minHeight: 0 }}
+-          >
+-            <Splitter.Pane defaultSize="18%" min="12%" collapsible className="ds-panel">
+-              <ErdObjectList tabId={tabId} />
+-            </Splitter.Pane>
+-            <Splitter.Pane defaultSize="60%" min="30%">
+-              <ErdCanvas tabId={tabId} />
+-            </Splitter.Pane>
+-            <Splitter.Pane defaultSize="22%" min="14%" collapsible className="ds-panel">
+-              <ErdPropertyPanel tabId={tabId} />
+-            </Splitter.Pane>
+-          </Splitter>
++          {isNew ? (
++            <Center flex={1} p="xl">
++              <Text c="var(--ds-muted)" ta="center" maw="30rem">
++                {t('erd.picker.hint')}
++              </Text>
++            </Center>
++          ) : (
++            <Splitter
++              splitterRef={splitterRef}
++              onCollapseChange={onCollapseChange}
++              lineSize={1}
++              withHandle={false}
++              handleColor="var(--ds-hairline)"
++              style={{ flex: 1, minHeight: 0 }}
++            >
++              <Splitter.Pane defaultSize="18%" min="12%" collapsible className="ds-panel">
++                <ErdObjectList tabId={tabId} />
++              </Splitter.Pane>
++              <Splitter.Pane defaultSize="60%" min="30%">
++                <ErdCanvas tabId={tabId} />
++              </Splitter.Pane>
++              <Splitter.Pane defaultSize="22%" min="14%" collapsible className="ds-panel">
++                <ErdPropertyPanel tabId={tabId} />
++              </Splitter.Pane>
++            </Splitter>
++          )}
+         </div>
+       </FkPickerProvider>
+     </ReactFlowProvider>
+diff --git a/frontend/src/pages/erd/hooks/useErdEvents.ts b/frontend/src/pages/erd/hooks/useErdEvents.ts
+index 0860a24..48d382e 100644
+--- a/frontend/src/pages/erd/hooks/useErdEvents.ts
++++ b/frontend/src/pages/erd/hooks/useErdEvents.ts
+@@ -14,7 +14,7 @@ const takeRequests = async () => {
+ };
+ 
+ /**
+- * Cửa sổ ERD nghe event từ cửa sổ chính: yêu cầu mở tab, đổi trạng thái kết nối, đổi thiết lập.
++ * Cửa sổ ERD nghe event từ cửa sổ chính: yêu cầu mở tab, đổi trạng thái kết nối (kèm danh sách hồ sơ), đổi thiết lập.
+  * Đăng ký event trước rồi mới lấy yêu cầu đang chờ và xin đồng bộ thiết lập, để không lỡ yêu cầu đến giữa chừng.
+  * Kết quả của `TakeErdRequests` luôn được ghi vào store dù effect đã dọn (StrictMode chạy effect hai lần).
+  */
+@@ -27,12 +27,14 @@ export function useErdEvents(): void {
+       Events.On(AppEvents.DbConnectionChanged, e => {
+         const { profileId, database, connected } = e.data;
+         useErdStore.getState().setConnected(profileId, database, connected);
++        void useErdStore.getState().loadProfiles();
+       }),
+       Events.On(AppEvents.SettingApplied, e => {
+         useSettingStore.getState().sync(normalizeSettings(e.data));
+       }),
+     ];
+     void takeRequests();
++    void useErdStore.getState().loadProfiles();
+     void Events.Emit(AppEvents.SettingSyncRequested);
+     return () => unsubscribes.forEach(unsubscribe => unsubscribe());
+   }, []);
+diff --git a/frontend/src/pages/erd/stores/erdStore.ts b/frontend/src/pages/erd/stores/erdStore.ts
+index 6b23e6c..280458d 100644
+--- a/frontend/src/pages/erd/stores/erdStore.ts
++++ b/frontend/src/pages/erd/stores/erdStore.ts
+@@ -1,15 +1,23 @@
+-import type { ErdRequest } from '@wails/S3Browser/models';
++import { GetAllDbProfile, ListDatabases, OpenDatabase } from '@wails/S3Browser/internal/handlers/dbhandler';
++import type { DbProfileOutput, ErdRequest } from '@wails/S3Browser/models';
+ import type { Viewport } from '@xyflow/react';
+ import { createAppStore } from '@/common/stores/createStore';
++import { callIPC } from '@/common/utils/ipcUtils';
++import { createUUID } from '@/common/utils/stringUtils';
+ import { buildErdGraph, type ErdFk, type ErdTable } from '@/pages/erd/utils/erdGraph';
+ import { type ErdPositions, getRootPx, layoutErd } from '@/pages/erd/utils/erdLayout';
+-import { loadSchemaMetadata } from '@/pages/sql/utils/dbObjectSource';
++import { loadSchemaMetadata, loadSchemas } from '@/pages/sql/utils/dbObjectSource';
+ 
+ export type ErdSelection = { kind: 'table' | 'fk'; id: string };
+ 
+ export type ErdTab = {
+   request: ErdRequest;
+-  status: 'loading' | 'ready' | 'error' | 'layoutError';
++  /** Đích đang chọn ở thanh công cụ, sơ đồ cũ giữ nguyên tới khi mở được; `database` rỗng = chờ người dùng chọn. */
++  pick: ErdRequest | null;
++  /** Các schema của database (PostgreSQL, SQL Server); null khi chưa nạp. */
++  schemas: string[] | null;
++  /** `new`: tab trống chưa chọn database. */
++  status: 'new' | 'loading' | 'ready' | 'error' | 'layoutError';
+   /** False khi kết nối của hồ sơ/database đã đóng: sơ đồ vẫn xem được, thao tác cần database bị khoá. */
+   connected: boolean;
+   tables: ErdTable[];
+@@ -26,11 +34,26 @@ interface ErdState {
+   tabs: Record<string, ErdTab>;
+   order: string[];
+   activeTab: string;
++  /** Các hồ sơ đang kết nối có hỗ trợ ERD. */
++  profiles: DbProfileOutput[];
++  /** Database trên server, theo id hồ sơ. */
++  databases: Partial<Record<string, string[]>>;
+ }
+ 
+ interface ErdAction {
+   /** Mở tab cho yêu cầu: đã có thì chuyển tới (và coi là đang kết nối), chưa có thì tạo và nạp. */
+   openErd: (request: ErdRequest) => void;
++  /** Thêm tab trống để chọn database. */
++  addTab: () => void;
++  /**
++   * Đổi tab sang sơ đồ khác: mở database nếu chưa mở, `schema` rỗng = schema mặc định. Sơ đồ đã có ở tab khác thì
++   * chuyển tới tab đó. Không mở được thì tab giữ sơ đồ cũ.
++   */
++  pickTarget: (id: string, target: ErdRequest) => Promise<void>;
++  loadProfiles: () => Promise<void>;
++  loadDatabases: (profileId: string) => Promise<void>;
++  /** Nạp các schema cho ô chọn schema của tab. */
++  loadSchemaNames: (id: string) => Promise<void>;
+   /** Nạp lại metadata; `keepPositions` giữ vị trí và khung nhìn nếu mọi bảng đã có vị trí và cỡ giao diện chưa đổi. */
+   load: (id: string, options: { keepPositions: boolean }) => Promise<void>;
+   /** Xếp lại vị trí (không nạp lại dữ liệu), ví dụ khi đổi cỡ giao diện. */
+@@ -49,6 +72,37 @@ const SCOPE = 'Erd';
+ const erdTabId = (r: Pick<ErdRequest, 'profileId' | 'database' | 'schema'>): string =>
+   JSON.stringify([r.profileId, r.database, r.schema]);
+ 
++/** Schema mặc định của provider có ô chọn schema. */
++const DEFAULT_SCHEMA: Partial<Record<string, string>> = { postgres: 'public', sqlserver: 'dbo' };
++
++/** Provider có nhiều schema trong một database. */
++export const hasSchemas = (provider: string) => provider in DEFAULT_SCHEMA;
++
++const NO_ERD = ['mongodb', 'redis'];
++
++const BLANK_REQUEST: ErdRequest = { profileId: '', profileName: '', provider: '', database: '', schema: '' };
++
++const createTab = (request: ErdRequest, status: ErdTab['status'], schemas: string[] | null = null): ErdTab => ({
++  request: { ...request },
++  pick: null,
++  schemas,
++  status,
++  connected: status !== 'new',
++  tables: [],
++  fks: [],
++  positions: {},
++  rootPx: getRootPx(),
++  viewport: null,
++  selected: null,
++});
++
++/** Khoá trong `controllers` của lượt chọn database, tách khỏi lượt nạp sơ đồ cũ của cùng tab. */
++const pickKey = (id: string) => `pick:${id}`;
++
++/** Tên các schema của database đã mở; null nếu lỗi hoặc bị huỷ. */
++const fetchSchemaNames = async ({ profileId, database }: ErdRequest, signal: AbortSignal): Promise<string[] | null> =>
++  (await loadSchemas(profileId, database, signal))?.map(s => s.name) ?? null;
++
+ // Mỗi tab một lượt nạp tại một thời điểm; lượt mới (hoặc đóng tab) huỷ lượt cũ.
+ const controllers = new Map<string, AbortController>();
+ 
+@@ -83,6 +137,8 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
+     tabs: {},
+     order: [],
+     activeTab: '',
++    profiles: [],
++    databases: {},
+ 
+     openErd: request => {
+       const id = erdTabId(request);
+@@ -95,17 +151,7 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
+             return;
+           }
+           state.order.push(id);
+-          state.tabs[id] = {
+-            request: { ...request },
+-            status: 'loading',
+-            connected: true,
+-            tables: [],
+-            fks: [],
+-            positions: {},
+-            rootPx: getRootPx(),
+-            viewport: null,
+-            selected: null,
+-          };
++          state.tabs[id] = createTab(request, 'loading');
+         },
+         undefined,
+         `${SCOPE}/openErd`
+@@ -113,6 +159,107 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
+       if (!existing || existing.status === 'error') void get().load(id, { keepPositions: false });
+     },
+ 
++    addTab: () => {
++      const id = createUUID();
++      set(
++        state => {
++          state.order.push(id);
++          state.tabs[id] = createTab(BLANK_REQUEST, 'new');
++          state.activeTab = id;
++        },
++        undefined,
++        `${SCOPE}/addTab`
++      );
++    },
++
++    pickTarget: async (id, target) => {
++      if (!get().tabs[id]) return;
++      const signal = startLoad(pickKey(id));
++      patch(id, 'pick', t => {
++        t.pick = target;
++      });
++      const { profileId, database, provider } = target;
++      const isSqlite = provider === 'sqlite';
++      if (!isSqlite && !database) return;
++
++      let { schema } = target;
++      let schemas: string[] | null = null;
++      const opened = isSqlite || (await callIPC(OpenDatabase, [{ profileId, database }], { signal }));
++      if (signal.aborted) return;
++      if (opened && hasSchemas(provider)) {
++        schemas = await fetchSchemaNames(target, signal);
++        if (signal.aborted) return;
++        const fallback = DEFAULT_SCHEMA[provider] as string;
++        if (schemas) schema ||= schemas.includes(fallback) ? fallback : (schemas[0] ?? fallback);
++      } else if (opened) {
++        // SQLite chỉ có schema `main`; MySQL/MariaDB không có tầng schema nên database chính là schema.
++        schema = isSqlite ? 'main' : database;
++      }
++      if (!schema || (hasSchemas(provider) && !schemas)) {
++        patch(id, 'pickFailed', t => {
++          // Tab trống giữ hồ sơ đã chọn để chọn database khác.
++          t.pick = t.status === 'new' ? { ...target, database: '', schema: '' } : null;
++        });
++        return;
++      }
++
++      const request = { ...target, schema };
++      const nextId = erdTabId(request);
++      const isActive = get().activeTab === id;
++      if (nextId === id || get().tabs[nextId]) {
++        // Sơ đồ đã mở: tab trống không còn việc nên đóng lại.
++        if (get().tabs[id]?.status === 'new') get().closeTab(id);
++        patch(id, 'pickDone', t => {
++          t.pick = null;
++        });
++        if (isActive) get().openErd(request);
++        return;
++      }
++      dropLoad(id);
++      dropLoad(pickKey(id));
++      set(
++        state => {
++          state.order[state.order.indexOf(id)] = nextId;
++          delete state.tabs[id];
++          state.tabs[nextId] = createTab(request, 'loading', schemas);
++          if (isActive) state.activeTab = nextId;
++        },
++        undefined,
++        `${SCOPE}/pickDone`
++      );
++      await get().load(nextId, { keepPositions: false });
++    },
++
++    loadProfiles: async () => {
++      const output = await callIPC(GetAllDbProfile, [], { scope: `${SCOPE}/profiles` });
++      if (!output) return;
++      const connected = new Set(output.connectedIds);
++      const profiles = (output.dbProfiles ?? []).filter(p => connected.has(p.id) && !NO_ERD.includes(p.provider));
++      set({ profiles }, undefined, `${SCOPE}/loadProfiles`);
++    },
++
++    loadDatabases: async profileId => {
++      const output = await callIPC(ListDatabases, [{ profileId }], { scope: `${SCOPE}/databases/${profileId}` });
++      if (!output) return;
++      set(
++        state => {
++          state.databases[profileId] = output.databases ?? [];
++        },
++        undefined,
++        `${SCOPE}/loadDatabases`
++      );
++    },
++
++    loadSchemaNames: async id => {
++      const tab = get().tabs[id];
++      if (!tab?.connected || !hasSchemas(tab.request.provider)) return;
++      const schemas = await fetchSchemaNames(tab.request, new AbortController().signal);
++      if (!schemas) return;
++      patch(id, 'loadSchemaNames', t => {
++        t.schemas = schemas;
++      });
++    },
++
+     load: async (id, { keepPositions }) => {
+       const tab = get().tabs[id];
+       if (!tab) return;
+@@ -199,6 +346,7 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
+ 
+     closeTab: id => {
+       dropLoad(id);
++      dropLoad(pickKey(id));
+       set(
+         state => {
+           const index = state.order.indexOf(id);
+diff --git a/frontend/src/pages/sql/utils/dbObjectSource.ts b/frontend/src/pages/sql/utils/dbObjectSource.ts
+index 2ec7b4a..60d931c 100644
+--- a/frontend/src/pages/sql/utils/dbObjectSource.ts
++++ b/frontend/src/pages/sql/utils/dbObjectSource.ts
+@@ -198,7 +198,7 @@ export const loadSchemas = async (
+   profileId: string,
+   database: string | null,
+   signal: AbortSignal,
+-  scope: string
++  scope?: string
+ ): Promise<DbSchema[] | null> => {
+   const output = await callIPC(GetSchemaTree, [{ profileId, ...withDatabase(database) }], { signal, scope });
+   return output ? (output.schemas ?? []) : null;
+diff --git a/frontend/src/test/_helpers/erd.ts b/frontend/src/test/_helpers/erd.ts
+index 0518efe..221a167 100644
+--- a/frontend/src/test/_helpers/erd.ts
++++ b/frontend/src/test/_helpers/erd.ts
+@@ -60,6 +60,8 @@ export function seedErdTab(extra: Partial<ErdTab> = {}, request: ErdRequest = er
+   const id = erdTabId(request);
+   const tab: ErdTab = {
+     request,
++    pick: null,
++    schemas: null,
+     status: 'ready',
+     connected: true,
+     tables: [USERS, ORDERS],
+diff --git a/frontend/src/test/components/inputs/combobox/Combobox.test.tsx b/frontend/src/test/components/inputs/combobox/Combobox.test.tsx
+index 596e1a2..806e678 100644
+--- a/frontend/src/test/components/inputs/combobox/Combobox.test.tsx
++++ b/frontend/src/test/components/inputs/combobox/Combobox.test.tsx
+@@ -51,6 +51,31 @@ describe('Combobox', () => {
+     expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+   });
+ 
++  it('uses the label as the placeholder and keeps the clear button by default', () => {
++    renderWithProviders(<Combobox label="Pick" data={data} value="a" />);
++
++    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
++  });
++
++  it('shows `placeholder` instead of the label when nothing is selected', () => {
++    renderWithProviders(<Combobox label="Pick" placeholder="Choose one" data={data} />);
++
++    expect(screen.getByRole('button', { name: /Pick/ })).toHaveTextContent('Choose one');
++  });
++
++  it('shows `placeholder` without any label', () => {
++    renderWithProviders(<Combobox placeholder="Choose one" data={data} />);
++
++    expect(screen.getByRole('button')).toHaveTextContent('Choose one');
++  });
++
++  it('has no clear button with clearable={false} even when a value is selected', () => {
++    renderWithProviders(<Combobox label="Pick" data={data} value="a" clearable={false} />);
++
++    expect(screen.getByRole('button', { name: /Pick/ })).toHaveTextContent('Alpha');
++    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
++  });
++
+   it('selects an option, reports it and shows its name', async () => {
+     const onChange = vi.fn();
+     renderWithProviders(<Combobox label="Pick" data={data} onChange={onChange} />);
+diff --git a/frontend/src/test/pages/erd/ErdApp.test.tsx b/frontend/src/test/pages/erd/ErdApp.test.tsx
+index edec19a..f160498 100644
+--- a/frontend/src/test/pages/erd/ErdApp.test.tsx
++++ b/frontend/src/test/pages/erd/ErdApp.test.tsx
+@@ -48,8 +48,11 @@ describe('ErdApp', () => {
+     renderWithProviders(<ErdApp />);
+ 
+     expect(
+-      screen.getByText('No diagram is open. Right-click a schema in the main window and choose View ERD.')
++      screen.getByText(
++        'No diagram is open. Press + to choose a database, or right-click a schema in the main window and choose View ERD.'
++      )
+     ).toBeInTheDocument();
++    expect(screen.getByRole('button', { name: 'Add tab' })).toBeInTheDocument();
+     expect(screen.queryByText(/^workspace/)).not.toBeInTheDocument();
+     expect(screen.getByText('window controls')).toBeInTheDocument();
+     expect(screen.getByText('toaster')).toBeInTheDocument();
+diff --git a/frontend/src/test/pages/erd/components/ErdTabs.test.tsx b/frontend/src/test/pages/erd/components/ErdTabs.test.tsx
+index 75b0871..8c8db04 100644
+--- a/frontend/src/test/pages/erd/components/ErdTabs.test.tsx
++++ b/frontend/src/test/pages/erd/components/ErdTabs.test.tsx
+@@ -8,6 +8,7 @@ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+ 
+ const closeTab = vi.fn();
+ const setActiveTab = vi.fn();
++const addTab = vi.fn();
+ const other = erdRequest({ schema: 'sales', database: '', profileName: '' });
+ 
+ /** Hai tab: `public` (đang chọn) và `sales` (không database, không tên hồ sơ). */
+@@ -29,6 +30,8 @@ describe('ErdTabs', () => {
+   beforeEach(() => {
+     closeTab.mockReset();
+     setActiveTab.mockReset();
++    addTab.mockReset();
++    useErdStore.setState({ addTab } as never);
+   });
+ 
+   it('shows one tab per diagram, labelled with the schema, and the active one selected', () => {
+@@ -101,4 +104,52 @@ describe('ErdTabs', () => {
+ 
+     expect(tabs().map(t => t.textContent)).toEqual(['ERD public', 'ERD sales', 'ERD hr']);
+   });
++
++  describe('add tab', () => {
++    it('the + button adds an empty tab', async () => {
++      seedTwo();
++      useErdStore.setState({ addTab } as never);
++      renderWithProviders(<ErdTabs />);
++
++      await userEvent.click(screen.getByRole('button', { name: 'Add tab' }));
++
++      expect(addTab).toHaveBeenCalledTimes(1);
++    });
++
++    it('is there when no tab is open', () => {
++      useErdStore.setState({ tabs: {}, order: [], activeTab: '', addTab } as never);
++      renderWithProviders(<ErdTabs />);
++
++      expect(screen.getByRole('button', { name: 'Add tab' })).toBeInTheDocument();
++    });
++
++    it('titles an empty tab "New diagram" instead of an empty schema', () => {
++      seedErdTab({ status: 'new' }, erdRequest({ schema: '', database: '', profileName: '' }));
++      renderWithProviders(<ErdTabs />);
++
++      expect(tabs().map(t => t.textContent)).toEqual(['New diagram']);
++    });
++
++    it('scrolls the active tab into view when it changes', () => {
++      const scrollIntoView = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
++      scrollIntoView.mockClear();
++      seedTwo();
++      renderWithProviders(<ErdTabs />);
++      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
++
++      scrollIntoView.mockClear();
++      act(() => useErdStore.setState({ activeTab: erdTabId(other) }));
++
++      expect(scrollIntoView).toHaveBeenCalledTimes(1);
++    });
++
++    it('does not scroll when there is no active tab', () => {
++      const scrollIntoView = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
++      scrollIntoView.mockClear();
++      useErdStore.setState({ tabs: {}, order: [], activeTab: '', addTab } as never);
++      renderWithProviders(<ErdTabs />);
++
++      expect(scrollIntoView).not.toHaveBeenCalled();
++    });
++  });
+ });
+diff --git a/frontend/src/test/pages/erd/components/ErdToolbar.test.tsx b/frontend/src/test/pages/erd/components/ErdToolbar.test.tsx
+index ad388c1..3f3c0fe 100644
+--- a/frontend/src/test/pages/erd/components/ErdToolbar.test.tsx
++++ b/frontend/src/test/pages/erd/components/ErdToolbar.test.tsx
+@@ -7,7 +7,12 @@ import { useErdStore } from '@/pages/erd/stores/erdStore';
+ import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
+ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+ 
++vi.mock('@/pages/erd/components/ErdPickers', () => ({
++  default: ({ tabId }: { tabId: string }) => <div>pickers {tabId}</div>,
++}));
++
+ const load = vi.fn();
++const loadSchemaNames = vi.fn();
+ const onToggleFk = vi.fn();
+ const onToggleObjects = vi.fn();
+ const onToggleProperties = vi.fn();
+@@ -35,27 +40,30 @@ const fkButton = () => screen.getByRole('button', { name: 'New Foreign Key' });
+ describe('ErdToolbar', () => {
+   beforeEach(() => {
+     load.mockReset();
++    loadSchemaNames.mockReset();
+     onToggleFk.mockReset();
+     onToggleObjects.mockReset();
+     onToggleProperties.mockReset();
+     seedErdTab();
+-    useErdStore.setState({ load } as never);
++    useErdStore.setState({ load, loadSchemaNames } as never);
+   });
+ 
+-  it('shows the schema and the profile name with the database', () => {
++  it('shows the pickers of its tab', () => {
+     renderToolbar();
+ 
+-    expect(screen.getByText('public')).toBeInTheDocument();
+-    expect(screen.getByText('Local PG · app')).toBeInTheDocument();
++    expect(screen.getByText(`pickers ${erdTabId()}`)).toBeInTheDocument();
+   });
+ 
+-  it('shows only the profile name for a provider without database', () => {
+-    const sqlite = erdRequest({ database: '', provider: 'sqlite' });
+-    seedErdTab({}, sqlite);
+-    useErdStore.setState({ load } as never);
+-    renderToolbar({}, erdTabId(sqlite));
++  describe('empty tab', () => {
++    const blank = erdRequest({ profileId: '', profileName: '', provider: '', database: '', schema: '' });
++
++    it('keeps only the pickers: no refresh, panel toggles or New Foreign Key', () => {
++      const id = seedErdTab({ status: 'new', connected: false, tables: [], fks: [] }, blank);
++      renderToolbar({}, id);
+ 
+-    expect(screen.getByText('Local PG')).toBeInTheDocument();
++      expect(screen.getByText(`pickers ${id}`)).toBeInTheDocument();
++      expect(screen.queryByRole('button')).not.toBeInTheDocument();
++    });
+   });
+ 
+   describe('Refresh', () => {
+@@ -67,12 +75,20 @@ describe('ErdToolbar', () => {
+       expect(load).toHaveBeenCalledWith(erdTabId(), { keepPositions: true });
+     });
+ 
++    it('reloads the schema list too, so a new schema shows up in the picker', async () => {
++      renderToolbar();
++
++      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
++
++      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId());
++    });
++
+     it.each([
+       ['loading', { status: 'loading' as const }],
+       ['disconnected', { connected: false }],
+     ])('is disabled when the tab is %s', (_, patch) => {
+       seedErdTab(patch);
+-      useErdStore.setState({ load } as never);
++      useErdStore.setState({ load, loadSchemaNames } as never);
+       renderToolbar();
+ 
+       expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+@@ -80,7 +96,7 @@ describe('ErdToolbar', () => {
+ 
+     it.each(['error', 'layoutError'] as const)('is usable in the %s state so the user can retry', status => {
+       seedErdTab({ status });
+-      useErdStore.setState({ load } as never);
++      useErdStore.setState({ load, loadSchemaNames } as never);
+       renderToolbar();
+ 
+       expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+@@ -129,7 +145,7 @@ describe('ErdToolbar', () => {
+ 
+     it('explains why on SQLite, through a tooltip on the wrapper', async () => {
+       seedErdTab({}, erdRequest({ provider: 'sqlite' }));
+-      useErdStore.setState({ load } as never);
++      useErdStore.setState({ load, loadSchemaNames } as never);
+       renderToolbar({ canCreateFk: false });
+ 
+       fireEvent.mouseEnter(fkButton().parentElement as HTMLElement);
+diff --git a/frontend/src/test/pages/erd/components/ErdWorkspace.test.tsx b/frontend/src/test/pages/erd/components/ErdWorkspace.test.tsx
+index 240236d..e6c4ba5 100644
+--- a/frontend/src/test/pages/erd/components/ErdWorkspace.test.tsx
++++ b/frontend/src/test/pages/erd/components/ErdWorkspace.test.tsx
+@@ -81,6 +81,17 @@ describe('ErdWorkspace', () => {
+     expect(screen.getByRole('button', { name: `canvas ${tabId} false` })).toBeInTheDocument();
+   });
+ 
++  it('an empty tab shows the toolbar and a hint instead of the panes', () => {
++    const blank = erdRequest({ profileId: '', profileName: '', provider: '', database: '', schema: '' });
++    const id = seedErdTab({ status: 'new', connected: false, tables: [], fks: [] }, blank);
++    renderWithProviders(<ErdWorkspace tabId={id} />);
++
++    expect(toolbar()).toBeInTheDocument();
++    expect(screen.getByText('Choose a profile and a database above to view its diagram.')).toBeInTheDocument();
++    expect(screen.queryByTestId('splitter')).not.toBeInTheDocument();
++    expect(screen.queryByText(/^objects/)).not.toBeInTheDocument();
++  });
++
+   it.each([
+     ['a connected, ready diagram', {}, 'postgres', 'true'],
+     ['a closed connection', { connected: false }, 'postgres', 'false'],
+diff --git a/frontend/src/test/pages/erd/hooks/useErdEvents.test.tsx b/frontend/src/test/pages/erd/hooks/useErdEvents.test.tsx
+index 66cac8a..32105cf 100644
+--- a/frontend/src/test/pages/erd/hooks/useErdEvents.test.tsx
++++ b/frontend/src/test/pages/erd/hooks/useErdEvents.test.tsx
+@@ -29,6 +29,7 @@ describe('useErdEvents', () => {
+   const openErd = vi.fn();
+   const setConnected = vi.fn();
+   const sync = vi.fn();
++  const loadProfiles = vi.fn();
+ 
+   beforeEach(() => {
+     off.mockReset();
+@@ -38,7 +39,8 @@ describe('useErdEvents', () => {
+     openErd.mockReset();
+     setConnected.mockReset();
+     sync.mockReset();
+-    useErdStore.setState({ tabs: {}, order: [], activeTab: '', openErd, setConnected } as never);
++    loadProfiles.mockReset();
++    useErdStore.setState({ tabs: {}, order: [], activeTab: '', openErd, setConnected, loadProfiles } as never);
+     useSettingStore.setState({ sync } as never);
+   });
+ 
+@@ -95,6 +97,16 @@ describe('useErdEvents', () => {
+     expect(setConnected).toHaveBeenNthCalledWith(2, 'p1', '', true);
+   });
+ 
++  it('loads the connected profiles on start and again on every connection change', () => {
++    renderHook(() => useErdEvents());
++    expect(loadProfiles).toHaveBeenCalledTimes(1);
++
++    handlerOf(AppEvents.DbConnectionChanged)({ data: { profileId: 'p1', database: 'db', connected: true } });
++    handlerOf(AppEvents.DbConnectionChanged)({ data: { profileId: 'p2', database: '', connected: false } });
++
++    expect(loadProfiles).toHaveBeenCalledTimes(3);
++  });
++
+   it('syncs the setting store with the normalized settings of setting:applied', () => {
+     renderHook(() => useErdEvents());
+ 
+diff --git a/frontend/src/test/pages/erd/modals/CreateForeignKeyModal.test.tsx b/frontend/src/test/pages/erd/modals/CreateForeignKeyModal.test.tsx
+index 2acf7d1..a16b2ae 100644
+--- a/frontend/src/test/pages/erd/modals/CreateForeignKeyModal.test.tsx
++++ b/frontend/src/test/pages/erd/modals/CreateForeignKeyModal.test.tsx
+@@ -35,9 +35,12 @@ type Result = { status: 'created'; name: string } | { status: 'aborted' } | null
+ 
+ const user = () => userEvent.setup();
+ const flush = () => act(async () => {});
+-/** Chờ lượt xem trước (sau 300 ms debounce) đủ `count` lần gọi, rồi để kết quả được ghi vào state. */
+ /** Chờ qua thời gian debounce của xem trước (300 ms) để kiểm một lệnh KHÔNG được gửi. */
+ const waitDebounce = () => act(async () => new Promise(resolve => setTimeout(resolve, 400)));
++/**
++ * Chờ lượt xem trước (sau 300 ms debounce) đủ `count` lần gọi, rồi để kết quả được ghi vào state. Gọi trước khi đổi mock
++ * cho lệnh thật, nếu không lượt xem trước đến muộn (máy chậm) sẽ nhận mock đó.
++ */
+ const settle = async (count = 1) => {
+   await waitFor(() => expect(calls(true).length).toBeGreaterThanOrEqual(count));
+   await flush();
+@@ -299,6 +302,7 @@ describe('CreateForeignKeyModal', () => {
+     it('shows the message without detail when the backend gives none', async () => {
+       const u = user();
+       await open();
++      await settle();
+       bindingMock.mockResolvedValue(failed([dbError()]));
+ 
+       await u.click(createButton());
+@@ -311,6 +315,7 @@ describe('CreateForeignKeyModal', () => {
+     it('shows no message in the dialog when a failed answer carries none', async () => {
+       const u = user();
+       await open();
++      await settle();
+       bindingMock.mockResolvedValue(failed([]));
+ 
+       await u.click(createButton());
+@@ -323,6 +328,7 @@ describe('CreateForeignKeyModal', () => {
+     it('relies on the generic toast when the call itself throws, and stays open', async () => {
+       const u = user();
+       await open();
++      await settle();
+       bindingMock.mockRejectedValue(new Error('network'));
+ 
+       await u.click(createButton());
+@@ -336,6 +342,7 @@ describe('CreateForeignKeyModal', () => {
+     it('clears the previous error when it runs again, and can then succeed', async () => {
+       const u = user();
+       const { promise } = await open();
++      await settle();
+       bindingMock.mockResolvedValueOnce(failed([dbError()]));
+       await u.click(createButton());
+       await flush();
+diff --git a/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts b/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts
+index 1e2080f..ca328ed 100644
+--- a/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts
++++ b/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts
+@@ -356,6 +356,15 @@ describe('loadSchemas', () => {
+     });
+   });
+ 
++  it('works without a scope (the ERD window passes none)', async () => {
++    callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
++    expect(await loadSchemas('p1', 'sales', signal)).toEqual([schema]);
++    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'p1', database: 'sales' }], {
++      signal,
++      scope: undefined,
++    });
++  });
++
+   it('returns an empty list when the body has no schemas', async () => {
+     callIPCMock.mockResolvedValue({} as never);
+     expect(await loadSchemas('p1', null, signal, 'scope')).toEqual([]);
+diff --git a/internal/handlers/db_handler.go b/internal/handlers/db_handler.go
+index f1d16ae..3bcbcdc 100644
+--- a/internal/handlers/db_handler.go
++++ b/internal/handlers/db_handler.go
+@@ -20,7 +20,7 @@ func NewDbHandler(db *db.Module) *DbHandler {
+ 	}
+ }
+ 
+-// GetAllDbProfile liệt kê các hồ sơ cơ sở dữ liệu đã lưu.
++// GetAllDbProfile liệt kê các hồ sơ cơ sở dữ liệu đã lưu và id các hồ sơ đang kết nối.
+ func (h *DbHandler) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
+ 	return h.db.GetAllDbProfile()
+ }
+diff --git a/internal/modules/db/module.go b/internal/modules/db/module.go
+index 76d0f20..209c32c 100644
+--- a/internal/modules/db/module.go
++++ b/internal/modules/db/module.go
+@@ -188,7 +188,7 @@ func (m *Module) Loaded() bool {
+ 	return m.nativeMng.loaded()
+ }
+ 
+-// GetAllDbProfile trả về danh sách hồ sơ cơ sở dữ liệu đã lưu.
++// GetAllDbProfile trả về danh sách hồ sơ cơ sở dữ liệu đã lưu và id các hồ sơ đang kết nối.
+ func (m *Module) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
+ 	return m.profileMng.getAll()
+ }
+diff --git a/internal/modules/db/submodule_conn_mng.go b/internal/modules/db/submodule_conn_mng.go
+index d0d14e3..8376048 100644
+--- a/internal/modules/db/submodule_conn_mng.go
++++ b/internal/modules/db/submodule_conn_mng.go
+@@ -401,6 +401,17 @@ func (m *submoduleConnMng) mainOf(profileId string) (mainConn, bool) {
+ 	return main, ok
+ }
+ 
++// connectedIds trả id các hồ sơ đang kết nối, không theo thứ tự nào.
++func (m *submoduleConnMng) connectedIds() []string {
++	m.mu.RLock()
++	defer m.mu.RUnlock()
++	ids := make([]string, 0, len(m.mains))
++	for id := range m.mains {
++		ids = append(ids, id)
++	}
++	return ids
++}
++
+ // tabOf trả về kết nối của tab.
+ func (m *submoduleConnMng) tabOf(tabId string) (tabConn, bool) {
+ 	m.mu.RLock()
+diff --git a/internal/modules/db/submodule_profile_mng.go b/internal/modules/db/submodule_profile_mng.go
+index 72e6977..8f2d48a 100644
+--- a/internal/modules/db/submodule_profile_mng.go
++++ b/internal/modules/db/submodule_profile_mng.go
+@@ -184,7 +184,7 @@ func (m *submoduleProfileMng) prepare(
+ 	return string(raw), secret, err
+ }
+ 
+-// getAll liệt kê hồ sơ theo thứ tự từ cũ đến mới.
++// getAll liệt kê hồ sơ theo thứ tự từ cũ đến mới, kèm id các hồ sơ đang kết nối.
+ func (m *submoduleProfileMng) getAll() models.Output[models.GetAllDbProfileOutput] {
+ 	output := models.NewOutput[models.GetAllDbProfileOutput]()
+ 
+@@ -194,6 +194,7 @@ func (m *submoduleProfileMng) getAll() models.Output[models.GetAllDbProfileOutpu
+ 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE012, err.Error()))
+ 	}
+ 
++	output.Body.ConnectedIds = m.conns.connectedIds()
+ 	output.Body.DbProfiles = make([]models.DbProfileOutput, 0, len(rows))
+ 	for _, row := range rows {
+ 		profile, err := toOutput(row)
+diff --git a/models/db/db_profile_output.go b/models/db/db_profile_output.go
+index ec46671..0e5daa1 100644
+--- a/models/db/db_profile_output.go
++++ b/models/db/db_profile_output.go
+@@ -10,7 +10,9 @@ type DbProfileOutput struct {
+ 	HasSecret bool            `json:"hasSecret"`
+ }
+ 
+-// GetAllDbProfileOutput liệt kê hồ sơ cơ sở dữ liệu đã lưu theo thứ tự từ cũ đến mới.
++// GetAllDbProfileOutput liệt kê hồ sơ cơ sở dữ liệu đã lưu theo thứ tự từ cũ đến mới. ConnectedIds là id các hồ sơ
++// đang kết nối, cho cửa sổ ERD (cửa sổ chính tự giữ trạng thái kết nối).
+ type GetAllDbProfileOutput struct {
+-	DbProfiles []DbProfileOutput `json:"dbProfiles"`
++	DbProfiles   []DbProfileOutput `json:"dbProfiles"`
++	ConnectedIds []string          `json:"connectedIds"`
+ }
+diff --git a/frontend/src/pages/erd/components/ErdPickers.tsx b/frontend/src/pages/erd/components/ErdPickers.tsx
+new file mode 100644
+index 0000000..e8354da
+--- /dev/null
++++ b/frontend/src/pages/erd/components/ErdPickers.tsx
+@@ -0,0 +1,120 @@
++import { Group, Loader } from '@mantine/core';
++import type { ErdRequest } from '@wails/S3Browser/models';
++import { useCallback, useEffect, useMemo } from 'react';
++import { useTranslation } from 'react-i18next';
++import { useShallow } from 'zustand/react/shallow';
++import Combobox from '@/components/inputs/combobox/Combobox';
++import classes from '@/pages/erd/ErdApp.module.css';
++import { hasSchemas, useErdStore } from '@/pages/erd/stores/erdStore';
++
++/** Lựa chọn từ danh sách tên, luôn có tên đang chọn (danh sách có thể chưa nạp hoặc đã mất tên đó). */
++const toOptions = (names: string[], current: string) =>
++  (current && !names.includes(current) ? [current, ...names] : names).map(name => ({ name, value: name }));
++
++const PICKER_PROPS = {
++  clearable: false,
++  style: { flex: '0 1 11rem', minWidth: 0 },
++  inputClassNames: { input: classes.picker },
++};
++
++// Tên hồ sơ thường dài hơn tên database và schema.
++const PROFILE_STYLE = { flex: '0 1 12.5rem', minWidth: 0 };
++
++/** Các ô chọn hồ sơ, database và schema của tab; đổi ô nào thì tab chuyển ngay sang sơ đồ tương ứng. */
++function ErdPickers({ tabId }: { tabId: string }) {
++  const { t } = useTranslation('erd');
++  // Đang chọn dở thì các ô hiện đích mới, sơ đồ bên dưới vẫn là sơ đồ cũ.
++  const target = useErdStore(s => s.tabs[tabId].pick ?? s.tabs[tabId].request);
++  const schemas = useErdStore(s => s.tabs[tabId].schemas);
++  const { picking, connected } = useErdStore(
++    useShallow(s => ({ picking: s.tabs[tabId].pick !== null, connected: s.tabs[tabId].connected }))
++  );
++  const profiles = useErdStore(s => s.profiles);
++  const databases = useErdStore(s => s.databases[target.profileId]);
++  const pickTarget = useErdStore(s => s.pickTarget);
++  const loadDatabases = useErdStore(s => s.loadDatabases);
++  const loadSchemaNames = useErdStore(s => s.loadSchemaNames);
++
++  const { profileId, profileName, provider, database, schema } = target;
++  const isMultiDatabase = provider !== '' && provider !== 'sqlite';
++  const isProfileConnected = profiles.some(p => p.id === profileId);
++
++  useEffect(() => {
++    if (isMultiDatabase && isProfileConnected) void loadDatabases(profileId);
++  }, [isMultiDatabase, isProfileConnected, profileId, loadDatabases]);
++
++  // Tab mở từ cửa sổ chính chưa có danh sách schema; tab đổi database tại đây đã nạp sẵn.
++  useEffect(() => {
++    if (!schemas && connected) void loadSchemaNames(tabId);
++  }, [schemas, connected, tabId, loadSchemaNames]);
++
++  const profileOptions = useMemo(() => {
++    const options = profiles.map(p => ({ name: p.name, value: p.id }));
++    // Hồ sơ của tab đã ngắt kết nối vẫn phải hiện tên.
++    return profileId && !isProfileConnected ? [{ name: profileName, value: profileId }, ...options] : options;
++  }, [profiles, profileId, profileName, isProfileConnected]);
++  const databaseOptions = useMemo(() => toOptions(databases ?? [], database), [databases, database]);
++  const schemaOptions = useMemo(() => toOptions(picking ? [] : (schemas ?? []), schema), [picking, schemas, schema]);
++
++  const onPick = useCallback(
++    (change: Partial<ErdRequest>) => void pickTarget(tabId, { ...target, schema: '', ...change }),
++    [pickTarget, tabId, target]
++  );
++  const onChangeProfile = useCallback(
++    (value: string | null) => {
++      const profile = profiles.find(p => p.id === value);
++      if (!profile) return;
++      onPick({
++        profileId: profile.id,
++        profileName: profile.name,
++        provider: profile.provider,
++        // Hồ sơ không ghi database đăng nhập thì chờ người dùng chọn.
++        database: profile.provider === 'sqlite' ? '' : (profile.config.database ?? ''),
++      });
++    },
++    [profiles, onPick]
++  );
++  const onChangeDatabase = useCallback((value: string | null) => value && onPick({ database: value }), [onPick]);
++  const onChangeSchema = useCallback((value: string | null) => value && onPick({ schema: value }), [onPick]);
++
++  return (
++    <Group gap="xs" wrap="nowrap" flex={1} miw={0}>
++      <Combobox
++        value={profileId}
++        onChange={onChangeProfile}
++        data={profileOptions}
++        placeholder={t('erd.picker.profile')}
++        searchPlaceholder={t('sqlTab:search.placeholderProfile')}
++        emptyText={t('erd.picker.connectedOnly')}
++        {...PICKER_PROPS}
++        style={PROFILE_STYLE}
++      />
++      {isMultiDatabase && (
++        <Combobox
++          value={database}
++          onChange={onChangeDatabase}
++          data={databaseOptions}
++          placeholder={t('erd.picker.database')}
++          searchPlaceholder={t('sqlTab:search.placeholderDatabase')}
++          emptyText={t('sqlTab:search.emptyDatabase')}
++          {...PICKER_PROPS}
++        />
++      )}
++      {hasSchemas(provider) && (
++        <Combobox
++          value={schema}
++          onChange={onChangeSchema}
++          data={schemaOptions}
++          placeholder={t('erd.schema')}
++          searchPlaceholder={t('erd.picker.searchSchema')}
++          emptyText={t('erd.picker.emptySchema')}
++          disabled={picking}
++          {...PICKER_PROPS}
++        />
++      )}
++      {picking && (database || !isMultiDatabase) && <Loader size="xs" />}
++    </Group>
++  );
++}
++
++export default ErdPickers;
+diff --git a/frontend/src/test/pages/erd/components/ErdPickers.test.tsx b/frontend/src/test/pages/erd/components/ErdPickers.test.tsx
+new file mode 100644
+index 0000000..f4adff2
+--- /dev/null
++++ b/frontend/src/test/pages/erd/components/ErdPickers.test.tsx
+@@ -0,0 +1,308 @@
++import { screen } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import ErdPickers from '@/pages/erd/components/ErdPickers';
++import { useErdStore } from '@/pages/erd/stores/erdStore';
++import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++const pickTarget = vi.fn();
++const loadDatabases = vi.fn();
++const loadSchemaNames = vi.fn();
++
++const profile = (id: string, name: string, provider: string, database?: string) => ({
++  id,
++  name,
++  provider,
++  config: database === undefined ? {} : { database },
++});
++const PG = profile('p1', 'Local PG', 'postgres', 'app');
++const MY = profile('p2', 'Local MySQL', 'mysql', 'shop');
++const LITE = profile('p3', 'Local SQLite', 'sqlite');
++const NO_DB = profile('p4', 'Remote PG', 'postgres');
++
++const seed = (store: object = {}, tab: Parameters<typeof seedErdTab>[0] = {}, request = erdRequest()) => {
++  const id = seedErdTab({ schemas: ['public', 'sales'], ...tab }, request);
++  useErdStore.setState({
++    profiles: [PG, MY, LITE, NO_DB] as never,
++    databases: { p1: ['app', 'sales_db'] },
++    pickTarget,
++    loadDatabases,
++    loadSchemaNames,
++    ...store,
++  });
++  return id;
++};
++const renderPickers = (id = erdTabId()) => renderWithProviders(<ErdPickers tabId={id} />);
++const buttons = () => screen.getAllByRole('button');
++const choose = async (button: HTMLElement, name: string) => {
++  await userEvent.click(button);
++  await userEvent.click(await screen.findByRole('option', { name, hidden: true }));
++};
++// Dropdown đã đóng vẫn còn trong DOM (ẩn bằng display), nên chỉ lấy option của dropdown đang mở.
++const openOptions = () =>
++  screen
++    .queryAllByRole('option', { hidden: true })
++    .filter(o => o.closest<HTMLElement>('.mantine-Combobox-dropdown')?.style.display !== 'none');
++const optionNames = () => openOptions().map(o => o.textContent);
++
++describe('ErdPickers', () => {
++  beforeEach(() => {
++    pickTarget.mockReset();
++    loadDatabases.mockReset();
++    loadSchemaNames.mockReset();
++  });
++
++  describe('which pickers show', () => {
++    it('PostgreSQL: profile, database and schema with the current values', () => {
++      renderPickers(seed());
++
++      expect(buttons().map(b => b.textContent)).toEqual(['Local PG', 'app', 'public']);
++    });
++
++    it('SQL Server also has a schema picker', () => {
++      const request = erdRequest({ provider: 'sqlserver', schema: 'dbo' });
++      renderPickers(seed({}, {}, request));
++
++      expect(buttons().map(b => b.textContent)).toEqual(['Local PG', 'app', 'dbo']);
++    });
++
++    it('MySQL: profile and database, no schema picker', () => {
++      renderPickers(seed({}, {}, erdRequest({ provider: 'mysql', schema: 'app' })));
++
++      expect(buttons()).toHaveLength(2);
++    });
++
++    it('SQLite: only the profile picker', () => {
++      renderPickers(seed({}, {}, erdRequest({ provider: 'sqlite', database: '', schema: 'main' })));
++
++      expect(buttons()).toHaveLength(1);
++    });
++
++    it('an empty tab shows the profile picker with its placeholder', () => {
++      const blank = erdRequest({ profileId: '', profileName: '', provider: '', database: '', schema: '' });
++      renderPickers(seed({}, { status: 'new', connected: false, schemas: null }, blank));
++
++      expect(buttons().map(b => b.textContent)).toEqual(['Profile']);
++    });
++
++    it('has no clear button on any picker', () => {
++      renderPickers(seed());
++
++      expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
++    });
++  });
++
++  describe('loading the lists', () => {
++    it('loads the databases of a connected multi-database profile, and the schemas when unknown', () => {
++      renderPickers(seed({}, { schemas: null }));
++
++      expect(loadDatabases).toHaveBeenCalledWith('p1');
++      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId());
++    });
++
++    it('does not load the schemas that are already there', () => {
++      renderPickers(seed());
++
++      expect(loadSchemaNames).not.toHaveBeenCalled();
++    });
++
++    it('does not load the schemas of a disconnected tab', () => {
++      renderPickers(seed({}, { connected: false, schemas: null }));
++
++      expect(loadSchemaNames).not.toHaveBeenCalled();
++    });
++
++    it('does not load databases for SQLite', () => {
++      renderPickers(seed({}, {}, erdRequest({ provider: 'sqlite', database: '', schema: 'main' })));
++
++      expect(loadDatabases).not.toHaveBeenCalled();
++    });
++
++    it('does not load databases of a profile that is no longer connected', () => {
++      renderPickers(seed({ profiles: [MY] }));
++
++      expect(loadDatabases).not.toHaveBeenCalled();
++    });
++
++    it('does not load databases for an empty tab', () => {
++      const blank = erdRequest({ profileId: '', profileName: '', provider: '', database: '', schema: '' });
++      renderPickers(seed({}, { status: 'new', connected: false }, blank));
++
++      expect(loadDatabases).not.toHaveBeenCalled();
++    });
++  });
++
++  describe('options', () => {
++    it('lists the connected profiles', async () => {
++      renderPickers(seed());
++
++      await userEvent.click(buttons()[0]);
++
++      expect(optionNames()).toEqual(['Local PG', 'Local MySQL', 'Local SQLite', 'Remote PG']);
++    });
++
++    it('still shows a profile that was disconnected, on top of the list', async () => {
++      renderPickers(seed({ profiles: [MY] }));
++
++      expect(buttons()[0]).toHaveTextContent('Local PG');
++      await userEvent.click(buttons()[0]);
++
++      expect(optionNames()).toEqual(['Local PG', 'Local MySQL']);
++    });
++
++    it('says only connected profiles are listed when there are none', async () => {
++      const blank = erdRequest({ profileId: '', profileName: '', provider: '', database: '', schema: '' });
++      renderPickers(seed({ profiles: [] }, { status: 'new', connected: false }, blank));
++
++      await userEvent.click(buttons()[0]);
++
++      expect(await screen.findByText('Only profiles connected in the main window are listed.')).toBeInTheDocument();
++    });
++
++    it('lists the databases of the server', async () => {
++      renderPickers(seed());
++
++      await userEvent.click(buttons()[1]);
++
++      expect(optionNames()).toEqual(['app', 'sales_db']);
++    });
++
++    it('adds the current database while the list is not loaded', async () => {
++      renderPickers(seed({ databases: {} }));
++
++      await userEvent.click(buttons()[1]);
++
++      expect(optionNames()).toEqual(['app']);
++    });
++
++    it('adds the current database when the server no longer lists it', async () => {
++      renderPickers(seed({ databases: { p1: ['other'] } }));
++
++      await userEvent.click(buttons()[1]);
++
++      expect(optionNames()).toEqual(['app', 'other']);
++    });
++
++    it('lists the schemas of the database', async () => {
++      renderPickers(seed());
++
++      await userEvent.click(buttons()[2]);
++
++      expect(optionNames()).toEqual(['public', 'sales']);
++    });
++
++    it('says when no schema was found', async () => {
++      renderPickers(seed({}, { schemas: [] }, erdRequest({ schema: '' })));
++
++      await userEvent.click(buttons()[2]);
++
++      expect(await screen.findByText('No schemas found')).toBeInTheDocument();
++    });
++
++    it('keeps the current schema in the list even when the schemas are not loaded', async () => {
++      renderPickers(seed({}, { schemas: null, connected: false }));
++
++      await userEvent.click(buttons()[2]);
++
++      expect(optionNames()).toEqual(['public']);
++    });
++  });
++
++  describe('choosing', () => {
++    it('a profile with a login database goes straight to that database, schema reset', async () => {
++      renderPickers(seed());
++
++      await choose(buttons()[0], 'Local MySQL');
++
++      expect(pickTarget).toHaveBeenCalledWith(erdTabId(), {
++        profileId: 'p2',
++        profileName: 'Local MySQL',
++        provider: 'mysql',
++        database: 'shop',
++        schema: '',
++      });
++    });
++
++    it('a profile without a login database waits for the database', async () => {
++      renderPickers(seed());
++
++      await choose(buttons()[0], 'Remote PG');
++
++      expect(pickTarget).toHaveBeenCalledWith(erdTabId(), expect.objectContaining({ profileId: 'p4', database: '' }));
++    });
++
++    it('a SQLite profile has no database', async () => {
++      renderPickers(seed());
++
++      await choose(buttons()[0], 'Local SQLite');
++
++      expect(pickTarget).toHaveBeenCalledWith(
++        erdTabId(),
++        expect.objectContaining({ profileId: 'p3', provider: 'sqlite', database: '' })
++      );
++    });
++
++    it('ignores a profile that is no longer connected', async () => {
++      renderPickers(seed({ profiles: [MY] }));
++
++      await choose(buttons()[0], 'Local PG');
++
++      expect(pickTarget).not.toHaveBeenCalled();
++    });
++
++    it('a database keeps the profile and resets the schema', async () => {
++      renderPickers(seed());
++
++      await choose(buttons()[1], 'sales_db');
++
++      expect(pickTarget).toHaveBeenCalledWith(erdTabId(), { ...erdRequest(), database: 'sales_db', schema: '' });
++    });
++
++    it('a schema keeps the profile and the database', async () => {
++      renderPickers(seed());
++
++      await choose(buttons()[2], 'sales');
++
++      expect(pickTarget).toHaveBeenCalledWith(erdTabId(), { ...erdRequest(), schema: 'sales' });
++    });
++  });
++
++  describe('while a target is being opened', () => {
++    const picking = erdRequest({ database: 'sales_db', schema: '' });
++
++    it('shows the new target, disables the schema picker and shows a loader', async () => {
++      const { container } = renderPickers(seed({}, { pick: picking }));
++
++      expect(buttons().map(b => b.textContent)).toEqual(['Local PG', 'sales_db', 'Schema']);
++      expect(buttons()[2]).toBeDisabled();
++      expect(container.querySelector('.mantine-Loader-root')).not.toBeNull();
++    });
++
++    it('offers no old schemas during the switch', async () => {
++      renderPickers(seed({}, { pick: erdRequest({ schema: 'sales' }) }));
++
++      expect(buttons()[2]).toHaveTextContent('sales');
++      expect(buttons()[2]).toBeDisabled();
++    });
++
++    it('shows no loader while the pick still waits for a database', () => {
++      const { container } = renderPickers(seed({}, { pick: erdRequest({ database: '', schema: '' }) }));
++
++      expect(container.querySelector('.mantine-Loader-root')).toBeNull();
++    });
++
++    it('shows the loader for SQLite, which has no database to wait for', () => {
++      const lite = erdRequest({ provider: 'sqlite', database: '', schema: 'main' });
++      const { container } = renderPickers(seed({}, { pick: { ...lite, schema: '' } }, lite));
++
++      expect(container.querySelector('.mantine-Loader-root')).not.toBeNull();
++    });
++
++    it('shows no loader when nothing is being opened', () => {
++      const { container } = renderPickers(seed());
++
++      expect(container.querySelector('.mantine-Loader-root')).toBeNull();
++    });
++  });
++});
+diff --git a/frontend/src/test/pages/erd/stores/erdStorePickers.test.ts b/frontend/src/test/pages/erd/stores/erdStorePickers.test.ts
+new file mode 100644
+index 0000000..7134b7d
+--- /dev/null
++++ b/frontend/src/test/pages/erd/stores/erdStorePickers.test.ts
+@@ -0,0 +1,550 @@
++import { GetAllDbProfile, ListDatabases, OpenDatabase } from '@wails/S3Browser/internal/handlers/dbhandler';
++import type { ErdRequest, SchemaMetadataOutput } from '@wails/S3Browser/models';
++import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
++import { callIPC } from '@/common/utils/ipcUtils';
++import { useErdStore } from '@/pages/erd/stores/erdStore';
++import { layoutErd } from '@/pages/erd/utils/erdLayout';
++import { loadSchemaMetadata, loadSchemas } from '@/pages/sql/utils/dbObjectSource';
++import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
++
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
++  GetAllDbProfile: vi.fn(),
++  ListDatabases: vi.fn(),
++  OpenDatabase: vi.fn(),
++}));
++vi.mock('@/pages/sql/utils/dbObjectSource', () => ({ loadSchemaMetadata: vi.fn(), loadSchemas: vi.fn() }));
++vi.mock('@/pages/erd/utils/erdLayout', () => ({ layoutErd: vi.fn(), getRootPx: vi.fn(() => 16) }));
++
++const callIPCMock = vi.mocked(callIPC);
++const openMock = vi.mocked(OpenDatabase);
++const loadMock = vi.mocked(loadSchemaMetadata);
++const schemasMock = vi.mocked(loadSchemas);
++const layoutMock = vi.mocked(layoutErd);
++
++const deferred = <T>() => {
++  let resolve!: (value: T) => void;
++  const promise = new Promise<T>(res => {
++    resolve = res;
++  });
++  return { promise, resolve };
++};
++const state = () => useErdStore.getState();
++const schemaList = (...names: string[]) => names.map(name => ({ name })) as never;
++const meta = (schema: string) =>
++  ({
++    schemas: [{ name: schema, tables: [{ name: 't', view: false, columns: [], foreignKeys: [] }] }],
++  }) as unknown as SchemaMetadataOutput;
++const idOf = (r: ErdRequest) => erdTabId(r);
++
++describe('erdStore pickers', () => {
++  let measure: MockInstance<typeof performance.measure>;
++
++  beforeEach(() => {
++    useErdStore.setState({ tabs: {}, order: [], activeTab: '', profiles: [], databases: {} });
++    // Binding giả trả thẳng body; `callIPC` chỉ chuyển tiếp.
++    callIPCMock
++      .mockReset()
++      .mockImplementation((async (fn: (...a: unknown[]) => unknown, args: unknown[]) => fn(...args)) as never);
++    openMock.mockReset().mockResolvedValue(true as never);
++    vi.mocked(GetAllDbProfile).mockReset();
++    vi.mocked(ListDatabases).mockReset();
++    loadMock.mockReset().mockImplementation(async (_p, _d, schema) => meta(schema as string));
++    schemasMock.mockReset().mockResolvedValue(schemaList('public', 'sales'));
++    layoutMock.mockReset().mockResolvedValue({});
++    measure = vi.spyOn(performance, 'measure').mockImplementation((() => undefined) as never);
++  });
++
++  afterEach(() => {
++    measure.mockRestore();
++  });
++
++  describe('addTab', () => {
++    it('appends an empty tab waiting for a database and activates it', () => {
++      const first = seedErdTab();
++
++      state().addTab();
++
++      const id = state().activeTab;
++      expect(id).not.toBe(first);
++      expect(state().order).toEqual([first, id]);
++      expect(state().tabs[id]).toMatchObject({
++        status: 'new',
++        connected: false,
++        pick: null,
++        schemas: null,
++        tables: [],
++        request: { profileId: '', profileName: '', provider: '', database: '', schema: '' },
++      });
++    });
++
++    it('gives every new tab its own id', () => {
++      state().addTab();
++      state().addTab();
++
++      expect(new Set(state().order).size).toBe(2);
++    });
++  });
++
++  describe('loadProfiles', () => {
++    const profile = (id: string, provider: string) => ({ id, name: `${id}-name`, provider, config: {} });
++
++    it('keeps only connected profiles that support ERD (no MongoDB, no Redis)', async () => {
++      vi.mocked(GetAllDbProfile).mockResolvedValue({
++        connectedIds: ['pg', 'my', 'mongo', 'redis'],
++        dbProfiles: [
++          profile('pg', 'postgres'),
++          profile('my', 'mysql'),
++          profile('mongo', 'mongodb'),
++          profile('redis', 'redis'),
++          profile('off', 'postgres'),
++        ],
++      } as never);
++
++      await state().loadProfiles();
++
++      expect(callIPCMock).toHaveBeenCalledWith(GetAllDbProfile, [], { scope: 'Erd/profiles' });
++      expect(state().profiles.map(p => p.id)).toEqual(['pg', 'my']);
++    });
++
++    it('treats missing lists as empty', async () => {
++      useErdStore.setState({ profiles: [profile('old', 'postgres')] as never });
++      vi.mocked(GetAllDbProfile).mockResolvedValue({} as never);
++
++      await state().loadProfiles();
++
++      expect(state().profiles).toEqual([]);
++    });
++
++    it('keeps the previous list when the call failed', async () => {
++      useErdStore.setState({ profiles: [profile('old', 'postgres')] as never });
++      vi.mocked(GetAllDbProfile).mockResolvedValue(null as never);
++
++      await state().loadProfiles();
++
++      expect(state().profiles.map(p => p.id)).toEqual(['old']);
++    });
++  });
++
++  describe('loadDatabases', () => {
++    it('stores the databases of the profile', async () => {
++      vi.mocked(ListDatabases).mockResolvedValue({ databases: ['app', 'sales'] } as never);
++
++      await state().loadDatabases('p1');
++
++      expect(callIPCMock).toHaveBeenCalledWith(ListDatabases, [{ profileId: 'p1' }], {
++        scope: 'Erd/databases/p1',
++      });
++      expect(state().databases).toEqual({ p1: ['app', 'sales'] });
++    });
++
++    it('stores an empty list (not null) when the body has none', async () => {
++      vi.mocked(ListDatabases).mockResolvedValue({} as never);
++
++      await state().loadDatabases('p1');
++
++      expect(state().databases.p1).toEqual([]);
++    });
++
++    it('leaves the state alone when the call failed', async () => {
++      vi.mocked(ListDatabases).mockResolvedValue(null as never);
++
++      await state().loadDatabases('p1');
++
++      expect(state().databases).toEqual({});
++    });
++  });
++
++  describe('loadSchemaNames', () => {
++    it('stores the schema names of a connected PostgreSQL tab', async () => {
++      const id = seedErdTab();
++
++      await state().loadSchemaNames(id);
++
++      expect(schemasMock).toHaveBeenCalledWith('p1', 'app', expect.any(AbortSignal));
++      expect(state().tabs[id].schemas).toEqual(['public', 'sales']);
++    });
++
++    it.each([
++      ['a missing tab', null],
++      ['a disconnected tab', { connected: false }],
++    ])('does nothing for %s', async (_, extra) => {
++      const id = seedErdTab(extra ?? {});
++
++      await state().loadSchemaNames(extra ? id : 'missing');
++
++      expect(schemasMock).not.toHaveBeenCalled();
++    });
++
++    it.each(['mysql', 'sqlite'])('does nothing for %s which has no schema picker', async provider => {
++      const id = seedErdTab({}, erdRequest({ provider }));
++
++      await state().loadSchemaNames(id);
++
++      expect(schemasMock).not.toHaveBeenCalled();
++    });
++
++    it('keeps the old list when reading fails', async () => {
++      const id = seedErdTab({ schemas: ['old'] });
++      schemasMock.mockResolvedValue(null);
++
++      await state().loadSchemaNames(id);
++
++      expect(state().tabs[id].schemas).toEqual(['old']);
++    });
++
++    it('ignores the answer when the tab was closed meanwhile', async () => {
++      const id = seedErdTab();
++      const pending = deferred<never>();
++      schemasMock.mockReturnValue(pending.promise);
++
++      const run = state().loadSchemaNames(id);
++      state().closeTab(id);
++      pending.resolve(schemaList('public'));
++      await run;
++
++      expect(state().tabs).toEqual({});
++    });
++  });
++
++  describe('pickTarget', () => {
++    const target = (extra: Partial<ErdRequest> = {}) => erdRequest({ database: 'sales_db', schema: '', ...extra });
++
++    it('does nothing for an unknown tab', async () => {
++      await state().pickTarget('missing', target());
++
++      expect(openMock).not.toHaveBeenCalled();
++      expect(state().tabs).toEqual({});
++    });
++
++    it('opens the database, takes `public` as default schema and swaps the tab in place', async () => {
++      const first = seedErdTab();
++      const second = erdRequest({ schema: 'other' });
++      useErdStore.setState(s => ({
++        tabs: { ...s.tabs, [idOf(second)]: { ...s.tabs[first], request: second } },
++        order: [first, idOf(second)],
++      }));
++
++      await state().pickTarget(first, target());
++
++      const next = idOf(target({ schema: 'public' }));
++      expect(callIPCMock).toHaveBeenCalledWith(OpenDatabase, [{ profileId: 'p1', database: 'sales_db' }], {
++        signal: expect.any(AbortSignal),
++      });
++      expect(schemasMock).toHaveBeenCalledWith('p1', 'sales_db', expect.any(AbortSignal));
++      expect(state().order).toEqual([next, idOf(second)]);
++      expect(state().tabs[first]).toBeUndefined();
++      expect(state().activeTab).toBe(next);
++      expect(state().tabs[next]).toMatchObject({
++        status: 'ready',
++        connected: true,
++        pick: null,
++        schemas: ['public', 'sales'],
++        request: target({ schema: 'public' }),
++      });
++      expect(loadMock).toHaveBeenCalledWith('p1', 'sales_db', 'public', expect.any(AbortSignal), true);
++    });
++
++    it('takes `dbo` as default schema of SQL Server', async () => {
++      const id = seedErdTab({}, erdRequest({ provider: 'sqlserver', schema: 'dbo' }));
++      schemasMock.mockResolvedValue(schemaList('guest', 'dbo'));
++
++      await state().pickTarget(id, target({ provider: 'sqlserver' }));
++
++      expect(state().tabs[idOf(target({ provider: 'sqlserver', schema: 'dbo' }))]).toBeDefined();
++    });
++
++    it.each([
++      ['postgres', ['zeta', 'alpha'], 'zeta'],
++      ['sqlserver', ['guest', 'sys'], 'guest'],
++      ['postgres', [], 'public'],
++    ])('without the default schema, %s with %j uses %s', async (provider, names, expected) => {
++      const id = seedErdTab();
++      schemasMock.mockResolvedValue(schemaList(...names));
++
++      await state().pickTarget(id, target({ provider }));
++
++      expect(state().tabs[idOf(target({ provider, schema: expected }))]?.request.schema).toBe(expected);
++    });
++
++    it('keeps the schema the user chose', async () => {
++      const id = seedErdTab();
++
++      await state().pickTarget(id, target({ schema: 'sales' }));
++
++      expect(state().tabs[idOf(target({ schema: 'sales' }))]).toBeDefined();
++    });
++
++    it('uses the database as the schema for MySQL and does not read schemas', async () => {
++      const id = seedErdTab();
++
++      await state().pickTarget(id, target({ provider: 'mysql' }));
++
++      const next = idOf(target({ provider: 'mysql', schema: 'sales_db' }));
++      expect(schemasMock).not.toHaveBeenCalled();
++      expect(state().tabs[next]).toMatchObject({ status: 'ready', schemas: null });
++      expect(loadMock).toHaveBeenCalledWith('p1', 'sales_db', 'sales_db', expect.any(AbortSignal), true);
++    });
++
++    it('uses `main` for SQLite without opening a database', async () => {
++      const id = seedErdTab();
++      const sqlite = erdRequest({ provider: 'sqlite', database: '', schema: '' });
++
++      await state().pickTarget(id, sqlite);
++
++      expect(openMock).not.toHaveBeenCalled();
++      expect(schemasMock).not.toHaveBeenCalled();
++      expect(state().tabs[idOf({ ...sqlite, schema: 'main' })].request.schema).toBe('main');
++      expect(loadMock).toHaveBeenCalledWith('p1', null, 'main', expect.any(AbortSignal), true);
++    });
++
++    it('waits for a database when the profile has none: shows the pick, opens nothing', async () => {
++      const id = seedErdTab();
++
++      await state().pickTarget(id, target({ database: '' }));
++
++      expect(openMock).not.toHaveBeenCalled();
++      expect(state().tabs[id].pick).toEqual(target({ database: '' }));
++      expect(state().tabs[id].status).toBe('ready');
++      expect(state().order).toEqual([id]);
++    });
++
++    describe('failures', () => {
++      it('keeps the old diagram when the database cannot be opened', async () => {
++        const id = seedErdTab();
++        openMock.mockResolvedValue(null as never);
++
++        await state().pickTarget(id, target());
++
++        expect(state().tabs[id]).toMatchObject({ pick: null, status: 'ready' });
++        expect(state().order).toEqual([id]);
++        expect(schemasMock).not.toHaveBeenCalled();
++      });
++
++      it('keeps the old diagram when the schemas cannot be read', async () => {
++        const id = seedErdTab();
++        schemasMock.mockResolvedValue(null);
++
++        await state().pickTarget(id, target());
++
++        expect(state().tabs[id]).toMatchObject({ pick: null, status: 'ready' });
++        expect(state().order).toEqual([id]);
++      });
++
++      it('fails for MySQL when the open fails (no schema)', async () => {
++        const id = seedErdTab({}, erdRequest({ provider: 'mysql' }));
++        openMock.mockResolvedValue(null as never);
++
++        await state().pickTarget(id, target({ provider: 'mysql' }));
++
++        expect(state().tabs[id].pick).toBeNull();
++      });
++
++      it('an empty tab keeps the chosen profile and drops the database', async () => {
++        state().addTab();
++        const id = state().activeTab;
++        openMock.mockResolvedValue(null as never);
++
++        await state().pickTarget(id, target({ schema: 'x' }));
++
++        expect(state().tabs[id].status).toBe('new');
++        expect(state().tabs[id].pick).toEqual({ ...target({ schema: 'x' }), database: '', schema: '' });
++      });
++    });
++
++    describe('races', () => {
++      it('the newer pick wins when the older one is still opening', async () => {
++        const id = seedErdTab();
++        const first = deferred<boolean>();
++        openMock.mockReturnValueOnce(first.promise as never);
++
++        const older = state().pickTarget(id, target({ database: 'one' }));
++        const newer = state().pickTarget(id, target({ database: 'two' }));
++        await newer;
++        first.resolve(true);
++        await older;
++
++        expect(state().order).toEqual([idOf(target({ database: 'two', schema: 'public' }))]);
++        expect(schemasMock).toHaveBeenCalledTimes(1);
++      });
++
++      it('an older pick that is still reading schemas is dropped too', async () => {
++        const id = seedErdTab();
++        const pending = deferred<never>();
++        schemasMock.mockReturnValueOnce(pending.promise);
++
++        const older = state().pickTarget(id, target({ database: 'one' }));
++        await vi.waitFor(() => expect(schemasMock).toHaveBeenCalledTimes(1));
++        await state().pickTarget(id, target({ database: 'two' }));
++        pending.resolve(schemaList('public'));
++        await older;
++
++        expect(state().order).toEqual([idOf(target({ database: 'two', schema: 'public' }))]);
++      });
++
++      it('closing the tab while opening creates nothing', async () => {
++        const id = seedErdTab();
++        const pending = deferred<boolean>();
++        openMock.mockReturnValueOnce(pending.promise as never);
++
++        const run = state().pickTarget(id, target());
++        state().closeTab(id);
++        pending.resolve(true);
++        await run;
++
++        expect(state().tabs).toEqual({});
++        expect(state().order).toEqual([]);
++        expect(schemasMock).not.toHaveBeenCalled();
++      });
++
++      it('closing the tab while reading schemas creates nothing', async () => {
++        const id = seedErdTab();
++        const pending = deferred<never>();
++        schemasMock.mockReturnValueOnce(pending.promise);
++
++        const run = state().pickTarget(id, target());
++        await vi.waitFor(() => expect(schemasMock).toHaveBeenCalled());
++        state().closeTab(id);
++        pending.resolve(schemaList('public'));
++        await run;
++
++        expect(state().tabs).toEqual({});
++        expect(loadMock).not.toHaveBeenCalled();
++      });
++
++      it('does not steal the focus when the user switched tab meanwhile', async () => {
++        const id = seedErdTab();
++        state().addTab();
++        const blank = state().activeTab;
++        const pending = deferred<boolean>();
++        openMock.mockReturnValueOnce(pending.promise as never);
++
++        const run = state().pickTarget(id, target());
++        pending.resolve(true);
++        await run;
++
++        const next = idOf(target({ schema: 'public' }));
++        expect(state().order).toEqual([next, blank]);
++        expect(state().activeTab).toBe(blank);
++      });
++
++      it('a reload still running for the old tab is cancelled by the swap', async () => {
++        const id = seedErdTab();
++        const slow = deferred<SchemaMetadataOutput | null>();
++        loadMock.mockReturnValueOnce(slow.promise);
++        const reload = state().load(id, { keepPositions: false });
++
++        await state().pickTarget(id, target());
++        slow.resolve(meta('public'));
++        await reload;
++
++        expect(state().tabs[id]).toBeUndefined();
++        expect(Object.keys(state().tabs)).toEqual([idOf(target({ schema: 'public' }))]);
++      });
++    });
++
++    describe('target already open', () => {
++      const other = erdRequest({ schema: 'sales' });
++      const seedTwo = () => {
++        const first = seedErdTab();
++        useErdStore.setState(s => ({
++          tabs: { ...s.tabs, [idOf(other)]: { ...s.tabs[first], request: other, connected: false } },
++          order: [first, idOf(other)],
++        }));
++        return first;
++      };
++
++      it('switches to that tab and keeps the current one when it is active', async () => {
++        const first = seedTwo();
++
++        await state().pickTarget(first, { ...other, schema: 'sales' });
++
++        expect(state().order).toEqual([first, idOf(other)]);
++        expect(state().activeTab).toBe(idOf(other));
++        expect(state().tabs[first].pick).toBeNull();
++        expect(state().tabs[idOf(other)].connected).toBe(true);
++        expect(loadMock).not.toHaveBeenCalled();
++      });
++
++      it('does not switch when the picking tab is not the active one', async () => {
++        const first = seedTwo();
++        state().setActiveTab(idOf(other));
++
++        await state().pickTarget(first, { ...other, schema: 'sales' });
++
++        expect(state().activeTab).toBe(idOf(other));
++        expect(state().tabs[first].pick).toBeNull();
++        expect(state().tabs[idOf(other)].connected).toBe(false);
++      });
++
++      it('closes an empty tab and activates the existing diagram', async () => {
++        const first = seedTwo();
++        state().addTab();
++        const blank = state().activeTab;
++
++        await state().pickTarget(blank, { ...other, schema: 'sales' });
++
++        expect(state().order).toEqual([first, idOf(other)]);
++        expect(state().tabs[blank]).toBeUndefined();
++        expect(state().activeTab).toBe(idOf(other));
++      });
++
++      it('closes an empty tab that is not active without changing the active tab', async () => {
++        const first = seedTwo();
++        state().addTab();
++        const blank = state().activeTab;
++        state().setActiveTab(first);
++
++        await state().pickTarget(blank, { ...other, schema: 'sales' });
++
++        expect(state().tabs[blank]).toBeUndefined();
++        expect(state().activeTab).toBe(first);
++      });
++
++      it('picking the current target again only clears the pick and does not reload', async () => {
++        const id = seedErdTab();
++        const current = erdRequest();
++
++        await state().pickTarget(id, current);
++
++        expect(state().order).toEqual([id]);
++        expect(state().tabs[id]).toMatchObject({ pick: null, status: 'ready' });
++        expect(loadMock).not.toHaveBeenCalled();
++      });
++    });
++
++    it('keeps the position of the tab in the strip', async () => {
++      const a = seedErdTab({}, erdRequest({ schema: 'a' }));
++      const b = idOf(erdRequest({ schema: 'b' }));
++      const c = idOf(erdRequest({ schema: 'c' }));
++      const base = state().tabs[a];
++      useErdStore.setState({
++        tabs: {
++          [a]: base,
++          [b]: { ...base, request: erdRequest({ schema: 'b' }) },
++          [c]: { ...base, request: erdRequest({ schema: 'c' }) },
++        },
++        order: [a, b, c],
++        activeTab: b,
++      });
++
++      await state().pickTarget(b, target());
++
++      const next = idOf(target({ schema: 'public' }));
++      expect(state().order).toEqual([a, next, c]);
++      expect(state().activeTab).toBe(next);
++    });
++
++    it('shows the pending target in `pick` while the database opens', async () => {
++      const id = seedErdTab();
++      const pending = deferred<boolean>();
++      openMock.mockReturnValueOnce(pending.promise as never);
++
++      const run = state().pickTarget(id, target());
++
++      expect(state().tabs[id].pick).toEqual(target());
++      pending.resolve(true);
++      await run;
++    });
++  });
++});

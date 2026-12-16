@@ -67,6 +67,15 @@
 - 2026-11-23 [sql] Refresh tab Data còn thay đổi chưa commit thì hỏi `C000014` rồi bỏ thay đổi (không khoá nút); `refresh()` của `useTableRows` không đổi `resetKey` (bỏ thay đổi bằng `rollback()`) — người dùng chọn.
 - 2026-12-02 [sprint-20] Hoãn mọi phép đo hiệu năng (`sprints/sprint-20/measurements.md`: đo lại R1 sau #54/#55, R2, R3) — còn nhiều chức năng chưa làm xong; khi hoàn thiện các chức năng sẽ đo toàn bộ một lần. Sprint-20 chốt DONE một phần (R4, R5 xong).
 - 2026-12-02 [sprint-20] R5 (nhập/xuất `.sql`) và R4 (PostgreSQL thật, cây mọi database) làm trong sprint-20 độc lập với R1–R3; R6 (tách `s3b_db.dll` theo driver) bỏ — mỗi DLL một runtime tokio/heap/kho chứng chỉ nên tốn RAM hơn, `connId` trùng giữa DLL làm `s3b_cancel` dễ sai.
+- 2026-12-16 [quy trình] [sprint-21] Hết task trong plan thì sửa thêm thẳng trên `SP-NN/release`, không tách branch — người dùng chốt; việc commit/push vẫn cần người dùng cho phép tới khi `git-flow.md` được cập nhật.
+- 2026-12-16 [docs] [sprint-21] CHANGELOG nêu từng thay đổi người dùng thấy được; GitHub Release lấy nội dung từ mục của `CHANGELOG.md` — release notes cũ quá chung chung.
+- 2026-12-16 [frontend] [sprint-21] ERD: chọn khoá ngoại thì phóng vừa cả hai bảng (tối đa max(zoom, 1)), chọn bảng thì tối thiểu 30% — ưu tiên đọc được; cửa sổ ERD mở phóng to.
+- 2026-12-15 [frontend] [wails] [sprint-21] ERD là một cửa sổ riêng nhiều tab; ngắt kết nối thì giữ sơ đồ và khoá thao tác; đóng cửa sổ chính thì thoát app.
+- 2026-12-10 [frontend] [sprint-21] Ô ngày không đọc được (infinity, 0000-00-00, số unix) vẫn có nút chọn ngày, OK ghi đè giá trị chuẩn; Mongo dùng UTC — người dùng chọn khác đề xuất.
+- 2026-12-09 [rust] [sprint-21] Commit SQL: PostgreSQL CAST theo kiểu cột nhưng bỏ độ dài (tránh cắt chuỗi im lặng); SQL Server chuẩn hoá số nguyên, NULL dùng literal; huỷ Commit SQLite trả về ngay, không chờ busy_timeout.
+- 2026-12-08 [rust] [frontend] [sprint-21] MongoDB trả canonical EJSON, FE tự rút gọn khi hiển thị — giữ đúng kiểu BSON khi sửa và Commit.
+- 2026-12-08 [rust] [sprint-21] SQLite bật WAL khi mở, trừ read-only và đường dẫn UNC; không bật được thì im lặng giữ như cũ.
+- 2026-12-04 [frontend] [go] [sprint-21] Kết nối nhập tay luôn lưu thành profile, mật khẩu chỉ lưu khi tick Save password (mặc định bỏ tick); profile mạng chưa lưu mật khẩu thì hỏi qua modal Connect ở mọi nơi kết nối.
 
 ## Tóm tắt cũ
 

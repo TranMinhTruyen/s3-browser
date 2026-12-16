@@ -1,6 +1,6 @@
 # Plan sprint-21
 
-- Trạng thái: SẴN SÀNG (branch 1–9 và 3b; N13 R-refactor ở branch 3); R10 (branch 3: N15, F19–F22) SẴN SÀNG (người dùng duyệt 2026-12-09, Q36–Q42 đã trả lời); R11 (branch 4: F23–F25) SẴN SÀNG (người dùng duyệt 2026-12-10; Q61=A, Q62=B, Q63=A); branch 7 `sql_editor_hints`: SẴN SÀNG (người dùng duyệt 2026-12-14, Q77=C, Q78), bắt đầu sau khi PR #72 merge (đã merge #73); branch 8 `erd_view`: CHỜ DUYỆT bản viết lại 2026-12-15 (Q91)
+- Trạng thái: SẴN SÀNG (branch 1–9 và 3b; N13 R-refactor ở branch 3); R10 (branch 3: N15, F19–F22) SẴN SÀNG (người dùng duyệt 2026-12-09, Q36–Q42 đã trả lời); R11 (branch 4: F23–F25) SẴN SÀNG (người dùng duyệt 2026-12-10; Q61=A, Q62=B, Q63=A); branch 7 `sql_editor_hints`: SẴN SÀNG (người dùng duyệt 2026-12-14, Q77=C, Q78), bắt đầu sau khi PR #72 merge (đã merge #73); branch 8 `erd_view`: SẴN SÀNG (bản viết lại, người dùng duyệt 2026-12-15, Q91)
 - Cập nhật: 2026-12-14
 
 ## 0. Tóm tắt yêu cầu
@@ -161,7 +161,7 @@ Cột "Yêu cầu" ánh xạ sang branch ở mục 5: R3 → `known_issues_low`;
 | Q88 | R6: phạm vi giao diện đợt này | A: cửa sổ + sơ đồ + tạo FK<br>B: thêm danh sách object bên trái<br>C: đủ bố cục như Navicat<br>D: chuyển cả ERD sang sprint-22 | A | C (2026-12-15): panel trái danh sách, panel phải thuộc tính chỉ xem |
 | Q89 | R6: đóng cửa sổ chính khi ERD đang mở | A: đóng luôn ERD, thoát app<br>B: giữ ERD | A | A (2026-12-15) |
 | Q90 | R6: ngắt kết nối khi ERD đang mở | A: giữ sơ đồ, khoá thao tác<br>B: đóng tab ERD | A | A (2026-12-15): bật lại khi kết nối lại |
-| Q91 | Duyệt plan branch 8 `SP-21/erd_view` (viết lại 2026-12-15) | — | — | Chờ người dùng |
+| Q91 | Duyệt plan branch 8 `SP-21/erd_view` (viết lại 2026-12-15) | — | — | Duyệt (2026-12-15) |
 
 ## 3. Quyết định kỹ thuật
 
@@ -739,4 +739,4 @@ Với từng branch theo bảng mục 5: tách branch từ `origin/SP-21/release
 - 2026-12-14: áp Q77=C, Q78 (duyệt branch 7): `plan/sql_editor_hints.md` Quyết định kỹ thuật, F12 bước 3 (nhánh d method con trỏ, e hàm giá trị, f), case test F12, VF-SEH-09..10, giao `e2e-writer` sửa `frontend/e2e/sql.spec.ts:60`, checklist, tiêu chí, ghi chú `package.json` (biome 2.6.11, Mantine ^9.9.1). `plan.md`: trạng thái, §2, §5, §7 #45–#46, §8, §9. Không đổi mã task/RG, hợp đồng.
 - 2026-12-14: review vòng 1 branch 7 (log `logs/sql_editor_hints/011-code-reviewer.md`: P1, B1, B2, B3, C1, T1): `plan/sql_editor_hints.md` thêm "Sửa sau review vòng 1"; sửa C2, N9 bước 4 (chữ ký có `cancel`, đường lùi virtual table), N10 bước 1 (3 truy vấn không join), F11 bước 4 (nhánh lỗi `loadDbSchemas`), F12 bước 2 (mốc Redis 7.4), F12 bước 5 (ghi ref cả khi `loading`), case mới, checklist; thêm RG-N9-03, RG-F11-03, RG-F12-06. `plan.md` §5, §7 #45, #47 (Q1 không sửa), #48. Không đổi hợp đồng §4.1.3, §4.2.4, kịch bản verify.
 - 2026-12-14: số đo SQL Server của N10 vượt 2 s (log `logs/sql_editor_hints/014-rust-tester.md`): giữ mức chỉ ghi nhận, không thêm task. `plan/sql_editor_hints.md` N10 (Hiệu năng), checklist verifier; `plan.md` §7 #49.
-- 2026-12-15: viết lại branch 8 `SP-21/erd_view` theo yêu cầu người dùng (Q82–Q90): ERD ở cửa sổ riêng nhiều tab, bố cục Navicat, tạo khoá ngoại. `plan/erd_view.md` viết lại toàn bộ; bỏ phần tab ERD trong `sqlTabStore`, `SqlTabPage`, `SqlTabLabel`. `plan.md`: §0, §1.1, §1.2, §2, §3, §4.1.1, §4.1.7, §4.2.6, §4.2.7, §4.3, §4.4, §5, §7 #50–#54, §8. `plan/sql_mode_docs.md` sửa các chỗ nói về ERD. Chờ duyệt (Q91).
+- 2026-12-15: viết lại branch 8 `SP-21/erd_view` theo yêu cầu người dùng (Q82–Q90): ERD ở cửa sổ riêng nhiều tab, bố cục Navicat, tạo khoá ngoại. `plan/erd_view.md` viết lại toàn bộ; bỏ phần tab ERD trong `sqlTabStore`, `SqlTabPage`, `SqlTabLabel`. `plan.md`: §0, §1.1, §1.2, §2, §3, §4.1.1, §4.1.7, §4.2.6, §4.2.7, §4.3, §4.4, §5, §7 #50–#54, §8. `plan/sql_mode_docs.md` sửa các chỗ nói về ERD. Người dùng duyệt cùng ngày (Q91).

@@ -73,6 +73,23 @@ không có.
 - Phụ thuộc: không có.
 - Tiêu chí xong: 7 bản có mục 2.11 cùng cấu trúc, bảng method khớp `dispatch.rs`.
 
+### D5: CHANGELOG sprint-21, 7 ngôn ngữ (người dùng yêu cầu 2026-12-16)
+- Mục tiêu: trang GitHub Releases nêu rõ từng thay đổi. Workflow lấy mục của version trong `CHANGELOG.md` làm nội dung release (`.github/scripts/release-notes.sh`), thay cho `--generate-notes`.
+- File: `CHANGELOG.md` và 6 bản dịch (sửa).
+- Bước thực hiện:
+  1. Bản `en`: mục `## [Unreleased]` ngay trên `## [1.1.0-beta.20]`, theo Added/Changed/Fixed/Known issues, cùng văn phong mục beta.20. Nguồn: PR #65-#69, #71-#74 (`gh pr view <số>`) và code hiện tại. Chỉ ghi điều người dùng thấy được; bỏ #70, refactor, test, quy trình. Không ghi lỗi phát sinh rồi sửa ngay trong sprint-21.
+  2. Dịch 6 ngôn ngữ cùng số mục; nhãn UI lấy nguyên văn từ locale.
+- Không được làm: không đặt version (B6 hỏi người dùng rồi đổi tiêu đề), không sửa mục của bản cũ.
+- Phụ thuộc: không có. Tiêu chí xong: 7 bản cùng số gạch đầu dòng mỗi mục.
+
+### Điều chỉnh so với lúc lập plan (2026-12-16, ưu tiên hơn mô tả trong task)
+- ERD có thêm: ô chọn hồ sơ/database/schema đổi ngay tab đang mở, nút + thêm tab trống; bốn nút toolbar là icon (New Foreign Key chỉ còn icon + tooltip); zoom dưới 30% bảng chỉ còn khung và header, muốn chọn cột khoá ngoại phải phóng to. Chi tiết: `plan/erd_view.md` mục "Điều chỉnh sau khi code". Tài liệu và ảnh theo UI thật.
+- D1: `bun:sqlite` hay `node:sqlite` tuỳ lệnh chạy `shots` trong `docs/package.json`.
+- D4: phần Rust mô tả theo `rust/README.md` (thay `dispatch::call`, `runtime.rs`, `registry.rs` đã bỏ).
+- Branch này có thêm `.github/workflows/{pre-release,release}.yml`, `.github/scripts/release-notes.sh`, `docs/conventions/{release,frontend}.md` (session chính sửa, người dùng yêu cầu).
+- Người dùng yêu cầu (2026-12-16): chụp lại cả 39 ảnh S3 trong branch này; ảnh tài liệu dùng chung thiết lập Playwright với frontend (`frontend/e2e/pageOptions.ts`, 1920x1080; docs lên `playwright` 1.66.0).
+- D3, D4, D5 chạy song song (không chung file); PDF của D3 dựng sau khi có ảnh mới.
+
 ## Test
 
 ### Case mới

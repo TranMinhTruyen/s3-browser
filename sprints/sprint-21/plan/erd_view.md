@@ -166,6 +166,31 @@ N21 → rust-tester → B9 → B10 → sinh bindings → go-tester → F13 → F
 - UI 3 cỡ: icon `1rem`.
 - Tiêu chí xong: chuột phải schema `public` → "View ERD" mở cửa sổ; MongoDB, Redis không có mục.
 
+## Điều chỉnh sau khi code (2026-12-15, ưu tiên hơn mô tả trong task)
+
+Đã báo người dùng, người dùng cho làm tiếp.
+
+- Giao diện theo `.claude/skills/design/SKILL.md` qua `frontend/src/common/theme/design.css` (chỉ cửa sổ ERD nạp); quy ước ở `docs/conventions/frontend.md` mục "Thiết kế màn hình mới".
+- F26: header ERD cao `2.75rem`.
+- F14: nút Zoom in, Zoom out, Fit view ở thanh nổi góc dưới trái sơ đồ, không ở toolbar. Tên khoá ngoại chỉ hiện trên đường nối đang chọn. Khoảng cách lớp ELK `120`. Tên bảng trong schema hiện không kèm schema; bảng ngoài schema hiện `schema.table`.
+- F27: ô tìm là `FieldInput type="search"` lọc khi gõ, không phải `SearchInput`.
+- F28: nút Cancel là pill viền, không `color="red"`.
+- F15: mock `@wailsio/runtime` trong 10 file test cũ được sửa vì component import `@wails/events` (assert cũ giữ nguyên, trừ số lần gỡ listener ở `SqlWorkspaceFiles.test.tsx`: giờ có 3 listener).
+- Cỡ chữ cửa sổ ERD theo bậc design, đặt ở `design.css` (poll 2026-12-15).
+- F14: nền lưới hai cấp, ẩn chữ React Flow (người dùng yêu cầu 2026-12-15).
+- F14: khung bảng viền đậm (`--ds-muted`, 1.5px), header bảng nền xanh nhạt; bảng ngoài schema không tô header (người dùng yêu cầu 2026-12-16).
+- F14: 4 nút bên phải toolbar (Refresh, hai nút panel, New Foreign Key) là `ActionIcon` light như cửa sổ chính; New Foreign Key chỉ còn icon kèm tooltip, tô đặc khi đang chọn cột (người dùng yêu cầu 2026-12-16).
+- F14, hiệu năng sơ đồ trên 1000 bảng (người dùng báo 2026-12-16): zoom dưới 0.3 bảng chỉ vẽ khung (viền dày hơn) và header, vì chữ cột dưới 4px; mỗi bảng một cặp `Handle` ở góc trên thay cho mỗi cột một cặp, `ErdFkEdge` cộng độ lệch tới hàng cột (`toEdges(tables, fks, rootPx)`, bỏ `erdHandleId`); ô chữ của cột là `span` thường, một tooltip cho mỗi bảng; chọn ở danh sách thì sơ đồ trượt thẳng (`interpolate: 'linear'`). Đang chọn cột khoá ngoại mà zoom dưới 0.3 thì thông báo nhắc phóng to (`erd.fk.zoomIn`).
+- Thanh tiêu đề ERD tạm dùng màu nền và màu nút của cửa sổ chính (người dùng yêu cầu 2026-12-15).
+- Font mặc định cả app là `sf-pro`: SF Pro nếu máy có, không thì Inter đi kèm; người đã lưu thiết lập giữ font cũ (poll 2026-12-15).
+- **F29** (người dùng yêu cầu, 4 poll 2026-12-15, thêm vào PR #74): ô chọn hồ sơ, database, schema ở toolbar ERD và nút + thêm tab trống.
+  - Đổi ô nào thì tab đang mở chuyển ngay sang sơ đồ đó (giữ vị trí trong dải tab); sơ đồ đã mở ở tab khác thì chuyển tới tab đó, tab trống đang dùng để chọn tự đóng. Không mở được thì tab giữ sơ đồ cũ.
+  - Danh sách hồ sơ: chỉ hồ sơ đang kết nối ở cửa sổ chính, trừ MongoDB và Redis (`GetAllDbProfileOutput.ConnectedIds`, nạp lại ở mỗi `DbConnectionChanged`). Chọn hồ sơ thì dùng database đăng nhập đã ghi trong hồ sơ, không có thì chờ chọn database.
+  - Database chưa mở thì ERD tự gọi `OpenDatabase`. Ô schema chỉ có ở PostgreSQL và SQL Server, mặc định `public`/`dbo` (không có thì schema đầu tiên). SQLite chỉ có ô hồ sơ.
+  - ERD mở database thì cây ở cửa sổ chính cũng mở database đó, nếu cây của hồ sơ đã nạp (người dùng yêu cầu 2026-12-16).
+  - Các ô không có nút xoá (`Combobox clearable={false}`): tab luôn phải có đích.
+  - File: `ErdPickers.tsx` (mới), `erdStore.ts`, `ErdToolbar.tsx`, `ErdWorkspace.tsx`, `ErdTabs.tsx`, `useErdEvents.ts`, `Combobox.tsx` (`placeholder`, `clearable`), `dbObjectSource.ts` (`loadSchemas` `scope` tuỳ chọn), `submodule_conn_mng.go` (`connectedIds`), `submodule_profile_mng.go` (`getAll`), erd.json ×7.
+
 ## Test
 
 ### Case mới
@@ -177,6 +202,7 @@ N21 → rust-tester → B9 → B10 → sinh bindings → go-tester → F13 → F
 | F26 | react-tester | `erdStore`, `useErdEvents`, `ErdTabs`, `ErdApp`, `useSettingBroadcast` | mở trùng; abort; đóng tab đang nạp; `keepPositions`; ngắt theo hồ sơ/theo database; StrictMode không mất yêu cầu |
 | F14, F27 | react-tester | `ErdCanvas`, `ErdTableNode`, `ErdToolbar`, `ErdObjectList`, `ErdPropertyPanel` | mọi trạng thái; chọn; double click khi có/mất kết nối; lưu view; tìm; FK không khớp |
 | F28 | react-tester | `useFkPicker`, `ErdConnectLine`, `foreignKey`, `CreateForeignKeyModal` | hai click, Esc, ghost, mất kết nối giữa chừng; tên trùng/dài/CJK; xem trước cũ bị bỏ; lỗi giữ nội dung; huỷ; `notCreated` |
+| F29 | react-tester, go-tester | `ErdPickers`, `erdStore.pickTarget/addTab/load*`, `ErdTabs`, `ErdToolbar`, `ErdWorkspace`, `useErdEvents`, `Combobox`; Go `getAll`, `connectedIds` | đổi từng ô; tab trùng; tab trống; mở lỗi; chọn lại khi đang mở; đóng tab giữa chừng; hồ sơ mất kết nối; danh sách rỗng không null |
 | F15 | react-tester | `DbTreeRow`, `DbProfiles`, `MainLayout`, `SqlWorkspace` | menu theo provider; hai event |
 
 ### Test hồi quy
@@ -221,6 +247,8 @@ Server mode không mở cửa sổ thật: spec bấm "View ERD" ở trang chín
 | VF-ERD-08 | R6 | Ngắt kết nối ở trang chính → ERD còn sơ đồ, có thông báo, Refresh và New Foreign Key tắt; kết nối lại → bật | auto-ui | `db` |
 | VF-ERD-09 | R6 | Double click bảng → trang chính ở chế độ SQL, mở tab bảng đó | auto-ui | `db` |
 | VF-ERD-10 | R6 | Đổi theme, cỡ, ngôn ngữ ở trang chính → trang ERD đổi theo; 3 cỡ không cắt chữ | auto-ui | `db` |
+| VF-ERD-12 | R6 F29 | Nút + → tab trống; chọn hồ sơ, database → sơ đồ; chọn database đã mở ở tab khác → chuyển tới tab đó, tab trống đóng | auto-ui | `db` |
+| VF-ERD-13 | R6 F29 | Tab đang mở: đổi schema rồi đổi database → tab chuyển tại chỗ, số tab không đổi; MySQL không có ô schema; ngắt kết nối hồ sơ → hết trong danh sách | auto-ui | `db` |
 | VF-ERD-11 | R6 | App thật: mở, đưa lên trước, thu nhỏ rồi mở lại; đóng ERD thì app còn chạy; đóng cửa sổ chính thì thoát app; worker ELK chạy ở bản dev và bản build | manual (cửa sổ native) | không cần |
 
 ## Tiêu chí xong của branch
