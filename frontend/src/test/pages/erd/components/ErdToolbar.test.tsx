@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ErdToolbar from '@/pages/erd/components/ErdToolbar';
@@ -151,15 +151,26 @@ describe('ErdToolbar', () => {
       fireEvent.mouseEnter(fkButton().parentElement as HTMLElement);
 
       expect(await screen.findByText('SQLite cannot add a foreign key to an existing table.')).toBeInTheDocument();
+      // Tooltip khác tên, nhưng accessible name vẫn là "New Foreign Key".
+      expect(fkButton()).toBeDisabled();
     });
 
-    it('has no tooltip on other providers', async () => {
-      renderToolbar({ canCreateFk: false });
+    it('shows the "New Foreign Key" tooltip on hover on other providers', async () => {
+      renderToolbar();
 
       fireEvent.mouseEnter(fkButton().parentElement as HTMLElement);
-      await act(async () => {});
 
+      expect(await screen.findByRole('tooltip', { name: 'New Foreign Key' })).toBeInTheDocument();
       expect(screen.queryByText('SQLite cannot add a foreign key to an existing table.')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [true, 'filled'],
+      [false, 'light'],
+    ])('uses the %s active state as the %s variant', (active, variant) => {
+      renderToolbar({ active });
+
+      expect(fkButton()).toHaveAttribute('data-variant', variant);
     });
   });
 });
