@@ -21,7 +21,9 @@ S3Browser is a desktop application built with **Wails v3** (Go backend, React + 
 - Upload files and folders from a dialog or by drag and drop, with limits and a live progress window.
 - Download one or several objects with parallel ranged downloads, a progress window, cancel, and a persistent download history.
 - Delete objects and folders (with confirmation).
-- **SQL mode** (S3 / SQL switch in the title bar): open a SQLite database file, browse its tables, views, indexes and triggers in an object tree, run SQL in several tabs (editor with Find/Replace, cancel a running query), page through large results, and view the structure and data of a table. The database engine is a native Rust library for speed. Other databases (PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB, Redis) are in development.
+- **SQL mode** (S3 / SQL switch in the title bar): connect to SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB and Redis, and keep several connection profiles. For network databases, the SSL mode can be Disable, Allow, Prefer, Require, Verify CA or Verify full. Browse databases, tables, views, indexes and triggers (MongoDB collections) in an object tree, and view the structure and data of a table.
+- Run queries in several tabs (cancel a running query, page through large results). The editor formats SQL, has Find and replace, suggests tables, columns and keywords from the connected database, and accepts mongosh-style MongoDB commands and Redis commands. Open and save query files (`.sql`, `.js`, `.mongodb`, `.redis`, `.txt`), also by dropping them on the window.
+- Edit table data in the grid and apply it with Commit (or Rollback) for SQL databases and MongoDB; the read-only option keeps a SQLite file untouched. Open a schema diagram with View ERD in its own window (SQL databases only, not MongoDB or Redis) and create foreign keys from it with New Foreign Key (not for SQLite).
 - Settings dialog: theme (light / dark / follow system), font, interface size (small / medium / large), language and launch on Windows startup; saved in `settings.json` and loaded before the UI appears.
 - Interface in English, Vietnamese, Japanese, Simplified Chinese, Traditional Chinese, Russian and German.
 - Automatic updates from GitHub Releases (installed Windows build), with an optional beta channel.
@@ -34,6 +36,10 @@ S3Browser is a desktop application built with **Wails v3** (Go backend, React + 
 | Create a bucket with a permission | Bucket details |
 | --- | --- |
 | ![Create bucket](docs/user-guide/en/images/31-bucket-create.png) | ![Bucket details](docs/user-guide/en/images/30-bucket-detail.png) |
+
+| SQL workspace | ER diagram |
+| --- | --- |
+| ![SQL workspace](docs/user-guide/en/images/sql-workspace.png) | ![ER diagram](docs/user-guide/en/images/sql-erd.png) |
 
 ## System requirements
 

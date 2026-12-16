@@ -14,13 +14,14 @@ S3 Browser is a desktop application for browsing and managing buckets and object
 - upload files and folders (drag and drop or a dialog), with a live progress window;
 - download objects and review the download history;
 - delete objects and whole folders;
+- work with databases in **SQL mode**: PostgreSQL, MySQL, MariaDB, SQL Server, SQLite, MongoDB and Redis (see [SQL mode](#11-sql-mode));
 - keep the application up to date from GitHub Releases.
 
 The interface is available in English, Vietnamese, Japanese, Simplified Chinese, Traditional Chinese, Russian and German.
 
 ![Main window](images/01-main-window.png)
 
-The window has three areas: the **profile list** on the left, the **tabs** on the right (each tab shows the buckets and objects of one connection) and the **header** at the top with the **Settings** button and the download history button.
+The window has three areas: the **profile list** on the left, the **tabs** on the right (each tab shows the buckets and objects of one connection) and the **header** at the top with the **Mode** switch (**S3** or **SQL**, see [SQL mode](#11-sql-mode)), the **Settings** button and the download history button.
 
 > This is a beta version (0.0.1-beta.1). Please keep a copy of important data before deleting objects: a deletion cannot be undone.
 
@@ -57,7 +58,7 @@ Click the **Create connection profile** button (the second button above the prof
 
 Two buttons are available at the bottom:
 
-- **Test connection** checks the values without saving anything. Saved secrets are never shown again, so type them again for the test. A green message tells you the test succeeded; a red message explains the problem (see [Troubleshooting](#11-troubleshooting)).
+- **Test connection** checks the values without saving anything. Saved secrets are never shown again, so type them again for the test. A green message tells you the test succeeded; a red message explains the problem (see [Troubleshooting](#12-troubleshooting)).
 - **Create profile** saves the profile (when you open the window from an existing profile, the button reads **Update profile**).
 
 > Never share a screenshot that shows your secret key. The key fields in this guide contain placeholder values only.
@@ -344,6 +345,7 @@ Click the **Settings** button (gear icon) at the top right, left of the download
 
 - **Theme**: Light, Dark or Follow system.
 - **Font**: SF Pro (Inter), Nunito, System UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace or JetBrains Mono.
+- **Interface size**: a slider with Small, Medium or Large (default Medium); it scales the text and controls of the whole window.
 - **Language**: English, Tiếng Việt, 日本語, 简体中文, 繁體中文, Русский or Deutsch. The whole interface changes, including messages.
 - **Launch on Windows startup**: start S3Browser when you sign in to Windows. Only shown in the installed Windows version (not the portable one).
 - **Automatically check for and download updates** and **Receive beta (pre-release) versions**: see [Updates](#102-updates). These two switches take effect as soon as you change them, without **Apply** or **Save**; only **Save** keeps them after you restart the app.
@@ -353,7 +355,7 @@ Every change is previewed immediately. Then choose:
 - **Save**: keep the settings, also after restarting the app.
 - **Apply**: keep the settings until you close the app, including the two update switches; the dialog stays open. Launch on Windows startup is written to Windows at once by Apply, and Cancel does not undo it.
 - **Cancel**: undo the changes made since the last Apply or Save, including the two update switches. The dialog closes.
-- **Reset to default**: put the form back to the defaults (Light, SF Pro (Inter), English, **Launch on Windows startup** off). The two update switches are also reset at once, like a manual change: **Automatically check for and download updates** on and **Receive beta (pre-release) versions** off. Click **Save** to keep the defaults; **Cancel** undoes the reset.
+- **Reset to default**: put the form back to the defaults (Light, SF Pro (Inter), Medium, English, **Launch on Windows startup** off). The two update switches are also reset at once, like a manual change: **Automatically check for and download updates** on and **Receive beta (pre-release) versions** off. Click **Save** to keep the defaults; **Cancel** undoes the reset.
 
 If you close the window with **X**, the Esc key or a click outside it while some changes are neither saved nor applied, the warning **Unsaved settings** appears ("You have settings that are not saved or applied. What do you want to do?"): **Go back** keeps the window open with your changes, **Discard changes** undoes them and closes the window, and **Save** saves them (the window stays open if saving fails). Without changes, the window just closes.
 
@@ -378,7 +380,216 @@ When a new version is available, a notice at the top of the window offers **Down
 
 A real update cannot be shown in a screenshot: the images above show the notice with sample values.
 
-## 11. Troubleshooting
+## 11. SQL mode
+
+SQL mode connects to databases and lets you browse them, run queries, edit table data and see diagrams. It supports **PostgreSQL**, **MySQL**, **MariaDB**, **SQL Server**, **SQLite**, **MongoDB** and **Redis**. S3 mode is not affected.
+
+![SQL mode](images/sql-workspace.png)
+
+The window has the **profile list** with the object tree on the left, and the **tabs** on the right: each SQL tab has a toolbar, an editor and, below it, the result.
+
+### 11.1 Switch between S3 and SQL
+
+Use the **Mode** switch in the header, next to the application name: **S3** or **SQL**. The application always starts in S3 mode. When you switch, the other mode keeps its tabs, connections and unsaved text, so you can go back at any time.
+
+### 11.2 Create a database profile
+
+Click the **Create database profile** button (the second button above the profile list). The **Create database profile** window opens.
+
+![Create database profile](images/sql-profile-modal.png)
+
+Start with **Database type**; the other fields change with it. For every type, **Profile name** and **Profile color** work as in S3 mode.
+
+| Database type | Fields | Default port | When **Database** is empty | Username |
+| --- | --- | --- | --- | --- |
+| PostgreSQL | **Host**, **Port**, **Database**, **Username**, **Password (optional)**, **SSL mode** | 5432 | `postgres` | required |
+| MySQL | same as PostgreSQL | 3306 | `information_schema` | required |
+| MariaDB | same as PostgreSQL | 3306 | `information_schema` | required |
+| SQL Server | same as PostgreSQL | 1433 | `master` | required |
+| MongoDB | same as PostgreSQL | 27017 | `admin` | **Username (optional)** |
+| Redis | same as PostgreSQL | 6379 | `0` | **Username (optional)** |
+| SQLite | **Database file path** and **Open read-only** | none | none | none |
+
+- **Database** is the database the application signs in to and opens when you connect. For MongoDB the sign-in always uses the `admin` database; **Database** is the database that opens on connect. For Redis it is the database number, from 0 to 65535.
+- Changing the type changes the port to the default of the new type, unless you typed another port.
+- **Password (optional)**: a password you type is saved, encrypted, with the profile. Leave it empty to be asked each time you connect from the profile list. When you edit a profile that has a saved password, leave the field empty to keep it.
+- **SSL mode** (not for SQLite) is **Prefer** by default:
+
+| SSL mode | Meaning |
+| --- | --- |
+| Disable | No encryption. |
+| Allow | Tries without encryption first, then with encryption. |
+| Prefer | Tries with encryption first, then without. |
+| Require | Encrypted only; the certificate of the server is not checked. |
+| Verify CA | Encrypted, and the certificate must come from a trusted certificate authority (CA). |
+| Verify full | Like **Verify CA**, and the certificate must also match the host name. |
+
+- With **Verify CA** or **Verify full**, the field **CA certificate file** appears. Click the folder icon (**Choose file**) and pick your CA certificate. Leave it empty to use the Windows certificate store. MySQL, MariaDB, SQL Server and MongoDB also check the host name with **Verify CA**.
+- **SQLite**: click the folder icon to choose the database file, or type its path (for example `C:\data\shop.db`). Turn on **Open read-only** to reject every change, so the file stays untouched. You cannot change the file path, the read-only setting or the database type while the profile is connected.
+
+Click **Create profile**. To change a profile later, disconnect it, right-click it and choose **Edit** (the button is then **Update profile**; you are asked to confirm).
+
+**Connect without creating a profile first.** The first button above the list (**Connect**) opens the **Connect to database** window. It has the same fields, plus **Save password** and **Test connection**. **Test connection** tests the connection without saving anything. **Connect** connects and also adds the profile to the list; the password is saved only when **Save password** is ticked.
+
+### 11.3 Connect and browse
+
+- Double-click a profile, or right-click it and choose **Connect**. A network profile saved without a password opens the **Connect to database** window, so you can type the password; SQLite profiles never ask for one. A connected profile shows a green plug icon, a disconnected one a red icon.
+- Right-click menu of a profile: **Connect** or **Disconnect**, **Refresh** (reloads the object tree and the hints, connected profiles only), **Edit** (disconnected profiles only) and **Delete**. If some tables have edits that are not committed, you are asked before the profile is disconnected or deleted.
+- The arrow on the card of a connected profile shows or hides its object tree.
+- The three buttons above the list are **Connect**, **Create database profile** and **Refresh database profile list** (the button next to them, **Import database profile**, is not available yet).
+
+The object tree depends on the database:
+
+| Database | Tree |
+| --- | --- |
+| PostgreSQL, SQL Server | databases, then schemas, each with **Tables**, **Views**, **Indexes** and **Triggers** |
+| MySQL, MariaDB | databases, each with **Tables**, **Views**, **Indexes** and **Triggers** |
+| SQLite | the schema `main` with **Tables**, **Views**, **Indexes** and **Triggers** |
+| MongoDB | databases, each with **Collections** and **Views** |
+| Redis | the numbered databases `db0`, `db1`... (as many as the server reports) |
+
+For databases with several databases, the tree lists every database of the server. The sign-in database opens by itself; the others are grey. Double-click a grey database, or right-click it and choose **Open database**, to load its objects. Right-click an open database and choose **Close database** to close it (you are asked first if its tables have edits that are not committed). Double-click a table or a collection to open its data (see [Table data](#118-table-data)). Redis keys cannot be browsed.
+
+### 11.4 Write and run queries
+
+Click **+** (**Add tab**) to open a SQL tab; keep at most 100 tabs open, because with more the tabs are not saved for the next start. Drag a tab to reorder it. The tabs and their text are restored the next time you start the application.
+
+![SQL editor](images/sql-editor.png)
+
+The toolbar of a tab has, from the left: **Open SQL file (Ctrl+O)**, **Save (Ctrl+S)** and **More save options**; the profile picker; for network databases the database picker (the database the tab works on; Redis shows `db0`, `db1`...); **Connect**; **Run SQL**; and, on the right, the encoding of the file (see [Query files](#117-query-files)).
+
+1. Choose a profile in the first picker. If you click a node of the tree before, the tab takes the database of that node. Choose the database in the second picker if it is not the right one; it is opened in the tree too.
+2. Type the query in the editor.
+3. Press **Ctrl+E** to run the selected text; without a selection the whole text runs. The **Run SQL** button always runs the whole text, even if a part is selected. If the profile is not connected, it is connected first, but you are not asked for a password there: connect a profile saved without a password from the profile list first. **Cancel execution** (the square button) stops a running query; a call that lasts more than 5 minutes is stopped with a time-out message.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+E | Run the selection, or the whole text |
+| Ctrl+Q | Format the selection, or the whole text (SQL databases only) |
+| Ctrl+F | Find and replace |
+| Ctrl+O, Ctrl+S, Ctrl+Shift+S | Open, save, save as |
+| Tab or Enter | Accept the highlighted hint |
+| Esc | Close the hint list |
+
+- **Several statements.** Statements run one after another and stop at the first error. PostgreSQL, MySQL, MariaDB and SQLite statements end with `;` (MySQL and MariaDB understand `DELIMITER`). SQL Server batches are separated by a line that contains only `GO`. A statement that changes data takes effect at once: the query tab has no Commit button.
+- **Result.** Each statement that returns rows has its own **Result 1**, **Result 2**... tab, and the **Messages** tab lists every statement with the rows returned or affected, the time or the error. The first 10,000 rows are loaded; more rows load as you scroll, and **Fetch all data** loads all of them. **Fit columns to data** adjusts the column widths. Right-click a selection to **Copy** it or **Copy with column names**.
+- **Hints.** While you type, a list proposes names taken from the database of the tab: schemas and tables, and after `o.` in `from orders o` the columns of `orders` with their types. For MongoDB it proposes collections, methods and value helpers; for Redis it proposes the commands with their syntax. The hints are reloaded after a statement that changes the structure of the database.
+- **Format** (**Ctrl+Q**) uses the dialect of the database; it does nothing for MongoDB and Redis. If the text cannot be formatted, a message tells you why.
+- **Find and replace.** **Ctrl+F** opens the panel at the top right of the editor; a selected single line becomes the text to find. Press **Enter** in **Find** to go to the next match; the counter shows the match number and the total. Options: **Match case**, **Match whole word**, **Use regular expression**. Buttons: **Find**, **Replace**, **Replace all**. Press **Esc** to close the panel.
+
+### 11.5 MongoDB commands
+
+In a tab of a MongoDB profile you write commands, not SQL. A command is a JSON document or a call in the style of the MongoDB shell (mongosh); both work in the same tab. Several commands can follow each other, separated by spaces, new lines or `;`; they run in order. A syntax error reports its line and column; the commands before it still run. Anything else than a JSON document or a call that starts with `db.` (for example `use` or `show dbs`) is refused.
+
+```
+db.orders.find({ status: "paid" }).sort({ total: -1 }).limit(10)
+{"find": "orders", "filter": {"status": "paid"}, "limit": 10}
+```
+
+Calls can use unquoted keys, single or double quotes, trailing commas, `//` and `/* */` comments, regular expressions such as `/^a/i` and `new` before a helper. These calls are supported:
+
+| Call | Arguments |
+| --- | --- |
+| `db.<collection>.find(filter?, projection?)` | followed by `.sort(doc)`, `.limit(n)`, `.skip(n)`, `.batchSize(n)` and `.projection(doc)`, each at most once |
+| `findOne` | `filter?`, `projection?` |
+| `aggregate` | `pipeline`, `options?` |
+| `countDocuments` | `filter?` |
+| `estimatedDocumentCount` | none |
+| `distinct` | `field`, `filter?` |
+| `insertOne` | `document` |
+| `insertMany` | `documents` (an array) |
+| `updateOne`, `updateMany` | `filter`, `update`, `options?` (`upsert`, `arrayFilters`, `collation`, `hint`); `update` must use operators such as `$set` (or be a pipeline) |
+| `replaceOne` | `filter`, `replacement` (no operators), `options?` |
+| `deleteOne`, `deleteMany` | `filter` |
+| `drop` | none |
+| `db.getCollection("name")` | replaces `db.name`; useful for unusual names |
+| `db.runCommand(command)` | a command document |
+| `db.getCollectionNames()` | none |
+| `db.createCollection(name, options?)` | |
+| `db.dropDatabase()` | none |
+
+Value helpers: `ObjectId(hex?)`, `ISODate(text?)` or `Date(text?)` (RFC 3339 text or `YYYY-MM-DD`), `NumberLong(n)`, `NumberInt(n)`, `NumberDecimal("n")`, `Double(n)` and `UUID("...")`. Other methods are refused with a message that lists the supported ones.
+
+- **Numbers.** In a call, an integer that fits in 32 bits is saved as Int32, as in mongosh; any other number is a Double. Write `NumberLong(...)` for a 64-bit integer (quote it beyond 9007199254740991). In a JSON command, a plain integer is Int32 when it fits in 32 bits, otherwise Int64, and a number with a decimal point is a Double.
+- **JSON commands** use Extended JSON for special values, for example `{"$oid": "..."}`, `{"$date": "..."}` or `{"$numberLong": "5"}`. Add `"$db": "name"` to a command to run it on another database than the one of the tab.
+- **Result.** Documents are shown as **Grid**, **Tree** or **JSON** (the **View** switch at the bottom right); in the results of a query they are read-only. A write command shows the number of documents it affected.
+
+### 11.6 Redis commands
+
+In a tab of a Redis profile, write one command per line, as in `redis-cli`: `GET key`, `HGETALL user:1`, `SET greeting "hello world"`. Words are separated by spaces; use `"..."` or `'...'` around values that contain spaces. In double quotes `\n`, `\t`, `\"`, `\\` and `\xHH` are understood.
+
+- The tab runs on the database chosen in the database picker (`db0`, `db1`...). `SELECT n` in the editor changes it for the following commands.
+- A reply is shown as a table, one result per command; the **Messages** tab shows the errors. Commands run in order and stop at the first error.
+- The commands that never end are refused: `SUBSCRIBE`, `PSUBSCRIBE`, `SSUBSCRIBE`, `MONITOR`, `SYNC`, `PSYNC` and `CLIENT REPLY OFF` or `SKIP`.
+- The hints list the commands of the server (Redis 7 or newer; otherwise a built-in list) with their syntax.
+- Redis has no table data tab and no **Commit**: keys cannot be browsed or edited in a table.
+
+### 11.7 Query files
+
+A tab can be linked to a file, so you can keep your queries on disk.
+
+- **Open**: **Ctrl+O** or the folder button opens a Windows dialog where you can select several files; each one opens in its own tab, and a file that is already open is just selected. The filters are **All query files**, **SQL files**, **MongoDB files** and **Redis files**. A file must be 10 MB or smaller.
+- **Drag and drop**: drop files from your file manager on the SQL window. Other files than the query files are skipped, with a message.
+- **Save**: **Ctrl+S** or the disk button saves the file of the tab. A new text asks for a name first. **Save as** (**Ctrl+Shift+S**) is in the menu next to the disk button (**More save options**).
+- **Extensions**: SQL profiles use `.sql`; MongoDB uses `.js` and `.mongodb`; Redis uses `.redis` and `.txt`. The drop and the Open dialog accept all five. **Save as** proposes `query.sql`, `query.js` or `query.redis` for the type of the profile of the tab, and adds that extension when you type a name without one.
+- A tab linked to a file shows the file name (point at it for the full path), and a dot after the name means unsaved changes. When you close such a tab, a window asks you to **Save** or **Don't save**.
+- If another program changed the file after you opened it, **Save** asks you to **Overwrite** it or **Save as**. If the file was deleted or moved, you can **Save to same path** or **Save as**. When you start the application again, a message lists the files that no longer exist; their tabs keep the last text.
+
+**Encoding.** The application detects the encoding of a file when it opens it; the button on the right of the toolbar shows it (for example `UTF-8`, or `UTF-8 with BOM`). If the text looks wrong, click the button and choose **Reopen with encoding** (UTF-8, UTF-16LE, UTF-16BE, Shift_JIS, EUC-JP, GBK, Big5, windows-1252 or windows-1258); you are asked before unsaved changes are discarded. **Save with encoding** saves the text in the encoding you choose. If a character cannot be saved in that encoding, a message offers to save a new file in UTF-8. Line endings and the BOM of an existing file are kept; a new file uses Windows line endings.
+
+### 11.8 Table data
+
+Double-click a table or a collection in the object tree. A tab opens with these sub-tabs: **Data**, **Column**, **Index**, **Constraint**, **FK** and **Source** (a MongoDB collection has only **Data**). Only the **Data** tab can be edited.
+
+![Table data](images/sql-table-data.png)
+
+The toolbar of the **Data** tab has **Refresh**, **Add row**, **Delete row**, **Commit**, **Rollback** and **Fit columns to data**, then the counters **Changed rows** and **Loaded rows**, and **Fetch all data**. The first 10,000 rows load at once; more load as you scroll.
+
+1. **Edit a cell**: double-click it, press **F2**, or just start typing. **Enter** keeps the value, **Esc** cancels, **Tab** keeps it and moves to the next cell. **Delete** empties the selected cells; **Ctrl+0** (or **Set NULL** in the right-click menu) sets them to NULL. Date and time columns show a button (**Choose date or time**) while you edit the cell; it opens a calendar and a clock.
+2. **Add a row**: click **Add row**; a new row appears at the top. Fill it in the same way.
+3. **Delete rows**: click the numbers at the start of the rows to select them, then click **Delete row** (or choose it in the right-click menu). The rows are marked, not removed yet; for marked rows the button becomes **Restore row**. A new row that was not committed is simply removed.
+4. Edited cells, new rows and rows to delete are highlighted, and **Changed rows** counts them. Nothing is written yet.
+5. Click **Commit** to write the changes, or **Rollback** to discard them all. After a **Commit** a message says **Committed N change(s).** and the grid is reloaded. If rows will be deleted, you are asked to confirm first.
+
+How **Commit** works:
+
+| Database | Behaviour |
+| --- | --- |
+| SQLite, PostgreSQL, MySQL, MariaDB, SQL Server | One transaction per table: deletes, then updates, then inserts. If one change fails, nothing is written, your changes stay in the grid and the message names the row. |
+| MongoDB replica set or sharded cluster | Same as above, in one transaction. |
+| MongoDB standalone server | A standalone server cannot roll back: the changes run one by one and stop at the first error. The earlier changes are already saved; a warning says how many, and the data is reloaded. The failed change and the ones after it are discarded, so you must enter them again. |
+| Redis | Not available: there is no table data. |
+
+- A row is found by its primary key; a table without a primary key matches the row by all its values, and the change fails unless exactly one row matches. A MongoDB document is found by `_id`.
+- **Commit** is disabled while rows are still loading, and for a SQLite profile opened read-only (point at it: "The profile is read-only.").
+- **Refresh** reloads the first rows; if there are uncommitted changes you are asked to discard them. Closing the tab, disconnecting a profile or closing its database asks the same.
+- In MongoDB the documents show as **Grid**, **Tree** or **JSON** (the **View** switch); in **Tree** you can also **Add field** and **Delete field**.
+
+### 11.9 ERD
+
+An entity-relationship diagram (ERD) shows the tables of a schema and their foreign keys. It is available for PostgreSQL, MySQL, MariaDB, SQL Server and SQLite, not for MongoDB or Redis.
+
+Right-click a schema in the object tree (for SQLite, `main`) and choose **View ERD**. For MySQL and MariaDB, right-click an open database. The diagram opens in its own window, so you can keep it next to the main window.
+
+![ERD window](images/sql-erd.png)
+
+- **Tabs.** Each diagram is a tab named **ERD** and the schema; point at it to see the profile and the database. Click **+** (**Add tab**) for an empty tab (**New diagram**), then choose a profile, a database and, for PostgreSQL and SQL Server, a schema. The pickers of the toolbar switch the open tab to another diagram. Only profiles that are connected in the main window are listed (MongoDB and Redis are not). A database that is not open yet is opened for you.
+- **Diagram.** Drag the background to move, scroll to zoom, drag a table to place it. The buttons at the bottom left are **Zoom out**, **Zoom in** and **Fit view**. A small map at the bottom right shows the whole diagram. Below 30% zoom a table shows only its frame and header; zoom in to read the columns.
+- **Two panels.** The left panel (**Object list**) has the search box **Search tables and foreign keys** and lists the **Tables** and **Foreign keys**; click one to select it and move the diagram to it. The right panel (**Properties**) shows the schema, the columns, the types and the keys of the selected table, or the columns, the referenced table and columns, **ON DELETE** and **ON UPDATE** of a foreign key. Use the toolbar buttons **Object list** and **Properties** to hide or show them.
+- **Refresh** reads the schema again and keeps the position of the tables.
+- Double-click a table to open its data in the main window.
+- **Connection lost.** If the connection is closed in the main window, the diagram stays visible with the message "The connection is closed. Open this database again in the main window to refresh or edit." **Refresh**, **New Foreign Key** and the double-click are unavailable until you connect again.
+
+**Create a foreign key.**
+
+1. Click the **New Foreign Key** button (the last button of the toolbar). It is unavailable for SQLite, which cannot add a foreign key to an existing table.
+2. Click the column that will hold the foreign key, then the column it references. A line follows the pointer. Columns can only be picked at 30% zoom or more; below that a notice asks you to zoom in. **Esc** cancels the first click, and a second **Esc** leaves the mode.
+3. In the window **New Foreign Key**, check **Constraint name** (proposed as `fk_<table>_<column>`), choose **ON DELETE** and **ON UPDATE** (**NO ACTION** by default) and read the **SQL preview**.
+4. Click **Create**. The diagram reloads and shows the new foreign key. If the database accepts the command but does not create the key (for example a table engine without foreign keys), a warning tells you.
+
+It works for PostgreSQL, MySQL, MariaDB and SQL Server, with one column pointing to one column. The two columns must have compatible types; otherwise the database refuses and the message appears in the window.
+
+## 12. Troubleshooting
 
 Messages appear at the top of the window. These are the ones you may meet most often.
 

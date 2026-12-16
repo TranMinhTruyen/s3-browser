@@ -16,13 +16,14 @@ S3 Browser ist eine Desktop-Anwendung zum Durchsuchen und Verwalten von Buckets 
 - Dateien und Ordner hochladen (per Drag-and-drop oder über einen Dialog) und den Fortschritt in einem Live-Fenster verfolgen;
 - Objekte herunterladen und den Download-Verlauf einsehen;
 - Objekte und ganze Ordner löschen;
+- im **SQL-Modus** mit Datenbanken arbeiten: PostgreSQL, MySQL, MariaDB, SQL Server, SQLite, MongoDB und Redis (siehe [SQL-Modus](#11-sql-modus));
 - die Anwendung über GitHub Releases aktuell halten.
 
 Die Oberfläche ist auf Englisch, Vietnamesisch, Japanisch, Vereinfachtem Chinesisch, Traditionellem Chinesisch, Russisch und Deutsch verfügbar.
 
 ![Hauptfenster](images/01-main-window.png)
 
-Das Fenster hat drei Bereiche: die **Profilliste** links, die **Tabs** rechts (jeder Tab zeigt die Buckets und Objekte einer Verbindung) und die **Kopfzeile** oben mit der Schaltfläche **Einstellungen** und der Schaltfläche für den Download-Verlauf.
+Das Fenster hat drei Bereiche: die **Profilliste** links, die **Tabs** rechts (jeder Tab zeigt die Buckets und Objekte einer Verbindung) und die **Kopfzeile** oben mit dem Schalter **Modus** (**S3** oder **SQL**, siehe [SQL-Modus](#11-sql-modus)), der Schaltfläche **Einstellungen** und der Schaltfläche für den Download-Verlauf.
 
 > Dies ist eine Beta-Version (0.0.1-beta.1). Bitte sichern Sie wichtige Daten, bevor Sie Objekte löschen: Ein Löschen kann nicht rückgängig gemacht werden.
 
@@ -59,7 +60,7 @@ Klicken Sie auf die Schaltfläche **Verbindungsprofil erstellen** (die zweite Sc
 
 Unten stehen zwei Schaltflächen zur Verfügung:
 
-- **Verbindung testen** prüft die Werte, ohne etwas zu speichern. Gespeicherte Geheimnisse werden nie wieder angezeigt, geben Sie sie daher für den Test erneut ein. Eine grüne Meldung zeigt, dass der Test erfolgreich war; eine rote Meldung erklärt das Problem (siehe [Fehlerbehebung](#11-fehlerbehebung)).
+- **Verbindung testen** prüft die Werte, ohne etwas zu speichern. Gespeicherte Geheimnisse werden nie wieder angezeigt, geben Sie sie daher für den Test erneut ein. Eine grüne Meldung zeigt, dass der Test erfolgreich war; eine rote Meldung erklärt das Problem (siehe [Fehlerbehebung](#12-fehlerbehebung)).
 - **Profil erstellen** speichert das Profil (wenn Sie das Fenster von einem vorhandenen Profil aus öffnen, heißt die Schaltfläche **Profil aktualisieren**).
 
 > Teilen Sie niemals einen Screenshot, auf dem Ihr geheimer Schlüssel zu sehen ist. Die Schlüsselfelder in diesem Handbuch enthalten nur Platzhalterwerte.
@@ -346,6 +347,7 @@ Klicken Sie oben rechts, links von der Schaltfläche für den Download-Verlauf, 
 
 - **Design**: Hell, Dunkel oder Systemvorgabe.
 - **Schriftart**: SF Pro (Inter), Nunito, System-UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace oder JetBrains Mono.
+- **Oberflächengröße**: ein Schieberegler mit Klein, Mittel oder Groß (Standard: Mittel); er skaliert Text und Bedienelemente des gesamten Fensters.
 - **Sprache**: English, Tiếng Việt, 日本語, 简体中文, 繁體中文, Русский oder Deutsch. Die gesamte Oberfläche ändert sich, einschließlich der Meldungen.
 - **Beim Windows-Start starten**: startet S3Browser, wenn Sie sich bei Windows anmelden. Wird nur in der installierten Windows-Version angezeigt (nicht in der portablen).
 - **Updates automatisch suchen und herunterladen** und **Beta-Versionen (Vorabversionen) erhalten**: siehe [Updates](#102-updates). Diese beiden Schalter wirken sofort beim Umschalten, ohne **Übernehmen** oder **Speichern**; nur mit **Speichern** bleiben sie nach einem Neustart der App erhalten.
@@ -355,7 +357,7 @@ Jede Änderung wird sofort als Vorschau angezeigt. Wählen Sie dann:
 - **Speichern**: behält die Einstellungen, auch nach einem Neustart der App.
 - **Übernehmen**: behält die Einstellungen, bis Sie die App schließen, einschließlich der beiden Update-Schalter; der Dialog bleibt geöffnet. „Beim Windows-Start starten“ wird durch Übernehmen sofort in Windows geschrieben; Abbrechen macht das nicht rückgängig.
 - **Abbrechen**: macht die Änderungen seit dem letzten Übernehmen oder Speichern rückgängig, einschließlich der beiden Update-Schalter. Der Dialog wird geschlossen.
-- **Zurücksetzen**: setzt das Formular auf die Standardwerte zurück (Hell, SF Pro (Inter), English, **Beim Windows-Start starten** aus). Die beiden Update-Schalter werden ebenfalls sofort zurückgesetzt, wie bei manuellem Umschalten: **Updates automatisch suchen und herunterladen** an und **Beta-Versionen (Vorabversionen) erhalten** aus. Klicken Sie auf **Speichern**, um die Standardwerte zu behalten; **Abbrechen** macht das Zurücksetzen rückgängig.
+- **Zurücksetzen**: setzt das Formular auf die Standardwerte zurück (Hell, SF Pro (Inter), Mittel, English, **Beim Windows-Start starten** aus). Die beiden Update-Schalter werden ebenfalls sofort zurückgesetzt, wie bei manuellem Umschalten: **Updates automatisch suchen und herunterladen** an und **Beta-Versionen (Vorabversionen) erhalten** aus. Klicken Sie auf **Speichern**, um die Standardwerte zu behalten; **Abbrechen** macht das Zurücksetzen rückgängig.
 
 Wenn Sie das Fenster mit **X**, der Esc-Taste oder einem Klick außerhalb schließen, während es Änderungen gibt, die weder gespeichert noch übernommen wurden, erscheint die Warnung **Nicht gespeicherte Einstellungen** („Es gibt Einstellungen, die weder gespeichert noch angewendet wurden. Was möchten Sie tun?“): **Zurück** lässt das Fenster mit Ihren Änderungen geöffnet, **Änderungen verwerfen** macht sie rückgängig und schließt das Fenster, **Speichern** speichert sie (schlägt das Speichern fehl, bleibt das Fenster geöffnet). Ohne Änderungen wird das Fenster einfach geschlossen.
 
@@ -380,7 +382,216 @@ Wenn eine neue Version verfügbar ist, bietet ein Hinweis oben im Fenster **Heru
 
 Ein echtes Update kann nicht in einem Screenshot gezeigt werden: Die Bilder oben zeigen den Hinweis mit Beispielwerten.
 
-## 11. Fehlerbehebung
+## 11. SQL-Modus
+
+Der SQL-Modus verbindet sich mit Datenbanken und lässt Sie diese durchsuchen, Abfragen ausführen, Tabellendaten bearbeiten und Diagramme ansehen. Unterstützt werden **PostgreSQL**, **MySQL**, **MariaDB**, **SQL Server**, **SQLite**, **MongoDB** und **Redis**. Der S3-Modus bleibt unverändert.
+
+![SQL-Modus](images/sql-workspace.png)
+
+Das Fenster zeigt links die **Profilliste** mit dem Objektbaum und rechts die **Tabs**: Jeder SQL-Tab hat eine Symbolleiste, einen Editor und darunter das Ergebnis.
+
+### 11.1 Zwischen S3 und SQL wechseln
+
+Verwenden Sie den Schalter **Modus** in der Kopfzeile neben dem Namen der Anwendung: **S3** oder **SQL**. Die Anwendung startet immer im S3-Modus. Wenn Sie wechseln, behält der andere Modus seine Tabs, Verbindungen und nicht gespeicherten Texte, sodass Sie jederzeit zurückkehren können.
+
+### 11.2 Datenbankprofil erstellen
+
+Klicken Sie auf die Schaltfläche **Datenbankprofil erstellen** (die zweite Schaltfläche über der Profilliste). Das Fenster **Datenbankprofil erstellen** öffnet sich.
+
+![Datenbankprofil erstellen](images/sql-profile-modal.png)
+
+Beginnen Sie mit **Datenbanktyp**; die übrigen Felder richten sich danach. Bei jedem Typ funktionieren **Profilname** und **Profilfarbe** wie im S3-Modus.
+
+| Datenbanktyp | Felder | Standardport | Wenn **Datenbank** leer ist | Benutzername |
+| --- | --- | --- | --- | --- |
+| PostgreSQL | **Host**, **Port**, **Datenbank**, **Benutzername**, **Passwort (optional)**, **SSL-Modus** | 5432 | `postgres` | erforderlich |
+| MySQL | wie PostgreSQL | 3306 | `information_schema` | erforderlich |
+| MariaDB | wie PostgreSQL | 3306 | `information_schema` | erforderlich |
+| SQL Server | wie PostgreSQL | 1433 | `master` | erforderlich |
+| MongoDB | wie PostgreSQL | 27017 | `admin` | **Benutzername (optional)** |
+| Redis | wie PostgreSQL | 6379 | `0` | **Benutzername (optional)** |
+| SQLite | **Pfad der Datenbankdatei** und **Schreibgeschützt öffnen** | keiner | keine | keiner |
+
+- **Datenbank** ist die Datenbank, bei der sich die Anwendung anmeldet und die sie beim Verbinden öffnet. Bei MongoDB erfolgt die Anmeldung immer über die Datenbank `admin`; **Datenbank** ist die Datenbank, die beim Verbinden geöffnet wird. Bei Redis ist es die Datenbanknummer von 0 bis 65535.
+- Wenn Sie den Typ ändern, wechselt der Port auf den Standardport des neuen Typs, es sei denn, Sie haben einen anderen Port eingegeben.
+- **Passwort (optional)**: Ein eingegebenes Passwort wird verschlüsselt mit dem Profil gespeichert. Lassen Sie das Feld leer, um bei jedem Verbinden aus der Profilliste danach gefragt zu werden. Wenn Sie ein Profil mit gespeichertem Passwort bearbeiten, lassen Sie das Feld leer, um es beizubehalten.
+- **SSL-Modus** (nicht bei SQLite) ist standardmäßig **Bevorzugen**:
+
+| SSL-Modus | Bedeutung |
+| --- | --- |
+| Deaktivieren | Keine Verschlüsselung. |
+| Erlauben | Versucht zuerst ohne Verschlüsselung, dann mit Verschlüsselung. |
+| Bevorzugen | Versucht zuerst mit Verschlüsselung, dann ohne. |
+| Erforderlich | Nur verschlüsselt; das Zertifikat des Servers wird nicht geprüft. |
+| CA prüfen | Verschlüsselt, und das Zertifikat muss von einer vertrauenswürdigen Zertifizierungsstelle (CA) stammen. |
+| Vollständig prüfen | Wie **CA prüfen**, und das Zertifikat muss zusätzlich zum Hostnamen passen. |
+
+- Bei **CA prüfen** oder **Vollständig prüfen** erscheint das Feld **CA-Zertifikatsdatei**. Klicken Sie auf das Ordnersymbol (**Datei auswählen**) und wählen Sie Ihr CA-Zertifikat. Lassen Sie es leer, um den Windows-Zertifikatspeicher zu verwenden. MySQL, MariaDB, SQL Server und MongoDB prüfen bei **CA prüfen** auch den Hostnamen.
+- **SQLite**: Klicken Sie auf das Ordnersymbol, um die Datenbankdatei auszuwählen, oder geben Sie ihren Pfad ein (zum Beispiel `C:\data\shop.db`). Aktivieren Sie **Schreibgeschützt öffnen**, um jede Änderung abzulehnen, sodass die Datei unberührt bleibt. Solange das Profil verbunden ist, können Sie Dateipfad, Schreibschutz und Datenbanktyp nicht ändern.
+
+Klicken Sie auf **Profil erstellen**. Um ein Profil später zu ändern, trennen Sie die Verbindung, klicken mit der rechten Maustaste darauf und wählen **Bearbeiten** (die Schaltfläche heißt dann **Profil aktualisieren**; Sie müssen bestätigen).
+
+**Verbinden, ohne zuerst ein Profil zu erstellen.** Die erste Schaltfläche über der Liste (**Verbinden**) öffnet das Fenster **Mit Datenbank verbinden**. Es hat dieselben Felder sowie **Passwort speichern** und **Verbindung testen**. **Verbindung testen** prüft die Verbindung, ohne etwas zu speichern. **Verbinden** verbindet und fügt das Profil außerdem der Liste hinzu; das Passwort wird nur gespeichert, wenn **Passwort speichern** angehakt ist.
+
+### 11.3 Verbinden und durchsuchen
+
+- Doppelklicken Sie auf ein Profil oder klicken Sie mit der rechten Maustaste darauf und wählen Sie **Verbinden**. Ein Netzwerkprofil, das ohne Passwort gespeichert wurde, öffnet das Fenster **Mit Datenbank verbinden**, damit Sie das Passwort eingeben können; SQLite-Profile fragen nie danach. Ein verbundenes Profil zeigt ein grünes Steckersymbol, ein getrenntes ein rotes.
+- Kontextmenü eines Profils: **Verbinden** oder **Trennen**, **Neu laden** (lädt den Objektbaum und die Vorschläge neu, nur bei verbundenen Profilen), **Bearbeiten** (nur bei getrennten Profilen) und **Löschen**. Wenn manche Tabellen nicht übernommene Änderungen haben, werden Sie gefragt, bevor das Profil getrennt oder gelöscht wird.
+- Der Pfeil auf der Karte eines verbundenen Profils blendet seinen Objektbaum ein oder aus.
+- Die drei Schaltflächen über der Liste sind **Verbinden**, **Datenbankprofil erstellen** und **Liste der Datenbankprofile neu laden** (die Schaltfläche daneben, **Datenbankprofil importieren**, ist noch nicht verfügbar).
+
+Der Objektbaum hängt von der Datenbank ab:
+
+| Datenbank | Baum |
+| --- | --- |
+| PostgreSQL, SQL Server | Datenbanken, dann Schemas, jeweils mit **Tabellen**, **Ansichten**, **Indizes** und **Trigger** |
+| MySQL, MariaDB | Datenbanken, jeweils mit **Tabellen**, **Ansichten**, **Indizes** und **Trigger** |
+| SQLite | das Schema `main` mit **Tabellen**, **Ansichten**, **Indizes** und **Trigger** |
+| MongoDB | Datenbanken, jeweils mit **Sammlungen** und **Ansichten** |
+| Redis | die nummerierten Datenbanken `db0`, `db1`... (so viele, wie der Server meldet) |
+
+Bei Servern mit mehreren Datenbanken listet der Baum jede Datenbank des Servers auf. Die Datenbank der Anmeldung öffnet sich von selbst; die anderen sind grau. Doppelklicken Sie auf eine graue Datenbank oder klicken Sie mit der rechten Maustaste darauf und wählen Sie **Datenbank öffnen**, um ihre Objekte zu laden. Klicken Sie mit der rechten Maustaste auf eine geöffnete Datenbank und wählen Sie **Datenbank schließen**, um sie zu schließen (Sie werden vorher gefragt, wenn ihre Tabellen nicht übernommene Änderungen haben). Doppelklicken Sie auf eine Tabelle oder Sammlung, um ihre Daten zu öffnen (siehe [Tabellendaten](#118-tabellendaten)). Redis-Schlüssel lassen sich nicht durchsuchen.
+
+### 11.4 Abfragen schreiben und ausführen
+
+Klicken Sie auf **+** (**Tab hinzufügen**), um einen SQL-Tab zu öffnen; lassen Sie höchstens 100 Tabs geöffnet, denn bei mehr werden die Tabs für den nächsten Start nicht gespeichert. Ziehen Sie einen Tab, um die Reihenfolge zu ändern. Die Tabs und ihr Text werden beim nächsten Start der Anwendung wiederhergestellt.
+
+![SQL-Editor](images/sql-editor.png)
+
+Die Symbolleiste eines Tabs enthält von links: **SQL-Datei öffnen (Ctrl+O)**, **Speichern (Ctrl+S)** und **Weitere Speicheroptionen**; die Profilauswahl; bei Netzwerkdatenbanken die Datenbankauswahl (die Datenbank, mit der der Tab arbeitet; Redis zeigt `db0`, `db1`...); **Verbinden**; **SQL ausführen**; und rechts die Kodierung der Datei (siehe [Abfragedateien](#117-abfragedateien)).
+
+1. Wählen Sie in der ersten Auswahl ein Profil. Wenn Sie vorher auf einen Knoten des Baums klicken, übernimmt der Tab die Datenbank dieses Knotens. Wählen Sie in der zweiten Auswahl die Datenbank, wenn sie nicht stimmt; sie wird auch im Baum geöffnet.
+2. Geben Sie die Abfrage im Editor ein.
+3. Drücken Sie **Ctrl+E**, um den markierten Text auszuführen; ohne Markierung wird der gesamte Text ausgeführt. Die Schaltfläche **SQL ausführen** führt immer den gesamten Text aus, auch wenn ein Teil markiert ist. Ist das Profil nicht verbunden, wird zuerst verbunden, dabei werden Sie aber nicht nach einem Passwort gefragt: Verbinden Sie ein ohne Passwort gespeichertes Profil zuerst in der Profilliste. **Ausführung abbrechen** (die quadratische Schaltfläche) stoppt eine laufende Abfrage; ein Aufruf, der länger als 5 Minuten dauert, wird mit einer Zeitüberschreitungsmeldung beendet.
+
+| Tastenkürzel | Aktion |
+| --- | --- |
+| Ctrl+E | Die Markierung oder den gesamten Text ausführen |
+| Ctrl+Q | Die Markierung oder den gesamten Text formatieren (nur SQL-Datenbanken) |
+| Ctrl+F | Suchen und Ersetzen |
+| Ctrl+O, Ctrl+S, Ctrl+Shift+S | Öffnen, Speichern, Speichern unter |
+| Tab oder Enter | Den markierten Vorschlag übernehmen |
+| Esc | Die Vorschlagsliste schließen |
+
+- **Mehrere Anweisungen.** Die Anweisungen werden nacheinander ausgeführt und stoppen beim ersten Fehler. Anweisungen bei PostgreSQL, MySQL, MariaDB und SQLite enden mit `;` (MySQL und MariaDB verstehen `DELIMITER`). SQL-Server-Batches werden durch eine Zeile getrennt, die nur `GO` enthält. Eine Anweisung, die Daten ändert, wirkt sofort: Der Abfrage-Tab hat keine Schaltfläche Commit.
+- **Ergebnis.** Jede Anweisung, die Zeilen zurückgibt, hat einen eigenen Tab **Ergebnis 1**, **Ergebnis 2**..., und der Tab **Meldungen** listet jede Anweisung mit den zurückgegebenen oder betroffenen Zeilen, der Zeit oder dem Fehler auf. Die ersten 10.000 Zeilen werden geladen; weitere Zeilen laden beim Scrollen nach, und **Alle Daten abrufen** lädt alle. **Spalten an Daten anpassen** passt die Spaltenbreiten an. Klicken Sie mit der rechten Maustaste auf eine Markierung, um sie mit **Kopieren** oder **Mit Spaltennamen kopieren** zu kopieren.
+- **Vorschläge.** Während Sie tippen, schlägt eine Liste Namen aus der Datenbank des Tabs vor: Schemas und Tabellen und nach `o.` in `from orders o` die Spalten von `orders` mit ihren Typen. Für MongoDB werden Sammlungen, Methoden und Wert-Hilfsfunktionen vorgeschlagen; für Redis die Befehle mit ihrer Syntax. Die Vorschläge werden nach einer Anweisung, die die Struktur der Datenbank ändert, neu geladen.
+- **Formatieren** (**Ctrl+Q**) verwendet den Dialekt der Datenbank; bei MongoDB und Redis bewirkt es nichts. Lässt sich der Text nicht formatieren, nennt eine Meldung den Grund.
+- **Suchen und Ersetzen.** **Ctrl+F** öffnet das Feld oben rechts im Editor; eine markierte einzelne Zeile wird zum Suchtext. Drücken Sie **Enter** in **Suchen**, um zum nächsten Treffer zu springen; der Zähler zeigt die Nummer des Treffers und die Gesamtzahl. Optionen: **Groß-/Kleinschreibung beachten**, **Nur ganze Wörter**, **Regulären Ausdruck verwenden**. Schaltflächen: **Suchen**, **Ersetzen**, **Alle ersetzen**. Drücken Sie **Esc**, um das Feld zu schließen.
+
+### 11.5 MongoDB-Befehle
+
+In einem Tab eines MongoDB-Profils schreiben Sie Befehle, kein SQL. Ein Befehl ist ein JSON-Dokument oder ein Aufruf im Stil der MongoDB-Shell (mongosh); beides funktioniert im selben Tab. Mehrere Befehle können aufeinander folgen, getrennt durch Leerzeichen, Zeilenumbrüche oder `;`; sie werden der Reihe nach ausgeführt. Ein Syntaxfehler meldet Zeile und Spalte; die Befehle davor werden trotzdem ausgeführt. Alles andere als ein JSON-Dokument oder ein Aufruf, der mit `db.` beginnt (zum Beispiel `use` oder `show dbs`), wird abgelehnt.
+
+```
+db.orders.find({ status: "paid" }).sort({ total: -1 }).limit(10)
+{"find": "orders", "filter": {"status": "paid"}, "limit": 10}
+```
+
+Aufrufe dürfen Schlüssel ohne Anführungszeichen, einfache oder doppelte Anführungszeichen, abschließende Kommas, Kommentare mit `//` und `/* */`, reguläre Ausdrücke wie `/^a/i` und `new` vor einer Hilfsfunktion enthalten. Diese Aufrufe werden unterstützt:
+
+| Aufruf | Argumente |
+| --- | --- |
+| `db.<collection>.find(filter?, projection?)` | gefolgt von `.sort(doc)`, `.limit(n)`, `.skip(n)`, `.batchSize(n)` und `.projection(doc)`, jeweils höchstens einmal |
+| `findOne` | `filter?`, `projection?` |
+| `aggregate` | `pipeline`, `options?` |
+| `countDocuments` | `filter?` |
+| `estimatedDocumentCount` | keine |
+| `distinct` | `field`, `filter?` |
+| `insertOne` | `document` |
+| `insertMany` | `documents` (ein Array) |
+| `updateOne`, `updateMany` | `filter`, `update`, `options?` (`upsert`, `arrayFilters`, `collation`, `hint`); `update` muss Operatoren wie `$set` verwenden (oder eine Pipeline sein) |
+| `replaceOne` | `filter`, `replacement` (ohne Operatoren), `options?` |
+| `deleteOne`, `deleteMany` | `filter` |
+| `drop` | keine |
+| `db.getCollection("name")` | ersetzt `db.name`; nützlich für ungewöhnliche Namen |
+| `db.runCommand(command)` | ein Befehlsdokument |
+| `db.getCollectionNames()` | keine |
+| `db.createCollection(name, options?)` | |
+| `db.dropDatabase()` | keine |
+
+Wert-Hilfsfunktionen: `ObjectId(hex?)`, `ISODate(text?)` oder `Date(text?)` (Text nach RFC 3339 oder `YYYY-MM-DD`), `NumberLong(n)`, `NumberInt(n)`, `NumberDecimal("n")`, `Double(n)` und `UUID("...")`. Andere Methoden werden mit einer Meldung abgelehnt, die die unterstützten auflistet.
+
+- **Zahlen.** In einem Aufruf wird eine ganze Zahl, die in 32 Bit passt, wie in mongosh als Int32 gespeichert; jede andere Zahl ist ein Double. Schreiben Sie `NumberLong(...)` für eine 64-Bit-Ganzzahl (in Anführungszeichen jenseits von 9007199254740991). In einem JSON-Befehl ist eine einfache ganze Zahl Int32, wenn sie in 32 Bit passt, sonst Int64, und eine Zahl mit Dezimalpunkt ist ein Double.
+- **JSON-Befehle** verwenden Extended JSON für besondere Werte, zum Beispiel `{"$oid": "..."}`, `{"$date": "..."}` oder `{"$numberLong": "5"}`. Fügen Sie einem Befehl `"$db": "name"` hinzu, um ihn in einer anderen Datenbank als der des Tabs auszuführen.
+- **Ergebnis.** Dokumente werden als **Raster**, **Baum** oder **JSON** angezeigt (der Schalter **Ansicht** unten rechts); in den Ergebnissen einer Abfrage sind sie schreibgeschützt. Ein Schreibbefehl zeigt die Anzahl der betroffenen Dokumente.
+
+### 11.6 Redis-Befehle
+
+In einem Tab eines Redis-Profils schreiben Sie einen Befehl pro Zeile, wie in `redis-cli`: `GET key`, `HGETALL user:1`, `SET greeting "hello world"`. Wörter werden durch Leerzeichen getrennt; setzen Sie Werte mit Leerzeichen in `"..."` oder `'...'`. In doppelten Anführungszeichen werden `\n`, `\t`, `\"`, `\\` und `\xHH` verstanden.
+
+- Der Tab läuft auf der Datenbank, die in der Datenbankauswahl gewählt ist (`db0`, `db1`...). `SELECT n` im Editor ändert sie für die folgenden Befehle.
+- Eine Antwort wird als Tabelle angezeigt, ein Ergebnis pro Befehl; der Tab **Meldungen** zeigt die Fehler. Die Befehle werden der Reihe nach ausgeführt und stoppen beim ersten Fehler.
+- Befehle, die nie enden, werden abgelehnt: `SUBSCRIBE`, `PSUBSCRIBE`, `SSUBSCRIBE`, `MONITOR`, `SYNC`, `PSYNC` und `CLIENT REPLY OFF` oder `SKIP`.
+- Die Vorschläge listen die Befehle des Servers (Redis 7 oder neuer; sonst eine eingebaute Liste) mit ihrer Syntax auf.
+- Redis hat keinen Tab für Tabellendaten und kein **Commit**: Schlüssel lassen sich nicht in einer Tabelle durchsuchen oder bearbeiten.
+
+### 11.7 Abfragedateien
+
+Ein Tab kann mit einer Datei verknüpft werden, sodass Sie Ihre Abfragen auf der Festplatte aufbewahren können.
+
+- **Öffnen**: **Ctrl+O** oder die Ordnerschaltfläche öffnet einen Windows-Dialog, in dem Sie mehrere Dateien auswählen können; jede öffnet sich in einem eigenen Tab, und eine bereits geöffnete Datei wird nur ausgewählt. Die Filter sind **Alle Abfragedateien**, **SQL-Dateien**, **MongoDB-Dateien** und **Redis-Dateien**. Eine Datei darf höchstens 10 MB groß sein.
+- **Drag-and-drop**: Ziehen Sie Dateien aus Ihrem Dateimanager auf das SQL-Fenster. Andere Dateien als Abfragedateien werden mit einer Meldung übersprungen.
+- **Speichern**: **Ctrl+S** oder die Diskettenschaltfläche speichert die Datei des Tabs. Bei einem neuen Text wird zuerst nach einem Namen gefragt. **Speichern unter** (**Ctrl+Shift+S**) befindet sich im Menü neben der Diskettenschaltfläche (**Weitere Speicheroptionen**).
+- **Erweiterungen**: SQL-Profile verwenden `.sql`; MongoDB verwendet `.js` und `.mongodb`; Redis verwendet `.redis` und `.txt`. Drag-and-drop und der Öffnen-Dialog akzeptieren alle fünf. **Speichern unter** schlägt je nach Typ des Profils des Tabs `query.sql`, `query.js` oder `query.redis` vor und fügt diese Erweiterung an, wenn Sie einen Namen ohne Erweiterung eingeben.
+- Ein mit einer Datei verknüpfter Tab zeigt den Dateinamen (zeigen Sie darauf für den vollständigen Pfad), und ein Punkt nach dem Namen bedeutet nicht gespeicherte Änderungen. Beim Schließen eines solchen Tabs fragt ein Fenster, ob Sie **Speichern** oder **Nicht speichern** möchten.
+- Wenn ein anderes Programm die Datei nach dem Öffnen geändert hat, bietet **Speichern** an, sie zu **Überschreiben** oder **Speichern unter**. Wurde die Datei gelöscht oder verschoben, können Sie **Am selben Pfad speichern** oder **Speichern unter** wählen. Beim nächsten Start der Anwendung listet eine Meldung die Dateien auf, die nicht mehr existieren; ihre Tabs behalten den letzten Text.
+
+**Kodierung.** Die Anwendung erkennt die Kodierung einer Datei beim Öffnen; die Schaltfläche rechts in der Symbolleiste zeigt sie an (zum Beispiel `UTF-8` oder `UTF-8 with BOM`). Sieht der Text falsch aus, klicken Sie auf die Schaltfläche und wählen **Mit Kodierung erneut öffnen** (UTF-8, UTF-16LE, UTF-16BE, Shift_JIS, EUC-JP, GBK, Big5, windows-1252 oder windows-1258); Sie werden gefragt, bevor nicht gespeicherte Änderungen verworfen werden. **Mit Kodierung speichern** speichert den Text in der gewählten Kodierung. Lässt sich ein Zeichen in dieser Kodierung nicht speichern, bietet eine Meldung an, eine neue Datei in UTF-8 zu speichern. Zeilenenden und BOM einer vorhandenen Datei bleiben erhalten; eine neue Datei verwendet Windows-Zeilenenden.
+
+### 11.8 Tabellendaten
+
+Doppelklicken Sie im Objektbaum auf eine Tabelle oder Sammlung. Ein Tab öffnet sich mit diesen Unter-Tabs: **Daten**, **Spalten**, **Indizes**, **Constraints**, **Fremdschlüssel** und **Quelltext** (eine MongoDB-Sammlung hat nur **Daten**). Nur der Tab **Daten** lässt sich bearbeiten.
+
+![Tabellendaten](images/sql-table-data.png)
+
+Die Symbolleiste des Tabs **Daten** enthält **Neu laden**, **Zeile hinzufügen**, **Zeile löschen**, **Commit**, **Rollback** und **Spalten an Daten anpassen**, dann die Zähler **Geänderte Zeilen** und **Geladene Zeilen** sowie **Alle Daten abrufen**. Die ersten 10.000 Zeilen werden auf einmal geladen; weitere laden beim Scrollen nach.
+
+1. **Zelle bearbeiten**: Doppelklicken Sie darauf, drücken Sie **F2** oder beginnen Sie einfach zu tippen. **Enter** übernimmt den Wert, **Esc** bricht ab, **Tab** übernimmt ihn und springt zur nächsten Zelle. **Delete** leert die markierten Zellen; **Ctrl+0** (oder **Auf NULL setzen** im Kontextmenü) setzt sie auf NULL. Bei Spalten mit Datum und Uhrzeit erscheint, solange Sie die Zelle bearbeiten, eine Schaltfläche (**Datum oder Uhrzeit wählen**), die einen Kalender und eine Uhr öffnet.
+2. **Zeile hinzufügen**: Klicken Sie auf **Zeile hinzufügen**; eine neue Zeile erscheint oben. Füllen Sie sie auf dieselbe Weise aus.
+3. **Zeilen löschen**: Klicken Sie auf die Nummern am Zeilenanfang, um die Zeilen auszuwählen, und klicken Sie dann auf **Zeile löschen** (oder wählen Sie es im Kontextmenü). Die Zeilen werden markiert, noch nicht entfernt; bei markierten Zeilen wird die Schaltfläche zu **Löschen aufheben**. Eine neue Zeile, die nicht übernommen wurde, wird einfach entfernt.
+4. Bearbeitete Zellen, neue Zeilen und zu löschende Zeilen sind hervorgehoben, und **Geänderte Zeilen** zählt sie. Noch wird nichts geschrieben.
+5. Klicken Sie auf **Commit**, um die Änderungen zu schreiben, oder auf **Rollback**, um alle zu verwerfen. Nach einem **Commit** meldet eine Meldung **N Änderung(en) übernommen.**, und das Raster wird neu geladen. Sollen Zeilen gelöscht werden, werden Sie zuerst um Bestätigung gebeten.
+
+So funktioniert **Commit**:
+
+| Datenbank | Verhalten |
+| --- | --- |
+| SQLite, PostgreSQL, MySQL, MariaDB, SQL Server | Eine Transaktion pro Tabelle: zuerst Löschungen, dann Aktualisierungen, dann Einfügungen. Schlägt eine Änderung fehl, wird nichts geschrieben, Ihre Änderungen bleiben im Raster, und die Meldung nennt die Zeile. |
+| MongoDB Replica Set oder Sharded Cluster | Wie oben, in einer Transaktion. |
+| Eigenständiger MongoDB-Server | Ein eigenständiger Server kann nicht zurückrollen: Die Änderungen werden einzeln ausgeführt und stoppen beim ersten Fehler. Die früheren Änderungen sind bereits gespeichert; eine Warnung nennt ihre Anzahl, und die Daten werden neu geladen. Die fehlgeschlagene Änderung und alle danach werden verworfen, Sie müssen sie erneut eingeben. |
+| Redis | Nicht verfügbar: Es gibt keine Tabellendaten. |
+
+- Eine Zeile wird über ihren Primärschlüssel gefunden; bei einer Tabelle ohne Primärschlüssel wird die Zeile über alle ihre Werte gesucht, und die Änderung schlägt fehl, wenn nicht genau eine Zeile passt. Ein MongoDB-Dokument wird über `_id` gefunden.
+- **Commit** ist deaktiviert, solange noch Zeilen geladen werden, und bei einem schreibgeschützt geöffneten SQLite-Profil (zeigen Sie darauf: „Das Profil ist schreibgeschützt.“).
+- **Neu laden** lädt die ersten Zeilen neu; bei nicht übernommenen Änderungen werden Sie gefragt, ob sie verworfen werden sollen. Dasselbe wird beim Schließen des Tabs, beim Trennen eines Profils oder beim Schließen seiner Datenbank gefragt.
+- In MongoDB werden die Dokumente als **Raster**, **Baum** oder **JSON** angezeigt (der Schalter **Ansicht**); in **Baum** können Sie außerdem **Feld hinzufügen** und **Feld löschen**.
+
+### 11.9 ERD
+
+Ein Entity-Relationship-Diagramm (ERD) zeigt die Tabellen eines Schemas und ihre Fremdschlüssel. Es ist für PostgreSQL, MySQL, MariaDB, SQL Server und SQLite verfügbar, nicht für MongoDB oder Redis.
+
+Klicken Sie im Objektbaum mit der rechten Maustaste auf ein Schema (bei SQLite `main`) und wählen Sie **ERD anzeigen**. Klicken Sie bei MySQL und MariaDB mit der rechten Maustaste auf eine geöffnete Datenbank. Das Diagramm öffnet sich in einem eigenen Fenster, sodass Sie es neben dem Hauptfenster behalten können.
+
+![ERD-Fenster](images/sql-erd.png)
+
+- **Tabs.** Jedes Diagramm ist ein Tab mit dem Namen **ERD** und dem Schema; zeigen Sie darauf, um das Profil und die Datenbank zu sehen. Klicken Sie auf **+** (**Tab hinzufügen**) für einen leeren Tab (**Neues Diagramm**) und wählen Sie dann ein Profil, eine Datenbank und bei PostgreSQL und SQL Server ein Schema. Die Auswahlen der Symbolleiste schalten den geöffneten Tab auf ein anderes Diagramm um. Es werden nur Profile aufgeführt, die im Hauptfenster verbunden sind (MongoDB und Redis nicht). Eine noch nicht geöffnete Datenbank wird für Sie geöffnet.
+- **Diagramm.** Ziehen Sie den Hintergrund, um zu verschieben, scrollen Sie zum Zoomen, ziehen Sie eine Tabelle, um sie zu platzieren. Die Schaltflächen unten links sind **Verkleinern**, **Vergrößern** und **Ansicht anpassen**. Eine kleine Übersichtskarte unten rechts zeigt das ganze Diagramm. Unter 30 % Zoom zeigt eine Tabelle nur ihren Rahmen und die Kopfzeile; zoomen Sie hinein, um die Spalten zu lesen.
+- **Zwei Bereiche.** Der linke Bereich (**Objektliste**) hat das Suchfeld **Tabellen und Fremdschlüssel suchen** und listet die **Tabellen** und **Fremdschlüssel** auf; klicken Sie auf einen Eintrag, um ihn auszuwählen und das Diagramm dorthin zu bewegen. Der rechte Bereich (**Eigenschaften**) zeigt das Schema, die Spalten, die Typen und die Schlüssel der ausgewählten Tabelle oder die Spalten, die referenzierte Tabelle und Spalten, **ON DELETE** und **ON UPDATE** eines Fremdschlüssels. Mit den Schaltflächen der Symbolleiste **Objektliste** und **Eigenschaften** blenden Sie die Bereiche aus oder ein.
+- **Aktualisieren** liest das Schema erneut und behält die Position der Tabellen bei.
+- Doppelklicken Sie auf eine Tabelle, um ihre Daten im Hauptfenster zu öffnen.
+- **Verbindung verloren.** Wird die Verbindung im Hauptfenster geschlossen, bleibt das Diagramm sichtbar mit der Meldung „Die Verbindung ist geschlossen. Öffnen Sie diese Datenbank im Hauptfenster erneut, um zu aktualisieren oder zu bearbeiten.“ **Aktualisieren**, **Neuer Fremdschlüssel** und der Doppelklick sind nicht verfügbar, bis Sie wieder verbunden sind.
+
+**Einen Fremdschlüssel erstellen.**
+
+1. Klicken Sie auf die Schaltfläche **Neuer Fremdschlüssel** (die letzte Schaltfläche der Symbolleiste). Sie ist bei SQLite nicht verfügbar, da SQLite einer bestehenden Tabelle keinen Fremdschlüssel hinzufügen kann.
+2. Klicken Sie auf die Spalte, die den Fremdschlüssel enthalten soll, dann auf die Spalte, die er referenziert. Eine Linie folgt dem Zeiger. Spalten lassen sich nur ab 30 % Zoom auswählen; darunter bittet ein Hinweis, hineinzuzoomen. **Esc** bricht den ersten Klick ab, ein zweites **Esc** verlässt den Modus.
+3. Prüfen Sie im Fenster **Neuer Fremdschlüssel** das Feld **Name der Einschränkung** (vorgeschlagen als `fk_<table>_<column>`), wählen Sie **ON DELETE** und **ON UPDATE** (standardmäßig **NO ACTION**) und lesen Sie die **SQL-Vorschau**.
+4. Klicken Sie auf **Erstellen**. Das Diagramm wird neu geladen und zeigt den neuen Fremdschlüssel. Nimmt die Datenbank den Befehl an, erstellt den Schlüssel aber nicht (zum Beispiel bei einer Tabellen-Engine ohne Fremdschlüssel), weist eine Warnung darauf hin.
+
+Es funktioniert bei PostgreSQL, MySQL, MariaDB und SQL Server, wobei eine Spalte auf eine Spalte zeigt. Die beiden Spalten müssen kompatible Typen haben; andernfalls lehnt die Datenbank ab, und die Meldung erscheint im Fenster.
+
+## 12. Fehlerbehebung
 
 Meldungen erscheinen oben im Fenster. Dies sind die, denen Sie am häufigsten begegnen können.
 

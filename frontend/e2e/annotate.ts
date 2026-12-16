@@ -23,10 +23,11 @@ type Item = Omit<Note, 'target'> & { box: Box };
 const OVERLAY_ID = 'e2e-annotation';
 
 /**
- * Chạy trong trang (cùng thuật toán với `drawAnnotations` của `docs/scripts/shots.mjs`): vẽ lớp phủ có viền đỏ quanh
- * từng ghi chú, chữ đỏ đậm viền trắng và mũi tên từ chữ tới viền. Lớp phủ bỏ qua chuột nên không đóng menu đang mở.
+ * Chạy trong trang: vẽ lớp phủ có viền đỏ quanh từng ghi chú, chữ đỏ đậm viền trắng và mũi tên từ chữ tới viền. Lớp
+ * phủ bỏ qua chuột nên không đóng menu đang mở. `docs/scripts/shots.mjs` dùng chung hàm này (Node import thẳng file nên
+ * chỉ dùng cú pháp TypeScript xoá được kiểu); `lang` để trình duyệt chọn mặt chữ và ngắt dòng CJK đúng ngôn ngữ.
  */
-function drawAnnotations({ items, overlayId }: { items: Item[]; overlayId: string }) {
+export function drawAnnotations({ items, overlayId, lang }: { items: Item[]; overlayId: string; lang?: string }) {
   const RED = '#e03131';
   const MARGIN = 8;
   const PAD = 4; // viền rộng hơn phần tử từng này
@@ -68,9 +69,10 @@ function drawAnnotations({ items, overlayId }: { items: Item[]; overlayId: strin
     const frame = frames[index];
     const caption = document.createElement('div');
     caption.textContent = text;
+    if (lang) caption.lang = lang;
     caption.style.cssText = `position:absolute;left:0;top:0;width:max-content;max-width:${width}px;color:${RED};
       font:700 20px/1.25 var(--mantine-font-family),sans-serif;-webkit-text-stroke:5px #fff;paint-order:stroke fill;
-      text-wrap:balance`;
+      text-wrap:balance;line-break:strict;word-break:auto-phrase`;
     root.append(caption);
     // text-wrap:balance giữ hộp ở max-width: thu về đúng bề rộng chữ để mũi tên bắt đầu từ chữ
     const range = document.createRange();

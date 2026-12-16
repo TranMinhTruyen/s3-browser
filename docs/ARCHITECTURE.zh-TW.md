@@ -27,7 +27,7 @@ s3-browser
 │   │   └── update/         從 GitHub Releases 自動更新
 │   └── pkg/                cnst、db (schemas、queries、sqlc)、logger、memprobe、portable、utils
 ├── models/                 輸入/輸出模型 + alias.go
-├── rust/                   s3b_db.dll 的 Cargo 工作區：src/{ffi,dispatch,registry,runtime}.rs、protocol/、drivers/、tests/
+├── rust/                   s3b_db.dll 與 s3b_file.dll 的 Cargo 工作區：src/{ffi,dispatch,context}.rs、protocol/、drivers/、crates/{s3b_ffi,s3b_file}, tests/
 ├── frontend/
 │   ├── bindings/           自動產生的 Wails 繫結 (請勿編輯)
 │   └── src/                common、components、pages (pages/s3, pages/sql)、locales、test
@@ -154,7 +154,20 @@ SQLite 檔案 `data.db` 位於應用程式資料目錄 (見 `internal/pkg/portab
 
 ### 2.11 SQL 模式：Go 如何呼叫 Rust (`modules/db` -> `s3b_db.dll`)
 
-**對使用者所連線資料庫的所有工作都由 Rust 完成**：開啟連線、執行 SQL、拆分陳述式、物件樹、分頁、值的轉換與取消。Go 只是橋樑：檢查輸入、送出請求、把錯誤轉成訊息，並原樣傳遞結果。前端不知道 Rust 的存在，它像呼叫其他繫結一樣呼叫 `DbHandler`。應用程式本身的 SQLite (設定檔、設定) 仍由 Go 處理。
+**對使用者所連線資料庫的所有工作都由 Rust 完成**：開啟連線、執行 SQL、拆分陳述式、物件樹、分頁、值的轉換、寫入資料表的變更與取消。Go 只是橋樑：檢查輸入、送出請求、把錯誤轉成訊息，並原樣傳遞結果。應用程式自身的 SQLite (設定檔、設定) 仍由 Go 處理。
+
+```mermaid
+flowchart LR
+  ST["Stores (pages/sql, pages/erd)<br/>dbProfileStore, dbTreeStore,<br/>sqlTabStore, sqlHintStore, erdStore"] -->|callIPC| H[DbHandler]
+  H --> M["modules/db<br/>profiles, connections, input checks"]
+  M -->|"JSON, no cgo"| DB[["s3b_db.dll<br/>7 drivers"]]
+  M -->|"JSON, no cgo"| FL[["s3b_file.dll<br/>query files"]]
+  DB --> U[(user databases)]
+```
+
+- **Store**：`dbProfileStore` (已儲存的設定檔及哪些已連線)、`dbTreeStore` (物件樹及樹上已開啟的資料庫)、`sqlTabStore` (SQL 分頁、資料表分頁、查詢檔案)、`sqlHintStore` (編輯器提示用的 schema 中繼資料，每個設定檔加資料庫只載入一次)，ERD 視窗中還有 `erdStore`。它們透過 `callIPC` 呼叫 `DbHandler` 的繫結，因此前端並不知道 Rust 的存在。
+- **`modules/db`** (`Module`)：設定檔 (`submodule_profile_mng.go`：驗證、非機密選項存為 JSON、密碼與 S3 設定檔一樣用 `KeyManager` 加密)、連線 (`submodule_conn_mng.go`)、查詢 (`submodule_query_mng.go`)、原生橋接 (`submodule_native_mng.go`)、查詢檔案 (`submodule_sql_file_mng.go`) 與 ERD 視窗 (`submodule_erd_mng.go`)。
+- **Rust**：`s3b_db.dll` 為每個連線執行一個 actor；`s3b_file.dll` 只負責讀取、寫入與檢查查詢檔案 (`.sql`、`.js`、`.mongodb`、`.redis`、`.txt`，含編碼轉換)，不需要連線。
 
 ```mermaid
 sequenceDiagram
@@ -179,12 +192,12 @@ sequenceDiagram
 
 **載入 DLL** (`internal/modules/db/native_windows.go`)
 
-- 應用程式以 `CGO_ENABLED=0` 建置。Go 透過 `golang.org/x/sys/windows` 載入 DLL：`LoadLibraryEx(<exe 所在資料夾>\s3b_db.dll, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`。路徑是絕對路徑，因此搜尋路徑上的其他資料夾無法替換該 DLL。
-- `GetProcAddress` 取得四個匯出函式，接著只執行一次 `s3b_init`。所有呼叫都經由 `syscall.SyscallN`。
-- DLL 在第一次呼叫時 (通常是 Connect) 載入，而不是在應用程式啟動時。載入失敗會在下一次呼叫時重試，並回報 `DBE009`。在其他作業系統上，`native_other.go` 只會傳回錯誤。
-- DLL 以 `+crt-static` 連結 (`rust/.cargo/config.toml`)，因此不需要 `VCRUNTIME140.dll`。
+- 應用程式以 `CGO_ENABLED=0` 建置。Go 用 `golang.org/x/sys/windows` 載入每個 DLL：`LoadLibraryEx(<exe 所在資料夾>\<名稱>, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`。路徑是絕對路徑，因此搜尋路徑上的任何資料夾都無法取代 DLL。
+- `s3b_db.dll` 匯出 `s3b_init`、`s3b_call`、`s3b_cancel` 與 `s3b_free`，載入後 `s3b_init` 只執行一次。`s3b_file.dll` 只匯出 `s3b_call` 與 `s3b_free` (它的工作是同步的，無法取消)。每次呼叫都經過 `syscall.SyscallN`。
+- DLL 在第一次需要它的呼叫時載入 (通常是 Connect，或第一次使用查詢檔案)，而不是在應用程式啟動時。載入失敗時下一次呼叫會重試，並回報 `DBE009`。在其他作業系統上，`native_other.go` 只傳回錯誤。
+- 兩個 DLL 都以 `+crt-static` 連結 (`rust/.cargo/config.toml`)，因此不需要 `VCRUNTIME140.dll`。
 
-**FFI 約定** (`rust/src/ffi.rs`)
+**FFI 約定** (`rust/src/ffi.rs`；與 `s3b_file.dll` 共用的部分在 crate `rust/crates/s3b_ffi`)
 
 | 匯出函式 | 簽章 | 作用 |
 |---|---|---|
@@ -208,15 +221,31 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- 方法：`open`、`close`、`execute`、`fetch`、`schemaTree`、`listDatabases`、`tableInfo`、`tableRows`。
-- 錯誤碼是固定的，由 `errorCodeMessage` (`submodule_native_mng.go`) 轉換為訊息：`invalidRequest` `DBE001`、`openFailed` `DBE002`、`notADatabase` `DBE003`、`connNotFound` `DBE004`、`cursorNotFound` `DBE005`、`sqlError` `DBE006` (與陳述式一起顯示，不跳出通知)、`tableNotFound` `DBE007`，其他代碼為 `DBE008`。`cancelled` 會靜默傳回 `Result=false`。載入失敗為 `DBE009`，Go 端逾時為 `DBE015`。新代碼需要在 7 個 `ipcMessage.json` 中加入鍵。
+`s3b_db.dll` 的方法 (`dispatch.rs` 中的 `route`) 及支援它們的驅動程式。`open`、`close`、`execute` 與 `fetch` 對所有驅動程式都可用。其餘方法要經過關卡 `Cmd::supported_by`：它讀取該連線驅動程式的 `Driver::METHODS`，在命令抵達 actor 之前就傳回 `invalidRequest` ("method not supported by driver")。
 
-**Rust 內部**：`ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
+| 方法 | 作用 | Go 呼叫端 | 驅動程式 |
+|---|---|---|---|
+| `open` | 連線 (TLS、逾時) 並啟動 actor；傳回 `connId`。 | `ConnectDb`, `OpenDatabase`, 分頁的第一次執行 | 全部 7 個 (`mysql` 與 `mariadb` 共用一個驅動程式) |
+| `close` | 關閉連線及其游標；未知的 id 視為已關閉。 | `CloseDbTab`, `CloseDatabase`, `DisconnectDb` | 全部 |
+| `execute` | 拆分並執行 SQL、MongoDB 或 Redis 命令；每個陳述式一個結果，並附第一頁。 | `ExecuteSql` | 全部 |
+| `fetch` | 游標的下一頁。 | `FetchRows` | 全部 |
+| `schemaTree` | 物件樹 (schema、資料表、檢視等)。 | `GetSchemaTree` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `listDatabases` | 伺服器上的資料庫。 | `ListDatabases` | PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB, Redis |
+| `tableInfo` | 資料表的欄位、索引、限制式、外部索引鍵與 DDL。 | `GetTableInfo` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server |
+| `tableRows` | 資料表的第一頁 (Data 分頁)。 | `OpenTableRows` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `commit` | 套用 Data 分頁的新增、修改與刪除。 | `CommitTableChanges` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `schemaMetadata` | 編輯器提示與 ERD 用的 schema、資料表、欄位與外部索引鍵 (Redis：命令清單)。 | `GetSchemaMetadata` | 全部 |
+| `createForeignKey` | 產生並執行 `ALTER TABLE ... ADD FOREIGN KEY` (`dryRun` 只產生陳述式)。 | `CreateForeignKey` | PostgreSQL, MySQL/MariaDB, SQL Server |
+
+- 錯誤碼是穩定的，由 `errorCodeMessage` (`submodule_native_mng.go`) 對應：`invalidRequest` `DBE001`、`openFailed` `DBE002`、`notADatabase` `DBE003`、`connNotFound` `DBE004`、`cursorNotFound` `DBE005`、`sqlError` `DBE006` (連同陳述式一起顯示，而不是 toast)、`tableNotFound` `DBE007`、`readOnly` `DBE023`，其他錯誤碼為 `DBE008`。`cancelled` 以靜默方式傳回 `Result=false`。載入失敗是 `DBE009`，Go 逾時是 `DBE015`。新錯誤碼需要在 7 個 `ipcMessage.json` 中加入鍵。
+- `s3b_file.dll` 有自己的方法 (`readFile`、`writeFile`、`statFiles`) 與錯誤碼 (`fileNotFound`、`accessDenied`、`notAFile`、`fileTooLarge`、`ioError`)，在 `submodule_sql_file_mng.go` 中對應。
+
+**Rust 內部**：`ffi.rs` -> `dispatch.rs` -> `drivers/<db>/` (一個請求的路徑繪製在 `rust/README.md` 中)
 
 - `ffi::call` 在唯一的多執行緒 tokio 執行環境 (`context.rs`) 上用 `block_on` 執行每個請求，直接在呼叫它的 Go 執行緒上執行，因為 `s3b_call` 對 Go 是同步的。兩層 `catch_unwind` 把 panic 轉成錯誤 `internal`。
-- `dispatch` 解析請求並依 `method` 分派：`open` 和 `close` 直接處理，其他命令都經過 `ask`，它會在命令到達 actor 之前拒絕驅動不支援的命令。解析錯誤絕不重複錯誤的值，因此密碼不會洩漏到訊息中。
-- 每個連線是一個 **actor**：一個獨占該連線的 tokio 任務。迴圈是共用的 `drivers::actor::run<D: Driver>`（取消、游標、執行狀態、回覆），每個資料庫只需在 `drivers/<db>/actor.rs` 中實作 `Driver` trait。命令（`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`ListDatabases`、`Close`）經由 `mpsc` 通道到達，並經由 `oneshot` 通道回覆，所以連線不需要鎖（就像 Go 中帶 channel 的 goroutine）。請求的路徑與新增命令的步驟見 `rust/README.md`。
-- `context.rs` 保存全域值：執行環境、`connId` 到其 actor 通道的對應，以及請求 `id` 到其連線與 `CancelSignal` 的對應。
+- `dispatch` 剖析請求並依 `method` 分派：`open` 與 `close` 直接處理，其他命令都經過 `ask`。剖析錯誤從不重複錯誤的值，因此密碼不會洩漏到訊息中。
+- 每個連線是一個 **actor**：一個獨占該連線的 tokio 任務。迴圈是共用的 `drivers::actor::run<D: Driver>` (取消、游標、執行狀態、回覆)，每個資料庫只需在 `drivers/<db>/actor.rs` 中實作 `Driver` trait (`execute`、`table_rows`、`schema_tree`、`table_info`、`list_databases`、`commit`、`schema_metadata`、`create_foreign_key`、`close`；驅動程式沒有覆寫的方法會傳回 "unsupported")。命令 (`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`ListDatabases`、`Commit`、`SchemaMetadata`、`CreateForeignKey`、`Close`) 透過 `mpsc` 通道抵達，並透過 `oneshot` 通道回覆，因此連線周圍不需要鎖 (類似 Go 中的 goroutine 加 channel)。
+- `context.rs` 保存全域狀態：runtime、從 `connId` 到其 actor 的通道與驅動程式的對應，以及從請求 `id` 到其連線與 `CancelSignal` 的對應。
 - 每種資料庫使用最底層的驅動程式，預先配置容量，把資料列直接寫成 JSON 文字：
 
 | 資料庫 | Rust 驅動程式 |
@@ -230,7 +259,7 @@ sequenceDiagram
 
 **Go 不解碼結果**
 
-`callNativeRaw` 檢查回應是否以 `{"ok":true,"result":` 開頭，接著不經剖析直接擷取結果部分的位元組。`StatementResult`、`ExecuteSqlOutput` 與 `FetchRowsOutput` (`models/db`) 保存這些位元組，它們的 `MarshalJSON` (`query_output_json.go`，建置標籤 `!wailsgen`) 會原樣寫入 Wails 回應，因此 10,000 列的一頁資料永遠不會被解碼再編碼。繫結產生器會把具有 `MarshalJSON` 的型別輸出為 `any`，所以產生繫結時要加上 `-tags=wailsgen` (第 4 節)。小型結果 (`open`、`schemaTree`、`tableInfo`) 則以 `callNative[T]` 正常解碼。
+`callNativeRaw` 檢查回應是否以 `{"ok":true,"result":` 開頭，接著不經剖析直接擷取結果部分的位元組。`StatementResult`、`ExecuteSqlOutput` 與 `FetchRowsOutput` (`models/db`) 保存這些位元組，它們的 `MarshalJSON` (`query_output_json.go`，建置標籤 `!wailsgen`) 會原樣寫入 Wails 回應，因此 10,000 列的一頁資料永遠不會被解碼再編碼。繫結產生器會把具有 `MarshalJSON` 的型別輸出為 `any`，所以產生繫結時要加上 `-tags=wailsgen` (第 4 節)。小型結果 (`open`、`schemaTree`、`tableInfo`、`commit`) 則以 `callNative[T]` 正常解碼。
 
 **取消與逾時**
 
@@ -238,10 +267,33 @@ sequenceDiagram
 - context 結束後，`callNativeRaw` 中的一個 goroutine 每 100 ms 呼叫一次 `s3b_cancel(id)`，直到 `s3b_call` 傳回，因為第一次取消可能在 Rust 登記該請求之前就送達。
 - Rust 設定 `CancelSignal`，中斷正在執行的陳述式並傳回 `cancelled`。前端取消時 Go 靜默傳回 `Result=false`，逾時則傳回 `DBE015`。
 
-**連線與分頁**
+**連線、分頁與提交**
 
-- 每個設定檔有一個 **主連線** (`ConnectDb`)，用於物件樹與資料表資訊；**每個 SQL 分頁另有一個連線**，在該分頁第一次執行時開啟。`CloseDbTab` 關閉某個分頁的連線，`DisconnectDb` 關閉該設定檔的所有連線，`Close` (關閉應用程式時) 關閉全部連線。
+- 每個設定檔有一個 **主連線** (`ConnectDb`)，用於物件樹與資料表資訊。對於有多個資料庫的引擎 (SQLite 除外)，在樹上開啟的每個資料庫 (`OpenDatabase`) 有自己的連線，**每個 SQL 分頁也有自己的連線**，在該分頁第一次執行時開啟。`CloseDbTab` 關閉某個分頁的連線，`CloseDatabase` 關閉某個資料庫的連線，`DisconnectDb` 關閉該設定檔的所有連線，`Close` (關閉應用程式時) 關閉全部。開啟或關閉資料庫會發出事件 `db:connection-changed` (第 2.5 節)。
 - 結果分頁傳回：第一頁與之後的每一頁最多 10,000 列或 16 MiB (`pageSize`、`maxPageBytes`)。其餘部分留在 Rust 端的游標中 (`cursorId`)；絕不會把整個結果讀入記憶體。
+- `commit` (`CommitTableChanges`) 接收 Data 分頁中修改的儲存格、新增列與刪除列；Rust 產生陳述式 (`drivers/commit.rs`、`drivers/mongodb/commit.rs`) 並在一個交易中執行。MongoDB 只在複本集或 mongos 上使用交易；單機 (standalone) 伺服器逐筆套用變更，遇到第一個錯誤即停止，且無法回復 (`CommitResult.transaction = false`)。唯讀的 SQLite 連線傳回 `readOnly`。
+
+**ERD 視窗** (`/?window=erd`)
+
+ERD 是一個獨立的無邊框 Wails 視窗 (名稱 `erd`，最多一個)，以查詢參數 `?window=erd` 載入同一個前端 bundle：此時 `main.tsx` 會繪製 `pages/erd/ErdApp`，且不還原 S3/SQL 分頁，因此不會覆寫 `tabs.json`。`erdStore` 保存圖表分頁 (每個設定檔 + 資料庫 + schema 一個，含資料表、外部索引鍵與位置)。資料來自 `schemaMetadata` (`GetSchemaMetadata`)，外部索引鍵用 `CreateForeignKey` 建立 (SQLite 不提供，因為它無法對既有資料表新增外部索引鍵)，版面配置由 `elkjs` 在 Web Worker 中計算 (`utils/erdLayout.ts`)，不會阻塞 UI 執行緒。
+
+```mermaid
+sequenceDiagram
+  participant MW as Main window (DbProfiles)
+  participant G as modules/db (submoduleErdMng)
+  participant EW as ERD window (useErdEvents)
+  MW->>G: OpenErd({request, dark})
+  G->>G: append request to pending, open or focus the window
+  G-->>EW: db:erd-requested (no payload)
+  EW->>G: TakeErdRequests() (returns and clears pending)
+  EW->>EW: erdStore.openErd(request) for each request
+  EW-->>MW: db:open-table {profileId, database, schema, table}
+  EW-->>MW: db:schema-changed {profileId, database} (after a foreign key)
+```
+
+- **等待佇列**：送出請求時新視窗還沒有開始監聽，所以 `OpenErd` 把請求加入 `pending`，ERD 頁面在註冊監聽器之後立即呼叫 `TakeErdRequests` (每次收到 `db:erd-requested` 時也會再呼叫)。每次取得都會清空佇列，因此一個請求只處理一次。**Server mode** 的做法相同：它不開啟真實視窗，所以 e2e 與截圖指令碼在同一個瀏覽器 context 中把 `/?window=erd` 當作第二個頁面開啟，該頁面透過 `TakeErdRequests` 取得等待中的請求。
+- **視窗之間的事件**：`db:erd-requested` (Go 到 ERD，無 payload)；`db:open-table` (ERD 到主視窗：主視窗切換到 SQL 模式並開啟該資料表)；`db:schema-changed` (ERD 到主視窗：主視窗捨棄該設定檔與資料庫的編輯器提示，使其重新載入)；`db:connection-changed` (Go 到所有視窗：ERD 把已關閉連線的分頁標為中斷但仍可檢視，主視窗在樹上顯示由 ERD 開啟的資料庫)。`db:open-table` 與 `db:schema-changed` 由前端發出；Go 只註冊它們的 payload 型別，讓繫結中包含這些型別。ERD 視窗還透過 `setting:sync-requested` 與 `setting:applied` 從主視窗取得佈景主題、介面大小與語言。
+- 主視窗關閉時 ERD 視窗隨之關閉 (`DbHandler.CloseErd`)。
 
 **目前狀態**
 
@@ -251,7 +303,7 @@ sequenceDiagram
 
 **新增一項功能**
 
-1. Rust：在 `protocol` 中加入參數與結果型別，然後依 `rust/README.md`（"Thêm một lệnh mới"）的步驟：一個 `Cmd` 變體、一個 `Driver` 方法、支援它的驅動、`dispatch::route` 中的一個分支，以及用 `cargo test` 測試。
+1. Rust：在 `protocol` 中加入參數與結果型別，然後完成 `rust/README.md` ("Thêm một lệnh mới") 列出的五處：`drivers/mod.rs` 中的 `Cmd` 變體 (含 `supported_by`)、`drivers/actor.rs` 中 `Methods` 的欄位與 `Driver` 的方法、每個支援該命令的驅動程式中的 `METHODS` 與覆寫、`dispatch::route` 中的分支、`rust/tests/unit/drivers/mod.rs` 中的關卡案例；執行 `cargo test`。
 2. Go：參數結構，以及用 `callNative[T]` (小型結果) 或 `callNativeRaw` (資料列) 呼叫；新錯誤碼對應為 `DBE...` 並加入 7 種語言的鍵；接著是模組方法、handler，並重新產生繫結。
 3. 不要為了省事在 Go 中做這些工作：Go 始終只是橋樑。
 
@@ -320,7 +372,7 @@ Wails 繫結由 Go handler 產生；修改 handler 簽章或模型後需要重�
 go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts
 ```
 
-標籤 `wailsgen` 為必要項目 (第 2.11 節)。Windows 建置工作會先建置 Rust 程式庫 (`common:build:dll`：在 `rust/` 中執行 `cargo build --release --target x86_64-pc-windows-msvc`)，再把 `s3b_db.dll` 複製到 exe 旁邊 (`common:copy:dll`)。`dev`、`build`、`package` 與 `build:portable` 會自動完成這些步驟，NSIS 安裝程式與 portable 資料夾也都包含該 DLL。建置前請先關閉執行中的應用程式，否則無法替換 DLL。
+標籤 `wailsgen` 為必要項目 (第 2.11 節)。Windows 建置工作會先建置 Rust 程式庫 (`common:build:dll`：在 `rust/` 中執行 `cargo build --release --target x86_64-pc-windows-msvc`)，再把 `s3b_db.dll` 與 `s3b_file.dll` 複製到 exe 旁邊 (`common:copy:dll`)。`dev`、`build`、`package` 與 `build:portable` 會自動完成這些步驟，NSIS 安裝程式與 portable 資料夾也都包含該 DLL。建置前請先關閉執行中的應用程式，否則無法替換 DLL。
 
 | 工作 | 命令 (除特別說明外在儲存庫根目錄執行) |
 |---|---|

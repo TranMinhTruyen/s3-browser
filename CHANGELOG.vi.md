@@ -5,6 +5,42 @@
 Mọi thay đổi đáng chú ý của dự án được ghi trong file này.
 Định dạng dựa theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Thêm mới
+
+- Hồ sơ **MySQL**, **MariaDB** và **SQL Server** giờ kết nối thật (host, cổng, cơ sở dữ liệu đăng nhập, người dùng, TLS kèm file CA tuỳ chọn). Cây, cấu trúc bảng và dữ liệu lấy từ máy chủ, và cây liệt kê mọi cơ sở dữ liệu (mở bằng nhấp đúp hoặc **Mở cơ sở dữ liệu**).
+- Tạo và kết nối được hồ sơ **MongoDB** và **Redis** (**Tên người dùng (tùy chọn)**). MongoDB hiện các cơ sở dữ liệu cùng **Collection** và **View**, nhấp đúp một collection mở tab **Dữ liệu** của nó. Redis hiện các cơ sở dữ liệu đánh số (`db0`, `db1`...), và ô chọn cơ sở dữ liệu của tab SQL chạy lệnh trên cơ sở dữ liệu đã chọn; chưa duyệt được key của Redis.
+- Nút Kết nối ở thanh trên của SQL mở **Kết nối tới cơ sở dữ liệu** có **Lưu mật khẩu** và **Kiểm tra kết nối**. Hồ sơ mạng đã lưu không kèm mật khẩu cũng mở cửa sổ này khi nhấp đúp, để bạn nhập mật khẩu trước.
+- **Commit** trong tab **Dữ liệu** giờ lưu các thay đổi xuống SQLite, PostgreSQL, MySQL, MariaDB, SQL Server và MongoDB, mỗi bảng một lô. Cơ sở dữ liệu SQL dùng một giao dịch và hoàn tác toàn bộ ở lỗi đầu tiên, nêu rõ dòng bị lỗi. Chỉ hỏi xác nhận khi có dòng sẽ bị xoá, và nút bị khoá với hồ sơ SQLite chỉ đọc.
+- Document MongoDB trong tab **Dữ liệu** và trong kết quả truy vấn hiển thị dạng **Lưới**, **Cây** hoặc **JSON** (**Chế độ xem**). Ở tab **Dữ liệu** bạn sửa được (**Thêm trường** và **Xoá trường** ở dạng Cây) và **Commit**; số giữ nguyên kiểu (Int32, Int64, Double) và số nguyên lớn không bị sai.
+- Ô của cột ngày, giờ và ngày giờ hiện nút "..." (**Chọn ngày hoặc giờ**) khi đang sửa, mở lịch và đồng hồ, kể cả kiểu `Date` của MongoDB.
+- Tab SQL giờ còn mở và lưu `.js`, `.mongodb`, `.redis` và `.txt`, với các bộ lọc **Tất cả file query**, **File SQL**, **File MongoDB** và **File Redis**. **Lưu thành** gợi ý `query.js` cho MongoDB, `query.redis` cho Redis và `query.sql` cho trường hợp còn lại; thả file cũng nhận các phần mở rộng này.
+- Tab truy vấn MongoDB nhận cú pháp mongosh như `db.users.find({ age: { $gt: 18 } }).sort({ age: -1 }).limit(10)`, với các method collection thông dụng cùng `ObjectId`, `ISODate`, `NumberLong`. Nhiều lệnh chạy lần lượt, lỗi cú pháp báo dòng và cột. Lệnh sẽ âm thầm thay cả document (`updateOne` hoặc `updateMany` không có toán tử `$`) bị từ chối.
+- Gợi ý khi gõ trong tab truy vấn dùng cơ sở dữ liệu đang kết nối: bảng và cột kèm kiểu ở SQL, collection và method ở MongoDB, lệnh kèm cú pháp ở Redis. **Làm mới** trong menu chuột phải của hồ sơ tải lại gợi ý.
+- **Xem ERD** trong menu chuột phải của một schema mở sơ đồ thực thể - quan hệ trong cửa sổ riêng (PostgreSQL, MySQL, MariaDB, SQL Server, SQLite), có tab, tìm kiếm, **Danh sách đối tượng**, **Thuộc tính**, **Phóng to**, **Thu nhỏ** và **Vừa khung nhìn**. Dưới 30% thu phóng, bảng chỉ vẽ khung và tiêu đề, nên schema hàng nghìn bảng vẫn mượt.
+- Thanh công cụ ERD có các ô chọn **Profile**, **Cơ sở dữ liệu** và **Schema** để chuyển tab đang mở sang sơ đồ khác, và nút **+** thêm tab trống (**Sơ đồ mới**). Chỉ liệt kê hồ sơ đang kết nối ở cửa sổ chính, và cơ sở dữ liệu chưa mở sẽ được mở giúp bạn.
+- **Khoá ngoại mới** trong cửa sổ ERD tạo khoá ngoại ngay từ sơ đồ: bấm cột chứa khoá ngoại, rồi cột được tham chiếu, đặt **Tên ràng buộc**, **ON DELETE** và **ON UPDATE**, xem **Xem trước SQL** và bấm **Tạo**. Không dùng được với SQLite, và chỉ chọn được cột khi thu phóng từ 30% trở lên.
+
+### Thay đổi
+
+- Font mặc định giờ là **SF Pro (Inter)**: SF Pro nếu máy đã cài, không thì font Inter đi kèm ứng dụng (trước đây là Nunito). Font bạn đã chọn trong Cài đặt vẫn được giữ.
+- File SQLite mở ở chế độ WAL, nên lưu ở một tab không còn phải chờ kết quả đang tải ở tab khác. Khi file đang mở, SQLite giữ các file `-wal` và `-shm` cạnh nó.
+
+### Sửa lỗi
+
+- SQLite: tab **Dữ liệu** giữ một giao dịch đọc mở giữa các trang, nên ghi từ tab hoặc chương trình khác có thể lỗi "database is locked". Giờ giao dịch được nhả sau mỗi trang.
+- Cây đối tượng tải lỗi bị tải lại (và lỗi lại) mỗi lần chuyển tab.
+- Lỗi SQLite trích một câu lệnh dài có thể cắt giữa một ký tự không phải ASCII.
+
+### Vấn đề đã biết
+
+- Redis: chỉ có cơ sở dữ liệu và lệnh; chưa duyệt hay sửa key trong bảng.
+- Máy chủ MongoDB không phải replica set không hoàn tác được **Commit**: nếu một thay đổi lỗi, các thay đổi trước đó đã được lưu, một cảnh báo cho biết số lượng và dữ liệu được tải lại. Thay đổi bị lỗi và các thay đổi sau nó bị bỏ, bạn phải nhập lại.
+- Cửa sổ ERD không có cho MongoDB và Redis, và SQLite không thêm được khoá ngoại vào bảng đã có.
+- Gợi ý khi gõ bỏ qua các bảng PostgreSQL không có cột.
+- Các bản dịch mới (tiếng Việt, Nhật, Trung giản thể và phồn thể, Nga, Đức) chưa được người bản ngữ duyệt.
+
 ## [1.1.0-beta.20] - 2026-12-02
 
 ### Thêm mới

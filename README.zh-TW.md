@@ -23,7 +23,9 @@ S3Browser 是一款使用 **Wails v3**（Go 後端，React + TypeScript 前端�
 - 透過對話方塊或拖放上傳檔案和資料夾，有上限限制和即時進度視窗。
 - 下載一個或多個物件，支援平行分段下載、進度視窗、取消和持久保存的下載記錄。
 - 刪除物件和資料夾（需確認）。
-- **SQL 模式**（標題列中的 S3 / SQL 切換）：開啟 SQLite 資料庫檔案，在物件樹中瀏覽資料表、檢視、索引和觸發程序，在多個分頁中執行 SQL（編輯器支援尋找和取代，可取消執行中的查詢），分頁檢視大型結果，並檢視資料表的結構和資料。資料庫引擎是原生 Rust 程式庫，速度快。其他資料庫（PostgreSQL、MySQL、MariaDB、SQL Server、MongoDB、Redis）正在開發中。
+- **SQL 模式**（標題列中的 S3 / SQL 切換）：可連線 SQLite、PostgreSQL、MySQL、MariaDB、SQL Server、MongoDB 和 Redis，並儲存多個連線設定檔。網路資料庫的 SSL 模式可選 停用、允許、優先、必要、驗證 CA 或完整驗證。在物件樹中瀏覽資料庫、資料表、檢視、索引和觸發程序（MongoDB 為集合），並檢視資料表的結構和資料。
+- 在多個分頁中執行查詢（可取消執行中的查詢，分頁檢視大型結果）。編輯器支援 SQL 格式化、尋找和取代，會依連線的資料庫提示資料表、欄位和關鍵字，並支援 mongosh 風格的 MongoDB 命令和 Redis 命令。可開啟和儲存查詢檔案（`.sql`、`.js`、`.mongodb`、`.redis`、`.txt`），也可拖放到視窗中開啟。
+- 在格線中編輯資料表資料，SQL 資料庫和 MongoDB 可用提交（或復原）套用變更；唯讀選項可確保 SQLite 檔案不被更動。透過檢視 ERD 在獨立視窗中開啟結構圖（僅限 SQL 資料庫，MongoDB 和 Redis 不支援），並可用新增外部索引鍵直接在圖中建立外部索引鍵（SQLite 不支援）。
 - 設定對話方塊：佈景主題（淺色 / 深色 / 跟隨系統）、字型、介面大小（小 / 中 / 大）、語言和隨 Windows 啟動；儲存在 `settings.json` 中，並在介面出現前載入。
 - 介面支援英文、越南文、日文、簡體中文、繁體中文、俄文和德文。
 - 透過 GitHub Releases 自動更新（Windows 安裝版），可選擇接收測試版。
@@ -36,6 +38,10 @@ S3Browser 是一款使用 **Wails v3**（Go 後端，React + TypeScript 前端�
 | 建立帶權限的儲存貯體 | 儲存貯體詳細資料 |
 | --- | --- |
 | ![建立儲存貯體](docs/user-guide/zh-TW/images/31-bucket-create.png) | ![儲存貯體詳細資料](docs/user-guide/zh-TW/images/30-bucket-detail.png) |
+
+| SQL 工作區 | ER 圖 |
+| --- | --- |
+| ![SQL 工作區](docs/user-guide/zh-TW/images/sql-workspace.png) | ![ER 圖](docs/user-guide/zh-TW/images/sql-erd.png) |
 
 ## 系統需求
 
