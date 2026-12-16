@@ -97,14 +97,34 @@ describe('useErdEvents', () => {
     expect(setConnected).toHaveBeenNthCalledWith(2, 'p1', '', true);
   });
 
-  it('loads the connected profiles on start and again on every connection change', () => {
+  it('loads the connected profiles on every connection change', () => {
     renderHook(() => useErdEvents());
-    expect(loadProfiles).toHaveBeenCalledTimes(1);
 
     handlerOf(AppEvents.DbConnectionChanged)({ data: { profileId: 'p1', database: 'db', connected: true } });
     handlerOf(AppEvents.DbConnectionChanged)({ data: { profileId: 'p2', database: '', connected: false } });
 
-    expect(loadProfiles).toHaveBeenCalledTimes(3);
+    expect(loadProfiles).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads the profiles on start only after every pending request was opened (B5)', async () => {
+    callIPCMock.mockResolvedValue([req('a'), req('b')]);
+    renderHook(() => useErdEvents());
+    expect(loadProfiles).not.toHaveBeenCalled();
+    await settle();
+
+    expect(loadProfiles).toHaveBeenCalledTimes(1);
+    expect(Math.min(...loadProfiles.mock.invocationCallOrder)).toBeGreaterThan(
+      Math.max(...openErd.mock.invocationCallOrder)
+    );
+  });
+
+  it('loads the profiles on start even when taking the requests failed', async () => {
+    callIPCMock.mockResolvedValue(null);
+    renderHook(() => useErdEvents());
+    await settle();
+
+    expect(openErd).not.toHaveBeenCalled();
+    expect(loadProfiles).toHaveBeenCalledTimes(1);
   });
 
   it('syncs the setting store with the normalized settings of setting:applied', () => {

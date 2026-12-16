@@ -50,6 +50,7 @@ interface ErdAction {
    * chuyển tới tab đó. Không mở được thì tab giữ sơ đồ cũ.
    */
   pickTarget: (id: string, target: ErdRequest) => Promise<void>;
+  /** Nạp các hồ sơ đang kết nối; tab của hồ sơ không còn kết nối bị đánh dấu mất kết nối. */
   loadProfiles: () => Promise<void>;
   loadDatabases: (profileId: string) => Promise<void>;
   /** Nạp các schema cho ô chọn schema của tab. */
@@ -100,8 +101,12 @@ const createTab = (request: ErdRequest, status: ErdTab['status'], schemas: strin
 const pickKey = (id: string) => `pick:${id}`;
 
 /** Tên các schema của database đã mở; null nếu lỗi hoặc bị huỷ. */
-const fetchSchemaNames = async ({ profileId, database }: ErdRequest, signal: AbortSignal): Promise<string[] | null> =>
-  (await loadSchemas(profileId, database, signal))?.map(s => s.name) ?? null;
+const fetchSchemaNames = async (
+  { profileId, database }: ErdRequest,
+  signal: AbortSignal,
+  showMessage: boolean
+): Promise<string[] | null> =>
+  (await loadSchemas(profileId, database, signal, undefined, showMessage))?.map(s => s.name) ?? null;
 
 // Mỗi tab một lượt nạp tại một thời điểm; lượt mới (hoặc đóng tab) huỷ lượt cũ.
 const controllers = new Map<string, AbortController>();
@@ -194,7 +199,7 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
       const opened = isSqlite || (await callIPC(OpenDatabase, [{ profileId, database }], { signal }));
       if (signal.aborted) return;
       if (opened && hasSchemas(provider)) {
-        schemas = knownSchemas ?? (await fetchSchemaNames(target, signal));
+        schemas = knownSchemas ?? (await fetchSchemaNames(target, signal, true));
         if (signal.aborted) return;
         const fallback = DEFAULT_SCHEMA[provider] as string;
         if (schemas) schema ||= schemas.includes(fallback) ? fallback : (schemas[0] ?? fallback);
@@ -242,11 +247,26 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
       if (!output) return;
       const connected = new Set(output.connectedIds);
       const profiles = (output.dbProfiles ?? []).filter(p => connected.has(p.id) && !NO_ERD.includes(p.provider));
-      set({ profiles }, undefined, `${SCOPE}/loadProfiles`);
+      set(
+        state => {
+          state.profiles = profiles;
+          // Event ngắt kết nối có thể bị lỡ lúc cửa sổ đang khởi động hoặc đến sai thứ tự.
+          for (const tab of Object.values(state.tabs)) {
+            if (!connected.has(tab.request.profileId)) tab.connected = false;
+          }
+        },
+        undefined,
+        `${SCOPE}/loadProfiles`
+      );
     },
 
     loadDatabases: async profileId => {
-      const output = await callIPC(ListDatabases, [{ profileId }], { scope: `${SCOPE}/databases/${profileId}` });
+      const tab = get().tabs[get().activeTab];
+      const output = await callIPC(ListDatabases, [{ profileId }], {
+        scope: `${SCOPE}/databases/${profileId}`,
+        // Sơ đồ đang nạp hoặc database vừa chọn đang mở thì lượt đó đã báo lỗi kết nối.
+        showMessage: tab?.status !== 'loading' && !tab?.pick?.database,
+      });
       if (!output) return;
       set(
         state => {
@@ -260,7 +280,8 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
     loadSchemaNames: async id => {
       const tab = get().tabs[id];
       if (!tab?.connected || !hasSchemas(tab.request.provider)) return;
-      const schemas = await fetchSchemaNames(tab.request, new AbortController().signal);
+      // Sơ đồ đang nạp thì lượt đó đã báo lỗi kết nối.
+      const schemas = await fetchSchemaNames(tab.request, new AbortController().signal, tab.status !== 'loading');
       if (!schemas) return;
       patch(id, 'loadSchemaNames', t => {
         t.schemas = schemas;

@@ -11,6 +11,8 @@ import { useErdStore } from '@/pages/erd/stores/erdStore';
 const takeRequests = async () => {
   const requests = await callIPC(TakeErdRequests, [], { showMessage: false });
   for (const request of requests ?? []) useErdStore.getState().openErd(request);
+  // Sau khi có tab, để tab của hồ sơ đã ngắt kết nối trong lúc chờ được đánh dấu đúng.
+  await useErdStore.getState().loadProfiles();
 };
 
 /**
@@ -34,7 +36,6 @@ export function useErdEvents(): void {
       }),
     ];
     void takeRequests();
-    void useErdStore.getState().loadProfiles();
     void Events.Emit(AppEvents.SettingSyncRequested);
     return () => unsubscribes.forEach(unsubscribe => unsubscribe());
   }, []);

@@ -107,6 +107,65 @@ describe('erdStore pickers', () => {
       expect(state().profiles.map(p => p.id)).toEqual(['pg', 'my']);
     });
 
+    describe('tabs of profiles that are no longer connected (B5)', () => {
+      const other = erdRequest({ profileId: 'p2', profileName: 'Other', schema: 'x' });
+
+      const seedTwo = (extra = {}) => {
+        const first = seedErdTab();
+        const second = erdTabId(other);
+        useErdStore.setState(s => ({
+          tabs: { ...s.tabs, [second]: { ...s.tabs[first], request: other, ...extra } },
+          order: [first, second],
+        }));
+        return [first, second];
+      };
+
+      it('marks only the tabs of unconnected profiles as disconnected', async () => {
+        const [first, second] = seedTwo();
+        vi.mocked(GetAllDbProfile).mockResolvedValue({
+          connectedIds: ['p1'],
+          dbProfiles: [profile('p1', 'postgres')],
+        } as never);
+
+        await state().loadProfiles();
+
+        expect(state().tabs[first].connected).toBe(true);
+        expect(state().tabs[second].connected).toBe(false);
+      });
+
+      it('never turns a disconnected tab back on, even when its profile is connected', async () => {
+        const [first] = seedTwo();
+        useErdStore.setState(s => ({ tabs: { ...s.tabs, [first]: { ...s.tabs[first], connected: false } } }));
+        vi.mocked(GetAllDbProfile).mockResolvedValue({
+          connectedIds: ['p1', 'p2'],
+          dbProfiles: [profile('p1', 'postgres')],
+        } as never);
+
+        await state().loadProfiles();
+
+        expect(state().tabs[first].connected).toBe(false);
+      });
+
+      it('marks every tab as disconnected when no profile is connected', async () => {
+        const [first, second] = seedTwo();
+        vi.mocked(GetAllDbProfile).mockResolvedValue({ connectedIds: [], dbProfiles: [] } as never);
+
+        await state().loadProfiles();
+
+        expect(state().tabs[first].connected).toBe(false);
+        expect(state().tabs[second].connected).toBe(false);
+      });
+
+      it('leaves the tabs alone when the call failed', async () => {
+        const [first] = seedTwo();
+        vi.mocked(GetAllDbProfile).mockResolvedValue(null as never);
+
+        await state().loadProfiles();
+
+        expect(state().tabs[first].connected).toBe(true);
+      });
+    });
+
     it('treats missing lists as empty', async () => {
       useErdStore.setState({ profiles: [profile('old', 'postgres')] as never });
       vi.mocked(GetAllDbProfile).mockResolvedValue({} as never);
@@ -134,8 +193,51 @@ describe('erdStore pickers', () => {
 
       expect(callIPCMock).toHaveBeenCalledWith(ListDatabases, [{ profileId: 'p1' }], {
         scope: 'Erd/databases/p1',
+        showMessage: true,
       });
       expect(state().databases).toEqual({ p1: ['app', 'sales'] });
+    });
+
+    describe('toast unless a load or a pick that already reports the failure is running (B9)', () => {
+      const shows = async () => {
+        vi.mocked(ListDatabases).mockResolvedValue({ databases: [] } as never);
+        await state().loadDatabases('p1');
+        return (callIPCMock.mock.calls[0][2] as { showMessage: boolean }).showMessage;
+      };
+
+      it('an open (ready) diagram: toast, nothing else reports it', async () => {
+        seedErdTab();
+        expect(await shows()).toBe(true);
+      });
+
+      it.each(['error', 'layoutError'] as const)('a diagram in %s: toast', async status => {
+        seedErdTab({ status });
+        expect(await shows()).toBe(true);
+      });
+
+      it('a diagram that is loading: no toast, the load reports the failure', async () => {
+        seedErdTab({ status: 'loading' });
+        expect(await shows()).toBe(false);
+      });
+
+      it('an empty tab waits for a database: toast', async () => {
+        state().addTab();
+        expect(await shows()).toBe(true);
+      });
+
+      it('a pick that waits for a database: toast, even over an open diagram', async () => {
+        seedErdTab({ pick: erdRequest({ database: '', schema: '' }) });
+        expect(await shows()).toBe(true);
+      });
+
+      it('a pick that already has a database: no toast, opening it reports the failure', async () => {
+        seedErdTab({ pick: erdRequest({ database: 'other', schema: '' }) });
+        expect(await shows()).toBe(false);
+      });
+
+      it('no tab at all: toast', async () => {
+        expect(await shows()).toBe(true);
+      });
     });
 
     it('stores an empty list (not null) when the body has none', async () => {
@@ -161,8 +263,24 @@ describe('erdStore pickers', () => {
 
       await state().loadSchemaNames(id);
 
-      expect(schemasMock).toHaveBeenCalledWith('p1', 'app', expect.any(AbortSignal));
+      expect(schemasMock).toHaveBeenCalledWith('p1', 'app', expect.any(AbortSignal), undefined, true);
       expect(state().tabs[id].schemas).toEqual(['public', 'sales']);
+    });
+
+    it('is silent while the diagram of the tab is loading (that load reports a broken connection) (B9)', async () => {
+      const id = seedErdTab({ status: 'loading' });
+
+      await state().loadSchemaNames(id);
+
+      expect(schemasMock).toHaveBeenCalledWith('p1', 'app', expect.any(AbortSignal), undefined, false);
+    });
+
+    it.each(['error', 'layoutError'] as const)('shows the failure for a diagram in %s (B9)', async status => {
+      const id = seedErdTab({ status });
+
+      await state().loadSchemaNames(id);
+
+      expect(schemasMock.mock.calls[0][4]).toBe(true);
     });
 
     it.each([
@@ -231,7 +349,7 @@ describe('erdStore pickers', () => {
       expect(callIPCMock).toHaveBeenCalledWith(OpenDatabase, [{ profileId: 'p1', database: 'sales_db' }], {
         signal: expect.any(AbortSignal),
       });
-      expect(schemasMock).toHaveBeenCalledWith('p1', 'sales_db', expect.any(AbortSignal));
+      expect(schemasMock).toHaveBeenCalledWith('p1', 'sales_db', expect.any(AbortSignal), undefined, true);
       expect(state().order).toEqual([next, idOf(second)]);
       expect(state().tabs[first]).toBeUndefined();
       expect(state().activeTab).toBe(next);
@@ -243,6 +361,14 @@ describe('erdStore pickers', () => {
         request: target({ schema: 'public' }),
       });
       expect(loadMock).toHaveBeenCalledWith('p1', 'sales_db', 'public', expect.any(AbortSignal), true);
+    });
+
+    it('toasts a failure to read the schemas of a pick (the user asked for it)', async () => {
+      const id = seedErdTab();
+
+      await state().pickTarget(id, target());
+
+      expect(schemasMock.mock.calls[0][4]).toBe(true);
     });
 
     it('takes `dbo` as default schema of SQL Server', async () => {

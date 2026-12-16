@@ -8,6 +8,7 @@ import { useSqlTabPersistence } from '@/pages/sql/hooks/useSqlTabPersistence';
 import SqlNavbar from '@/pages/sql/navbar/SqlNavbar';
 import SqlTabPage from '@/pages/sql/SqlTabPage';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlHintStore } from '@/pages/sql/stores/sqlHintStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { normalizeSqlTabProfiles, restoreSqlTabsFromDisk, saveSqlTabState } from '@/pages/sql/utils/sqlTabPersistence';
@@ -53,7 +54,7 @@ function SqlWorkspace() {
     });
   }, [tabsReady, t]);
 
-  // Event từ cửa sổ ERD: mở cấu trúc bảng, và bỏ gợi ý cũ sau khi tạo khoá ngoại.
+  // Event từ cửa sổ ERD: mở cấu trúc bảng, bỏ gợi ý cũ sau khi tạo khoá ngoại, hiện database vừa mở trên cây.
   useEffect(() => {
     if (!tabsReady) return;
     const unsubscribes = [
@@ -63,6 +64,11 @@ function SqlWorkspace() {
       }),
       Events.On(AppEvents.DbSchemaChanged, e => {
         useSqlHintStore.getState().invalidateHints(e.data.profileId, e.data.database || null);
+      }),
+      // Database do chính cửa sổ này mở đã có trên cây nên openDatabase không làm gì.
+      Events.On(AppEvents.DbConnectionChanged, e => {
+        const { profileId, database, connected } = e.data;
+        if (connected && database) void useDbTreeStore.getState().openDatabase(profileId, database, false);
       }),
     ];
     return () => unsubscribes.forEach(unsubscribe => unsubscribe());

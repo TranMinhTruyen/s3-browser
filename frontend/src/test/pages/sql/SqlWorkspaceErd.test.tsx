@@ -4,6 +4,7 @@ import { Events } from '@wailsio/runtime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import SqlWorkspace from '@/pages/sql/SqlWorkspace';
+import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlHintStore } from '@/pages/sql/stores/sqlHintStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { normalizeSqlTabProfiles, restoreSqlTabsFromDisk } from '@/pages/sql/utils/sqlTabPersistence';
@@ -125,13 +126,54 @@ describe('SqlWorkspace: events from the ERD window', () => {
     });
   });
 
-  it('unsubscribes both listeners on unmount', async () => {
+  describe('db:connection-changed', () => {
+    const openDatabase = vi.fn();
+    const originalOpen = useDbTreeStore.getState().openDatabase;
+    beforeEach(() => {
+      openDatabase.mockReset().mockResolvedValue(true);
+      useDbTreeStore.setState({ openDatabase });
+    });
+    afterEach(() => useDbTreeStore.setState({ openDatabase: originalOpen }));
+
+    it('shows a database that was opened elsewhere (the ERD window) on the tree', async () => {
+      renderWithProviders(<SqlWorkspace />);
+      const handler = await registered('db:connection-changed');
+
+      act(() => handler({ data: { profileId: 'p1', database: 'app', connected: true } }));
+
+      // `false`: lỗi đọc schema không được đóng database mà cửa sổ ERD đang dùng.
+      expect(openDatabase).toHaveBeenCalledWith('p1', 'app', false);
+    });
+
+    it.each([
+      ['a disconnect', { profileId: 'p1', database: 'app', connected: false }],
+      ['a profile-level event (empty database)', { profileId: 'p1', database: '', connected: true }],
+      ['a profile-level disconnect', { profileId: 'p1', database: '', connected: false }],
+    ])('does nothing for %s', async (_, data) => {
+      renderWithProviders(<SqlWorkspace />);
+      const handler = await registered('db:connection-changed');
+
+      act(() => handler({ data }));
+
+      expect(openDatabase).not.toHaveBeenCalled();
+    });
+
+    it('is not listened to before the tabs were restored', () => {
+      vi.mocked(restoreSqlTabsFromDisk).mockReturnValue(new Promise(() => {}));
+      renderWithProviders(<SqlWorkspace />);
+
+      expect(handlerOf('db:connection-changed')).toBeUndefined();
+    });
+  });
+
+  it('unsubscribes every listener on unmount', async () => {
     const { unmount } = renderWithProviders(<SqlWorkspace />);
     await registered('db:schema-changed');
     off.mockClear();
 
     unmount();
 
+    expect(onMock.mock.calls.map(c => c[0])).toContain('db:connection-changed');
     expect(off.mock.calls.length).toBe(onMock.mock.calls.length);
   });
 });

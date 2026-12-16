@@ -456,6 +456,120 @@ describe('PostgreSQL tree', () => {
       expect(callsOf(OpenDatabase, 'sales')).toHaveLength(1);
     });
 
+    describe('database created after the tree was loaded (B10)', () => {
+      const names = () => tree().trees.pg?.nodes.map(n => n.label);
+
+      it('adds the new database to the tree in sorted order, ready and expanded', async () => {
+        route();
+        await openPg();
+        expect(names()).toEqual(['app', 'sales']);
+
+        expect(await tree().openDatabase('pg', 'moi')).toBe(true);
+
+        expect(tree().trees.pg?.databases).toEqual(['app', 'moi', 'sales']);
+        expect(names()).toEqual(['app', 'moi', 'sales']);
+        expect(nodeState('moi')).toBe('ready');
+        expect(tree().expanded[`pg${SEP}moi`]).toBe(true);
+      });
+
+      it('does not add it twice when it is already listed', async () => {
+        route();
+        await openPg();
+
+        await tree().openDatabase('pg', 'sales');
+
+        expect(tree().trees.pg?.databases).toEqual(['app', 'sales']);
+      });
+
+      it('adds no node when opening fails', async () => {
+        route({ open: database => (database === 'moi' ? null : true) });
+        await openPg();
+
+        expect(await tree().openDatabase('pg', 'moi')).toBe(false);
+
+        expect(tree().trees.pg?.databases).toEqual(['app', 'sales']);
+        expect(names()).toEqual(['app', 'sales']);
+      });
+
+      it('adds no node when its schemas cannot be read', async () => {
+        route({ schema: database => (database === 'moi' ? null : { schemas: [schemaOf('orders')] }) });
+        await openPg();
+
+        expect(await tree().openDatabase('pg', 'moi')).toBe(false);
+
+        expect(tree().trees.pg?.databases).toEqual(['app', 'sales']);
+      });
+
+      it('while the tree is still loading the first time: no node is added then, and the login database still opens', async () => {
+        let release!: (value: unknown) => void;
+        route({ list: () => new Promise(resolve => (release = resolve)) });
+        const loading = tree().openProfile('pg');
+        await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+        expect(tree().trees.pg?.status).toBe('loading');
+
+        await tree().openDatabase('pg', 'moi');
+        expect(tree().trees.pg?.databases).toEqual([]);
+        release({ databases: ['sales', 'app', 'moi'] });
+        await loading;
+        await vi.waitFor(() => expect(tree().trees.pg?.dbs.app?.status).toBe('ready'));
+
+        expect(callsOf(OpenDatabase, 'app')).toHaveLength(1);
+        expect(tree().trees.pg?.databases).toEqual(['app', 'moi', 'sales']);
+      });
+    });
+
+    describe('closeOnError (B11)', () => {
+      const failSchemas = () => route({ schema: database => (database === 'sales' ? null : { schemas: [] }) });
+
+      it('false: a schema read failure drops the entry but does not close the database in the backend', async () => {
+        failSchemas();
+        await openPg();
+
+        expect(await tree().openDatabase('pg', 'sales', false)).toBe(false);
+
+        expect(callsOf(CloseDatabase)).toHaveLength(0);
+        expect(nodeState('sales')).toBe('closed');
+        expect(tree().trees.pg?.dbs.sales).toBeUndefined();
+      });
+
+      it('default and true: still closes the database in the backend, silently', async () => {
+        failSchemas();
+        await openPg();
+
+        await tree().openDatabase('pg', 'sales');
+        await tree().openDatabase('pg', 'sales', true);
+
+        expect(callsOf(CloseDatabase, 'sales')).toHaveLength(2);
+        expect(callIPCMock).toHaveBeenCalledWith(CloseDatabase, [{ profileId: 'pg', database: 'sales' }], {
+          showMessage: false,
+        });
+      });
+    });
+
+    it('a database the tree already shows (login database) is not opened again by a connection event', async () => {
+      route();
+      await openPg();
+      const before = callsOf(OpenDatabase, 'app').length;
+
+      expect(await tree().openDatabase('pg', 'app')).toBe(true);
+
+      expect(before).toBe(1);
+      expect(callsOf(OpenDatabase, 'app')).toHaveLength(1);
+    });
+
+    it('a database that is still opening is not opened again either', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler });
+      await openPg();
+      const pending = tree().openDatabase('pg', 'sales');
+
+      expect(await tree().openDatabase('pg', 'sales')).toBe(false);
+      held.release(true);
+      await pending;
+
+      expect(callsOf(OpenDatabase, 'sales')).toHaveLength(1);
+    });
+
     it.each([
       ['an unknown profile', 'nope'],
       ['a disconnected profile', 'off'],
