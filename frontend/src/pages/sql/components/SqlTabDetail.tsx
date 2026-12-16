@@ -20,6 +20,7 @@ import {
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlHintStore } from '@/pages/sql/stores/sqlHintStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
+import { connectProfile } from '@/pages/sql/utils/connectProfile';
 import { databaseLabel, databaseOfNode } from '@/pages/sql/utils/dbObjectSource';
 import { mongoCompletionSource, redisCompletionSource } from '@/pages/sql/utils/editorCompletions';
 import { DEFAULT_FIND_OPTIONS, escapeRegExp, type FindOptions } from '@/pages/sql/utils/findReplace';
@@ -61,7 +62,6 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
   const profileNames = useDbProfileStore(useShallow(selectProfileNames));
   const isConnected = useDbProfileStore(s => !!(selectedProfileId && s.dbProfiles[selectedProfileId]?.isConnected));
   const busy = useDbProfileStore(s => !!(selectedProfileId && s.busy[selectedProfileId]));
-  const connectDbProfile = useDbProfileStore(s => s.connectDbProfile);
   const provider = useDbProfileStore(
     s => (selectedProfileId ? s.dbProfiles[selectedProfileId]?.provider : null) ?? null
   );
@@ -185,20 +185,12 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
     [tabId, effectiveDb, isConnected, selectedProfileId, detach, setTabDatabase]
   );
 
-  const onClickConnect = useCallback(async () => {
-    if (!selectedProfileId || isConnected) return;
-    if (await connectDbProfile(selectedProfileId)) {
-      toast.success(t('toast.connected', { name: profileNames[selectedProfileId] }));
-    }
-  }, [selectedProfileId, isConnected, connectDbProfile, profileNames, t]);
+  const onClickConnect = useCallback(() => {
+    if (selectedProfileId) void connectProfile(selectedProfileId);
+  }, [selectedProfileId]);
 
-  const onClickExecute = useCallback(
-    () => run(selectedProfileId, effectiveDb, editorRef.current?.state.doc.toString() ?? ''),
-    [run, selectedProfileId, effectiveDb]
-  );
-
-  // Ctrl+E: chạy phần đang chọn, hoặc toàn bộ văn bản nếu không có vùng chọn.
-  const onExecuteShortcut = useCallback(() => {
+  // Nút Run và Ctrl+E: chạy phần đang chọn, hoặc toàn bộ văn bản nếu không có vùng chọn.
+  const onExecute = useCallback(() => {
     const view = editorRef.current;
     if (!view) return;
     const { from, to } = view.state.selection.main;
@@ -290,7 +282,7 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
         selectedDatabase={effectiveDb}
         onChangeSelectDatabase={onChangeSelectDatabase}
         onClickConnect={onClickConnect}
-        onClickExecute={onClickExecute}
+        onClickExecute={onExecute}
         running={running}
         onClickCancel={cancel}
         fileEncoding={fileEncoding}
@@ -317,7 +309,7 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
               completionSource={completionSource}
               onFormat={onFormatShortcut}
               onFind={onFindShortcut}
-              onExecute={onExecuteShortcut}
+              onExecute={onExecute}
               onDocChange={onDocChange}
             />
             {findOpen && (

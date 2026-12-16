@@ -412,7 +412,7 @@ Bắt đầu với **Loại cơ sở dữ liệu**; các trường khác thay đ
 
 - **Cơ sở dữ liệu** là cơ sở dữ liệu mà ứng dụng đăng nhập vào và mở khi bạn kết nối. Với MongoDB, việc đăng nhập luôn dùng cơ sở dữ liệu `admin`; **Cơ sở dữ liệu** là cơ sở dữ liệu được mở khi kết nối. Với Redis, đó là số thứ tự cơ sở dữ liệu, từ 0 đến 65535.
 - Đổi loại sẽ đổi cổng sang cổng mặc định của loại mới, trừ khi bạn đã gõ một cổng khác.
-- **Mật khẩu (không bắt buộc)**: mật khẩu bạn gõ được lưu (đã mã hóa) cùng hồ sơ. Để trống nếu muốn được hỏi mỗi lần kết nối từ danh sách hồ sơ. Khi chỉnh sửa hồ sơ đã lưu mật khẩu, để trống trường này để giữ mật khẩu cũ.
+- **Mật khẩu (không bắt buộc)**: mật khẩu bạn gõ được lưu (đã mã hóa) cùng hồ sơ. Để trống nếu muốn được hỏi mỗi lần kết nối. Khi chỉnh sửa hồ sơ đã lưu mật khẩu, để trống trường này để giữ mật khẩu cũ.
 - **Chế độ SSL** (không có với SQLite) mặc định là **Ưu tiên**:
 
 | Chế độ SSL | Ý nghĩa |
@@ -452,7 +452,7 @@ Với loại có nhiều cơ sở dữ liệu, cây liệt kê mọi cơ sở d�
 
 ### 11.4 Viết và chạy truy vấn
 
-Nhấn **+** (**Thêm tab**) để mở một tab SQL; hãy giữ tối đa 100 tab, vì nhiều hơn thì các tab không được lưu cho lần khởi động sau. Kéo tab để đổi vị trí. Các tab và nội dung của chúng được khôi phục ở lần khởi động ứng dụng sau.
+Nhấn **+** (**Thêm tab**) để mở một tab SQL; chỉ mở được tối đa 100 tab SQL. Kéo tab để đổi vị trí. Các tab và nội dung của chúng được khôi phục ở lần khởi động ứng dụng sau.
 
 ![Trình soạn thảo SQL](images/sql-editor.png)
 
@@ -460,7 +460,7 @@ Thanh công cụ của tab gồm, từ trái sang: **Mở file SQL (Ctrl+O)**, *
 
 1. Chọn hồ sơ ở ô đầu tiên. Nếu trước đó bạn nhấp vào một node của cây, tab lấy cơ sở dữ liệu của node đó. Nếu chưa đúng, chọn cơ sở dữ liệu ở ô thứ hai; cơ sở dữ liệu đó cũng được mở trên cây.
 2. Gõ truy vấn vào trình soạn thảo.
-3. Nhấn **Ctrl+E** để chạy phần văn bản đang chọn; nếu không chọn gì thì chạy toàn bộ văn bản. Nút **Chạy SQL** luôn chạy toàn bộ văn bản, kể cả khi đang chọn một phần. Nếu hồ sơ chưa kết nối, nó được kết nối trước, nhưng ở đây bạn không được hỏi mật khẩu: hãy kết nối trước từ danh sách hồ sơ với hồ sơ đã lưu không có mật khẩu. **Huỷ thực thi** (nút hình vuông) dừng truy vấn đang chạy; một lệnh gọi kéo dài quá 5 phút sẽ bị dừng kèm thông báo hết thời gian.
+3. Nhấn **Ctrl+E** hoặc nút **Chạy SQL** để chạy phần văn bản đang chọn; nếu không chọn gì thì chạy toàn bộ văn bản. Nếu hồ sơ chưa kết nối, nó được kết nối trước; với hồ sơ mạng đã lưu không có mật khẩu, cửa sổ **Kết nối tới cơ sở dữ liệu** mở ra để bạn gõ mật khẩu. **Huỷ thực thi** (nút hình vuông) dừng truy vấn đang chạy; một lệnh gọi kéo dài quá 5 phút sẽ bị dừng kèm thông báo hết thời gian.
 
 | Phím tắt | Tác dụng |
 | --- | --- |

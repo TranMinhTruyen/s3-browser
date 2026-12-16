@@ -32,6 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - SQLite: a **Data** tab kept a read transaction open between pages, so a write from another tab or program could fail with "database is locked". It is released after each page now.
 - A table tree that failed to load was reloaded (and failed again) every time you switched tabs.
 - A SQLite error that quotes a long statement could cut it in the middle of a non-ASCII character.
+- **Run SQL** now runs the selected text like **Ctrl+E**; it used to run the whole text even when a part was selected.
+- Connecting from a SQL tab (**Connect**, **Run SQL** or **Ctrl+E**) with a network profile saved without a password now opens **Connect to database** to ask for it, instead of trying without one.
+- The **+** button stops at 100 SQL tabs and tells you so. Beyond that limit no tab was saved for the next start.
 
 ### Known issues
 

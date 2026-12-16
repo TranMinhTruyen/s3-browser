@@ -414,7 +414,7 @@ Beginnen Sie mit **Datenbanktyp**; die übrigen Felder richten sich danach. Bei 
 
 - **Datenbank** ist die Datenbank, bei der sich die Anwendung anmeldet und die sie beim Verbinden öffnet. Bei MongoDB erfolgt die Anmeldung immer über die Datenbank `admin`; **Datenbank** ist die Datenbank, die beim Verbinden geöffnet wird. Bei Redis ist es die Datenbanknummer von 0 bis 65535.
 - Wenn Sie den Typ ändern, wechselt der Port auf den Standardport des neuen Typs, es sei denn, Sie haben einen anderen Port eingegeben.
-- **Passwort (optional)**: Ein eingegebenes Passwort wird verschlüsselt mit dem Profil gespeichert. Lassen Sie das Feld leer, um bei jedem Verbinden aus der Profilliste danach gefragt zu werden. Wenn Sie ein Profil mit gespeichertem Passwort bearbeiten, lassen Sie das Feld leer, um es beizubehalten.
+- **Passwort (optional)**: Ein eingegebenes Passwort wird verschlüsselt mit dem Profil gespeichert. Lassen Sie das Feld leer, um bei jedem Verbinden danach gefragt zu werden. Wenn Sie ein Profil mit gespeichertem Passwort bearbeiten, lassen Sie das Feld leer, um es beizubehalten.
 - **SSL-Modus** (nicht bei SQLite) ist standardmäßig **Bevorzugen**:
 
 | SSL-Modus | Bedeutung |
@@ -454,7 +454,7 @@ Bei Servern mit mehreren Datenbanken listet der Baum jede Datenbank des Servers 
 
 ### 11.4 Abfragen schreiben und ausführen
 
-Klicken Sie auf **+** (**Tab hinzufügen**), um einen SQL-Tab zu öffnen; lassen Sie höchstens 100 Tabs geöffnet, denn bei mehr werden die Tabs für den nächsten Start nicht gespeichert. Ziehen Sie einen Tab, um die Reihenfolge zu ändern. Die Tabs und ihr Text werden beim nächsten Start der Anwendung wiederhergestellt.
+Klicken Sie auf **+** (**Tab hinzufügen**), um einen SQL-Tab zu öffnen; es können höchstens 100 SQL-Tabs geöffnet sein. Ziehen Sie einen Tab, um die Reihenfolge zu ändern. Die Tabs und ihr Text werden beim nächsten Start der Anwendung wiederhergestellt.
 
 ![SQL-Editor](images/sql-editor.png)
 
@@ -462,7 +462,7 @@ Die Symbolleiste eines Tabs enthält von links: **SQL-Datei öffnen (Ctrl+O)**, 
 
 1. Wählen Sie in der ersten Auswahl ein Profil. Wenn Sie vorher auf einen Knoten des Baums klicken, übernimmt der Tab die Datenbank dieses Knotens. Wählen Sie in der zweiten Auswahl die Datenbank, wenn sie nicht stimmt; sie wird auch im Baum geöffnet.
 2. Geben Sie die Abfrage im Editor ein.
-3. Drücken Sie **Ctrl+E**, um den markierten Text auszuführen; ohne Markierung wird der gesamte Text ausgeführt. Die Schaltfläche **SQL ausführen** führt immer den gesamten Text aus, auch wenn ein Teil markiert ist. Ist das Profil nicht verbunden, wird zuerst verbunden, dabei werden Sie aber nicht nach einem Passwort gefragt: Verbinden Sie ein ohne Passwort gespeichertes Profil zuerst in der Profilliste. **Ausführung abbrechen** (die quadratische Schaltfläche) stoppt eine laufende Abfrage; ein Aufruf, der länger als 5 Minuten dauert, wird mit einer Zeitüberschreitungsmeldung beendet.
+3. Drücken Sie **Ctrl+E** oder klicken Sie auf **SQL ausführen**, um den markierten Text auszuführen; ohne Markierung wird der gesamte Text ausgeführt. Ist das Profil nicht verbunden, wird zuerst verbunden; bei einem Netzwerkprofil, das ohne Passwort gespeichert ist, öffnet sich das Fenster **Mit Datenbank verbinden**, in dem Sie es eingeben können. **Ausführung abbrechen** (die quadratische Schaltfläche) stoppt eine laufende Abfrage; ein Aufruf, der länger als 5 Minuten dauert, wird mit einer Zeitüberschreitungsmeldung beendet.
 
 | Tastenkürzel | Aktion |
 | --- | --- |

@@ -32,6 +32,9 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 - SQLite: Ein Tab **Daten** hielt zwischen den Seiten eine Lesetransaktion offen, sodass ein Schreibzugriff aus einem anderen Tab oder Programm mit „database is locked“ scheitern konnte. Sie wird jetzt nach jeder Seite freigegeben.
 - Ein Objektbaum, der nicht geladen werden konnte, wurde bei jedem Tab-Wechsel neu geladen (und scheiterte erneut).
 - Ein SQLite-Fehler, der eine lange Anweisung zitiert, konnte sie mitten in einem Nicht-ASCII-Zeichen abschneiden.
+- **SQL ausführen** führt jetzt wie **Ctrl+E** den markierten Text aus; bisher wurde immer der gesamte Text ausgeführt, auch wenn ein Teil markiert war.
+- Beim Verbinden aus einem SQL-Tab (**Verbinden**, **SQL ausführen** oder **Ctrl+E**) mit einem Netzwerkprofil, das ohne Passwort gespeichert ist, öffnet sich jetzt **Mit Datenbank verbinden** und fragt danach, statt es ohne Passwort zu versuchen.
+- Die Schaltfläche **+** stoppt bei 100 SQL-Tabs und weist darauf hin. Bisher wurde oberhalb dieser Grenze kein Tab für den nächsten Start gespeichert.
 
 ### Bekannte Probleme
 

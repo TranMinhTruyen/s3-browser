@@ -412,7 +412,7 @@ Start with **Database type**; the other fields change with it. For every type, *
 
 - **Database** is the database the application signs in to and opens when you connect. For MongoDB the sign-in always uses the `admin` database; **Database** is the database that opens on connect. For Redis it is the database number, from 0 to 65535.
 - Changing the type changes the port to the default of the new type, unless you typed another port.
-- **Password (optional)**: a password you type is saved, encrypted, with the profile. Leave it empty to be asked each time you connect from the profile list. When you edit a profile that has a saved password, leave the field empty to keep it.
+- **Password (optional)**: a password you type is saved, encrypted, with the profile. Leave it empty to be asked each time you connect. When you edit a profile that has a saved password, leave the field empty to keep it.
 - **SSL mode** (not for SQLite) is **Prefer** by default:
 
 | SSL mode | Meaning |
@@ -452,7 +452,7 @@ For databases with several databases, the tree lists every database of the serve
 
 ### 11.4 Write and run queries
 
-Click **+** (**Add tab**) to open a SQL tab; keep at most 100 tabs open, because with more the tabs are not saved for the next start. Drag a tab to reorder it. The tabs and their text are restored the next time you start the application.
+Click **+** (**Add tab**) to open a SQL tab; at most 100 SQL tabs can be open. Drag a tab to reorder it. The tabs and their text are restored the next time you start the application.
 
 ![SQL editor](images/sql-editor.png)
 
@@ -460,7 +460,7 @@ The toolbar of a tab has, from the left: **Open SQL file (Ctrl+O)**, **Save (Ctr
 
 1. Choose a profile in the first picker. If you click a node of the tree before, the tab takes the database of that node. Choose the database in the second picker if it is not the right one; it is opened in the tree too.
 2. Type the query in the editor.
-3. Press **Ctrl+E** to run the selected text; without a selection the whole text runs. The **Run SQL** button always runs the whole text, even if a part is selected. If the profile is not connected, it is connected first, but you are not asked for a password there: connect a profile saved without a password from the profile list first. **Cancel execution** (the square button) stops a running query; a call that lasts more than 5 minutes is stopped with a time-out message.
+3. Press **Ctrl+E** or click **Run SQL** to run the selected text; without a selection the whole text runs. If the profile is not connected, it is connected first; for a network profile saved without a password, the **Connect to database** window opens so you can type it. **Cancel execution** (the square button) stops a running query; a call that lasts more than 5 minutes is stopped with a time-out message.
 
 | Shortcut | Action |
 | --- | --- |

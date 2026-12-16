@@ -50,11 +50,12 @@ type DbProfileModalProps = {
 };
 
 /**
- * Modal profile database (được backend lưu) cho 4 trường hợp: tạo, sửa, connect mới (kết nối ngay, tùy chọn lưu
- * profile và mật khẩu, có Test connection), connect profile đã lưu (khóa cấu hình, chỉ nhập mật khẩu). Khi profile đang kết nối, khóa đường dẫn file,
- * tùy chọn chỉ đọc và loại DB. Lưu thất bại thì giữ modal mở; khi chỉnh sửa cần xác nhận trước. Trả về `false` khi đóng.
+ * Modal profile database (được backend lưu) cho 4 trường hợp: tạo, sửa, connect mới (kết nối ngay, tùy chọn lưu profile
+ * và mật khẩu, có Test connection), connect profile đã lưu (khóa cấu hình, chỉ nhập mật khẩu). Khi profile đang kết
+ * nối, khóa đường dẫn file, tùy chọn chỉ đọc và loại DB. Lưu thất bại thì giữ modal mở; khi chỉnh sửa cần xác nhận
+ * trước. Trả về `true` khi chế độ connect kết nối xong, `false` khi đóng.
  */
-export default createMantineModal<DbProfileModalProps, false>(
+export default createMantineModal<DbProfileModalProps, boolean>(
   props => {
     const { profile, mode = 'profile', mantine } = props;
     const { t } = useTranslation('dbProfileModal');
@@ -131,6 +132,7 @@ export default createMantineModal<DbProfileModalProps, false>(
       async (values: DbProfileForm) => {
         if (!(await connectWithInput(toConnectDbInput(values, profile?.id), getSignal()))) return;
         toast.success(t('sqlNavbar:toast.connected', { name: values.name.trim() }));
+        mantine.handler.resolve(true);
         mantine.handler.hide();
       },
       [profile, connectWithInput, getSignal, t, mantine.handler]

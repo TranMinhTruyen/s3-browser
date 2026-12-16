@@ -32,6 +32,9 @@ Mọi thay đổi đáng chú ý của dự án được ghi trong file này.
 - SQLite: tab **Dữ liệu** giữ một giao dịch đọc mở giữa các trang, nên ghi từ tab hoặc chương trình khác có thể lỗi "database is locked". Giờ giao dịch được nhả sau mỗi trang.
 - Cây đối tượng tải lỗi bị tải lại (và lỗi lại) mỗi lần chuyển tab.
 - Lỗi SQLite trích một câu lệnh dài có thể cắt giữa một ký tự không phải ASCII.
+- **Chạy SQL** giờ chạy phần văn bản đang chọn như **Ctrl+E**; trước đây nút này luôn chạy toàn bộ văn bản dù đang chọn một phần.
+- Kết nối từ tab SQL (**Kết nối**, **Chạy SQL** hoặc **Ctrl+E**) với hồ sơ mạng đã lưu không có mật khẩu giờ mở **Kết nối tới cơ sở dữ liệu** để hỏi mật khẩu, thay vì thử kết nối không có mật khẩu.
+- Nút **+** dừng ở 100 tab SQL và có thông báo. Trước đây vượt quá số này thì không tab nào được lưu cho lần khởi động sau.
 
 ### Vấn đề đã biết
 

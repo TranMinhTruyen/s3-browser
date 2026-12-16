@@ -207,6 +207,30 @@ describe('sqlTabStore file flow', () => {
       expect(toastMock).toHaveBeenCalledWith('At most 100 SQL tabs can be open. 2 file(s) were not opened.');
     });
 
+    it('addTab at 100 SQL tabs toasts the limit and keeps the tabs and the active tab unchanged', () => {
+      for (let i = 0; i < 99; i++) store().addTab();
+      const active = store().activeTab;
+      expect(ids()).toHaveLength(100);
+
+      store().addTab();
+
+      expect(ids()).toHaveLength(100);
+      expect(store().activeTab).toBe(active);
+      expect(toastMock).toHaveBeenCalledTimes(1);
+      expect(toastMock).toHaveBeenCalledWith('At most 100 SQL tabs can be open. Close a tab to open a new one.');
+    });
+
+    it('addTab still works when 100 tabs are open but one of them is a table tab', () => {
+      for (let i = 0; i < 98; i++) store().addTab();
+      store().openTableTab('p1', null, 'main', 'users');
+      expect(ids()).toHaveLength(100);
+
+      store().addTab();
+
+      expect(ids()).toHaveLength(101);
+      expect(toastMock).not.toHaveBeenCalled();
+    });
+
     it('does not count table tabs toward the limit', async () => {
       for (let i = 0; i < 98; i++) store().addTab();
       store().openTableTab('p1', null, 'main', 'users');

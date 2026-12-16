@@ -17,6 +17,7 @@ import DbTreeRow, { DbTreeStatusRow, NODE_HEIGHT } from '@/pages/sql/navbar/DbTr
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
+import { connectProfile } from '@/pages/sql/utils/connectProfile';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
 import { flattenTreeCached } from '@/pages/sql/utils/flattenTree';
 import { notifyNoBackend } from '@/pages/sql/utils/sqlToast';
@@ -65,7 +66,6 @@ function DbProfiles() {
   const menuProvider = useDbProfileStore(s => (menuKey ? s.dbProfiles[menuKey]?.provider : undefined));
   const getDbProfileById = useDbProfileStore(s => s.getDbProfileById);
   const removeDbProfile = useDbProfileStore(s => s.removeDbProfile);
-  const connectDbProfile = useDbProfileStore(s => s.connectDbProfile);
   const disconnectDbProfile = useDbProfileStore(s => s.disconnectDbProfile);
   const clearProfile = useSqlTabStore(s => s.clearProfile);
   const closeProfileTables = useSqlTabStore(s => s.closeProfileTables);
@@ -89,22 +89,6 @@ function DbProfiles() {
   const activeTab = useSqlTabStore(s => s.activeTab);
   const activeProfileId = useSqlTabStore(s => s.tabList[activeTab]?.profileId ?? null);
   const activeConnected = useDbProfileStore(s => !!(activeProfileId && s.dbProfiles[activeProfileId]?.isConnected));
-
-  // Handler nhận key rồi đọc hồ sơ mới nhất từ store nên luôn ổn định với các item đã memo.
-  // Nếu kết nối thất bại, store vẫn giữ cờ chưa kết nối.
-  const onClickConnect = useCallback(
-    async (key: string) => {
-      const profile = getDbProfileById(key);
-      if (!profile || profile.isConnected || useDbProfileStore.getState().busy[key]) return;
-      // Profile mạng chưa lưu mật khẩu: mở modal Connect điền sẵn (modal tự toast khi xong).
-      if (profile.provider !== 'sqlite' && !profile.hasSecret) {
-        void DbProfileModal.show({ profile, mode: 'connect' });
-        return;
-      }
-      if (await connectDbProfile(key)) toast.success(t('toast.connected', { name: profile.name }));
-    },
-    [getDbProfileById, connectDbProfile, t]
-  );
 
   // Ngắt kết nối hoặc xóa sẽ đóng các tab bảng của hồ sơ: hỏi xác nhận trước nếu còn thay đổi hàng chưa lưu.
   const confirmDiscardEdits = useCallback(async (key: string, name: string) => {
@@ -213,7 +197,7 @@ function DbProfiles() {
     await callIPC(OpenErd, [{ request: { profileId, profileName, provider, ...menuErd }, dark: scheme === 'dark' }]);
   }, [menuKey, menuErd, getDbProfileById, scheme]);
 
-  const onClickMenuConnect = useCallback(() => menuKey && onClickConnect(menuKey), [menuKey, onClickConnect]);
+  const onClickMenuConnect = useCallback(() => menuKey && connectProfile(menuKey), [menuKey]);
   const onClickMenuDisconnect = useCallback(() => menuKey && onClickDisconnect(menuKey), [menuKey, onClickDisconnect]);
   const onClickMenuRefresh = useCallback(() => menuKey && refreshTreeProfile(menuKey), [menuKey, refreshTreeProfile]);
   const onClickMenuEdit = useCallback(() => menuKey && onClickEditProfile(menuKey), [menuKey, onClickEditProfile]);
@@ -376,7 +360,7 @@ function DbProfiles() {
                   {row.type === 'card' ? (
                     <DbProfileItem
                       profileKey={row.profileKey}
-                      onConnect={onClickConnect}
+                      onConnect={connectProfile}
                       onToggleTree={toggleTreeProfile}
                     />
                   ) : row.type === 'node' ? (

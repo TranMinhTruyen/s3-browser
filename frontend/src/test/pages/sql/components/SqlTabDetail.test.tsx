@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import SqlTabDetail from '@/pages/sql/components/SqlTabDetail';
+import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { useSqlHintStore } from '@/pages/sql/stores/sqlHintStore';
@@ -47,6 +48,7 @@ vi.mock('@/pages/sql/components/sqlEditor/SqlEditor', () => ({
     return <div data-testid="editor" data-dialect={String(props.dialect)} />;
   },
 }));
+vi.mock('@/pages/sql/modals/dbProfile/DbProfileModal', () => ({ default: { show: vi.fn() } }));
 vi.mock('@/pages/sql/utils/sqlFormat', () => ({ formatEditorSql: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
@@ -71,6 +73,7 @@ vi.mock('@/pages/sql/components/sqlResult/SqlResultPanel', () => ({
 }));
 
 const callIPCMock = vi.mocked(callIPC);
+const modalMock = vi.mocked(DbProfileModal.show);
 
 /** Thêm profile SQLite (profile được backend cung cấp nên store không có sẵn profile khi khởi tạo). */
 const addSqlite = (isConnected = false) =>
@@ -290,13 +293,31 @@ describe('SqlTabDetail', () => {
   });
 
   describe('connect', () => {
-    it('connects a PostgreSQL profile through ConnectDb and toasts its name', async () => {
+    it('connects a PostgreSQL profile with a saved password through ConnectDb and toasts its name', async () => {
+      useDbProfileStore.setState(state => ({
+        dbProfiles: { ...state.dbProfiles, 'mock-pg-local': { ...state.dbProfiles['mock-pg-local'], hasSecret: true } },
+      }));
       callIPCMock.mockResolvedValue(true as never);
       renderDetail('mock-pg-local');
       await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
       expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'mock-pg-local' }]);
       await waitFor(() => expect(useDbProfileStore.getState().dbProfiles['mock-pg-local']?.isConnected).toBe(true));
       expect(toast.success).toHaveBeenCalledWith('Connected to Local PostgreSQL');
+      expect(modalMock).not.toHaveBeenCalled();
+    });
+
+    it('opens the connect modal instead of calling ConnectDb for a network profile without a saved password', async () => {
+      modalMock.mockResolvedValue(false);
+      renderDetail('mock-pg-local');
+      await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+      await waitFor(() =>
+        expect(modalMock).toHaveBeenCalledWith({
+          profile: expect.objectContaining({ id: 'mock-pg-local' }),
+          mode: 'connect',
+        })
+      );
+      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
     });
 
     it('connects a SQLite profile through ConnectDb and toasts only on success', async () => {
@@ -355,12 +376,53 @@ describe('SqlTabDetail', () => {
       await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('select 1', 'sales')));
     });
 
-    it('Run SQL passes an empty text when there is no editor view, so it warns instead of running', async () => {
+    it('Run SQL runs only the selection, like Ctrl+E', async () => {
+      renderDetail('mock-pg-local');
+      view().dispatch({ selection: { anchor: 7, head: 8 } });
+      await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+      await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('1')));
+      expect(callIPCMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('Run SQL does nothing when there is no editor view', async () => {
       editor.mount = false;
       renderDetail('mock-pg-local');
       await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
-      await waitFor(() => expect(toast.warning).toHaveBeenCalledWith('There is no SQL to run.'));
+      await flush();
       expect(callIPCMock).not.toHaveBeenCalled();
+      expect(toast.warning).not.toHaveBeenCalled();
+    });
+
+    describe('network profile without a saved password', () => {
+      beforeEach(() => {
+        useDbProfileStore.getState().setConnected('mock-pg-local', false);
+      });
+
+      it('does not execute when the connect modal is closed', async () => {
+        modalMock.mockResolvedValue(false);
+        renderDetail('mock-pg-local');
+        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+        await waitFor(() => expect(modalMock).toHaveBeenCalledTimes(1));
+        await flush();
+        expect(callIPCMock).not.toHaveBeenCalled();
+      });
+
+      it('executes the SQL once the modal connected', async () => {
+        modalMock.mockResolvedValue(true);
+        renderDetail('mock-pg-local');
+        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+        await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('select 1')));
+        expect(callIPCMock).not.toHaveBeenCalledWith(ConnectDb, expect.anything());
+      });
+
+      it('Ctrl+E behaves the same: modal closed means no ExecuteSql', async () => {
+        modalMock.mockResolvedValue(false);
+        renderDetail('mock-pg-local');
+        props().onExecute();
+        await waitFor(() => expect(modalMock).toHaveBeenCalledTimes(1));
+        await flush();
+        expect(callIPCMock).not.toHaveBeenCalled();
+      });
     });
 
     it('Ctrl+E runs the whole text when nothing is selected', async () => {

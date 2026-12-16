@@ -968,6 +968,13 @@ describe('DbProfileModal', () => {
       expect(footer.style.getPropertyValue('--group-wrap')).toBe('nowrap');
     });
 
+    it('show() resolves true after a new connection is connected', async () => {
+      callIPCMock.mockResolvedValue(connected() as never);
+      const { user, result } = await openAndFill();
+      await user.click(connectButton());
+      await expect(result).resolves.toBe(true);
+    });
+
     it('has no Save password box for SQLite and ignores it when switching back and forth', async () => {
       const { user } = await open({ mode: 'connect' });
       await pickType(user, 'SQLite');
@@ -1247,6 +1254,42 @@ describe('DbProfileModal', () => {
       });
       expect(saved()).toHaveLength(SEEDED);
       await waitFor(() => expect(title('Connect to database')).not.toBeInTheDocument());
+    });
+
+    it('show() resolves true once the saved profile is connected', async () => {
+      callIPCMock.mockResolvedValue(
+        pgOutput({ id: 'mock-pg-local', name: 'Local PostgreSQL', config: profile.config }) as never
+      );
+      const { user, result } = await open({ profile, mode: 'connect' });
+      await user.click(field(/^Password/));
+      await user.paste('pw');
+
+      await user.click(screen.getByRole('button', { name: 'Connect' }));
+
+      await expect(result).resolves.toBe(true);
+    });
+
+    it('show() stays pending while the connect fails, then resolves false when the modal is closed', async () => {
+      callIPCMock.mockResolvedValue(null);
+      const { user, result, settled } = await open({ profile, mode: 'connect' });
+      await user.click(field(/^Password/));
+      await user.paste('bad');
+
+      await user.click(screen.getByRole('button', { name: 'Connect' }));
+      await flush();
+      expect(settled.value).toBeUndefined();
+      expect(title('Connect to database')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await expect(result).resolves.toBe(false);
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('show() resolves false when the connect modal of a saved profile is cancelled', async () => {
+      const { user, result } = await open({ profile, mode: 'connect' });
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await expect(result).resolves.toBe(false);
+      expect(callIPCMock).not.toHaveBeenCalled();
     });
 
     it('Test connection sends the profile id and typed password', async () => {

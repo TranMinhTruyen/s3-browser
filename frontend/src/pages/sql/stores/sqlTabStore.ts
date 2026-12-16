@@ -52,6 +52,7 @@ interface SqlTabState {
 
 interface SqlTabAction {
   setActiveTab: (tabId: string | null) => void;
+  /** Thêm tab SQL trống; đã đủ `MAX_SQL_TABS` thì chỉ báo toast vì backend từ chối lưu nhiều hơn. */
   addTab: () => void;
   setQuery: (tabId: string, query: string) => void;
   /**
@@ -252,6 +253,10 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
     },
 
     addTab: () => {
+      if (countSqlTabs() >= MAX_SQL_TABS) {
+        toast.warning(i18n.t('sqlTab:toast.tabLimit', { max: MAX_SQL_TABS }));
+        return;
+      }
       const tabId = createUUID();
       set(
         state => ({
