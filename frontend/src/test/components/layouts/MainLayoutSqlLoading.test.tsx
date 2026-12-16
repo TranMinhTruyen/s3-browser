@@ -16,18 +16,21 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
 const rt = vi.hoisted(() => ({ toggleMaximise: vi.fn() }));
 
-vi.mock('@wailsio/runtime', () => ({
-  Window: {
-    IsMaximised: () => Promise.resolve(false),
-    Minimise: vi.fn(),
-    ToggleMaximise: rt.toggleMaximise,
-    Close: vi.fn(),
-  },
-  Events: {
-    On: () => () => {},
-    Types: { Common: { WindowMaximise: 'max', WindowUnMaximise: 'unmax', WindowRestore: 'restore' } },
-  },
-}));
+vi.mock('@wailsio/runtime', async () => {
+  const { wailsRuntimeMock } = await import('@/test/_helpers/wailsRuntimeMock');
+  return wailsRuntimeMock({
+    Window: {
+      IsMaximised: () => Promise.resolve(false),
+      Minimise: vi.fn(),
+      ToggleMaximise: rt.toggleMaximise,
+      Close: vi.fn(),
+    },
+    Events: {
+      On: () => () => {},
+      Types: { Common: { WindowMaximise: 'max', WindowUnMaximise: 'unmax', WindowRestore: 'restore' } },
+    },
+  });
+});
 
 const renderLayout = () => renderWithProviders(<MainLayout />);
 

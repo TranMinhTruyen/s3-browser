@@ -20,7 +20,7 @@ func NewDbHandler(db *db.Module) *DbHandler {
 	}
 }
 
-// GetAllDbProfile liệt kê các hồ sơ cơ sở dữ liệu đã lưu.
+// GetAllDbProfile liệt kê các hồ sơ cơ sở dữ liệu đã lưu và id các hồ sơ đang kết nối.
 func (h *DbHandler) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
 	return h.db.GetAllDbProfile()
 }
@@ -100,6 +100,32 @@ func (h *DbHandler) GetTableInfo(
 	input models.TableInfoInput,
 ) models.Output[models.TableInfoOutput] {
 	return h.db.GetTableInfo(ctx, input)
+}
+
+// CreateForeignKey tạo khóa ngoại trên database đã mở; input.DryRun chỉ trả câu lệnh, không chạy.
+func (h *DbHandler) CreateForeignKey(
+	ctx context.Context,
+	input models.CreateForeignKeyInput,
+) models.Output[models.CreateForeignKeyOutput] {
+	return h.db.CreateForeignKey(ctx, input)
+}
+
+// OpenErd mở cửa sổ ERD (hoặc đưa cửa sổ đang mở lên trước) và đưa yêu cầu vào hàng chờ của cửa sổ đó.
+func (h *DbHandler) OpenErd(input models.OpenErdInput) models.Output[bool] {
+	return h.db.OpenErd(input)
+}
+
+// TakeErdRequests lấy và xóa các yêu cầu mở ERD đang chờ, theo thứ tự đã gửi.
+func (h *DbHandler) TakeErdRequests() models.Output[[]models.ErdRequest] {
+	return h.db.TakeErdRequests()
+}
+
+// CloseErd là listener WindowClosing của cửa sổ chính, không phải API frontend:
+// wails:ignore ngăn hàm này xuất hiện trong binding được sinh tự động.
+//
+//wails:ignore
+func (h *DbHandler) CloseErd() {
+	h.db.CloseErd()
 }
 
 // GetSchemaMetadata đọc schema, bảng, cột và khóa ngoại của database đã mở (Redis: danh sách lệnh) cho editor.

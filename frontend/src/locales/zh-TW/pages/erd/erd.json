@@ -1,0 +1,50 @@
+{
+  "erd": {
+    "title": "ERD {{schema}}",
+    "noTab": "沒有開啟的關聯圖。請按 + 選擇資料庫，或在主視窗中對結構描述按右鍵並選擇 View ERD。",
+    "newTab": "新增關聯圖",
+    "picker": {
+      "hint": "請在上方選擇設定檔和資料庫以檢視關聯圖。",
+      "connectedOnly": "僅列出主視窗中已連線的設定檔。",
+      "profile": "設定檔",
+      "database": "資料庫",
+      "searchSchema": "搜尋結構描述",
+      "emptySchema": "找不到結構描述"
+    },
+    "loading": "正在載入關聯圖…",
+    "loadError": "無法讀取結構描述。",
+    "layoutError": "無法排列關聯圖。",
+    "empty": "此結構描述中沒有資料表。",
+    "disconnected": "連線已關閉。請在主視窗中重新開啟此資料庫後再重新整理或編輯。",
+    "refresh": "重新整理",
+    "fitView": "符合檢視",
+    "zoomIn": "放大",
+    "zoomOut": "縮小",
+    "toggleObjects": "物件清單",
+    "toggleProperties": "屬性",
+    "primaryKey": "PK",
+    "foreignKey": "FK",
+    "tables": "資料表",
+    "foreignKeys": "外部索引鍵",
+    "search": "搜尋資料表和外部索引鍵",
+    "noSelection": "選取資料表或外部索引鍵以檢視其屬性。",
+    "schema": "結構描述",
+    "columns": "資料行",
+    "notNull": "不可為 Null",
+    "referencedTable": "被參考的資料表",
+    "referencedColumns": "被參考的資料行",
+    "fk": {
+      "new": "新增外部索引鍵",
+      "sqliteUnsupported": "SQLite 無法為既有資料表新增外部索引鍵。",
+      "pickSource": "按一下將存放外部索引鍵的資料行。按 Esc 取消。",
+      "pickTarget": "按一下被參考的資料行。按 Esc 取消。",
+      "zoomIn": "放大以檢視資料行。按 Esc 取消。",
+      "constraintName": "條件約束名稱",
+      "onDelete": "ON DELETE",
+      "onUpdate": "ON UPDATE",
+      "preview": "SQL 預覽",
+      "create": "建立",
+      "notCreated": "資料庫已接受該命令，但未建立外部索引鍵「{{name}}」。資料表引擎可能不支援外部索引鍵。"
+    }
+  }
+}

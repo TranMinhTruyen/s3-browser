@@ -48,3 +48,20 @@ type FetchRowsInput struct {
 type CloseDbTabInput struct {
 	TabId string `json:"tabId"`
 }
+
+// CreateForeignKeyInput tạo khóa ngoại Schema.Table(Column) → RefSchema.RefTable(RefColumn); DryRun chỉ dựng câu lệnh.
+type CreateForeignKeyInput struct {
+	ProfileId string `json:"profileId"`
+	// Database rỗng = database đăng nhập.
+	Database  string `json:"database,omitempty"`
+	Schema    string `json:"schema"`
+	Table     string `json:"table"`
+	Column    string `json:"column"`
+	RefSchema string `json:"refSchema"`
+	RefTable  string `json:"refTable"`
+	RefColumn string `json:"refColumn"`
+	Name      string `json:"name"`
+	OnDelete  string `json:"onDelete"`
+	OnUpdate  string `json:"onUpdate"`
+	DryRun    bool   `json:"dryRun"`
+}

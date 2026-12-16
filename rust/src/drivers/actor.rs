@@ -22,9 +22,10 @@ use crate::context::{self, CancelSignal, Interrupt};
 use crate::drivers::common::{Cursor, Limits, RegistryGuard, cursor_not_found, hold};
 use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CommitParams, CommitResult, DbError, DbResult, ExecuteResult, INVALID_REQUEST,
-    ListDatabasesResult, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
-    StatementResult, TableInfoResult, TableParams, TableRowsParams,
+    CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbError, DbResult,
+    ExecuteResult, INVALID_REQUEST, ListDatabasesResult, SchemaMetadataParams,
+    SchemaMetadataResult, SchemaTreeResult, StatementResult, TableInfoResult, TableParams,
+    TableRowsParams,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -41,6 +42,7 @@ pub struct Methods {
     pub list_databases: bool,
     pub commit: bool,
     pub schema_metadata: bool,
+    pub create_foreign_key: bool,
 }
 
 impl Methods {
@@ -52,6 +54,7 @@ impl Methods {
         list_databases: false,
         commit: false,
         schema_metadata: false,
+        create_foreign_key: false,
     };
 }
 
@@ -185,6 +188,16 @@ pub trait Driver: Send + Sized + 'static {
         async { Err(unsupported()) }
     }
 
+    /// Thêm khoá ngoại: dựng câu bằng `foreign_key::build_sql`, `dryRun` thì trả ngay, ngược lại
+    /// chạy đúng một câu rồi trả câu đó.
+    fn create_foreign_key(
+        &mut self,
+        _p: &CreateForeignKeyParams,
+        _cancel: &CancelSignal,
+    ) -> impl Future<Output = DbResult<CreateForeignKeyResult>> + Send {
+        async { Err(unsupported()) }
+    }
+
     /// Sau mỗi lệnh có request (trừ `fetch`) khi không còn cursor nào mượn `self`
     /// (SQL Server bỏ connection đã `stale`). Mặc định không làm gì.
     fn after_command(&mut self) {}
@@ -304,6 +317,12 @@ pub async fn run<D: Driver>(id: u64, mut driver: D, mut rx: mpsc::Receiver<Cmd>)
             }
             Cmd::SchemaMetadata(job) => {
                 let res = driver.schema_metadata(&job.params, &job.cancel).await;
+                running.done();
+                driver.after_command();
+                reply(job, res);
+            }
+            Cmd::CreateForeignKey(job) => {
+                let res = driver.create_foreign_key(&job.params, &job.cancel).await;
                 running.done();
                 driver.after_command();
                 reply(job, res);

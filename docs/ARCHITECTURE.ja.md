@@ -102,7 +102,7 @@ SQLite ファイル `data.db` はアプリのデータディレクトリにあ�
 
 テーマ、フォント、言語、スタートアップ時の起動、更新オプション (`autoUpdate`、`betaUpdate`) は、`data.db` と同じデータディレクトリの `settings.json` に保存されます (SQLite ではありません)。
 
-- `GetSettings`、`SaveSettings`、`ResetSettings` (`SettingHandler`)。値は固定リストで検証されます (`submodule_setting_mng.go` の `languages` に 7 つの言語コードがあります)。ファイルが無い、または壊れている場合は既定値 (`light`、`nunito`、`en`、自動更新オン) に戻り、不明な値はそのフィールドだけをリセットします。
+- `GetSettings`、`SaveSettings`、`ResetSettings` (`SettingHandler`)。値は固定リストで検証されます (`submodule_setting_mng.go` の `languages` に 7 つの言語コードがあります)。ファイルが無い、または壊れている場合は既定値 (`light`、`sf-pro`、`en`、自動更新オン) に戻り、不明な値はそのフィールドだけをリセットします。
 - 書き込みはミューテックス下でアトミック (一時ファイル + rename) です。`ResetSettings` は既定値を返すだけで、Save するまで何も書き込みません。
 - `SaveSettings` が成功すると、ハンドラーが `betaUpdate` と `autoUpdate` を `update.Module` に渡します (`SetBeta`、`SetAutoUpdate`)。
 - スタートアップ時の起動は `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に書き込みます (`autostart_windows.go`)。ポータブル版や他の OS では未対応です (`autostartSupported=false`)。Save は先にファイル、次にレジストリへ書き込みます。レジストリが失敗した場合、ファイルは古い値のままで、警告 `STE003` を返します。

@@ -102,7 +102,7 @@ File SQLite `data.db` trong thư mục dữ liệu của app (xem `internal/pkg/
 
 Theme, font, ngôn ngữ, khởi động cùng Windows và các tuỳ chọn cập nhật (`autoUpdate`, `betaUpdate`) nằm trong `settings.json` ở cùng thư mục dữ liệu với `data.db` (không nằm trong SQLite).
 
-- `GetSettings`, `SaveSettings`, `ResetSettings` (`SettingHandler`). Giá trị được kiểm tra theo danh sách cố định (`languages` trong `submodule_setting_mng.go` chứa 7 mã ngôn ngữ); file thiếu hoặc hỏng thì dùng mặc định (`light`, `nunito`, `en`, bật tự cập nhật), giá trị lạ chỉ reset đúng trường đó.
+- `GetSettings`, `SaveSettings`, `ResetSettings` (`SettingHandler`). Giá trị được kiểm tra theo danh sách cố định (`languages` trong `submodule_setting_mng.go` chứa 7 mã ngôn ngữ); file thiếu hoặc hỏng thì dùng mặc định (`light`, `sf-pro`, `en`, bật tự cập nhật), giá trị lạ chỉ reset đúng trường đó.
 - Ghi file là atomic (file tạm + rename) dưới một mutex. `ResetSettings` chỉ trả về mặc định; chưa ghi gì cho tới khi Save.
 - Sau khi `SaveSettings` thành công, handler chuyển `betaUpdate` và `autoUpdate` cho `update.Module` (`SetBeta`, `SetAutoUpdate`).
 - Khởi động cùng Windows ghi vào `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`autostart_windows.go`). Không hỗ trợ trên bản portable hay hệ điều hành khác (`autostartSupported=false`). Save ghi file trước rồi mới ghi registry; nếu registry lỗi thì file giữ giá trị cũ và trả về cảnh báo `STE003`.

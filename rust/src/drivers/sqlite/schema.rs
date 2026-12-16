@@ -15,6 +15,7 @@ use sqlparser::dialect::SQLiteDialect;
 use sqlparser::parser::Parser;
 use sqlx::AssertSqlSafe;
 use sqlx::sqlite::SqliteConnection;
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -237,16 +238,29 @@ pub async fn schema_metadata(
             )),
         }
     }
+    // SQLite không phân biệt hoa thường ở tên nhưng pragma trả tên đích đúng như đã viết trong `REFERENCES`.
+    let by_name: HashMap<String, usize> = tables
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (t.name.to_ascii_lowercase(), i))
+        .collect();
     for (ti, _, mut fk) in fks {
-        if fk.ref_columns.is_empty() {
-            // FK trỏ PK ngầm: lấy cột PK của bảng đích theo thứ tự trong khoá.
-            if let Some(target) = tables
-                .iter()
-                .find(|t| t.name.eq_ignore_ascii_case(&fk.ref_table))
-            {
+        if let Some(&target) = by_name.get(&fk.ref_table.to_ascii_lowercase()) {
+            let target = &tables[target];
+            fk.ref_table.clone_from(&target.name);
+            if fk.ref_columns.is_empty() {
+                // FK trỏ PK ngầm: lấy cột PK của bảng đích theo thứ tự trong khoá.
                 let mut pk: Vec<&MetaColumn> = target.columns.iter().filter(|c| c.pk > 0).collect();
                 pk.sort_by_key(|c| c.pk);
                 fk.ref_columns = pk.into_iter().map(|c| c.name.clone()).collect();
+            } else {
+                for column in &mut fk.ref_columns {
+                    if let Some(real) =
+                        (target.columns.iter()).find(|c| c.name.eq_ignore_ascii_case(column))
+                    {
+                        column.clone_from(&real.name);
+                    }
+                }
             }
         }
         tables[ti].foreign_keys.push(fk);

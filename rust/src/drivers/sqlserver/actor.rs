@@ -42,11 +42,13 @@ use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, affected_statement, cancelled, has_write_keyword,
     is_cancel_safe, millis_between, rows_statement, statement_error, track_tx, words,
 };
+use crate::drivers::foreign_key;
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
-    CANCELLED, CommitParams, CommitResult, DbError, DbResult, ListDatabasesResult, OPEN_FAILED,
-    SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult,
-    TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams,
+    CANCELLED, CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbError,
+    DbResult, ListDatabasesResult, OPEN_FAILED, SQL_ERROR, SchemaMetadataParams,
+    SchemaMetadataResult, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult,
+    TableParams, TableRowsParams,
 };
 use futures_util::{FutureExt, TryStreamExt};
 use std::borrow::Cow;
@@ -348,6 +350,7 @@ impl Driver for Session {
         list_databases: true,
         commit: true,
         schema_metadata: true,
+        create_foreign_key: true,
     };
 
     async fn execute<'a>(
@@ -435,6 +438,19 @@ impl Driver for Session {
             &info.columns,
         )?;
         commit_planned(client, &stale, &planned, cancel).await
+    }
+
+    async fn create_foreign_key(
+        &mut self,
+        p: &CreateForeignKeyParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<CreateForeignKeyResult> {
+        let sql = foreign_key::build_sql(commit::Dialect::SqlServer, p, schema::quote_ident)?;
+        if !p.dry_run {
+            let (client, stale) = ready(self, cancel).await?;
+            batch(client, &stale, cancel, &sql).await?;
+        }
+        Ok(CreateForeignKeyResult { sql })
     }
 
     /// Connection bị bỏ dở (huỷ, quá hạn...): đóng ngay để server dừng câu đang chạy.

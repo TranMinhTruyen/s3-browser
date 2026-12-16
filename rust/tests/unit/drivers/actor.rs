@@ -253,6 +253,15 @@ fn schema_metadata_params() -> SchemaMetadataParams {
     serde_json::from_value(json!({"connId": 1, "schema": null})).unwrap()
 }
 
+fn create_foreign_key_params() -> crate::protocol::CreateForeignKeyParams {
+    serde_json::from_value(json!({
+        "connId": 1, "schema": "s", "table": "t", "column": "c", "refSchema": "s",
+        "refTable": "r", "refColumn": "id", "name": "fk", "onDelete": "CASCADE",
+        "onUpdate": "CASCADE"
+    }))
+    .unwrap()
+}
+
 struct Rig {
     id: u64,
     tx: mpsc::Sender<Cmd>,
@@ -445,6 +454,10 @@ async fn command_cancelled_before_running_never_reaches_the_driver() {
     job.cancel.cancel();
     rig.tx.send(Cmd::Fetch(job)).await.unwrap();
     assert_eq!(code(rx.await.unwrap()), CANCELLED);
+    let (job, rx, _) = rig.job(create_foreign_key_params());
+    job.cancel.cancel();
+    rig.tx.send(Cmd::CreateForeignKey(job)).await.unwrap();
+    assert_eq!(code(rx.await.unwrap()), CANCELLED);
     // Driver không bị gọi gì (kể cả `ready`, `refuse_execute`, `after_command`).
     assert!(snapshot(&log).is_empty(), "{:?}", snapshot(&log));
     // `running` đã gỡ: cancel tiếp không ngắt connection.
@@ -575,6 +588,12 @@ async fn default_methods_return_invalid_request() {
         assert_eq!(res.code, INVALID_REQUEST);
         assert_eq!(res.message, "method not supported by driver");
     }
+    // N21: `createForeignKey` mặc định cũng từ chối, không chạm database.
+    let (job, rx, _) = rig.job(create_foreign_key_params());
+    rig.tx.send(Cmd::CreateForeignKey(job)).await.unwrap();
+    let e = rx.await.unwrap().err().unwrap();
+    assert_eq!(e.code, INVALID_REQUEST);
+    assert_eq!(e.message, "method not supported by driver");
     // Driver còn dùng được sau khi các lệnh đó lỗi.
     assert!(rig.execute("x").await.0.is_ok());
     assert_eq!(unsupported().code, INVALID_REQUEST);

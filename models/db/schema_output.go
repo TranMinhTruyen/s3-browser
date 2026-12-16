@@ -125,3 +125,8 @@ func (o SchemaMetadataOutput) WithRaw(raw json.RawMessage) SchemaMetadataOutput 
 	o.raw = raw
 	return o
 }
+
+// CreateForeignKeyOutput là câu lệnh tạo khóa ngoại (đã chạy hoặc chỉ xem trước khi DryRun).
+type CreateForeignKeyOutput struct {
+	Sql string `json:"sql"`
+}

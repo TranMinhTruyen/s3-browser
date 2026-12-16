@@ -34,7 +34,7 @@ export async function callBackend<T = unknown>(page: Page, handler: string, meth
 /** Cài đặt mặc định của bản cài mới, được ghi trước mỗi kiểm thử để các spec không ảnh hưởng cài đặt của nhau. */
 export const DEFAULT_SETTINGS = {
   theme: 'light',
-  font: 'nunito',
+  font: 'sf-pro',
   language: 'en',
   size: 'medium',
   launchOnStartup: false,

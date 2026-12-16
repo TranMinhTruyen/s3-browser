@@ -17,6 +17,7 @@
       "auto": "Как в системе"
     },
     "font": {
+      "sf-pro": "SF Pro (Inter)",
       "nunito": "Nunito",
       "system-ui": "Системный",
       "segoe-ui": "Segoe UI",

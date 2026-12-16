@@ -19,7 +19,8 @@ Go
                                                 └─ impl Driver của <db>::actor (Session; PostgreSQL: PgActor)
                                                        execute / table_rows / schema_tree /
                                                        table_info / list_databases /
-                                                       commit / schema_metadata / close
+                                                       commit / schema_metadata /
+                                                       create_foreign_key / close
  ◄─ oneshot (Job.reply) ◄───────────────────────┘
 
 s3b_cancel(id) ──► context::global().cancel(id)   không qua runtime/dispatch: bật cờ huỷ, ngắt

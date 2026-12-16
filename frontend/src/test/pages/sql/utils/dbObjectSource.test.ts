@@ -356,6 +356,31 @@ describe('loadSchemas', () => {
     });
   });
 
+  it('works without a scope (the ERD window passes none)', async () => {
+    callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
+    expect(await loadSchemas('p1', 'sales', signal)).toEqual([schema]);
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'p1', database: 'sales' }], {
+      signal,
+      scope: undefined,
+    });
+  });
+
+  it('showMessage=false is passed on so a failure shows no toast (B8)', async () => {
+    callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
+    expect(await loadSchemas('p1', 'sales', signal, undefined, false)).toEqual([schema]);
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'p1', database: 'sales' }], {
+      signal,
+      scope: undefined,
+      showMessage: false,
+    });
+  });
+
+  it('shows messages by default: no showMessage option is sent', async () => {
+    callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
+    await loadSchemas('p1', 'sales', signal, 'scope', true);
+    expect(callIPCMock.mock.calls.at(-1)?.[2]).not.toHaveProperty('showMessage');
+  });
+
   it('returns an empty list when the body has no schemas', async () => {
     callIPCMock.mockResolvedValue({} as never);
     expect(await loadSchemas('p1', null, signal, 'scope')).toEqual([]);

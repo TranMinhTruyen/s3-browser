@@ -121,7 +121,8 @@
     "DBE025": "Zeile [{key}] kann nicht eingefügt werden: {detail}",
     "DBE026": "Zeile [{key}] kann nicht gelöscht werden: {detail}",
     "DBW001": "{applied} vorherige Änderung(en) wurden bereits gespeichert, da dieser MongoDB-Server kein Replica Set ist und nicht zurückrollen kann. Die Daten wurden neu geladen.",
-    "DBS001": "{count} Änderung(en) übernommen."
+    "DBS001": "{count} Änderung(en) übernommen.",
+    "DBS002": "Fremdschlüssel [{name}] wurde erstellt."
   },
   "master": {
     "MTE001": "Fehler beim Laden der Stammdaten."

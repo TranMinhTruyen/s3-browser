@@ -48,8 +48,11 @@ interface DbTreeAction {
   toggleProfile: (profileId: string) => void;
   toggleNode: (value: string) => void;
   selectNode: (value: string) => void;
-  /** Mở một database của profile nhiều database và tải schema của nó. Trả về true nếu database đã ở trạng thái sẵn sàng. */
-  openDatabase: (profileId: string, database: string) => Promise<boolean>;
+  /**
+   * Mở một database của profile nhiều database và tải schema của nó. Trả về true nếu database đã ở trạng thái sẵn sàng.
+   * `closeOnError` false: đọc schema lỗi thì không đóng database ở backend, vì cửa sổ khác đang dùng.
+   */
+  openDatabase: (profileId: string, database: string, closeOnError?: boolean) => Promise<boolean>;
   /** Đóng database: backend đóng kết nối và con trỏ của nó, cây thu lại. Trả về false nếu backend từ chối. */
   closeDatabase: (profileId: string, database: string) => Promise<boolean>;
   /** Profile đã ngắt kết nối hoặc bị xóa: đóng Accordion, bỏ cây đối tượng và dừng lượt tải. */
@@ -83,8 +86,8 @@ const rebuild = (state: DbTreeState, profileId: string) => {
 
 /** Cây đối tượng của các profile database đã kết nối (state Accordion, node đã tải, node mở rộng và node được chọn). */
 export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, get) => {
-  /** Tải schema của một database đã mở; lỗi thì đóng database lại ở backend. Trả về true nếu tải được. */
-  const loadDbSchemas = async (profileId: string, database: string): Promise<boolean> => {
+  /** Tải schema của một database đã mở; lỗi thì đóng database lại ở backend (`closeOnError`). Trả về true nếu tải được. */
+  const loadDbSchemas = async (profileId: string, database: string, closeOnError = true): Promise<boolean> => {
     const key = databaseNodeValue(profileId, database);
     loads.get(key)?.abort();
     const controller = new AbortController();
@@ -94,7 +97,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
 
     loads.delete(key);
     if (!schemas) {
-      void callIPC(CloseDatabase, [{ profileId, database }], { showMessage: false });
+      if (closeOnError) void callIPC(CloseDatabase, [{ profileId, database }], { showMessage: false });
       set(
         state => {
           delete state.trees[profileId]?.dbs[database];
@@ -111,6 +114,10 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
         const tree = state.trees[profileId];
         if (!tree) return;
         tree.dbs[database] = { status: 'ready', schemas };
+        // Database tạo sau khi cây đã nạp, mở từ cửa sổ ERD. Cây đang nạp thì loadTree tự gộp tên này.
+        if (tree.status === 'ready' && !tree.databases.includes(database)) {
+          tree.databases = [...tree.databases, database].sort();
+        }
         state.expanded[key] ??= true;
         rebuild(state, profileId);
       },
@@ -281,7 +288,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
       set({ selected: value }, undefined, `${SCOPE}/selectNode`);
     },
 
-    openDatabase: async (profileId, database) => {
+    openDatabase: async (profileId, database, closeOnError) => {
       const profile = useDbProfileStore.getState().getDbProfileById(profileId);
       const tree = get().trees[profileId];
       if (tree?.provider === 'redis') return true;
@@ -319,7 +326,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
         );
         return false;
       }
-      return loadDbSchemas(profileId, database);
+      return loadDbSchemas(profileId, database, closeOnError);
     },
 
     closeDatabase: async (profileId, database) => {

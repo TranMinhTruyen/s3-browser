@@ -1,0 +1,50 @@
+{
+  "erd": {
+    "title": "ERD {{schema}}",
+    "noTab": "Kein Diagramm geöffnet. Drücken Sie +, um eine Datenbank auszuwählen, oder klicken Sie im Hauptfenster mit der rechten Maustaste auf ein Schema und wählen Sie View ERD.",
+    "newTab": "Neues Diagramm",
+    "picker": {
+      "hint": "Wählen Sie oben ein Profil und eine Datenbank aus, um das Diagramm anzuzeigen.",
+      "connectedOnly": "Es werden nur Profile aufgeführt, die im Hauptfenster verbunden sind.",
+      "profile": "Profil",
+      "database": "Datenbank",
+      "searchSchema": "Schema suchen",
+      "emptySchema": "Keine Schemas gefunden"
+    },
+    "loading": "Diagramm wird geladen…",
+    "loadError": "Das Schema kann nicht gelesen werden.",
+    "layoutError": "Das Diagramm kann nicht angeordnet werden.",
+    "empty": "Dieses Schema enthält keine Tabellen.",
+    "disconnected": "Die Verbindung ist geschlossen. Öffnen Sie diese Datenbank im Hauptfenster erneut, um zu aktualisieren oder zu bearbeiten.",
+    "refresh": "Aktualisieren",
+    "fitView": "Ansicht anpassen",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "toggleObjects": "Objektliste",
+    "toggleProperties": "Eigenschaften",
+    "primaryKey": "PK",
+    "foreignKey": "FK",
+    "tables": "Tabellen",
+    "foreignKeys": "Fremdschlüssel",
+    "search": "Tabellen und Fremdschlüssel suchen",
+    "noSelection": "Wählen Sie eine Tabelle oder einen Fremdschlüssel, um die Eigenschaften zu sehen.",
+    "schema": "Schema",
+    "columns": "Spalten",
+    "notNull": "Not null",
+    "referencedTable": "Referenzierte Tabelle",
+    "referencedColumns": "Referenzierte Spalten",
+    "fk": {
+      "new": "Neuer Fremdschlüssel",
+      "sqliteUnsupported": "SQLite kann einer bestehenden Tabelle keinen Fremdschlüssel hinzufügen.",
+      "pickSource": "Klicken Sie auf die Spalte, die den Fremdschlüssel enthalten soll. Esc zum Abbrechen.",
+      "pickTarget": "Klicken Sie auf die referenzierte Spalte. Esc zum Abbrechen.",
+      "zoomIn": "Zoomen Sie hinein, um die Spalten zu sehen. Esc zum Abbrechen.",
+      "constraintName": "Name der Einschränkung",
+      "onDelete": "ON DELETE",
+      "onUpdate": "ON UPDATE",
+      "preview": "SQL-Vorschau",
+      "create": "Erstellen",
+      "notCreated": "Die Datenbank hat den Befehl angenommen, aber den Fremdschlüssel „{{name}}“ nicht erstellt. Die Tabellen-Engine unterstützt möglicherweise keine Fremdschlüssel."
+    }
+  }
+}

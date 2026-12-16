@@ -7,7 +7,8 @@
     "export": "エクスポート",
     "delete": "削除",
     "openDatabase": "データベースを開く",
-    "closeDatabase": "データベースを閉じる"
+    "closeDatabase": "データベースを閉じる",
+    "viewErd": "ERD を表示"
   },
   "tooltip": {
     "connect": "接続",

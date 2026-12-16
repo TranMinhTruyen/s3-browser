@@ -102,7 +102,7 @@ SQLite file `data.db` in the app data dir (see `internal/pkg/portable`; WAL, for
 
 Theme, font, language, launch-on-startup and the update options (`autoUpdate`, `betaUpdate`) live in `settings.json` in the same data dir as `data.db` (not in SQLite).
 
-- `GetSettings`, `SaveSettings`, `ResetSettings` (`SettingHandler`). Values are validated against fixed lists (`languages` in `submodule_setting_mng.go` holds the 7 language codes); a missing or corrupt file falls back to the defaults (`light`, `nunito`, `en`, auto update on), an unknown value resets only that field.
+- `GetSettings`, `SaveSettings`, `ResetSettings` (`SettingHandler`). Values are validated against fixed lists (`languages` in `submodule_setting_mng.go` holds the 7 language codes); a missing or corrupt file falls back to the defaults (`light`, `sf-pro`, `en`, auto update on), an unknown value resets only that field.
 - Writes are atomic (temp file + rename) under a mutex. `ResetSettings` only returns the defaults; nothing is written until Save.
 - After a successful `SaveSettings`, the handler passes `betaUpdate` and `autoUpdate` to `update.Module` (`SetBeta`, `SetAutoUpdate`).
 - Launch on startup writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`autostart_windows.go`). It is not supported on the portable build or other OSes (`autostartSupported=false`). Save writes the file first, then the registry; if the registry fails the file keeps the old value and warning `STE003` is returned.

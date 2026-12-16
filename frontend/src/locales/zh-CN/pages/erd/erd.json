@@ -1,0 +1,50 @@
+{
+  "erd": {
+    "title": "ERD {{schema}}",
+    "noTab": "没有打开的关系图。请按 + 选择数据库，或在主窗口中右键单击架构并选择 View ERD。",
+    "newTab": "新建关系图",
+    "picker": {
+      "hint": "请在上方选择配置文件和数据库以查看关系图。",
+      "connectedOnly": "仅列出主窗口中已连接的配置文件。",
+      "profile": "配置文件",
+      "database": "数据库",
+      "searchSchema": "搜索架构",
+      "emptySchema": "未找到架构"
+    },
+    "loading": "正在加载关系图…",
+    "loadError": "无法读取架构。",
+    "layoutError": "无法排列关系图。",
+    "empty": "此架构中没有表。",
+    "disconnected": "连接已关闭。请在主窗口中重新打开此数据库后再刷新或编辑。",
+    "refresh": "刷新",
+    "fitView": "适应视图",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "toggleObjects": "对象列表",
+    "toggleProperties": "属性",
+    "primaryKey": "PK",
+    "foreignKey": "FK",
+    "tables": "表",
+    "foreignKeys": "外键",
+    "search": "搜索表和外键",
+    "noSelection": "选择表或外键以查看其属性。",
+    "schema": "架构",
+    "columns": "列",
+    "notNull": "非空",
+    "referencedTable": "被引用的表",
+    "referencedColumns": "被引用的列",
+    "fk": {
+      "new": "新建外键",
+      "sqliteUnsupported": "SQLite 无法向现有表添加外键。",
+      "pickSource": "点击将包含外键的列。按 Esc 取消。",
+      "pickTarget": "点击被引用的列。按 Esc 取消。",
+      "zoomIn": "放大以查看列。按 Esc 取消。",
+      "constraintName": "约束名称",
+      "onDelete": "ON DELETE",
+      "onUpdate": "ON UPDATE",
+      "preview": "SQL 预览",
+      "create": "创建",
+      "notCreated": "数据库已接受该命令，但未创建外键“{{name}}”。表引擎可能不支持外键。"
+    }
+  }
+}

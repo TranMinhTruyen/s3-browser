@@ -13,6 +13,7 @@
     "size": { "small": "小", "medium": "中", "large": "大" },
     "theme": { "light": "ライト", "dark": "ダーク", "auto": "システムに合わせる" },
     "font": {
+      "sf-pro": "SF Pro (Inter)",
       "nunito": "Nunito",
       "system-ui": "System UI",
       "segoe-ui": "Segoe UI",

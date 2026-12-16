@@ -18,6 +18,8 @@ pub mod commit;
 pub mod common;
 /// Đổi số ngày/micro giây/ticks sang chuỗi ngày giờ ISO.
 pub mod datetime;
+/// Dựng câu thêm khoá ngoại của lệnh `createForeignKey`.
+pub mod foreign_key;
 /// Trình điều khiển MongoDB.
 pub mod mongodb;
 /// Driver MySQL và MariaDB.
@@ -37,9 +39,10 @@ pub mod tls;
 
 use crate::context::CancelSignal;
 use crate::protocol::{
-    CommitParams, CommitResult, DbResult, ExecuteParams, ExecuteResult, FetchParams, FetchResult,
-    ListDatabasesResult, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
-    StatementResult, TableInfoResult, TableParams, TableRowsParams,
+    CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbResult,
+    ExecuteParams, ExecuteResult, FetchParams, FetchResult, ListDatabasesResult,
+    SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult, TableInfoResult,
+    TableParams, TableRowsParams,
 };
 use actor::{Driver, Methods};
 use std::sync::Arc;
@@ -73,6 +76,8 @@ pub enum Cmd {
     Commit(Job<CommitParams, CommitResult>),
     /// Schema, table/view, cột và khoá ngoại của cả database hoặc một schema (gợi ý editor, ERD).
     SchemaMetadata(Job<SchemaMetadataParams, SchemaMetadataResult>),
+    /// Thêm khoá ngoại (PostgreSQL, MySQL/MariaDB, SQL Server); `dryRun` chỉ dựng câu.
+    CreateForeignKey(Job<CreateForeignKeyParams, CreateForeignKeyResult>),
     /// Đóng connection; actor báo xong qua kênh này.
     Close(oneshot::Sender<()>),
 }
@@ -89,13 +94,14 @@ impl Cmd {
             Cmd::ListDatabases(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::Commit(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::SchemaMetadata(j) => Some((j.id, j.cancel.as_ref())),
+            Cmd::CreateForeignKey(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::Close(_) => None,
         }
     }
 
     /// Driver có hỗ trợ lệnh này không, theo `Driver::METHODS` của driver đó (xem `methods_of`).
-    /// `None` (connection đã đóng) và tên lạ không hỗ trợ lệnh nào trong 6 lệnh có điều kiện
-    /// (`tableRows`, `schemaTree`, `tableInfo`, `listDatabases`, `commit`, `schemaMetadata`); các lệnh còn lại: mọi driver.
+    /// `None` (connection đã đóng) và tên lạ không hỗ trợ lệnh nào trong 7 lệnh có điều kiện
+    /// (`tableRows`, `schemaTree`, `tableInfo`, `listDatabases`, `commit`, `schemaMetadata`, `createForeignKey`); các lệnh còn lại: mọi driver.
     pub fn supported_by(&self, driver: Option<&str>) -> bool {
         let m = driver.map_or(Methods::NONE, methods_of);
         match self {
@@ -105,6 +111,7 @@ impl Cmd {
             Cmd::ListDatabases(_) => m.list_databases,
             Cmd::Commit(_) => m.commit,
             Cmd::SchemaMetadata(_) => m.schema_metadata,
+            Cmd::CreateForeignKey(_) => m.create_foreign_key,
             _ => true,
         }
     }
@@ -122,6 +129,7 @@ impl Cmd {
             Cmd::ListDatabases(j) => drop(j.reply.send(Err(err()))),
             Cmd::Commit(j) => drop(j.reply.send(Err(err()))),
             Cmd::SchemaMetadata(j) => drop(j.reply.send(Err(err()))),
+            Cmd::CreateForeignKey(j) => drop(j.reply.send(Err(err()))),
             Cmd::Close(done) => drop(done.send(())),
         }
     }

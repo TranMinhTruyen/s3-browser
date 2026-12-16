@@ -5,6 +5,7 @@ import confirmModal from '@/locales/vi/components/modals/confirmModal.json';
 import settingModal from '@/locales/vi/components/modals/settingModal.json';
 import ipcMessage from '@/locales/vi/messages/ipcMessage.json';
 import validateMessage from '@/locales/vi/messages/validateMessage.json';
+import erd from '@/locales/vi/pages/erd/erd.json';
 import bucketPage from '@/locales/vi/pages/s3/bucket/page.json';
 import bucketDetailDrawer from '@/locales/vi/pages/s3/bucketDetailDrawer.json';
 import bucketPicker from '@/locales/vi/pages/s3/components/bucketPicker.json';
@@ -65,6 +66,7 @@ const vietnameseResource: ResourceLanguage = {
   bucketDetailDrawer: bucketDetailDrawer,
   objectDetailDrawer: objectDetailDrawer,
   tabLayout: tabLayout,
+  erd: erd,
   sqlNavbar: sqlNavbar,
   sqlTab: sqlTab,
   tableStructure: tableStructure,

@@ -7,7 +7,8 @@
     "export": "导出",
     "delete": "删除",
     "openDatabase": "打开数据库",
-    "closeDatabase": "关闭数据库"
+    "closeDatabase": "关闭数据库",
+    "viewErd": "查看 ERD"
   },
   "tooltip": {
     "connect": "连接",

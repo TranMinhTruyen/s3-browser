@@ -24,6 +24,10 @@ type ComboboxItem = { name: string; value: string };
 type ComboboxProps = Omit<MComboboxProps, 'store' | 'onOptionSubmit' | 'children'> &
   Omit<Partial<GetInputPropsReturnType>, 'onChange' | 'value'> & {
     label?: string;
+    /** Chữ hiện khi chưa chọn; mặc định là `label`. */
+    placeholder?: string;
+    /** Có nút xóa lựa chọn. Mặc định là true. */
+    clearable?: boolean;
     data: ComboboxItem[];
     value?: string | null;
     defaultValue?: string | null;
@@ -57,6 +61,8 @@ const ComboboxOption = memo(function ComboboxOption({ item, active }: { item: Co
 function Combobox(props: ComboboxProps) {
   const {
     label,
+    placeholder = label,
+    clearable = true,
     data,
     value,
     defaultValue,
@@ -102,7 +108,7 @@ function Combobox(props: ComboboxProps) {
   const onChangeKeyword = useCallback((e: ChangeEvent<HTMLInputElement>) => setKeyword(e.currentTarget.value), []);
 
   const selected = !isNullOrEmpty(current) ? itemsByValue.get(current) : undefined;
-  const showClear = !isNullOrEmpty(current) && !disabled;
+  const showClear = clearable && !isNullOrEmpty(current) && !disabled;
 
   return (
     <MCombobox
@@ -133,7 +139,11 @@ function Combobox(props: ComboboxProps) {
           rightSectionPointerEvents={showClear ? 'all' : 'none'}
           onClick={onClickToggle}
         >
-          {selected ? <TruncatedText>{selected.name}</TruncatedText> : <Input.Placeholder>{label}</Input.Placeholder>}
+          {selected ? (
+            <TruncatedText>{selected.name}</TruncatedText>
+          ) : (
+            <Input.Placeholder>{placeholder}</Input.Placeholder>
+          )}
         </InputBase>
       </MCombobox.Target>
 

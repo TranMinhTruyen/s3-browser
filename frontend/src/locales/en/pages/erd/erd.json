@@ -1,0 +1,50 @@
+{
+  "erd": {
+    "title": "ERD {{schema}}",
+    "noTab": "No diagram is open. Press + to choose a database, or right-click a schema in the main window and choose View ERD.",
+    "newTab": "New diagram",
+    "picker": {
+      "hint": "Choose a profile and a database above to view its diagram.",
+      "connectedOnly": "Only profiles connected in the main window are listed.",
+      "profile": "Profile",
+      "database": "Database",
+      "searchSchema": "Search schema",
+      "emptySchema": "No schemas found"
+    },
+    "loading": "Loading diagram…",
+    "loadError": "Cannot read the schema.",
+    "layoutError": "Cannot arrange the diagram.",
+    "empty": "No tables in this schema.",
+    "disconnected": "The connection is closed. Open this database again in the main window to refresh or edit.",
+    "refresh": "Refresh",
+    "fitView": "Fit view",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "toggleObjects": "Object list",
+    "toggleProperties": "Properties",
+    "primaryKey": "PK",
+    "foreignKey": "FK",
+    "tables": "Tables",
+    "foreignKeys": "Foreign keys",
+    "search": "Search tables and foreign keys",
+    "noSelection": "Select a table or foreign key to see its properties.",
+    "schema": "Schema",
+    "columns": "Columns",
+    "notNull": "Not null",
+    "referencedTable": "Referenced table",
+    "referencedColumns": "Referenced columns",
+    "fk": {
+      "new": "New Foreign Key",
+      "sqliteUnsupported": "SQLite cannot add a foreign key to an existing table.",
+      "pickSource": "Click the column that will hold the foreign key. Esc to cancel.",
+      "pickTarget": "Click the column it references. Esc to cancel.",
+      "zoomIn": "Zoom in to see the columns. Esc to cancel.",
+      "constraintName": "Constraint name",
+      "onDelete": "ON DELETE",
+      "onUpdate": "ON UPDATE",
+      "preview": "SQL preview",
+      "create": "Create",
+      "notCreated": "The database accepted the command but did not create foreign key \"{{name}}\". The table engine may not support foreign keys."
+    }
+  }
+}

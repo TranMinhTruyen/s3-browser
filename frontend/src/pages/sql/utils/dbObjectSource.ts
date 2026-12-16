@@ -193,14 +193,19 @@ export const buildDatabaseNodes = (
 /** Chỉ gửi `database` khi có (DB nhiều database) để lời gọi của SQLite giữ nguyên. */
 const withDatabase = (database: string | null) => (database === null ? {} : { database });
 
-/** Các schema của profile đã kết nối, trong `database` (null với SQLite). */
+/** Các schema của profile đã kết nối, trong `database` (null với SQLite). `showMessage` false: lỗi không hiện toast. */
 export const loadSchemas = async (
   profileId: string,
   database: string | null,
   signal: AbortSignal,
-  scope: string
+  scope?: string,
+  showMessage = true
 ): Promise<DbSchema[] | null> => {
-  const output = await callIPC(GetSchemaTree, [{ profileId, ...withDatabase(database) }], { signal, scope });
+  const output = await callIPC(GetSchemaTree, [{ profileId, ...withDatabase(database) }], {
+    signal,
+    scope,
+    ...(showMessage ? {} : { showMessage }),
+  });
   return output ? (output.schemas ?? []) : null;
 };
 

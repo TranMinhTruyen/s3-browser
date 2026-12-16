@@ -7,7 +7,8 @@
     "export": "匯出",
     "delete": "刪除",
     "openDatabase": "開啟資料庫",
-    "closeDatabase": "關閉資料庫"
+    "closeDatabase": "關閉資料庫",
+    "viewErd": "檢視 ERD"
   },
   "tooltip": {
     "connect": "連線",
