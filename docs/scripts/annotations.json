@@ -454,5 +454,132 @@
       "ru": "Введите пароль, использованный при экспорте файла",
       "de": "Geben Sie das Passwort ein, das beim Export der Datei verwendet wurde"
     }
+  },
+  "sql-workspace": {
+    "profile": {
+      "en": "Double-click a profile to connect",
+      "vi": "Nhấp đúp vào hồ sơ để kết nối",
+      "ja": "プロファイルをダブルクリックして接続します",
+      "zh-CN": "双击配置文件即可连接",
+      "zh-TW": "按兩下設定檔即可連線",
+      "ru": "Дважды щёлкните профиль, чтобы подключиться",
+      "de": "Profil doppelt anklicken, um die Verbindung herzustellen"
+    },
+    "tree": {
+      "en": "Double-click a table to open its data",
+      "vi": "Nhấp đúp vào bảng để mở dữ liệu",
+      "ja": "テーブルをダブルクリックしてデータを開きます",
+      "zh-CN": "双击表即可打开其数据",
+      "zh-TW": "按兩下資料表即可開啟其資料",
+      "ru": "Дважды щёлкните таблицу, чтобы открыть её данные",
+      "de": "Tabelle doppelt anklicken, um ihre Daten zu öffnen"
+    },
+    "newTab": {
+      "en": "Click + to open a SQL tab",
+      "vi": "Nhấp + để mở tab SQL",
+      "ja": "+ をクリックして SQL タブを開きます",
+      "zh-CN": "点击 + 打开 SQL 标签页",
+      "zh-TW": "按一下 + 開啟 SQL 索引標籤",
+      "ru": "Нажмите +, чтобы открыть вкладку SQL",
+      "de": "Auf + klicken, um einen SQL-Tab zu öffnen"
+    }
+  },
+  "sql-profile-modal": {
+    "type": {
+      "en": "Choose the database type; the form changes with it",
+      "vi": "Chọn loại cơ sở dữ liệu; biểu mẫu thay đổi theo loại",
+      "ja": "データベースの種類を選びます。フォームは種類に応じて変わります",
+      "zh-CN": "选择数据库类型，表单会随之变化",
+      "zh-TW": "選取資料庫類型，表單會隨之變化",
+      "ru": "Выберите тип базы данных: поля формы зависят от него",
+      "de": "Datenbanktyp wählen; das Formular passt sich an"
+    },
+    "create": {
+      "en": "Click \"{{pages/sql/modals/dbProfileModal:form.button.create}}\" to save the profile",
+      "vi": "Nhấp \"{{pages/sql/modals/dbProfileModal:form.button.create}}\" để lưu hồ sơ",
+      "ja": "「{{pages/sql/modals/dbProfileModal:form.button.create}}」をクリックしてプロファイルを保存します",
+      "zh-CN": "点击“{{pages/sql/modals/dbProfileModal:form.button.create}}”保存配置文件",
+      "zh-TW": "按一下「{{pages/sql/modals/dbProfileModal:form.button.create}}」儲存設定檔",
+      "ru": "Нажмите «{{pages/sql/modals/dbProfileModal:form.button.create}}», чтобы сохранить профиль",
+      "de": "„{{pages/sql/modals/dbProfileModal:form.button.create}}“ anklicken, um das Profil zu speichern"
+    }
+  },
+  "sql-editor": {
+    "editor": {
+      "en": "Write SQL here and press Ctrl+E to run it",
+      "vi": "Viết SQL tại đây và nhấn Ctrl+E để chạy",
+      "ja": "ここに SQL を書き、Ctrl+E で実行します",
+      "zh-CN": "在此编写 SQL，按 Ctrl+E 运行",
+      "zh-TW": "在此撰寫 SQL，按 Ctrl+E 執行",
+      "ru": "Введите SQL и нажмите Ctrl+E для запуска",
+      "de": "SQL hier eingeben und mit Ctrl+E ausführen"
+    },
+    "hint": {
+      "en": "Hints list the columns with their types",
+      "vi": "Gợi ý liệt kê cột kèm kiểu dữ liệu",
+      "ja": "候補には列名とデータ型が表示されます",
+      "zh-CN": "提示列出各列及其类型",
+      "zh-TW": "提示會列出欄位及其類型",
+      "ru": "Подсказки показывают столбцы и их типы",
+      "de": "Vorschläge zeigen die Spalten mit ihren Typen"
+    },
+    "result": {
+      "en": "The result appears in a grid below",
+      "vi": "Kết quả hiển thị dạng lưới bên dưới",
+      "ja": "結果は下のグリッドに表示されます",
+      "zh-CN": "结果显示在下方的表格中",
+      "zh-TW": "結果顯示在下方的表格中",
+      "ru": "Результат отображается в таблице ниже",
+      "de": "Das Ergebnis erscheint unten in einer Tabelle"
+    }
+  },
+  "sql-table-data": {
+    "edited": {
+      "en": "Edited cells and new rows are highlighted",
+      "vi": "Ô đã sửa và dòng mới được tô sáng",
+      "ja": "編集したセルと新しい行は強調表示されます",
+      "zh-CN": "已编辑的单元格和新行会高亮显示",
+      "zh-TW": "已編輯的儲存格和新列會醒目顯示",
+      "ru": "Изменённые ячейки и новые строки подсвечены",
+      "de": "Geänderte Zellen und neue Zeilen sind hervorgehoben"
+    },
+    "commit": {
+      "en": "Click \"{{pages/sql/tableStructure:edit.commit}}\" to save the changes, or \"{{pages/sql/tableStructure:edit.rollback}}\" to discard them",
+      "vi": "Nhấp \"{{pages/sql/tableStructure:edit.commit}}\" để lưu thay đổi hoặc \"{{pages/sql/tableStructure:edit.rollback}}\" để bỏ",
+      "ja": "「{{pages/sql/tableStructure:edit.commit}}」で変更を保存し、「{{pages/sql/tableStructure:edit.rollback}}」で破棄します",
+      "zh-CN": "点击“{{pages/sql/tableStructure:edit.commit}}”保存更改，或点击“{{pages/sql/tableStructure:edit.rollback}}”放弃",
+      "zh-TW": "按一下「{{pages/sql/tableStructure:edit.commit}}」儲存變更，或按一下「{{pages/sql/tableStructure:edit.rollback}}」捨棄",
+      "ru": "Нажмите «{{pages/sql/tableStructure:edit.commit}}», чтобы сохранить изменения, или «{{pages/sql/tableStructure:edit.rollback}}», чтобы отменить",
+      "de": "„{{pages/sql/tableStructure:edit.commit}}“ speichert die Änderungen, „{{pages/sql/tableStructure:edit.rollback}}“ verwirft sie"
+    }
+  },
+  "sql-erd": {
+    "diagram": {
+      "en": "Tables and their foreign keys as a diagram",
+      "vi": "Các bảng và khoá ngoại của chúng dưới dạng sơ đồ",
+      "ja": "テーブルとその外部キーを図で表示します",
+      "zh-CN": "以图表显示表及其外键",
+      "zh-TW": "以圖表顯示資料表及其外部索引鍵",
+      "ru": "Таблицы и их внешние ключи на диаграмме",
+      "de": "Tabellen und ihre Fremdschlüssel als Diagramm"
+    },
+    "list": {
+      "en": "Tables and foreign keys of the schema",
+      "vi": "Bảng và khoá ngoại của schema",
+      "ja": "スキーマのテーブルと外部キー",
+      "zh-CN": "架构中的表和外键",
+      "zh-TW": "結構描述中的資料表和外部索引鍵",
+      "ru": "Таблицы и внешние ключи схемы",
+      "de": "Tabellen und Fremdschlüssel des Schemas"
+    },
+    "properties": {
+      "en": "Properties of the selected table or foreign key",
+      "vi": "Thuộc tính của bảng hoặc khoá ngoại đang chọn",
+      "ja": "選択したテーブルまたは外部キーのプロパティ",
+      "zh-CN": "所选表或外键的属性",
+      "zh-TW": "所選資料表或外部索引鍵的屬性",
+      "ru": "Свойства выбранной таблицы или внешнего ключа",
+      "de": "Eigenschaften der gewählten Tabelle oder des Fremdschlüssels"
+    }
   }
 }

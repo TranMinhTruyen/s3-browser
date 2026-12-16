@@ -54,7 +54,7 @@ Màn hình và cửa sổ mới theo ngôn ngữ thiết kế trong `.claude/ski
 - Khác `SKILL.md` đó vì đây là app desktop: chữ thường 12/14/17px ở Small/Medium/Large, nút cao theo Mantine `sm`, đơn vị rem, font theo Settings, theme tối suy từ màu dark tile.
 - Cỡ chữ: dùng token Mantine (`size="xs"`, `"sm"`, `"md"`..., trong CSS là `var(--mantine-font-size-*)`), không viết `font-size` bằng rem. `design.css` đặt các token này theo bậc chữ của design (10, 12, 14, 17, 21, 28, 34px) cho từng cỡ giao diện; đây là ngoại lệ được dùng px. Khoảng cách và kích thước khung vẫn dùng rem.
 - Chỉ một màu nhấn (`--ds-accent`); không đổ bóng, không gradient; chữ đậm 400 hoặc 600.
-- Nút chính: `className="ds-pill" variant="filled"`. Nút Huỷ: `className="ds-pill" variant="outline"`, vẫn bên trái nhưng **không** `color="red"`. Nút icon: `className="ds-quiet"`.
+- Nút chính trong hộp thoại: `className="ds-pill" variant="filled"`. Nút Huỷ: `className="ds-pill" variant="outline"`, vẫn bên trái nhưng **không** `color="red"`. Nút trên thanh công cụ (`.ds-bar`): `ActionIcon` mặc định (variant `light`, icon cỡ mặc định, `Group gap="xs"`) như cửa sổ chính, kể cả hành động chính; nút bật một chế độ thì `variant="filled"` khi đang bật. Nút icon ở chỗ khác (thanh nổi, ô nhập, dải tab, nút đóng hộp thoại): `className="ds-quiet"`.
 - Thanh tiêu đề (`.ds-nav`) tạm dùng màu nền và màu nút của cửa sổ chính thay cho nav đen trong `SKILL.md`, tới khi cửa sổ chính chuyển sang design.
 - Cửa sổ chính (S3, SQL) chưa dùng `design.css`, giữ kiểu cũ cho tới branch chuyển đổi riêng. Không import `design.css` vào `App.tsx` hay `main.tsx` trước lúc đó.
 

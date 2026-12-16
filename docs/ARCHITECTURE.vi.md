@@ -27,7 +27,7 @@ s3-browser
 │   │   └── update/         tự cập nhật từ GitHub Releases
 │   └── pkg/                cnst, db (schemas, queries, sqlc), logger, memprobe, portable, utils
 ├── models/                 model input/output + alias.go
-├── rust/                   Cargo workspace của s3b_db.dll: src/{ffi,dispatch,registry,runtime}.rs, protocol/, drivers/, tests/
+├── rust/                   Cargo workspace của s3b_db.dll và s3b_file.dll: src/{ffi,dispatch,context}.rs, protocol/, drivers/, crates/{s3b_ffi,s3b_file}, tests/
 ├── frontend/
 │   ├── bindings/           binding Wails ĐƯỢC SINH TỰ ĐỘNG (không sửa tay)
 │   └── src/                common, components, pages (pages/s3, pages/sql), locales, test
@@ -154,7 +154,20 @@ Một profile có `provider` (`aws` hoặc `minio`) và `authType` (`internal/pk
 
 ### 2.11 Chế độ SQL: Go gọi Rust như thế nào (`modules/db` -> `s3b_db.dll`)
 
-**Mọi việc với database người dùng kết nối đều do Rust làm**: mở kết nối, chạy SQL, tách câu lệnh, cây đối tượng, phân trang, chuyển kiểu giá trị và huỷ. Go chỉ là cầu nối: kiểm input, gửi request, đổi lỗi thành message rồi chuyển kết quả đi tiếp. Frontend không biết Rust tồn tại; nó gọi `DbHandler` như mọi binding khác. SQLite riêng của app (profile, setting) vẫn do Go xử lý.
+**Mọi việc với database người dùng kết nối đều do Rust làm**: mở kết nối, chạy SQL, tách câu lệnh, cây đối tượng, phân trang, chuyển kiểu giá trị, ghi thay đổi của bảng và huỷ. Go chỉ là cầu nối: kiểm input, gửi request, đổi lỗi thành message rồi chuyển kết quả đi tiếp. SQLite riêng của app (profile, setting) vẫn do Go xử lý.
+
+```mermaid
+flowchart LR
+  ST["Stores (pages/sql, pages/erd)<br/>dbProfileStore, dbTreeStore,<br/>sqlTabStore, sqlHintStore, erdStore"] -->|callIPC| H[DbHandler]
+  H --> M["modules/db<br/>profiles, connections, input checks"]
+  M -->|"JSON, no cgo"| DB[["s3b_db.dll<br/>7 drivers"]]
+  M -->|"JSON, no cgo"| FL[["s3b_file.dll<br/>query files"]]
+  DB --> U[(user databases)]
+```
+
+- **Store**: `dbProfileStore` (profile đã lưu và profile nào đang kết nối), `dbTreeStore` (cây đối tượng và các database đã mở trên cây), `sqlTabStore` (tab SQL, tab bảng, file query), `sqlHintStore` (metadata schema cho gợi ý của editor, nạp một lần cho mỗi profile + database) và, ở cửa sổ ERD, `erdStore`. Các store gọi binding của `DbHandler` qua `callIPC`, nên frontend không biết Rust tồn tại.
+- **`modules/db`** (`Module`): profile (`submodule_profile_mng.go`: kiểm tra, tuỳ chọn không bí mật lưu dạng JSON, mật khẩu mã hoá bằng `KeyManager` như profile S3), kết nối (`submodule_conn_mng.go`), truy vấn (`submodule_query_mng.go`), cầu nối native (`submodule_native_mng.go`), file query (`submodule_sql_file_mng.go`) và cửa sổ ERD (`submodule_erd_mng.go`).
+- **Rust**: `s3b_db.dll` chạy một actor cho mỗi kết nối; `s3b_file.dll` chỉ đọc, ghi và kiểm tra file query (`.sql`, `.js`, `.mongodb`, `.redis`, `.txt`, kèm đổi encoding), không cần kết nối.
 
 ```mermaid
 sequenceDiagram
@@ -177,14 +190,14 @@ sequenceDiagram
   M-->>FE: Output.Body = the same JSON
 ```
 
-**Nạp DLL** (`internal/modules/db/native_windows.go`)
+**Nạp các DLL** (`internal/modules/db/native_windows.go`)
 
-- App được build với `CGO_ENABLED=0`. Go nạp DLL bằng `golang.org/x/sys/windows`: `LoadLibraryEx(<thư mục exe>\s3b_db.dll, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`. Đường dẫn là tuyệt đối nên không thư mục nào trên search path thay được DLL.
-- `GetProcAddress` lấy bốn hàm export, rồi `s3b_init` chạy một lần. Mọi lời gọi đi qua `syscall.SyscallN`.
-- DLL được nạp ở lời gọi đầu tiên (thường là Connect), không nạp lúc mở app. Nạp lỗi thì lời gọi sau thử lại, và báo `DBE009`. Trên hệ điều hành khác, `native_other.go` chỉ trả lỗi.
-- DLL link với `+crt-static` (`rust/.cargo/config.toml`) nên không cần `VCRUNTIME140.dll`.
+- App được build với `CGO_ENABLED=0`. Go nạp từng DLL bằng `golang.org/x/sys/windows`: `LoadLibraryEx(<thư mục exe>\<tên>, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`. Đường dẫn là tuyệt đối nên không thư mục nào trên search path thay được DLL.
+- `s3b_db.dll` export `s3b_init`, `s3b_call`, `s3b_cancel` và `s3b_free`; `s3b_init` chạy một lần sau khi nạp. `s3b_file.dll` chỉ export `s3b_call` và `s3b_free` (việc của nó chạy đồng bộ và không huỷ được). Mọi lời gọi đi qua `syscall.SyscallN`.
+- Mỗi DLL được nạp ở lời gọi đầu tiên cần đến nó (thường là Connect, hoặc file query đầu tiên), không nạp lúc mở app. Nạp lỗi thì lời gọi sau thử lại, và báo `DBE009`. Trên hệ điều hành khác, `native_other.go` chỉ trả lỗi.
+- Cả hai DLL link với `+crt-static` (`rust/.cargo/config.toml`) nên không cần `VCRUNTIME140.dll`.
 
-**Hợp đồng FFI** (`rust/src/ffi.rs`)
+**Hợp đồng FFI** (`rust/src/ffi.rs`; phần dùng chung với `s3b_file.dll` nằm ở crate `rust/crates/s3b_ffi`)
 
 | Export | Chữ ký | Vai trò |
 |---|---|---|
@@ -208,15 +221,31 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- Các method: `open`, `close`, `execute`, `fetch`, `schemaTree`, `listDatabases`, `tableInfo`, `tableRows`.
-- Mã lỗi ổn định, được `errorCodeMessage` (`submodule_native_mng.go`) đổi sang message: `invalidRequest` `DBE001`, `openFailed` `DBE002`, `notADatabase` `DBE003`, `connNotFound` `DBE004`, `cursorNotFound` `DBE005`, `sqlError` `DBE006` (hiện cùng câu lệnh, không hiện toast), `tableNotFound` `DBE007`, mã khác `DBE008`. `cancelled` trả `Result=false` im lặng. Nạp lỗi là `DBE009`, Go hết thời gian chờ là `DBE015`. Mã mới cần key trong 7 file `ipcMessage.json`.
+Các method của `s3b_db.dll` (`route` trong `dispatch.rs`) và driver hỗ trợ. `open`, `close`, `execute` và `fetch` chạy cho mọi driver. Các method còn lại đi qua cổng `Cmd::supported_by`: cổng đọc `Driver::METHODS` của driver của connection và trả `invalidRequest` ("method not supported by driver") trước khi lệnh tới actor.
 
-**Bên trong Rust**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
+| Method | Vai trò | Hàm Go gọi | Driver |
+|---|---|---|---|
+| `open` | Kết nối (TLS, timeout), khởi động actor; trả `connId`. | `ConnectDb`, `OpenDatabase`, lần chạy đầu của một tab | cả 7 (`mysql` và `mariadb` dùng chung một driver) |
+| `close` | Đóng connection cùng cursor của nó; id không còn thì coi như đã đóng. | `CloseDbTab`, `CloseDatabase`, `DisconnectDb` | tất cả |
+| `execute` | Tách và chạy lệnh SQL, MongoDB hoặc Redis; mỗi câu một kết quả, kèm trang đầu. | `ExecuteSql` | tất cả |
+| `fetch` | Trang tiếp theo của một cursor. | `FetchRows` | tất cả |
+| `schemaTree` | Cây đối tượng (schema, bảng, view...). | `GetSchemaTree` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `listDatabases` | Các database trên server. | `ListDatabases` | PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB, Redis |
+| `tableInfo` | Cột, index, ràng buộc, khoá ngoại và DDL của bảng. | `GetTableInfo` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server |
+| `tableRows` | Trang đầu của bảng (tab Data). | `OpenTableRows` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `commit` | Áp dụng các dòng thêm, sửa, xoá của tab Data. | `CommitTableChanges` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `schemaMetadata` | Schema, bảng, cột và khoá ngoại cho gợi ý của editor và ERD (Redis: danh sách lệnh). | `GetSchemaMetadata` | tất cả |
+| `createForeignKey` | Dựng và chạy `ALTER TABLE ... ADD FOREIGN KEY` (`dryRun` chỉ dựng câu lệnh). | `CreateForeignKey` | PostgreSQL, MySQL/MariaDB, SQL Server |
+
+- Mã lỗi ổn định và được `errorCodeMessage` (`submodule_native_mng.go`) ánh xạ: `invalidRequest` `DBE001`, `openFailed` `DBE002`, `notADatabase` `DBE003`, `connNotFound` `DBE004`, `cursorNotFound` `DBE005`, `sqlError` `DBE006` (hiện kèm câu lệnh, không phải toast), `tableNotFound` `DBE007`, `readOnly` `DBE023`, mã khác `DBE008`. `cancelled` trả `Result=false` im lặng. Nạp lỗi là `DBE009`, quá thời gian chờ của Go là `DBE015`. Mã mới cần khoá trong 7 file `ipcMessage.json`.
+- `s3b_file.dll` có các method riêng (`readFile`, `writeFile`, `statFiles`) và mã lỗi riêng (`fileNotFound`, `accessDenied`, `notAFile`, `fileTooLarge`, `ioError`), ánh xạ ở `submodule_sql_file_mng.go`.
+
+**Bên trong Rust**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/` (đường đi của một request được vẽ trong `rust/README.md`)
 
 - `ffi::call` chạy mỗi request bằng `block_on` trên tokio runtime multi-thread duy nhất (`context.rs`), ngay trên thread Go đang gọi, vì `s3b_call` là hàm đồng bộ với Go. Hai lớp `catch_unwind` biến panic thành lỗi `internal`.
-- `dispatch` parse request rồi chọn xử lý theo `method`: `open` và `close` làm trực tiếp, lệnh khác đi qua `ask`, hàm này từ chối lệnh driver không hỗ trợ trước khi tới actor. Lỗi parse không bao giờ lặp lại giá trị sai, nên mật khẩu không lọt vào message.
-- Mỗi connection là một **actor**: một task tokio duy nhất sở hữu connection. Vòng lặp dùng chung là `drivers::actor::run<D: Driver>` (huỷ, cursor, trạng thái đang chạy, trả lời), mỗi database chỉ cài trait `Driver` trong `drivers/<db>/actor.rs`. Lệnh (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `ListDatabases`, `Close`) đến qua kênh `mpsc` và được trả lời qua kênh `oneshot`, nên không cần khoá quanh connection (giống goroutine với channel trong Go). Đường đi của một request và các bước thêm lệnh nằm ở `rust/README.md`.
-- `context.rs` giữ các biến toàn cục: runtime, bảng `connId` -> kênh của actor, và bảng `id` của request -> connection cùng `CancelSignal`.
+- `dispatch` parse request rồi chọn xử lý theo `method`: `open` và `close` làm trực tiếp, mọi lệnh khác đi qua `ask`. Lỗi parse không bao giờ lặp lại giá trị sai, nên mật khẩu không lọt vào message.
+- Mỗi connection là một **actor**: một task tokio duy nhất sở hữu connection. Vòng lặp dùng chung là `drivers::actor::run<D: Driver>` (huỷ, cursor, trạng thái đang chạy, trả lời), mỗi database chỉ cài trait `Driver` trong `drivers/<db>/actor.rs` (`execute`, `table_rows`, `schema_tree`, `table_info`, `list_databases`, `commit`, `schema_metadata`, `create_foreign_key`, `close`; method driver không ghi đè thì trả "unsupported"). Lệnh (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `ListDatabases`, `Commit`, `SchemaMetadata`, `CreateForeignKey`, `Close`) đến qua kênh `mpsc` và được trả lời qua kênh `oneshot`, nên không cần khoá quanh connection (giống goroutine với channel trong Go).
+- `context.rs` giữ các biến toàn cục: runtime, bảng `connId` -> kênh và driver của actor, và bảng `id` của request -> connection cùng `CancelSignal`.
 - Mỗi database dùng driver mức thấp nhất, ghi thẳng các dòng thành chuỗi JSON với capacity cấp sẵn:
 
 | Database | Driver Rust |
@@ -230,7 +259,7 @@ sequenceDiagram
 
 **Go không decode kết quả**
 
-`callNativeRaw` kiểm response bắt đầu bằng `{"ok":true,"result":` rồi cắt lấy phần byte kết quả mà không parse. `StatementResult`, `ExecuteSqlOutput` và `FetchRowsOutput` (`models/db`) giữ các byte này, và `MarshalJSON` của chúng (`query_output_json.go`, build tag `!wailsgen`) ghi nguyên vào response của Wails, nên một trang 10.000 dòng không bao giờ bị decode rồi encode lại. Bộ sinh binding biến type có `MarshalJSON` thành `any`, vì vậy binding được sinh với `-tags=wailsgen` (mục 4). Kết quả nhỏ (`open`, `schemaTree`, `tableInfo`) được decode bình thường bằng `callNative[T]`.
+`callNativeRaw` kiểm response bắt đầu bằng `{"ok":true,"result":` rồi cắt lấy phần byte kết quả mà không parse. `StatementResult`, `ExecuteSqlOutput` và `FetchRowsOutput` (`models/db`) giữ các byte này, và `MarshalJSON` của chúng (`query_output_json.go`, build tag `!wailsgen`) ghi nguyên vào response của Wails, nên một trang 10.000 dòng không bao giờ bị decode rồi encode lại. Bộ sinh binding biến type có `MarshalJSON` thành `any`, vì vậy binding được sinh với `-tags=wailsgen` (mục 4). Kết quả nhỏ (`open`, `schemaTree`, `tableInfo`, `commit`) được decode bình thường bằng `callNative[T]`.
 
 **Huỷ và thời gian chờ**
 
@@ -238,10 +267,33 @@ sequenceDiagram
 - Khi context kết thúc, một goroutine trong `callNativeRaw` gọi `s3b_cancel(id)` mỗi 100 ms cho tới khi `s3b_call` trả về, vì lần huỷ đầu có thể tới trước khi Rust kịp đăng ký request.
 - Rust bật `CancelSignal`, ngắt câu lệnh đang chạy và trả `cancelled`. Go trả `Result=false` im lặng khi frontend huỷ, và `DBE015` khi hết thời gian chờ.
 
-**Kết nối và phân trang**
+**Kết nối, phân trang và commit**
 
-- Mỗi profile có một **kết nối chính** (`ConnectDb`), dùng cho cây đối tượng và thông tin bảng, và **mỗi tab SQL một kết nối riêng**, mở ở lần chạy đầu tiên trong tab đó. `CloseDbTab` đóng kết nối của một tab, `DisconnectDb` đóng mọi kết nối của profile, `Close` (khi tắt app) đóng tất cả.
+- Mỗi profile có một **kết nối chính** (`ConnectDb`), dùng cho cây đối tượng và thông tin bảng. Với engine nhiều database (không phải SQLite), mỗi database mở trên cây (`OpenDatabase`) có kết nối riêng, và **mỗi tab SQL một kết nối riêng**, mở ở lần chạy đầu tiên trong tab đó. `CloseDbTab` đóng kết nối của một tab, `CloseDatabase` đóng các kết nối của một database, `DisconnectDb` đóng mọi kết nối của profile, `Close` (khi tắt app) đóng tất cả. Mở hoặc đóng một database phát event `db:connection-changed` (mục 2.5).
 - Kết quả được phân trang: trang đầu và mỗi trang sau tối đa 10.000 dòng hoặc 16 MiB (`pageSize`, `maxPageBytes`). Phần còn lại nằm trong cursor phía Rust (`cursorId`); không bao giờ đọc cả kết quả vào bộ nhớ.
+- `commit` (`CommitTableChanges`) nhận các ô đã sửa, dòng mới và dòng đã xoá của tab Data; Rust dựng câu lệnh (`drivers/commit.rs`, `drivers/mongodb/commit.rs`) và chạy trong một transaction. MongoDB chỉ dùng transaction trên replica set hoặc mongos; server standalone áp dụng từng thay đổi, dừng ở lỗi đầu tiên và không rollback được (`CommitResult.transaction = false`). Kết nối SQLite chỉ đọc trả `readOnly`.
+
+**Cửa sổ ERD** (`/?window=erd`)
+
+ERD là một cửa sổ Wails riêng, không viền (tên `erd`, tối đa một cửa sổ), nạp cùng bundle frontend với query `?window=erd`: `main.tsx` khi đó render `pages/erd/ErdApp` và không khôi phục tab S3/SQL nên không ghi đè `tabs.json`. `erdStore` giữ các tab sơ đồ (mỗi tab một profile + database + schema, kèm bảng, khoá ngoại và vị trí). Dữ liệu lấy từ `schemaMetadata` (`GetSchemaMetadata`), khoá ngoại tạo bằng `CreateForeignKey` (không có cho SQLite vì SQLite không thêm được khoá ngoại vào bảng đã có), và bố cục do `elkjs` tính trong Web Worker (`utils/erdLayout.ts`) để không chặn luồng UI.
+
+```mermaid
+sequenceDiagram
+  participant MW as Main window (DbProfiles)
+  participant G as modules/db (submoduleErdMng)
+  participant EW as ERD window (useErdEvents)
+  MW->>G: OpenErd({request, dark})
+  G->>G: append request to pending, open or focus the window
+  G-->>EW: db:erd-requested (no payload)
+  EW->>G: TakeErdRequests() (returns and clears pending)
+  EW->>EW: erdStore.openErd(request) for each request
+  EW-->>MW: db:open-table {profileId, database, schema, table}
+  EW-->>MW: db:schema-changed {profileId, database} (after a foreign key)
+```
+
+- **Hàng chờ yêu cầu**: cửa sổ mới chưa kịp lắng nghe khi yêu cầu được gửi, nên `OpenErd` thêm yêu cầu vào `pending` và trang ERD gọi `TakeErdRequests` ngay sau khi đăng ký listener (và gọi lại mỗi lần có `db:erd-requested`). Mỗi lần lấy làm rỗng hàng chờ nên một yêu cầu chỉ được xử lý một lần. **Server mode** hoạt động giống vậy: không mở cửa sổ thật, nên script e2e và chụp ảnh mở `/?window=erd` như trang thứ hai trong cùng browser context, và trang đó lấy yêu cầu đang chờ bằng `TakeErdRequests`.
+- **Event giữa hai cửa sổ**: `db:erd-requested` (Go tới ERD, không payload); `db:open-table` (ERD tới cửa sổ chính: cửa sổ chính chuyển sang chế độ SQL và mở bảng); `db:schema-changed` (ERD tới cửa sổ chính: cửa sổ chính bỏ gợi ý editor của profile và database đó để nạp lại); `db:connection-changed` (Go tới mọi cửa sổ: ERD đánh dấu tab của kết nối đã đóng là mất kết nối nhưng vẫn xem được, cửa sổ chính hiện database do ERD mở lên cây). `db:open-table` và `db:schema-changed` do frontend phát; Go chỉ đăng ký kiểu payload để bindings có chúng. Cửa sổ ERD cũng lấy theme, cỡ giao diện và ngôn ngữ từ cửa sổ chính qua `setting:sync-requested` và `setting:applied`.
+- Cửa sổ ERD đóng khi cửa sổ chính đóng (`DbHandler.CloseErd`).
 
 **Hiện trạng**
 
@@ -251,7 +303,7 @@ sequenceDiagram
 
 **Thêm một khả năng mới**
 
-1. Rust: kiểu params và kết quả trong `protocol`, rồi các bước ở `rust/README.md` ("Thêm một lệnh mới"): một biến thể `Cmd`, một method của `Driver`, các driver hỗ trợ, một nhánh trong `dispatch::route`, test bằng `cargo test`.
+1. Rust: kiểu params và kết quả trong `protocol`, rồi năm chỗ ở `rust/README.md` ("Thêm một lệnh mới"): một biến thể `Cmd` trong `drivers/mod.rs` (kèm `supported_by`), một field trong `Methods` và một method `Driver` trong `drivers/actor.rs`, `METHODS` và phần ghi đè ở mỗi driver hỗ trợ, một nhánh trong `dispatch::route`, một case cổng trong `rust/tests/unit/drivers/mod.rs`; chạy `cargo test`.
 2. Go: struct params và lời gọi `callNative[T]` (kết quả nhỏ) hoặc `callNativeRaw` (dữ liệu dòng), mã lỗi mới đổi sang `DBE...` có key ở 7 ngôn ngữ, rồi method của module, handler và sinh lại binding.
 3. Không bao giờ làm tạm công việc đó ở Go: Go chỉ là cầu nối.
 
@@ -320,7 +372,7 @@ Binding Wails được sinh từ các handler Go; sinh lại sau mọi thay đ�
 go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts
 ```
 
-Tag `wailsgen` là bắt buộc (mục 2.11). Các task build Windows build thư viện Rust trước (`common:build:dll`: `cargo build --release --target x86_64-pc-windows-msvc` trong `rust/`), rồi copy `s3b_db.dll` vào cạnh exe (`common:copy:dll`). `dev`, `build`, `package` và `build:portable` tự làm việc này, và bộ cài NSIS cũng như thư mục portable đều có DLL. Tắt app đang chạy trước khi build, nếu không DLL không thay được.
+Tag `wailsgen` là bắt buộc (mục 2.11). Các task build Windows build thư viện Rust trước (`common:build:dll`: `cargo build --release --target x86_64-pc-windows-msvc` trong `rust/`), rồi copy `s3b_db.dll` và `s3b_file.dll` vào cạnh exe (`common:copy:dll`). `dev`, `build`, `package` và `build:portable` tự làm việc này, và bộ cài NSIS cũng như thư mục portable đều có DLL. Tắt app đang chạy trước khi build, nếu không DLL không thay được.
 
 | Việc | Lệnh (chạy ở gốc repo trừ khi ghi khác) |
 |---|---|

@@ -5,6 +5,42 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **MySQL**, **MariaDB** and **SQL Server** profiles now connect for real (host, port, sign-in database, user, TLS with an optional CA file). The tree, table structure and data come from the server, and the tree lists every database (open one with double click or **Open database**).
+- **MongoDB** and **Redis** profiles can be created and connected (**Username (optional)**). MongoDB shows its databases with **Collections** and **Views**, and double click on a collection opens its **Data** tab. Redis shows its numbered databases (`db0`, `db1`...), and the database picker of a SQL tab runs commands on the chosen one; Redis keys cannot be browsed yet.
+- The Connect button of the SQL header opens **Connect to database** with **Save password** and **Test connection**. A network profile saved without a password opens it on double click, so you can type the password first.
+- **Commit** in the **Data** tab now saves your edits to SQLite, PostgreSQL, MySQL, MariaDB, SQL Server and MongoDB, one batch per table. SQL databases use one transaction and roll back everything at the first failure, naming the failing row. It asks for confirmation only when rows will be deleted, and is disabled for a read-only SQLite profile.
+- MongoDB documents in the **Data** tab and in query results show as **Grid**, **Tree** or **JSON** (**View**). In the **Data** tab you can edit them (**Add field** and **Delete field** in Tree) and **Commit**; numbers keep their type (Int32, Int64, Double) and large integers stay exact.
+- Cells of date, time and datetime columns show a "..." button (**Choose date or time**) while being edited, which opens a calendar and clock; this includes the MongoDB `Date` type.
+- SQL tabs now also open and save `.js`, `.mongodb`, `.redis` and `.txt`, with the filters **All query files**, **SQL files**, **MongoDB files** and **Redis files**. **Save as** proposes `query.js` for MongoDB, `query.redis` for Redis and `query.sql` otherwise, and dropping files accepts the same extensions.
+- MongoDB query tabs accept mongosh syntax such as `db.users.find({ age: { $gt: 18 } }).sort({ age: -1 }).limit(10)`, with the usual collection methods and `ObjectId`, `ISODate`, `NumberLong`. Several commands run in order, and a syntax error gives its line and column. Commands that would silently replace a whole document (`updateOne` or `updateMany` without a `$` operator) are refused.
+- Auto-complete in query tabs uses the connected database: tables and columns with types in SQL, collections and methods in MongoDB, commands with their syntax in Redis. **Refresh** in the profile's right-click menu reloads it.
+- **View ERD** in the right-click menu of a schema opens an entity-relationship diagram in its own window (PostgreSQL, MySQL, MariaDB, SQL Server, SQLite), with tabs, search, **Object list**, **Properties**, **Zoom in**, **Zoom out** and **Fit view**. Below 30% zoom tables show only their frame and header, which keeps schemas of thousands of tables smooth.
+- The ERD toolbar has **Profile**, **Database** and **Schema** pickers that switch the open tab to another diagram, and a **+** button for an empty tab (**New diagram**). Only profiles connected in the main window are listed, and a database that is not open yet is opened for you.
+- **New Foreign Key** in the ERD window creates a foreign key from the diagram: click the column that holds it, then the column it references, set **Constraint name**, **ON DELETE** and **ON UPDATE**, check the **SQL preview** and press **Create**. It does not work for SQLite, and columns can only be picked at 30% zoom or more.
+
+### Changed
+
+- The default font is now **SF Pro (Inter)**: SF Pro when installed, otherwise the Inter font that ships with the app (it was Nunito). A font you already chose in Settings is kept.
+- SQLite files open in WAL mode, so saving in one tab no longer waits for a result still loading in another. While a file is open, SQLite keeps `-wal` and `-shm` files next to it.
+
+### Fixed
+
+- SQLite: a **Data** tab kept a read transaction open between pages, so a write from another tab or program could fail with "database is locked". It is released after each page now.
+- A table tree that failed to load was reloaded (and failed again) every time you switched tabs.
+- A SQLite error that quotes a long statement could cut it in the middle of a non-ASCII character.
+
+### Known issues
+
+- Redis: only databases and commands; keys cannot be browsed or edited in a table.
+- A MongoDB server that is not a replica set cannot roll back a **Commit**: if a change fails, the changes before it are already saved, a warning says how many, and the data is reloaded. The failed change and the ones after it are discarded, so you must enter them again.
+- The ERD window is not available for MongoDB and Redis, and SQLite cannot add a foreign key to an existing table.
+- Auto-complete leaves out PostgreSQL tables that have no columns.
+- The new translations (Vietnamese, Japanese, Simplified and Traditional Chinese, Russian, German) have not been reviewed by native speakers.
+
 ## [1.1.0-beta.20] - 2026-12-02
 
 ### Added
