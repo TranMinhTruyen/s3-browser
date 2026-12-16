@@ -49,6 +49,7 @@ func (m *submoduleErdMng) open(input models.OpenErdInput) models.Output[bool] {
 			MinWidth:         1024,
 			MinHeight:        640,
 			Frameless:        true,
+			StartState:       application.WindowStateMaximised,
 			BackgroundColour: utils.WindowBackground(input.Dark),
 		})
 		// Hook chạy đồng bộ trước khi Wails huỷ cửa sổ nên OpenErd gọi ngay sau đó tạo cửa sổ mới thay vì focus cửa sổ

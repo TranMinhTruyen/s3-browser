@@ -250,6 +250,14 @@ describe('ErdCanvas', () => {
       expect(diagramNode(USERS.id).width).toBe(16 * 18);
     });
 
+    it('outlines the viewport frame on the minimap with the accent color', () => {
+      renderCanvas();
+
+      const minimap = screen.getByTestId('minimap');
+      expect(minimap).toHaveAttribute('data-mask-stroke-color', 'var(--ds-accent)');
+      expect(minimap).toHaveAttribute('data-mask-stroke-width', '2');
+    });
+
     it('scales the minimap with the interface size', () => {
       useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size: 'large' } });
       renderCanvas();
