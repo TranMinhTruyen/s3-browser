@@ -11,11 +11,11 @@ import TruncatedText from '@/components/display/TruncatedText';
 import FieldInput from '@/components/inputs/FieldInput';
 import classes from '@/pages/erd/components/ErdPanels.module.css';
 import { type ErdSelection, useErdStore } from '@/pages/erd/stores/erdStore';
-import { erdNodeSize } from '@/pages/erd/utils/erdLayout';
+import { DETAIL_MIN_ZOOM, erdNodeSize } from '@/pages/erd/utils/erdLayout';
 
 type ListRow =
   | { type: 'group'; key: string; label: string; count: number }
-  | { type: 'item'; key: string; label: string; selection: ErdSelection; nodeId: string };
+  | { type: 'item'; key: string; label: string; selection: ErdSelection; nodeIds: string[] };
 
 /** Chiều cao hàng (px) ở cỡ giao diện trung bình. */
 const ROW_HEIGHT = 32;
@@ -27,7 +27,7 @@ function ErdObjectList({ tabId }: { tabId: string }) {
   const fks = useErdStore(s => s.tabs[tabId].fks);
   const selected = useErdStore(s => s.tabs[tabId].selected);
   const select = useErdStore(s => s.select);
-  const { getNode, getZoom, setCenter } = useReactFlow();
+  const { getNode, getZoom, setCenter, fitView } = useReactFlow();
   const reducedMotion = useReducedMotion();
 
   const [search, setSearch] = useState('');
@@ -44,18 +44,18 @@ function ErdObjectList({ tabId }: { tabId: string }) {
           key: id,
           label: ghost ? `${schema}.${table}` : table,
           selection: { kind: 'table', id },
-          nodeId: id,
+          nodeIds: [id],
         })
       )
       .filter(match);
     const fkRows = fks
       .map(
-        ({ id, name, sourceId }): ListRow => ({
+        ({ id, name, sourceId, targetId }): ListRow => ({
           type: 'item',
           key: id,
           label: name,
           selection: { kind: 'fk', id },
-          nodeId: sourceId,
+          nodeIds: [sourceId, targetId],
         })
       )
       .filter(match);
@@ -85,18 +85,29 @@ function ErdObjectList({ tabId }: { tabId: string }) {
       const row = rows[Number(e.currentTarget.dataset.index)];
       if (row?.type !== 'item') return;
       select(tabId, row.selection);
-      const node = getNode(row.nodeId);
-      const table = tables.find(item => item.id === row.nodeId);
+      const node = getNode(row.nodeIds[0]);
+      const table = tables.find(item => item.id === row.nodeIds[0]);
       if (!node || !table) return;
-      const { width, height } = erdNodeSize(table);
-      void setCenter(node.position.x + width / 2, node.position.y + height / 2, {
-        zoom: getZoom(),
+      const zoom = getZoom();
+      const move = {
         duration: reducedMotion ? 0 : 300,
         // Mặc định ('smooth') thu nhỏ giữa đường nên phải vẽ hàng trăm bảng, giật ở sơ đồ lớn.
         interpolate: 'linear',
+      } as const;
+      if (row.selection.kind === 'fk') {
+        // Đưa cả hai bảng vào giữa, thu nhỏ khi không vừa khung nhìn. Trần ít nhất là 1 để lần chọn sau được phóng lại.
+        const nodes = row.nodeIds.map(id => ({ id }));
+        void fitView({ ...move, nodes, includeHiddenNodes: true, maxZoom: Math.max(zoom, 1) });
+        return;
+      }
+      const { width, height } = erdNodeSize(table);
+      void setCenter(node.position.x + width / 2, node.position.y + height / 2, {
+        ...move,
+        // Đang thu nhỏ quá mức (sau khi xem khoá ngoại ở xa) thì phóng tới mức còn thấy cột.
+        zoom: Math.max(zoom, DETAIL_MIN_ZOOM),
       });
     },
-    [rows, tables, select, tabId, getNode, getZoom, setCenter, reducedMotion]
+    [rows, tables, select, tabId, getNode, getZoom, setCenter, fitView, reducedMotion]
   );
 
   return (

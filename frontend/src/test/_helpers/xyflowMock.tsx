@@ -56,7 +56,15 @@ export const xyflowMock = {
   ReactFlow,
   BackgroundVariant: { Lines: 'lines' },
   Background: (props: AnyProps) => <div data-testid="background" data-id={props.id} data-gap={props.gap} />,
-  MiniMap: (props: AnyProps) => <div data-testid="minimap" data-width={props.width} data-height={props.height} />,
+  MiniMap: (props: AnyProps) => (
+    <div
+      data-testid="minimap"
+      data-width={props.width}
+      data-height={props.height}
+      data-mask-stroke-color={props.maskStrokeColor}
+      data-mask-stroke-width={props.maskStrokeWidth}
+    />
+  ),
   Panel: ({ children }: { children: ReactNode }) => <div data-testid="panel">{children}</div>,
   ViewportPortal: ({ children }: { children: ReactNode }) => <div data-testid="viewport-portal">{children}</div>,
   Handle: (props: AnyProps) => (

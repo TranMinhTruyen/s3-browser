@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
 import ErdObjectList from '@/pages/erd/components/ErdObjectList';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
-import { erdNodeSize } from '@/pages/erd/utils/erdLayout';
+import { DETAIL_MIN_ZOOM, erdNodeSize } from '@/pages/erd/utils/erdLayout';
 import { erdTabId, FK_USER, GHOST, ORDERS, seedErdTab, USERS } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 import { flow } from '@/test/_helpers/xyflowMock';
@@ -183,14 +183,76 @@ describe('ErdObjectList', () => {
       expect(flow.api.setCenter).toHaveBeenCalledWith(x, y, { zoom: 1.7, duration: 300, interpolate: 'linear' });
     });
 
-    it('selects a foreign key and centers on its source table', async () => {
+    it('selects a foreign key and fits both its tables, at most at the current zoom', async () => {
       renderList();
 
       await userEvent.click(screen.getByRole('button', { name: FK_USER.name }));
 
       expect(select).toHaveBeenCalledWith(tabId, { kind: 'fk', id: FK_USER.id });
+      expect(flow.api.fitView).toHaveBeenCalledWith({
+        nodes: [{ id: ORDERS.id }, { id: USERS.id }],
+        includeHiddenNodes: true,
+        maxZoom: 1.7,
+        duration: 300,
+        interpolate: 'linear',
+      });
+      expect(flow.api.setCenter).not.toHaveBeenCalled();
+    });
+
+    it('lets a foreign key zoom back in to 1 after a distant one zoomed the diagram out', async () => {
+      flow.api.getZoom.mockReturnValue(0.1);
+      renderList();
+
+      await userEvent.click(screen.getByRole('button', { name: FK_USER.name }));
+
+      expect(flow.api.fitView).toHaveBeenCalledWith(expect.objectContaining({ maxZoom: 1 }));
+    });
+
+    it('zooms in on a table until its columns are drawn when the diagram is zoomed out too far', async () => {
+      flow.api.getZoom.mockReturnValue(0.1);
+      renderList();
+
+      await userEvent.click(screen.getByRole('button', { name: 'orders' }));
+
       const [x, y] = center(ORDERS, { x: 300, y: 40 });
-      expect(flow.api.setCenter).toHaveBeenCalledWith(x, y, expect.objectContaining({ zoom: 1.7 }));
+      expect(flow.api.setCenter).toHaveBeenCalledWith(x, y, expect.objectContaining({ zoom: DETAIL_MIN_ZOOM }));
+    });
+
+    it('fits a self-referencing foreign key on its single table', async () => {
+      seedErdTab({
+        tables: [USERS, ORDERS, GHOST],
+        fks: [{ ...FK_USER, sourceId: ORDERS.id, targetId: ORDERS.id }],
+      });
+      renderList();
+
+      await userEvent.click(screen.getByRole('button', { name: FK_USER.name }));
+
+      expect(flow.api.fitView).toHaveBeenCalledWith(
+        expect.objectContaining({ nodes: [{ id: ORDERS.id }, { id: ORDERS.id }], maxZoom: 1.7 })
+      );
+    });
+
+    it('fits a foreign key without animation when the user prefers reduced motion', async () => {
+      motion.reduced = true;
+      renderList();
+
+      await userEvent.click(screen.getByRole('button', { name: FK_USER.name }));
+
+      expect(flow.api.fitView).toHaveBeenCalledWith(expect.objectContaining({ duration: 0, interpolate: 'linear' }));
+    });
+
+    it('selects a foreign key but does not move when its source table is not in the diagram', async () => {
+      seedErdTab({
+        tables: [USERS, ORDERS, GHOST],
+        fks: [{ ...FK_USER, sourceId: GHOST.id }],
+      });
+      renderList();
+
+      await userEvent.click(screen.getByRole('button', { name: FK_USER.name }));
+
+      expect(select).toHaveBeenCalledWith(tabId, { kind: 'fk', id: FK_USER.id });
+      expect(flow.api.fitView).not.toHaveBeenCalled();
+      expect(flow.api.setCenter).not.toHaveBeenCalled();
     });
 
     it('moves without animation when the user prefers reduced motion', async () => {

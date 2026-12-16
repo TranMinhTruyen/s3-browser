@@ -194,6 +194,8 @@ function ErdDiagram({ tabId }: { tabId: string }) {
       <MiniMap
         pannable
         zoomable
+        maskStrokeColor="var(--ds-accent)"
+        maskStrokeWidth={2}
         width={Math.round(MINIMAP_WIDTH * scale)}
         height={Math.round(MINIMAP_HEIGHT * scale)}
       />

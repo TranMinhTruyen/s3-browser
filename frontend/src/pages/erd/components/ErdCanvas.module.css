@@ -7,8 +7,9 @@
   --xy-edge-stroke: var(--ds-line);
   --xy-edge-stroke-width: 1.25;
   --xy-minimap-background-color: var(--ds-surface);
-  --xy-minimap-mask-background-color: color-mix(in srgb, var(--ds-page) 70%, transparent);
-  --xy-minimap-node-background-color: var(--ds-line);
+  /* Phủ nhẹ phần ngoài khung nhìn cho khác nền: vẫn thấy các bảng ở đó. */
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--ds-ink) 12%, transparent);
+  --xy-minimap-node-background-color: var(--ds-muted);
 }
 
 .flow :global(.react-flow__edge) {
