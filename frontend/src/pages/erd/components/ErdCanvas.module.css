@@ -39,25 +39,24 @@
   fill: var(--ds-accent);
 }
 
-/* Viền vẽ bằng outline để không cộng vào kích thước node mà ELK đã tính. */
+/* Viền vẽ bằng outline để không cộng vào kích thước node mà ELK đã tính; 1.5px để còn rõ khi thu nhỏ sơ đồ. */
 .node {
   width: 16rem;
   overflow: hidden;
   border-radius: var(--ds-radius-sm);
-  outline: 1px solid var(--ds-hairline);
-  outline-offset: -1px;
+  outline: 1.5px solid var(--ds-muted);
+  outline-offset: -1.5px;
   background-color: var(--ds-surface);
 }
 
 .node[data-ghost] {
   outline-style: dashed;
-  outline-color: var(--ds-line);
   background-color: var(--ds-page);
 }
 
 .node[data-selected] {
-  outline: 2px solid var(--ds-focus);
-  outline-offset: -2px;
+  outline: 3px solid var(--ds-focus);
+  outline-offset: -3px;
 }
 
 .nodeHeader {
@@ -66,7 +65,13 @@
   height: 2rem;
   align-items: center;
   padding: 0 0.75rem;
-  border-bottom: 1px solid var(--ds-hairline);
+  border-bottom: 1px solid var(--ds-line);
+  background-color: color-mix(in srgb, var(--ds-accent) 20%, var(--ds-surface));
+}
+
+/* Bảng ngoài schema: không tô màu để phân biệt với bảng của schema đang xem. */
+.node[data-ghost] .nodeHeader {
+  background-color: transparent;
 }
 
 .column {
