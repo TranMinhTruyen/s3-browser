@@ -1,4 +1,5 @@
 import { Center, Loader, Splitter } from '@mantine/core';
+import * as AppEvents from '@wails/events';
 import { Events } from '@wailsio/runtime';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +8,8 @@ import { useSqlTabPersistence } from '@/pages/sql/hooks/useSqlTabPersistence';
 import SqlNavbar from '@/pages/sql/navbar/SqlNavbar';
 import SqlTabPage from '@/pages/sql/SqlTabPage';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
+import { useSqlHintStore } from '@/pages/sql/stores/sqlHintStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { normalizeSqlTabProfiles, restoreSqlTabsFromDisk, saveSqlTabState } from '@/pages/sql/utils/sqlTabPersistence';
 
@@ -41,7 +44,7 @@ function SqlWorkspace() {
     };
   }, [loadDbProfiles]);
 
-  // Thả file .sql lên cửa sổ ở chế độ SQL: mở mỗi file trong một tab. Đăng ký sau khi workspace đã khôi phục.
+  // Thả file query lên cửa sổ ở chế độ SQL: mở mỗi file trong một tab. Đăng ký sau khi workspace đã khôi phục.
   useEffect(() => {
     if (!tabsReady) return;
     return Events.On('db:sql-files-dropped', e => {
@@ -50,6 +53,26 @@ function SqlWorkspace() {
       if (paths.length > 0) void useSqlTabStore.getState().openFiles(paths);
     });
   }, [tabsReady, t]);
+
+  // Event từ cửa sổ ERD: mở cấu trúc bảng, bỏ gợi ý cũ sau khi tạo khoá ngoại, hiện database vừa mở trên cây.
+  useEffect(() => {
+    if (!tabsReady) return;
+    const unsubscribes = [
+      Events.On(AppEvents.DbOpenTable, e => {
+        const { profileId, database, schema, table } = e.data;
+        useSqlTabStore.getState().openTableTab(profileId, database || null, schema, table);
+      }),
+      Events.On(AppEvents.DbSchemaChanged, e => {
+        useSqlHintStore.getState().invalidateHints(e.data.profileId, e.data.database || null);
+      }),
+      // Database do chính cửa sổ này mở đã có trên cây nên openDatabase không làm gì.
+      Events.On(AppEvents.DbConnectionChanged, e => {
+        const { profileId, database, connected } = e.data;
+        if (connected && database) void useDbTreeStore.getState().openDatabase(profileId, database, false);
+      }),
+    ];
+    return () => unsubscribes.forEach(unsubscribe => unsubscribe());
+  }, [tabsReady]);
 
   return (
     <Splitter h="100%">

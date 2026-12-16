@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "创建数据库配置文件",
-    "edit": "编辑数据库配置文件"
+    "edit": "编辑数据库配置文件",
+    "connect": "连接到数据库"
   },
   "form": {
     "label": {
@@ -12,17 +13,21 @@
       "port": "端口",
       "database": "数据库",
       "username": "用户名",
+      "usernameOptional": "用户名（可选）",
       "password": "密码（可选）",
       "sslMode": "SSL 模式",
       "filePath": "数据库文件路径",
       "readOnly": "以只读方式打开",
-      "caFile": "CA 证书文件"
+      "caFile": "CA 证书文件",
+      "savePassword": "保存密码"
     },
     "description": {
       "readOnly": "所有更改都会被拒绝，因此文件不会被修改。",
       "disconnectToEdit": "请先断开连接，再修改文件路径、只读模式和数据库类型。",
       "keepPassword": "留空则保留已保存的密码。",
-      "database": "用于登录的数据库，连接时会自动打开。留空则使用 postgres。",
+      "database": "用于登录的数据库，连接时会自动打开。留空则使用 {{database}}。",
+      "databaseMongo": "连接时打开的数据库。留空则使用 admin。登录始终使用 admin 数据库。",
+      "databaseRedis": "连接时打开的数据库编号（0–65535）。留空则使用 0。",
       "caFile": "留空则使用 Windows 证书存储。"
     },
     "sslMode": {
@@ -38,15 +43,22 @@
     },
     "button": {
       "create": "创建配置文件",
-      "edit": "更新配置文件"
+      "edit": "更新配置文件",
+      "testConnection": "测试连接"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
-      "sqlite": "SQLite"
+      "mysql": "MySQL",
+      "mariadb": "MariaDB",
+      "sqlserver": "SQL Server",
+      "sqlite": "SQLite",
+      "mongodb": "MongoDB",
+      "redis": "Redis"
     }
   },
   "toast": {
     "created": "已创建配置文件 {{name}}",
-    "updated": "已更新配置文件 {{name}}"
+    "updated": "已更新配置文件 {{name}}",
+    "testSucceeded": "连接测试成功。"
   }
 }

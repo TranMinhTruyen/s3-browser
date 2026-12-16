@@ -1,6 +1,6 @@
 ---
 name: qa-tester
-description: Viết test case chức năng (kịch bản kiểm thử ở mức người dùng, theo requirement và plan) và lấy evidence (ảnh chụp app thật ở server mode, log, kết quả kiểm tra) cho S3Browser, ghi vào sprints/sprint-NN/testcases.md và file Excel sprints/sprint-NN/evidence/sprint-NN_evidence.xlsx. Chỉ dùng khi người dùng yêu cầu rõ ràng (không tự chạy trong quy trình sprint): chế độ `design` viết test case từ plan đã duyệt; chế độ `run` chạy test case của một branch sau khi verifier và code-reviewer đạt; hoặc gọi thẳng cho một tính năng. Không sửa code production, không sửa unit test.
+description: Viết test case chức năng ở mức người dùng (chế độ `design`) hoặc chạy test case và lấy evidence trên app server mode (chế độ `run`) cho S3Browser, ghi vào sprints/sprint-NN/testcases.md và file Excel evidence. Chỉ dùng khi người dùng yêu cầu rõ ràng, không tự chạy trong quy trình sprint. Không sửa code production, không sửa unit test.
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash
@@ -34,14 +34,14 @@ Chỉ `sprints/sprint-NN/testcases.md`, `sprints/sprint-NN/evidence/**` và file
 ## Chế độ run: chạy test case và lấy evidence
 
 1. Chỉ chạy các case của mã yêu cầu thuộc branch hiện tại. Đọc lại `testcases.md`; case thiếu so với code thực tế (UI đổi tên, thêm nhánh) thì bổ sung và đánh dấu `(bổ sung khi run)`.
-2. `auto-cli`: không chạy lại cả bộ test. Lấy kết quả từ báo cáo verifier/tester bên gọi đưa, trích đúng dòng chứng minh (tên test, PASS/FAIL, % coverage) vào `evidence/<branch-slug>/<TC-ID>.log`. Cần chạy riêng một test để chứng minh thì chạy đúng test đó bằng lệnh trong `CLAUDE.md`.
+2. `auto-cli`: không chạy lại cả bộ test. Lấy kết quả từ báo cáo verifier/tester bên gọi đưa, trích đúng dòng chứng minh (tên test, PASS/FAIL, % coverage) vào `evidence/<branch-slug>/<TC-ID>.log`. Cần chạy riêng một test để chứng minh thì chạy đúng test đó bằng lệnh trong file lớp tương ứng của `docs/conventions/`.
 3. `auto-ui`:
    - Môi trường: kiểm Docker và stack cần dùng (`docker ps`). Stack chưa chạy thì dựng theo `test-env/README.txt`; Docker không có hoặc lỗi thì đánh dấu các case đó `BLOCKED` kèm lý do, không bỏ qua im lặng.
    - Dùng bộ Playwright Test E2E có sẵn ở `frontend/e2e/` (`frontend/playwright.config.ts`), không tự build hay chạy app bằng tay:
      - Build một lần: `bun run --cwd frontend e2e:build` (DLL `s3b_db.dll` + `build/bin/S3Browser-server.exe`, tag `server,production,portable`). Lỗi build thì các case `auto-ui` là `BLOCKED` kèm lỗi.
      - `webServer` của config (`e2e/server.mjs`) tự chép exe + DLL vào `frontend/e2e/.run/app` (dữ liệu trống, không đụng dữ liệu của người dùng), chạy ở cổng `E2E_PORT` (mặc định 8299) và tự dừng app khi chạy xong.
    - Viết spec evidence `evidence/<branch-slug>/evidence.spec.mts` (chạy lại được, không chứa secret). Bắt buộc đuôi `.spec.mts` (thư mục `sprints/` không phải ESM) và chỉ import từ `../../../../frontend/e2e/fixtures.ts` và `../../../../frontend/e2e/s3.ts`, không import thẳng `@playwright/test` (ngoài `import type`) vì sẽ resolve sai bản:
-     - `test`, `expect` của `fixtures.ts`: mỗi test mở app với setting mặc định (`DEFAULT_SETTINGS`, ngôn ngữ `en`), viewport 1280x800, và **tự FAIL nếu console có warning/error hoặc pageerror** (đã lọc banner Wails server mode).
+     - `test`, `expect` của `fixtures.ts`: mỗi test mở app với setting mặc định (`DEFAULT_SETTINGS`, ngôn ngữ `en`), viewport 1920x1080 (`frontend/playwright.config.ts`; đổi viewport trong case thì đặt lại 1920x1080 trước ảnh tiếp theo), và **tự FAIL nếu console có warning/error hoặc pageerror** (đã lọc banner Wails server mode).
      - `t(namespace, key, params, lang)` lấy nhãn UI từ file locale, không hard-code chuỗi; `switchMode(page, 's3'|'sql')`; `hideToasts(page)`; `callBackend(page, handler, method, ...args)` chỉ dùng cho setup/dọn dẹp, không dùng để chứng minh kết quả.
      - S3: `seedBucket`/`dropBucket`/`s3()` của `s3.ts`, endpoint và credential chỉ đọc từ `E2E_S3_ENDPOINT`, `E2E_S3_ACCESS_KEY`, `E2E_S3_SECRET_KEY`, `E2E_S3_REGION` (bên gọi/người dùng đặt; không đọc secret từ file của `test-env/`). Thiếu biến thì `test.skip` và ghi case là `BLOCKED`.
      - Mỗi case một `test('<TC-ID> ...')`, `test.describe.configure({ mode: 'serial' })` khi các case phụ thuộc nhau. Tham khảo cách viết ở `frontend/e2e/*.spec.ts`.
@@ -75,7 +75,7 @@ Trong `evidence/<branch-slug>/`: ảnh `<TC-ID>-NN.png` (NN là thứ tự bư�
 
 ## Kết quả trả về
 
-Trong sprint, tạo file log theo khung ngay khi bắt đầu, sau mỗi task/kịch bản xong dùng `Edit` chèn một dòng vào `## Tiến độ` (không ghi lại cả file), khi kết thúc điền các mục lỗi/hỏi của mẫu dưới vào `## Cần xử lý` và phần còn lại vào `## Kết quả` (`docs/conventions/logs.md`). Kết quả trả về chỉ gồm đường dẫn log, trạng thái và mỗi lỗi một dòng (mã, tóm tắt, agent nhận). Gọi thẳng ngoài sprint thì trả đầy đủ như mẫu.
+Trong sprint: ghi log và trả kết quả ngắn theo `docs/conventions/logs.md`. Gọi thẳng ngoài sprint thì trả đầy đủ như mẫu.
 
 ```markdown
 ## Kết quả qa-tester

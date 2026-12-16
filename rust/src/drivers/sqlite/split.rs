@@ -68,7 +68,12 @@ pub fn first_statement(rest: &[u8]) -> &[u8] {
             _ => i += 1,
         }
     }
-    &rest[..i.min(MAX_ERROR_SQL).min(rest.len())]
+    // Không cắt giữa một ký tự UTF-8: lùi về byte đầu ký tự (byte tiếp nối có dạng `10xxxxxx`).
+    let mut end = i.min(MAX_ERROR_SQL).min(rest.len());
+    while end > 0 && end < rest.len() && rest[end] & 0xC0 == 0x80 {
+        end -= 1;
+    }
+    &rest[..end]
 }
 
 #[cfg(test)]

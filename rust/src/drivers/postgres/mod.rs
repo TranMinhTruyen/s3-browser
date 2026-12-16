@@ -1,8 +1,8 @@
 //! Driver PostgreSQL: mỗi connection là một actor tokio sở hữu `tokio_postgres::Client`.
 //!
-//! Vị trí trong luồng: `drivers::open` gọi `open` ở file này; `drivers::request` gửi `Cmd`
-//! qua kênh tới `actor::run` của connection, actor chạy SQL rồi trả kết quả ngược qua kênh
-//! (xem `drivers` về mô hình actor). Dòng kết quả đọc nhị phân qua `value`/`array`, chỉ các
+//! Vị trí trong luồng: `dispatch::open` gọi `open` ở file này; `dispatch::ask` gửi `Cmd` qua kênh
+//! tới `drivers::actor::run` của connection, vòng đó gọi `impl Driver` ở `actor` rồi trả kết quả
+//! ngược qua kênh (xem `drivers::actor` về mô hình actor). Dòng kết quả đọc nhị phân qua `value`/`array`, chỉ các
 //! kiểu ngoài danh sách cho phép mới đọc bằng simple query (text).
 //!
 //! `open` nối TCP (và TLS theo `tls.mode`), spawn "connection task" của `tokio-postgres` (task
@@ -31,8 +31,8 @@
 //! - `Shared`: bọc future thành bản clone được, nhiều chỗ cùng `.await` và nhận cùng kết quả;
 //!   dùng để `settle` bị bỏ giữa chừng cũng không làm mất task đang theo dõi.
 
-/// Vòng lặp actor, chạy câu SQL, cursor.
-mod actor;
+/// impl Driver (chạy câu SQL, cursor) của postgres.
+pub(super) mod actor;
 /// Đổi mảng nhị phân sang chuỗi `{...}`.
 mod array;
 /// Đọc catalog: danh sách database, cây đối tượng, cấu trúc table, DDL.
@@ -40,10 +40,11 @@ mod schema;
 /// Đổi giá trị ô nhị phân sang chuỗi, danh sách kiểu đọc nhị phân.
 mod value;
 
+use crate::context::Interrupt;
+use crate::drivers::actor::spawn_actor;
 use crate::protocol::{
     DbError, DbResult, INVALID_REQUEST, OPEN_FAILED, OpenParams, OpenResult, TlsMode,
 };
-use crate::registry::{self, Interrupt};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use rustls::ClientConfig;
@@ -57,7 +58,6 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::runtime::Handle;
-use tokio::sync::mpsc;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_postgres::config::SslMode;
 use tokio_postgres::tls::MakeTlsConnect;
@@ -124,13 +124,13 @@ pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
         // `interrupt` được gọi từ thread của Go (không thuộc runtime), nên giữ `Handle` để spawn.
         handle: Handle::current(),
     };
-    let session = actor::Session::new(client, target, gate);
-    let reg = registry::global();
-    let id = reg.next_conn_id();
-    let (tx, rx) = mpsc::channel(8);
-    reg.add_conn(id, DRIVER, tx, Arc::new(interrupt));
-    tokio::spawn(actor::run(id, session, conn_task, rx));
-    Ok(OpenResult { conn_id: id })
+    let state = actor::PgActor {
+        session: actor::Session::new(client, target, gate),
+        conn_task,
+    };
+    Ok(OpenResult {
+        conn_id: spawn_actor(DRIVER, state, Arc::new(interrupt)),
+    })
 }
 
 /// Danh sách địa chỉ socket để nối tới `host:port`, theo thứ tự nên thử.

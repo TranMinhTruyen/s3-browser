@@ -15,7 +15,7 @@ const openMock = vi.mocked(openTableRows);
 const fetchMock = vi.mocked(fetchTableRows);
 const streamMock = vi.mocked(streamCursorRows);
 
-const firstPage = { columns: ['id'], rows: [['1'], ['2']], done: false, cursorId: 5 };
+const firstPage = { columns: ['id'], columnTypes: ['INTEGER'], rows: [['1'], ['2']], done: false, cursorId: 5 };
 const ref = { profileId: 'p1', database: null, schema: 'main', table: 'users' };
 
 const mount = (table = 'users', database: string | null = null) =>
@@ -52,11 +52,17 @@ afterEach(() => {
 describe('useTableRows', () => {
   it('starts loading, then holds the first page and says there is more', async () => {
     const { result } = mount();
-    expect(result.current).toMatchObject({ loading: true, rows: [], columns: [], hasMore: false });
+    expect(result.current).toMatchObject({ loading: true, rows: [], columns: [], columnTypes: [], hasMore: false });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(result.current).toMatchObject({ columns: ['id'], rows: [['1'], ['2']], hasMore: true, loadingMore: false });
+    expect(result.current).toMatchObject({
+      columns: ['id'],
+      columnTypes: ['INTEGER'],
+      rows: [['1'], ['2']],
+      hasMore: true,
+      loadingMore: false,
+    });
     expect(openMock).toHaveBeenCalledWith('tab-1', ref, expect.any(AbortSignal));
   });
 
@@ -86,7 +92,7 @@ describe('useTableRows', () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(result.current).toMatchObject({ columns: [], rows: [], hasMore: false });
+    expect(result.current).toMatchObject({ columns: [], columnTypes: [], rows: [], hasMore: false });
     await act(() => result.current.loadMore());
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -100,6 +106,9 @@ describe('useTableRows', () => {
 
     await act(() => result.current.loadMore());
     expect(result.current.rows).toEqual([['1'], ['2'], ['3']]);
+    // Trang kế không đổi cột/kiểu cột (RG-F23-04).
+    expect(result.current.columns).toEqual(['id']);
+    expect(result.current.columnTypes).toEqual(['INTEGER']);
     expect(result.current.hasMore).toBe(true);
     expect(fetchMock).toHaveBeenLastCalledWith('tab-1', 5, expect.any(AbortSignal));
 
@@ -222,7 +231,7 @@ describe('useTableRows', () => {
     expect(result.current.loading).toBe(true);
   });
 
-  const otherPage = { columns: ['x'], rows: [['a']], done: false, cursorId: 9 };
+  const otherPage = { columns: ['x'], columnTypes: ['TEXT'], rows: [['a']], done: false, cursorId: 9 };
 
   it.each([
     ['table', { t: 'orders', d: null, p: 'p1' }],
@@ -285,9 +294,10 @@ describe('useTableRows', () => {
     openMock.mockReturnValueOnce(second.promise);
 
     rerender({ t: 'orders', d: null });
-    second.resolve({ columns: ['x'], rows: [['a']], done: true, cursorId: null });
+    second.resolve({ columns: ['x'], columnTypes: ['TEXT'], rows: [['a']], done: true, cursorId: null });
 
     await waitFor(() => expect(result.current.columns).toEqual(['x']));
+    expect(result.current.columnTypes).toEqual(['TEXT']);
     expect(result.current.rows).toEqual([['a']]);
     expect(result.current.hasMore).toBe(false);
     expect(openMock).toHaveBeenLastCalledWith('tab-1', { ...ref, table: 'orders' }, expect.any(AbortSignal));
@@ -532,7 +542,7 @@ describe('useTableRows', () => {
       expect(result.current.resetKey).toBe(key);
       expect(openMock).toHaveBeenCalledTimes(2);
 
-      second.resolve({ columns: ['id'], rows: [['9']], done: false, cursorId: 8 });
+      second.resolve({ columns: ['id'], columnTypes: ['INTEGER'], rows: [['9']], done: false, cursorId: 8 });
       await waitFor(() => expect(result.current.loading).toBe(false));
       expect(result.current.rows).toEqual([['9']]);
       expect(result.current.hasMore).toBe(true);
@@ -562,7 +572,13 @@ describe('useTableRows', () => {
 
     it('after refresh the next page loads from the new cursor', async () => {
       const { result } = await ready();
-      openMock.mockResolvedValueOnce({ columns: ['id'], rows: [['7']], done: false, cursorId: 11 });
+      openMock.mockResolvedValueOnce({
+        columns: ['id'],
+        columnTypes: ['INTEGER'],
+        rows: [['7']],
+        done: false,
+        cursorId: 11,
+      });
       act(() => result.current.refresh());
       await waitFor(() => expect(result.current.loading).toBe(false));
       fetchMock.mockResolvedValueOnce({ rows: [['8']], done: true });

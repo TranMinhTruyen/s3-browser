@@ -421,4 +421,27 @@ describe('TableStructureDetail', () => {
     expect(empty()).toHaveLength(0);
     expect(loadMock).not.toHaveBeenCalled();
   });
+
+  describe('MongoDB collection', () => {
+    beforeEach(() => {
+      useDbProfileStore.setState({
+        dbProfiles: toProfileMap(pgProfile('mg1', { provider: 'mongodb', isConnected: true })),
+      });
+    });
+
+    it('has only the Data tab and panel, and never loads the table structure', () => {
+      renderDetail(openTable('mg1', 'app'));
+      expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Data']);
+      expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+      expect(screen.getByTestId('data-view')).toHaveTextContent('mg1|app|main|users');
+      expect(screen.queryByRole('tab', { name: 'Source' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('grid')).not.toBeInTheDocument();
+      expect(loadMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it('keeps the six tabs of a SQL table', () => {
+    renderDetail(openTable('pg1'));
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
+  });
 });

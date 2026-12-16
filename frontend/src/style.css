@@ -16,7 +16,16 @@ body {
   margin: 0;
 
   /* --mantine-font-family được đặt theo thiết lập đã lưu trước lần render đầu tiên. */
-  font-family: var(--mantine-font-family, "Nunito", sans-serif);
+  font-family: var(--mantine-font-family, "Inter", sans-serif);
+}
+
+/* Inter (variable 100-900, có trục cỡ quang học): một file đủ Latin, tiếng Việt và Cyrillic. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("assets/fonts/InterVariable.woff2") format("woff2");
 }
 
 @font-face {

@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
+import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { setTableDirty } from '@/pages/sql/utils/dirtyTables';
 import type { SqlTabFile } from '@/pages/sql/utils/sqlFile';
@@ -96,6 +97,7 @@ describe('sqlTabStore file flow', () => {
   beforeEach(() => {
     callIPCMock.mockImplementation((async (fn: (...a: unknown[]) => unknown, args: unknown[]) => fn(...args)) as never);
     store().reset();
+    useDbProfileStore.setState({ dbProfiles: {} });
     setTableDirty('tbl', false);
   });
 
@@ -205,6 +207,30 @@ describe('sqlTabStore file flow', () => {
       expect(toastMock).toHaveBeenCalledWith('At most 100 SQL tabs can be open. 2 file(s) were not opened.');
     });
 
+    it('addTab at 100 SQL tabs toasts the limit and keeps the tabs and the active tab unchanged', () => {
+      for (let i = 0; i < 99; i++) store().addTab();
+      const active = store().activeTab;
+      expect(ids()).toHaveLength(100);
+
+      store().addTab();
+
+      expect(ids()).toHaveLength(100);
+      expect(store().activeTab).toBe(active);
+      expect(toastMock).toHaveBeenCalledTimes(1);
+      expect(toastMock).toHaveBeenCalledWith('At most 100 SQL tabs can be open. Close a tab to open a new one.');
+    });
+
+    it('addTab still works when 100 tabs are open but one of them is a table tab', () => {
+      for (let i = 0; i < 98; i++) store().addTab();
+      store().openTableTab('p1', null, 'main', 'users');
+      expect(ids()).toHaveLength(100);
+
+      store().addTab();
+
+      expect(ids()).toHaveLength(101);
+      expect(toastMock).not.toHaveBeenCalled();
+    });
+
     it('does not count table tabs toward the limit', async () => {
       for (let i = 0; i < 98; i++) store().addTab();
       store().openTableTab('p1', null, 'main', 'users');
@@ -252,7 +278,12 @@ describe('sqlTabStore file flow', () => {
 
       await store().openFilesDialog();
 
-      expect(chooseFilesMock).toHaveBeenCalledWith();
+      expect(chooseFilesMock).toHaveBeenCalledWith({
+        allLabel: 'All query files',
+        sqlLabel: 'SQL files',
+        mongoLabel: 'MongoDB files',
+        redisLabel: 'Redis files',
+      });
       expect(readMock).toHaveBeenCalledWith({ path: A });
       expect(ids()).toHaveLength(2);
     });
@@ -351,7 +382,7 @@ describe('sqlTabStore file flow', () => {
 
       await expect(store().saveTab(id, 'save')).resolves.toBe(true);
 
-      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql' });
+      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql', group: 'sql', filterLabel: 'SQL files' });
       expect(saveMock).toHaveBeenCalledWith({
         path: 'C:\\out\\q.sql',
         content: 'SELECT 1',
@@ -370,6 +401,59 @@ describe('sqlTabStore file flow', () => {
       });
     });
 
+    it.each([
+      ['mongodb', 'query.js', 'MongoDB files'],
+      ['redis', 'query.redis', 'Redis files'],
+      ['postgres', 'query.sql', 'SQL files'],
+    ])('asks for a %s draft with name %s and filter %s', async (provider, fileName, filterLabel) => {
+      useDbProfileStore.setState({ dbProfiles: { p1: { provider } } as never });
+      useSqlTabStore.setState(s => {
+        s.tabList.d1 = { profileId: 'p1', database: null };
+        s.queryByTab.d1 = 'x';
+        s.activeTab = 'd1';
+      });
+      chooseSaveMock.mockResolvedValue(null as never);
+
+      await store().saveTab('d1', 'save');
+
+      expect(chooseSaveMock).toHaveBeenCalledWith({
+        fileName,
+        group: provider === 'postgres' ? 'sql' : provider,
+        filterLabel,
+      });
+    });
+
+    it('uses the sql group for a draft whose profile no longer exists', async () => {
+      useDbProfileStore.setState({ dbProfiles: {} });
+      useSqlTabStore.setState(s => {
+        s.tabList.d1 = { profileId: 'gone', database: null };
+        s.queryByTab.d1 = 'x';
+        s.activeTab = 'd1';
+      });
+      chooseSaveMock.mockResolvedValue(null as never);
+
+      await store().saveTab('d1', 'save');
+
+      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql', group: 'sql', filterLabel: 'SQL files' });
+    });
+
+    it('Save as on a file tab of a mongodb profile keeps its file name but uses the mongodb group', async () => {
+      useDbProfileStore.setState({ dbProfiles: { p1: { provider: 'mongodb' } } as never });
+      putFileTab('f1');
+      useSqlTabStore.setState(s => {
+        s.tabList.f1.profileId = 'p1';
+      });
+      chooseSaveMock.mockResolvedValue(null as never);
+
+      await store().saveTab('f1', 'saveAs');
+
+      expect(chooseSaveMock).toHaveBeenCalledWith({
+        fileName: 'a.sql',
+        group: 'mongodb',
+        filterLabel: 'MongoDB files',
+      });
+    });
+
     it('Save as on a file tab suggests the current file name and forces the write', async () => {
       const id = putFileTab('f1', { stamp: '1:1' });
       chooseSaveMock.mockResolvedValue('C:\\other\\copy.sql' as never);
@@ -377,7 +461,7 @@ describe('sqlTabStore file flow', () => {
 
       await store().saveTab(id, 'saveAs');
 
-      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql' });
+      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql', group: 'sql', filterLabel: 'SQL files' });
       expect(saveMock).toHaveBeenCalledWith(expect.objectContaining({ path: 'C:\\other\\copy.sql', force: true }));
       expect(saveMock.mock.calls[0][0]).not.toHaveProperty('expectedStamp');
       expect(store().tabList[id].file?.path).toBe('C:\\other\\copy.sql');
@@ -502,7 +586,7 @@ describe('sqlTabStore file flow', () => {
 
         await expect(store().saveTab(id, 'save')).resolves.toBe(true);
 
-        expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql' });
+        expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql', group: 'sql', filterLabel: 'SQL files' });
         expect(saveMock.mock.calls[1][0]).toMatchObject({ path: B, force: true });
         expect(store().tabList[id].file?.path).toBe(B);
       });
@@ -611,7 +695,7 @@ describe('sqlTabStore file flow', () => {
 
       await expect(store().saveWithEncoding(id, 'GBK')).resolves.toBe(true);
 
-      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql' });
+      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql', group: 'sql', filterLabel: 'SQL files' });
       expect(saveMock).toHaveBeenCalledWith({
         path: B,
         content: 'select 1',
@@ -1007,7 +1091,7 @@ describe('sqlTabStore file flow', () => {
       store().closeTab(id);
       await vi.waitFor(() => expect(ids()).not.toContain(id));
 
-      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql' });
+      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql', group: 'sql', filterLabel: 'SQL files' });
     });
 
     it('primary keeps the tab when the save is cancelled or fails', async () => {

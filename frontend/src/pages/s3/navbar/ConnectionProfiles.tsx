@@ -214,7 +214,7 @@ function ConnectionProfiles() {
     count: keys.length,
     getScrollElement: () => scrollRef.current,
     // Chiều cao thẻ cố định: virtualizer không cần đo nên kích thước vùng cuộn ổn định khi cuộn.
-    estimateSize: () => CARD_HEIGHT * scale,
+    estimateSize: () => Math.round(CARD_HEIGHT * scale),
     gap: ROW_GAP * scale,
     getItemKey: idx => keys[idx],
     overscan: 10,
@@ -250,7 +250,7 @@ function ConnectionProfiles() {
                 style={{
                   position: 'absolute',
                   width: '100%',
-                  height: CARD_HEIGHT * scale,
+                  height: Math.round(CARD_HEIGHT * scale),
                   transform: `translateY(${row.start}px)`,
                 }}
               >

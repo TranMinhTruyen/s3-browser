@@ -1,0 +1,240 @@
+//! `commit` của MongoDB: ghi thay đổi của tab Data (mỗi dòng là một document) xuống một collection.
+//!
+//! Vị trí trong luồng: `impl Driver::commit` ở `actor` gọi `run`. FE gửi cột duy nhất `document`
+//! với chuỗi Extended JSON canonical của cả document (`{"$numberInt":"5"}`...), đọc bằng
+//! `serde_json` -> `Document` (giữ đúng kiểu Int32/Int64/Double/Date, đã kiểm bằng round-trip qua
+//! `ejson`). Mỗi dòng đổi thành một lệnh `delete`/`update`/`insert` (xoá -> sửa -> thêm); sửa là
+//! thay cả document theo `_id`.
+//!
+//! Transaction chỉ có trên replica set và mongos (hỏi `hello` mỗi lần commit); standalone chạy
+//! lần lượt, dừng ở lỗi đầu tiên và không rollback được: `CommitResult.transaction = false`,
+//! `applied` là số lệnh đã ghi.
+
+use super::actor::{Session, drive};
+use super::ejson::document_to_string;
+use super::error_text;
+use crate::context::CancelSignal;
+use crate::protocol::{
+    CANCELLED, CommitFailure, CommitParams, CommitResult, DbError, DbResult, INVALID_REQUEST,
+    SQL_ERROR,
+};
+use mongodb::bson::{Bson, Document, RawDocumentBuf, doc};
+use mongodb::{ClientSession, Database};
+
+const KEY_MAX: usize = 200;
+
+/// Một lệnh cần chạy. `cmd` lỗi (JSON sai, thiếu `_id`) thì báo ở lúc chạy tới nó, không gửi gì.
+struct Op {
+    kind: &'static str,
+    key: String,
+    cmd: Result<Document, String>,
+}
+
+fn invalid(msg: &str) -> DbError {
+    DbError::new(INVALID_REQUEST, msg)
+}
+
+fn parse_doc(s: &str) -> Result<Document, String> {
+    serde_json::from_str(s).map_err(|e| format!("invalid JSON: {e}"))
+}
+
+/// `_id` của document gốc (chuỗi canonical của dòng).
+fn id_of(original: &[Option<String>]) -> Result<Bson, String> {
+    let text = original[0].as_deref().ok_or("document has no _id")?;
+    parse_doc(text)?
+        .remove("_id")
+        .ok_or_else(|| "document has no _id".to_owned())
+}
+
+/// `_id=<ejson gọn>`, tối đa `KEY_MAX` ký tự.
+fn key_of(id: Option<&Bson>) -> String {
+    let Some(id) = id else {
+        return "{}".to_owned();
+    };
+    let text = RawDocumentBuf::try_from(&doc! { "_id": id.clone() })
+        .ok()
+        .and_then(|raw| document_to_string(&raw).ok())
+        // `{"_id":<giá trị>}` -> `<giá trị>`.
+        .and_then(|s| {
+            s.strip_prefix("{\"_id\":")
+                .and_then(|s| s.strip_suffix('}'))
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "?".to_owned());
+    let key = format!("_id={text}");
+    match key.char_indices().nth(KEY_MAX) {
+        Some((cut, _)) => format!("{}…", &key[..cut]),
+        None => key,
+    }
+}
+
+/// Dựng các lệnh theo thứ tự xoá -> sửa -> thêm.
+fn plan(coll: &str, p: &CommitParams) -> Vec<Op> {
+    let mut ops = Vec::with_capacity(p.deletes.len() + p.updates.len() + p.inserts.len());
+    for d in &p.deletes {
+        let id = id_of(&d.original);
+        ops.push(Op {
+            kind: "delete",
+            key: key_of(id.as_ref().ok()),
+            cmd: id
+                .map(|id| doc! { "delete": coll, "deletes": [{ "q": { "_id": id }, "limit": 1 }] }),
+        });
+    }
+    for u in &p.updates {
+        let id = id_of(&u.original);
+        let key = key_of(id.as_ref().ok());
+        let cmd = id.and_then(|id| {
+            let new = u
+                .changes
+                .get("document")
+                .and_then(Option::as_deref)
+                .ok_or("missing new document")?;
+            Ok(doc! { "update": coll, "updates": [{
+                "q": { "_id": id }, "u": parse_doc(new)?, "multi": false, "upsert": false,
+            }] })
+        });
+        ops.push(Op {
+            kind: "update",
+            key,
+            cmd,
+        });
+    }
+    for row in &p.inserts {
+        // Ô trống = document rỗng (server gán `_id`).
+        let new = match row[0].as_deref() {
+            None | Some("") => Ok(Document::new()),
+            Some(s) => parse_doc(s),
+        };
+        ops.push(Op {
+            kind: "insert",
+            key: key_of(new.as_ref().ok().and_then(|d| d.get("_id"))),
+            cmd: new.map(|d| doc! { "insert": coll, "documents": [d] }),
+        });
+    }
+    ops
+}
+
+/// Chạy một lệnh ghi: `Ok(Err(message))` là lệnh thất bại (đưa vào `failure`), `Err` chỉ khi huỷ.
+async fn run_op(
+    db: &Database,
+    cmd: Document,
+    session: Option<&mut ClientSession>,
+    cancel: &CancelSignal,
+) -> DbResult<Result<(), String>> {
+    let reply = match session {
+        Some(s) => drive(db.run_command(cmd).session(s), cancel).await,
+        None => drive(db.run_command(cmd), cancel).await,
+    };
+    let reply = match reply {
+        Ok(r) => r,
+        Err(e) if e.code == CANCELLED => return Err(e),
+        Err(e) => return Ok(Err(e.message)),
+    };
+    // Lệnh ghi vẫn `ok: 1` khi có `writeErrors`.
+    if let Some(Bson::Array(errors)) = reply.get("writeErrors")
+        && let Some(Bson::Document(e)) = errors.first()
+    {
+        let message = e.get_str("errmsg").unwrap_or("unknown error");
+        return Ok(Err(message.to_owned()));
+    }
+    let n = match reply.get("n") {
+        Some(Bson::Int32(n)) => i64::from(*n),
+        Some(Bson::Int64(n)) => *n,
+        _ => 0,
+    };
+    Ok(if n == 1 {
+        Ok(())
+    } else {
+        Err(format!("expected 1 document, matched {n}"))
+    })
+}
+
+/// Server hỗ trợ transaction không: replica set (`setName`) hoặc mongos (`msg = isdbgrid`).
+async fn supports_transaction(session: &Session, cancel: &CancelSignal) -> DbResult<bool> {
+    let hello = drive(
+        session
+            .client
+            .database("admin")
+            .run_command(doc! { "hello": 1 }),
+        cancel,
+    )
+    .await?;
+    Ok(matches!(hello.get("setName"), Some(Bson::String(_)))
+        || hello.get_str("msg") == Ok("isdbgrid"))
+}
+
+/// Ghi `p` xuống collection `p.table` của database `p.schema`.
+pub(super) async fn run(
+    session: &Session,
+    p: &CommitParams,
+    cancel: &CancelSignal,
+) -> DbResult<CommitResult> {
+    if p.columns != ["document"] {
+        return Err(invalid("columns must be [\"document\"]"));
+    }
+    let bad_row = p.deletes.iter().any(|d| d.original.len() != 1)
+        || p.updates.iter().any(|u| u.original.len() != 1)
+        || p.inserts.iter().any(|r| r.len() != 1);
+    if bad_row {
+        return Err(invalid("row length does not match columns"));
+    }
+    let ops = plan(&p.table, p);
+    let total = ops.len();
+    if total == 0 {
+        return Ok(CommitResult::committed(0));
+    }
+    let db = session.client.database(&p.schema);
+    let failure = |op: &Op, message: String| CommitFailure {
+        kind: op.kind,
+        key: op.key.clone(),
+        message,
+    };
+
+    if !supports_transaction(session, cancel).await? {
+        // Standalone: không rollback được, dừng ở lỗi đầu tiên.
+        for (applied, op) in ops.iter().enumerate() {
+            let outcome = match &op.cmd {
+                Ok(cmd) => run_op(&db, cmd.clone(), None, cancel).await?,
+                Err(m) => Err(m.clone()),
+            };
+            if let Err(message) = outcome {
+                return Ok(CommitResult {
+                    applied,
+                    total,
+                    transaction: false,
+                    failure: Some(failure(op, message)),
+                });
+            }
+        }
+        return Ok(CommitResult {
+            applied: total,
+            total,
+            transaction: false,
+            failure: None,
+        });
+    }
+
+    let sql_err = |e: mongodb::error::Error| DbError::new(SQL_ERROR, error_text(&e));
+    let mut s = session.client.start_session().await.map_err(sql_err)?;
+    s.start_transaction().await.map_err(sql_err)?;
+    for op in &ops {
+        let outcome = match &op.cmd {
+            Ok(cmd) => run_op(&db, cmd.clone(), Some(&mut s), cancel).await,
+            Err(m) => Ok(Err(m.clone())),
+        };
+        // Huỷ hoặc lệnh lỗi: bỏ transaction (lỗi của abort không còn ý nghĩa).
+        let result = match outcome {
+            Ok(Ok(())) => continue,
+            Ok(Err(message)) => Ok(CommitResult::rolled_back(total, failure(op, message))),
+            Err(e) => Err(e),
+        };
+        let _ = s.abort_transaction().await;
+        return result;
+    }
+    s.commit_transaction().await.map_err(sql_err)?;
+    Ok(CommitResult::committed(total))
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/drivers/mongodb/commit.rs"]
+mod tests;

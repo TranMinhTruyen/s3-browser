@@ -7,7 +7,8 @@
     "export": "エクスポート",
     "delete": "削除",
     "openDatabase": "データベースを開く",
-    "closeDatabase": "データベースを閉じる"
+    "closeDatabase": "データベースを閉じる",
+    "viewErd": "ERD を表示"
   },
   "tooltip": {
     "connect": "接続",
@@ -20,6 +21,7 @@
   },
   "tree": {
     "tables": "テーブル",
+    "collections": "コレクション",
     "views": "ビュー",
     "indexes": "インデックス",
     "triggers": "トリガー",
@@ -31,7 +33,12 @@
   },
   "dbType": {
     "postgresql": "PostgreSQL",
-    "sqlite": "SQLite"
+    "mysql": "MySQL",
+    "mariadb": "MariaDB",
+    "sqlserver": "SQL Server",
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "この機能にはデータベースのバックエンドが必要ですが、まだ利用できません。",

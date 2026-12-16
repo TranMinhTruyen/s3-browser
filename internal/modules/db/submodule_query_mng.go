@@ -1,6 +1,7 @@
 package db
 
 import (
+	"S3Browser/internal/pkg/cnst"
 	"S3Browser/models"
 	"bytes"
 	"context"
@@ -36,6 +37,32 @@ type tableRowsParams struct {
 	PageSize     int    `json:"pageSize"`
 	MaxPageBytes int    `json:"maxPageBytes"`
 }
+
+// commitParams là tham số của phương thức native "commit".
+type commitParams struct {
+	ConnId  uint64                   `json:"connId"`
+	Schema  string                   `json:"schema"`
+	Table   string                   `json:"table"`
+	Columns []string                 `json:"columns"`
+	Updates []models.CommitRowUpdate `json:"updates"`
+	Inserts [][]*string              `json:"inserts"`
+	Deletes []models.CommitRowDelete `json:"deletes"`
+}
+
+// commitResult là kết quả của phương thức native "commit"; Failure khác nil khi một thay đổi bị từ chối.
+type commitResult struct {
+	Applied     int  `json:"applied"`
+	Total       int  `json:"total"`
+	Transaction bool `json:"transaction"`
+	Failure     *struct {
+		Kind    string `json:"kind"`
+		Key     string `json:"key"`
+		Message string `json:"message"`
+	} `json:"failure"`
+}
+
+// commitFailureCodes ánh xạ loại thay đổi bị lỗi sang mã thông báo.
+var commitFailureCodes = map[string]string{"update": DBE024, "insert": DBE025, "delete": DBE026}
 
 // submoduleQueryMng chạy truy vấn và phân trang kết quả trên kết nối của tab. Các hàng chỉ được chuyển tiếp:
 // module không lưu hay ghi log câu SQL hoặc dữ liệu.
@@ -234,6 +261,70 @@ func (m *submoduleQueryMng) openTableRows(
 	}
 	output.Body = output.Body.WithRaw(raw)
 	return output
+}
+
+// commitChanges chuyển các thay đổi của bảng sang native để ghi trong một giao dịch.
+func (m *submoduleQueryMng) commitChanges(
+	ctx context.Context,
+	input models.CommitTableChangesInput,
+) models.Output[models.CommitTableChangesOutput] {
+	output := models.NewOutput[models.CommitTableChangesOutput]()
+
+	if input.TabId == "" || input.ProfileId == "" || input.Table == "" || len(input.Columns) == 0 {
+		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE001, ""))
+	}
+
+	ctx, cancel := withCallContext(ctx, m.app.Context(), queryTimeout)
+	defer cancel()
+
+	connId, err := m.conns.tabConnOf(ctx, input.ProfileId, input.Database, input.TabId)
+	if err != nil {
+		if !errors.Is(err, errTabClosed) { // expected when the tab closes while committing
+			logCallFailure(ctx, m.logger, "open tab connection failed", err, "tabId", input.TabId)
+		}
+		return tabFail(ctx, m, output, input.ProfileId, err, nil)
+	}
+
+	// Native đọc mảng rỗng chứ không đọc null.
+	params := commitParams{
+		connId, input.Schema, input.Table, input.Columns, input.Updates, input.Inserts, input.Deletes,
+	}
+	if params.Updates == nil {
+		params.Updates = []models.CommitRowUpdate{}
+	}
+	if params.Inserts == nil {
+		params.Inserts = [][]*string{}
+	}
+	if params.Deletes == nil {
+		params.Deletes = []models.CommitRowDelete{}
+	}
+
+	res, err := callNative[commitResult](ctx, m.native, "commit", params)
+	if err != nil {
+		logCallFailure(ctx, m.logger, "commit table changes failed", err, "tabId", input.TabId)
+		return failCall(ctx, output, err, queryTimeout, map[string]any{"name": input.Table})
+	}
+
+	output.Body = models.CommitTableChangesOutput{Applied: res.Applied, Total: res.Total, Transaction: res.Transaction}
+	if res.Failure == nil {
+		return *output.AddMessage(models.NewParamsMessage(cnst.MessageTypeSuccess, cnst.Db, DBS001, "",
+			map[string]any{"count": res.Applied}))
+	}
+
+	// DBE024-026 đã chứa thông báo DB trong params "detail", errorDetail để rỗng để toast không lặp lại.
+	code, ok := commitFailureCodes[res.Failure.Kind]
+	errorDetail := ""
+	if !ok {
+		code = DBE008
+		errorDetail = res.Failure.Message
+	}
+	msgs := []models.Message{models.NewParamsMessage(cnst.MessageTypeError, cnst.Db, code, errorDetail,
+		map[string]any{"key": res.Failure.Key, "detail": res.Failure.Message})}
+	if !res.Transaction && res.Applied > 0 {
+		msgs = append(msgs, models.NewParamsMessage(cnst.MessageTypeWarn, cnst.Db, DBW001, "",
+			map[string]any{"applied": res.Applied}))
+	}
+	return output.ThrowError(msgs...)
 }
 
 // fetchRows tải trang tiếp theo của cursor thuộc tab; trả DBE004 nếu tab chưa có kết nối.

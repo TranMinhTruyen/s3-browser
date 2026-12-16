@@ -11,7 +11,10 @@ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({ GetAllDbProfile: vi.fn() }));
-vi.mock('@wailsio/runtime', () => ({ Events: { On: vi.fn() } }));
+vi.mock('@wailsio/runtime', async () => {
+  const { wailsRuntimeMock } = await import('@/test/_helpers/wailsRuntimeMock');
+  return wailsRuntimeMock({ Events: { On: vi.fn() } });
+});
 vi.mock('sonner', () => ({ toast: { warning: vi.fn() } }));
 vi.mock('@/pages/sql/navbar/SqlNavbar', () => ({ default: () => <div>sql navbar</div> }));
 vi.mock('@/pages/sql/SqlTabPage', () => ({ default: () => <div>sql tab page</div> }));
@@ -147,7 +150,9 @@ describe('SqlWorkspace file support', () => {
       const handler = await registered();
       act(() => handler({ data: { paths: [], skipped: 2 } }));
 
-      expect(toast.warning).toHaveBeenCalledWith('2 dropped item(s) were skipped because they are not .sql files.');
+      expect(toast.warning).toHaveBeenCalledWith(
+        '2 dropped item(s) were skipped because they are not query files (.sql, .js, .mongodb, .redis, .txt).'
+      );
       expect(openFiles).not.toHaveBeenCalled();
     });
 
@@ -170,7 +175,8 @@ describe('SqlWorkspace file support', () => {
 
       unmount();
 
-      expect(off).toHaveBeenCalledTimes(1);
+      // Mọi listener đã đăng ký (kéo thả file và event từ cửa sổ ERD) đều được gỡ.
+      expect(off).toHaveBeenCalledTimes(vi.mocked(Events.On).mock.calls.length);
     });
 
     it('does not register a listener when unmounted before the restore finished', async () => {

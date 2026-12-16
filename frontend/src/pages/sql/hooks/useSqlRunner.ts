@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { callIPC } from '@/common/utils/ipcUtils';
 import i18n from '@/locales/i18n';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import { connectProfile } from '@/pages/sql/utils/connectProfile';
 import { streamCursorRows } from '@/pages/sql/utils/dbObjectSource';
 
 /** Các câu lệnh của lần chạy gần nhất. `runId` thay đổi sau mỗi lần chạy để panel có thể reset state riêng. */
@@ -54,7 +55,7 @@ export function useSqlRunner(tabId: string) {
 
   const run = useCallback(
     async (profileId: string | null, database: string | null, sql: string) => {
-      const { getDbProfileById, connectDbProfile, busy } = useDbProfileStore.getState();
+      const { getDbProfileById, busy } = useDbProfileStore.getState();
       const profile = getDbProfileById(profileId);
       if (!profile) {
         toast.warning(t('toast.noProfile'));
@@ -79,8 +80,7 @@ export function useSqlRunner(tabId: string) {
 
       try {
         if (!profile.isConnected) {
-          const connected = await connectDbProfile(profile.id);
-          if (connected) toast.success(t('toast.connected', { ns: 'sqlNavbar', name: profile.name }));
+          const connected = await connectProfile(profile.id);
           // Đã hủy (hoặc đã rời tab) trong lúc kết nối: không chạy câu SQL.
           if (!connected || controller.signal.aborted) return;
         }

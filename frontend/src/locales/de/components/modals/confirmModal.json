@@ -19,6 +19,7 @@
     "C000014": "Tabelle [{table}] hat nicht festgeschriebene Änderungen. Verwerfen und Daten neu laden?",
     "C000015": "Die Datenbank [{database}] enthält Tabellen mit nicht festgeschriebenen Änderungen. Verwerfen und fortfahren?",
     "C000016": "Die Datei [{name}] hat nicht gespeicherte Änderungen. Verwerfen und mit {encoding} erneut öffnen?",
-    "C000017": "Das Zeichen [{char}] in Zeile {line} kann nicht in {encoding} gespeichert werden. Stattdessen als neue Datei in UTF-8 speichern?"
+    "C000017": "Das Zeichen [{char}] in Zeile {line} kann nicht in {encoding} gespeichert werden. Stattdessen als neue Datei in UTF-8 speichern?",
+    "C000018": "{total} Änderung(en) übernehmen? {count} Zeile(n) werden gelöscht."
   }
 }

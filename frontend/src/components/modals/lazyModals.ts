@@ -57,6 +57,11 @@ export const showUploadLimitModal = async (
   props: Parameters<typeof import('@/pages/s3/modals/upload/UploadLimitModal')['default']['show']>[0]
 ) => (await loadModal(() => import('@/pages/s3/modals/upload/UploadLimitModal')))?.default.show(props);
 
+/** Trả chuỗi ngày giờ mới, `null` khi huỷ, `undefined` khi tải chunk lỗi (nơi gọi coi là huỷ). */
+export const showDateTimePickerModal = async (
+  props: Parameters<typeof import('@/components/modals/dateTimePicker/DateTimePickerModal')['default']['show']>[0]
+) => (await loadModal(() => import('@/components/modals/dateTimePicker/DateTimePickerModal')))?.default.show(props);
+
 export const showMfaCodeModal = async (
   props: Parameters<typeof import('@/pages/s3/modals/connect/MfaCodeModal')['default']['show']>[0]
 ) => (await loadModal(() => import('@/pages/s3/modals/connect/MfaCodeModal')))?.default.show(props);

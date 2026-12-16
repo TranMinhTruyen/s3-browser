@@ -13,11 +13,17 @@
 //   3. Credentials in the environment only (never written to disk or to the screenshots):
 //        SHOTS_URL=http://localhost:8090 S3_ENDPOINT=http://localhost:10030 \
 //        S3_ACCESS_KEY=... S3_SECRET_KEY=... [SHOTS_LANGS=en,vi] bun run --cwd docs shots
+//   SQL mode needs no MinIO and no network database: SHOTS_ONLY=sql SHOTS_URL=... [SHOTS_LANGS=en,vi] bun run --cwd docs shots
+//   (SHOTS_ONLY=s3 runs only the S3 part). SHOTS_OUT=<dir> writes <dir>/<lang>/images/ instead of docs/user-guide.
 //
 // SHOTS_LANGS defaults to every app language (same order as LANGUAGES in frontend/src/common/cnst/settingConst.ts).
 // Per language the script creates the "MinIO demo" profile, walks through the app and deletes the profile again.
+// After the S3 shots, the SQL shots (sql-*.png) run per language on a throw-away SQLite file made by sql-demo.mjs
+// (a temp file, deleted afterwards): the "Demo shop" profile is created, used and deleted again.
 // The bucket shots create and delete the bucket "demo-new-bucket" for real; the update shots inject the
 // `update:state-changed` event (the portable build has no updater, so nothing is downloaded or installed).
+// Page size and annotations come from frontend/e2e (pageOptions.ts, annotate.ts), so these shots and the verify shots of
+// the sprints look the same.
 // Every shot is annotated (red frame, arrow and text drawn over the page just before the screenshot): the targets are
 // in this file, the texts per language in docs/scripts/annotations.json. The script exits before starting when a
 // shot or one of the SHOTS_LANGS has no text there.
@@ -28,21 +34,32 @@
 // with a fake file (page.route); nothing is exported or imported.
 import { createWriteStream, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { drawAnnotations } from '../../frontend/e2e/annotate.ts';
+import { pageOptions } from '../../frontend/e2e/pageOptions.ts';
+import { createDemoDb } from './sql-demo.mjs';
 
 const docsDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const localesDir = join(docsDir, '..', 'frontend', 'src', 'locales');
 const { SHOTS_URL: url, S3_ENDPOINT: endpoint, S3_ACCESS_KEY: accessKey, S3_SECRET_KEY: secretKey } = process.env;
 const ALL_LANGS = ['en', 'vi', 'ja', 'zh-CN', 'zh-TW', 'ru', 'de'];
 const langs = process.env.SHOTS_LANGS?.split(',') ?? ALL_LANGS;
+const ONLY = process.env.SHOTS_ONLY; // 's3' or 'sql' runs one part only
+const RUN_S3 = ONLY !== 'sql';
+const RUN_SQL = ONLY !== 's3';
+const outDir = process.env.SHOTS_OUT ?? join(docsDir, 'user-guide');
 const PROFILE = 'MinIO demo';
+const SQL_PROFILE = 'Demo shop';
 const BIG_FILE = 'backup-full-2026-10-28.zip';
-const BIG_FILE_MB = 1500; // big enough that the upload is still running when shot 15 is taken
+// Big enough that the upload is still running when shot 15 is taken, small enough that it ends in well under 30 s:
+// the Wails server mode closes the HTTP connection of a request still unanswered after its WriteTimeout (30 s), the
+// browser then repeats the upload call (ERR_EMPTY_RESPONSE, duplicate uploads). The desktop app has no such limit.
+const BIG_FILE_MB = 400;
 const TEMP_BUCKET = 'demo-new-bucket';
 
-if (!url || !endpoint || !accessKey || !secretKey) {
+if (!url || (RUN_S3 && !(endpoint && accessKey && secretKey))) {
   console.error('Set SHOTS_URL, S3_ENDPOINT, S3_ACCESS_KEY and S3_SECRET_KEY (see the header of this file).');
   process.exit(1);
 }
@@ -104,6 +121,11 @@ const IMAGE_NAMES = [
   '38-profile-export-modal',
   '39-profile-import-button',
   '40-profile-import-password',
+  'sql-workspace',
+  'sql-profile-modal',
+  'sql-editor',
+  'sql-table-data',
+  'sql-erd',
 ];
 
 /** { image: { noteId: { lang: text } } }; a text may hold {{namespace:key}}, replaced by the app's own label. */
@@ -144,107 +166,6 @@ checkAnnotations();
 
 const OVERLAY_ID = 'shots-annotation';
 
-/**
- * Runs in the page: draws one overlay with a red frame around each note's box, a red bold text with a white outline
- * and an arrow from the text to the frame. The text goes on the preferred side of the frame; when it would leave the
- * viewport or cover a frame or another text, the other sides are tried. A note may also set `gap` (distance to the
- * frame), `dx`/`dy` (shift from that spot) and `width` (max text width) to land in blank space. The overlay ignores the mouse, so it cannot
- * close an open menu or listbox.
- */
-function drawAnnotations({ items, overlayId, lang }) {
-  const RED = '#e03131';
-  const MARGIN = 8;
-  const PAD = 4; // frame grows this much around the element
-  const SVG = 'http://www.w3.org/2000/svg';
-  const OPPOSITE = { right: 'left', left: 'right', top: 'bottom', bottom: 'top' };
-  const root = document.createElement('div');
-  root.id = overlayId;
-  root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647';
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('width', innerWidth);
-  svg.setAttribute('height', innerHeight);
-  svg.style.cssText = 'position:absolute;left:0;top:0';
-  root.append(svg);
-  document.body.append(root);
-
-  const draw = (tag, attrs) => {
-    const element = document.createElementNS(SVG, tag);
-    for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
-    svg.append(element);
-  };
-  // A white copy under the red shape keeps it visible on dark and red backgrounds.
-  const stroked = (tag, attrs) => {
-    draw(tag, { ...attrs, stroke: '#fff', 'stroke-width': 7, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-    draw(tag, { ...attrs, stroke: RED, 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-  };
-  const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
-  const touches = (a, b) => a.x < b.x + b.w + 6 && b.x < a.x + a.w + 6 && a.y < b.y + b.h + 6 && b.y < a.y + a.h + 6;
-
-  const frames = items.map(({ box }) => ({
-    x: box.x - PAD,
-    y: box.y - PAD,
-    w: box.width + 2 * PAD,
-    h: box.height + 2 * PAD,
-  }));
-  const taken = [...frames];
-  items.forEach(({ text, place, gap = 56, dx = 0, dy = 0, width = 300 }, index) => {
-    const frame = frames[index];
-    const caption = document.createElement('div');
-    caption.textContent = text;
-    caption.lang = lang; // lets the browser pick the CJK glyphs and break lines per language
-    caption.style.cssText = `position:absolute;left:0;top:0;width:max-content;max-width:${width}px;color:${RED};
-      font:700 20px/1.25 var(--mantine-font-family),sans-serif;-webkit-text-stroke:5px #fff;paint-order:stroke fill;
-      text-wrap:balance;line-break:strict;word-break:auto-phrase`;
-    root.append(caption);
-    // text-wrap:balance leaves the box at max-width: shrink it to the text so the arrow starts at the text
-    const range = document.createRange();
-    range.selectNodeContents(caption);
-    caption.style.width = `${Math.ceil(range.getBoundingClientRect().width)}px`;
-    const { width: w, height: h } = caption.getBoundingClientRect();
-    const fit = (side, gap) => {
-      const cx = frame.x + frame.w / 2 - w / 2;
-      const cy = frame.y + frame.h / 2 - h / 2;
-      const at = {
-        right: { x: frame.x + frame.w + gap, y: clamp(cy, MARGIN, innerHeight - MARGIN - h) },
-        left: { x: frame.x - gap - w, y: clamp(cy, MARGIN, innerHeight - MARGIN - h) },
-        top: { x: clamp(cx, MARGIN, innerWidth - MARGIN - w), y: frame.y - gap - h },
-        bottom: { x: clamp(cx, MARGIN, innerWidth - MARGIN - w), y: frame.y + frame.h + gap },
-      }[side];
-      return { x: at.x + dx, y: at.y + dy, w, h };
-    };
-    const inside = r =>
-      r.x >= MARGIN && r.y >= MARGIN && r.x + r.w <= innerWidth - MARGIN && r.y + r.h <= innerHeight - MARGIN;
-    const sides = [
-      place,
-      OPPOSITE[place],
-      ...['right', 'left', 'top', 'bottom'].filter(s => s !== place && s !== OPPOSITE[place]),
-    ];
-    const candidates = [gap, gap / 2].flatMap(g => sides.map(side => fit(side, g)));
-    const rect =
-      candidates.find(r => inside(r) && !taken.some(t => touches(r, t))) ?? candidates.find(inside) ?? fit(place, gap);
-    taken.push(rect);
-    caption.style.left = `${rect.x}px`;
-    caption.style.top = `${rect.y}px`;
-
-    // Arrow: from the text edge nearest the frame centre to the frame edge nearest the text centre.
-    const from = {
-      x: clamp(frame.x + frame.w / 2, rect.x, rect.x + rect.w),
-      y: clamp(frame.y + frame.h / 2, rect.y, rect.y + rect.h),
-    };
-    const to = {
-      x: clamp(rect.x + rect.w / 2, frame.x, frame.x + frame.w),
-      y: clamp(rect.y + rect.h / 2, frame.y, frame.y + frame.h),
-    };
-    const angle = Math.atan2(to.y - from.y, to.x - from.x);
-    const HEAD = 14;
-    const base = { x: to.x - Math.cos(angle) * HEAD * 0.8, y: to.y - Math.sin(angle) * HEAD * 0.8 };
-    const wing = side => `${to.x - Math.cos(angle + side) * HEAD},${to.y - Math.sin(angle + side) * HEAD}`;
-    stroked('rect', { x: frame.x, y: frame.y, width: frame.w, height: frame.h, rx: 6, fill: 'none' });
-    stroked('line', { x1: from.x, y1: from.y, x2: base.x, y2: base.y });
-    stroked('polygon', { points: `${to.x},${to.y} ${wing(0.45)} ${wing(-0.45)}`, fill: RED });
-  });
-}
-
 /** Boxes of the notes' targets (all matches of a locator, merged), failing with the image name when one is missing. */
 async function resolveNotes(page, lang, image, notes) {
   if (!notes?.length) throw new Error(`${image}: shot without notes`);
@@ -277,27 +198,20 @@ async function createBigFile(path) {
   await new Promise(resolve => out.end(resolve));
 }
 
-/** Removes the demo bucket and profile of the language in progress; set by runLang, used when it fails. */
-let cleanupLang = null;
-
-async function runLang(browser, lang, bigFilePath) {
-  const L = (ns, key) => label(lang, ns, key);
-  const dir = join(docsDir, 'user-guide', lang, 'images');
-  mkdirSync(dir, { recursive: true });
-
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  const pause = (ms = 700) => page.waitForTimeout(ms);
-  // Toasts are hidden unless the shot is about them; the mouse is parked so no tooltip stays open, unless `hover`
-  // (a locator) is set: the mouse then rests on it so its tooltip shows.
-  // `notes` ([{ id, target, place }], see drawAnnotations) are drawn on the page for the shot and removed after it.
-  const shot = async (name, { toast = false, notes, hover, ...options } = {}) => {
-    await page.mouse.move(640, 760);
+/**
+ * Returns shot(name, options) for a page: draws the notes (`notes` = [{ id, target, place }], see drawAnnotations),
+ * saves <dir>/<name>.png and removes the notes again. Toasts are hidden unless the shot is about them (`toast`); the
+ * mouse is parked so no tooltip stays open, unless `hover` (a locator) is set: the mouse then rests on it.
+ */
+function makeShot(page, lang, dir) {
+  return async (name, { toast = false, notes, hover, ...options } = {}) => {
+    await page.mouse.move(960, 1060);
     await hover?.hover();
     await page.evaluate(show => {
       const toaster = document.querySelector('[data-sonner-toaster]');
       if (toaster) toaster.style.display = show ? '' : 'none';
     }, toast);
-    await pause(500);
+    await page.waitForTimeout(500);
     const items = await resolveNotes(page, lang, name, notes);
     try {
       await page.evaluate(drawAnnotations, { items, overlayId: OVERLAY_ID, lang });
@@ -307,6 +221,31 @@ async function runLang(browser, lang, bigFilePath) {
     }
     console.log(`[shot] ${lang}/${name}.png`);
   };
+}
+
+const SETTING = 'components/modals/settingModal';
+/** Opens the Settings modal (still in English), picks the language and applies it to this page only (not saved). */
+async function applyLanguage(page, lang) {
+  await page.getByRole('button', { name: label('en', SETTING, 'title'), exact: true }).click();
+  await page.getByText(label('en', SETTING, 'label.language'), { exact: true }).waitFor();
+  if (lang === 'en') return;
+  await page.getByRole('combobox', { name: label('en', SETTING, 'label.language'), exact: true }).click();
+  await page.getByRole('option', { name: languageLabels[lang], exact: true }).click();
+  await page.getByRole('button', { name: label(lang, SETTING, 'button.apply'), exact: true }).click();
+  await page.getByText(label(lang, SETTING, 'label.language'), { exact: true }).waitFor();
+}
+
+/** Removes the demo bucket and profile of the language in progress; set by runLang, used when it fails. */
+let cleanupLang = null;
+
+async function runLang(browser, lang, bigFilePath) {
+  const L = (ns, key) => label(lang, ns, key);
+  const dir = join(outDir, lang, 'images');
+  mkdirSync(dir, { recursive: true });
+
+  const page = await browser.newPage(pageOptions);
+  const pause = (ms = 700) => page.waitForTimeout(ms);
+  const shot = makeShot(page, lang, dir);
 
   // Last connectionId the app sent to the backend; needed for the direct upload call below.
   let connectionId = '';
@@ -456,15 +395,7 @@ async function runLang(browser, lang, bigFilePath) {
   await page.goto(url, { waitUntil: 'networkidle' });
   // The app starts in English (default setting); the language is switched in the Settings modal and only
   // applied for this page (Apply, not Save), so every language starts from the same state after a reload.
-  const SETTING = 'components/modals/settingModal';
-  await page.getByRole('button', { name: label('en', SETTING, 'title'), exact: true }).click();
-  await page.getByText(label('en', SETTING, 'label.language'), { exact: true }).waitFor();
-  if (lang !== 'en') {
-    await page.getByRole('combobox', { name: label('en', SETTING, 'label.language'), exact: true }).click();
-    await page.getByRole('option', { name: languageLabels[lang], exact: true }).click();
-    await page.getByRole('button', { name: L(SETTING, 'button.apply'), exact: true }).click();
-    await page.getByText(L(SETTING, 'label.language'), { exact: true }).waitFor();
-  }
+  await applyLanguage(page, lang);
   await pause();
   await shot('02-settings', {
     notes: [
@@ -863,7 +794,7 @@ async function runLang(browser, lang, bigFilePath) {
   await page.locator('[data-sonner-toast]').first().waitFor({ state: 'attached' });
   await shot('21-error-invalid-credentials', {
     toast: true,
-    notes: [{ id: 'cause', target: toastBox(), place: 'left', gap: 245, dy: 40, width: 200 }],
+    notes: [{ id: 'cause', target: toastBox(), place: 'left', gap: 245, dy: 40 }],
   });
   await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached', timeout: 15000 });
   await page.getByRole('textbox', { name: form('endpoint') }).fill('http://localhost:1');
@@ -871,7 +802,7 @@ async function runLang(browser, lang, bigFilePath) {
   await page.locator('[data-sonner-toast]').first().waitFor({ state: 'attached', timeout: 40000 });
   await shot('22-error-endpoint', {
     toast: true,
-    notes: [{ id: 'cause', target: toastBox(), place: 'left', gap: 245, dy: 40, width: 200 }],
+    notes: [{ id: 'cause', target: toastBox(), place: 'left', gap: 245, dy: 40 }],
   });
   await page
     .getByRole('button', { name: L('common', 'button.close'), exact: true })
@@ -883,12 +814,12 @@ async function runLang(browser, lang, bigFilePath) {
   await openEmptyProfileForm('AWS');
   await authCombobox().click();
   await shot('23-auth-types', {
-    notes: [{ id: 'types', target: page.getByRole('listbox'), place: 'left', gap: 25, width: 200 }],
+    notes: [{ id: 'types', target: page.getByRole('listbox'), place: 'left', gap: 25 }],
   });
   await page.keyboard.press('Escape');
   await pickAuthType('assumeRole');
   await shot('24-auth-assume-role', {
-    notes: [{ id: 'type', target: authCombobox(), place: 'left', gap: 50, width: 200 }],
+    notes: [{ id: 'type', target: authCombobox(), place: 'left', gap: 50 }],
   });
   await page.getByText('MinIO', { exact: true }).click();
   const minioAuth = [
@@ -899,7 +830,7 @@ async function runLang(browser, lang, bigFilePath) {
   ];
   for (const [name, type] of minioAuth) {
     await pickAuthType(type);
-    await shot(name, { notes: [{ id: 'type', target: authCombobox(), place: 'left', gap: 50, width: 200 }] });
+    await shot(name, { notes: [{ id: 'type', target: authCombobox(), place: 'left', gap: 50 }] });
   }
   await closeModal();
   await pause();
@@ -940,24 +871,240 @@ async function runLang(browser, lang, bigFilePath) {
   await page.close();
 }
 
-const tempDir = join(tmpdir(), 's3browser-shots');
+/** Removes the SQL demo profile (and the SQL tabs the app keeps) of the language in progress; set by runSqlLang. */
+let cleanupSql = null;
+
+/** SQL mode shots on the demo SQLite file: profile modal, tree, SQL tab, table data and the ERD window. */
+async function runSqlLang(browser, lang, demoFile) {
+  const L = (ns, key) => label(lang, ns, key);
+  const NAV = 'pages/sql/sqlNavbar';
+  const MODAL = 'pages/sql/modals/dbProfileModal';
+  const TAB = 'pages/sql/sqlTab';
+  const TS = 'pages/sql/tableStructure';
+  const ERD = 'pages/erd/erd';
+  const dir = join(outDir, lang, 'images');
+  mkdirSync(dir, { recursive: true });
+
+  // The ERD window is a second page of the same browser context (it shares settings with the main page through
+  // broadcast events), opened empty first: View ERD in the main window then reaches it as a live request.
+  const context = await browser.newContext(pageOptions);
+  const page = await context.newPage();
+  const erd = await context.newPage();
+  const shot = makeShot(page, lang, dir);
+  const erdShot = makeShot(erd, lang, dir);
+  const pause = (ms = 700) => page.waitForTimeout(ms);
+  const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const button = (scope, namespace, key) => scope.getByRole('button', { name: L(namespace, key), exact: true });
+  const profileCard = () => page.locator('.mantine-Card-root[data-profile-key]', { hasText: SQL_PROFILE });
+  const menuItem = key => page.getByRole('menuitem', { name: L(NAV, `contextMenu.${key}`), exact: true });
+  const treeRow = name => page.locator('div[class*="_row_"]').filter({ hasText: new RegExp(`^${escape(name)}$`) });
+  const editor = () => page.locator('.cm-editor').filter({ visible: true }).first();
+
+  const addTab = button(page, 'common', 'tab.add');
+
+  /** Leaves one new, empty SQL tab (the app restores the tabs of the last run) and deletes the demo profile. */
+  async function cleanSql() {
+    await page.keyboard.press('Escape');
+    await addTab.click();
+    const close = button(page, 'common', 'tab.close');
+    while ((await close.count()) > 1) {
+      await close.first().click();
+      // a tab with unsaved text asks first
+      await button(page, TAB, 'fileChoice.dontSave')
+        .click({ timeout: 1000 })
+        .catch(() => {});
+    }
+    if (!(await profileCard().count())) return;
+    await profileCard().click({ button: 'right' });
+    await menuItem('delete').waitFor();
+    if (await menuItem('disconnect').count()) {
+      await menuItem('disconnect').click();
+      await pause();
+      await profileCard().click({ button: 'right' });
+    }
+    await menuItem('delete').click();
+    await button(page, 'common', 'button.OK').click();
+    await profileCard().waitFor({ state: 'detached' });
+  }
+  cleanupSql = cleanSql;
+
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await erd.goto(`${url}/?window=erd`, { waitUntil: 'networkidle' });
+  await applyLanguage(page, lang);
+  await button(page, SETTING, 'button.cancel').click();
+  await page.getByText(L('common', 'appMode.sql'), { exact: true }).first().click();
+  await button(page, NAV, 'tooltip.createProfile').waitFor();
+  await cleanSql();
+
+  // sql-profile-modal: the list of the 7 database types.
+  await button(page, NAV, 'tooltip.createProfile').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: L(MODAL, 'form.label.dbType'), exact: true }).click();
+  // the list is a scrolling popover (220 px, the last type is cut): shown in full for the shot only
+  const fullList = await page.addStyleTag({
+    content:
+      '.mantine-Select-options, .mantine-Select-options *, .mantine-Popover-dropdown { max-height: none !important; height: auto !important }',
+  });
+  await shot('sql-profile-modal', {
+    notes: [
+      { id: 'type', target: page.getByRole('listbox'), place: 'right', gap: 40, width: 260 },
+      { id: 'create', target: button(dialog, MODAL, 'form.button.create'), place: 'right', gap: 40, width: 400 },
+    ],
+  });
+  await fullList.evaluate(style => style.remove());
+  await page.getByRole('option', { name: L(MODAL, 'form.dbType.sqlite'), exact: true }).click();
+  await dialog.getByRole('textbox', { name: L(MODAL, 'form.label.name'), exact: true }).fill(SQL_PROFILE);
+  await dialog.getByRole('textbox', { name: L(MODAL, 'form.label.filePath'), exact: true }).fill(demoFile);
+  await button(dialog, MODAL, 'form.button.create').click();
+  await dialog.waitFor({ state: 'hidden' });
+
+  // Connect, open the tree (Tables and Views expanded) and start with an empty SQL tab
+  const pid = await profileCard().getAttribute('data-profile-key');
+  await profileCard().dblclick();
+  const expand = profileCard().getByRole('button', { name: L(NAV, 'tree.expand'), exact: true });
+  const collapse = profileCard().getByRole('button', { name: L(NAV, 'tree.collapse'), exact: true });
+  await expand.or(collapse).waitFor({ timeout: 30000 });
+  if (await expand.isVisible()) await expand.click();
+  for (const group of ['tables', 'views'])
+    await treeRow(L(NAV, `tree.${group}`))
+      .locator('[class*="_chevron_"]')
+      .click();
+  await treeRow('order_totals').waitFor();
+  await pause(1000);
+  const treeNames = [L(NAV, 'tree.tables'), 'customers', 'order_items', 'orders'];
+  const tree = page
+    .locator('div[class*="_row_"]')
+    .filter({ hasText: new RegExp(`^(${treeNames.map(escape).join('|')})$`) });
+  await shot('sql-workspace', {
+    notes: [
+      { id: 'profile', target: profileCard(), place: 'right', gap: 90, dy: 90, width: 260 },
+      { id: 'tree', target: tree, place: 'right', gap: 70, dy: 60, width: 260 },
+      { id: 'newTab', target: addTab, place: 'right', gap: 40, width: 700 },
+    ],
+  });
+
+  // sql-editor: run a query (Ctrl+E), then start a new condition so the column hints open over the result
+  await page.locator('[aria-haspopup="listbox"]:visible').first().click();
+  await page.getByRole('option').filter({ hasText: SQL_PROFILE }).first().click();
+  await editor().click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText("SELECT o.id, o.total, o.status\nFROM orders o\nWHERE o.status = 'paid'");
+  await page.keyboard.press('Control+e');
+  const resultRows = page.locator('[data-row]').filter({ visible: true });
+  await resultRows.first().waitFor({ timeout: 30000 });
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' AND o.', { delay: 80 });
+  const hints = page.locator('.cm-tooltip-autocomplete').filter({ visible: true }).first();
+  await hints.waitFor({ timeout: 15000 });
+  await shot('sql-editor', {
+    notes: [
+      {
+        id: 'editor',
+        target: page.locator('.cm-line > span').filter({ visible: true }),
+        place: 'right',
+        gap: 60,
+        dy: -5,
+        width: 800,
+      },
+      { id: 'hint', target: hints, place: 'right', gap: 40, width: 300 },
+      { id: 'result', target: resultRows, place: 'right', gap: 60, width: 330 },
+    ],
+  });
+  await page.keyboard.press('Escape');
+
+  // sql-table-data: a changed cell and a new row, not committed
+  await treeRow('orders').dblclick();
+  const data = page.getByRole('tabpanel', { name: L(TS, 'tab.data'), exact: true }).filter({ visible: true });
+  await data.getByText(L(TS, 'loadedRows').replace('{{total}}', '200')).waitFor({ timeout: 30000 });
+  const cell = (row, col) => data.locator(`[data-row="${row}"] [data-col="${col}"]`);
+  const edit = async (row, col, value) => {
+    await cell(row, col).dblclick();
+    const input = data.locator('[data-editing] input');
+    await input.fill(value);
+    await input.press('Enter');
+  };
+  await edit(1, 3, 'shipped');
+  await button(data, TS, 'edit.addRow').click();
+  await page.keyboard.press('Escape');
+  for (const [col, value] of [
+    [0, '201'],
+    [1, '12'],
+    [2, '149.9'],
+    [3, 'pending'],
+  ])
+    await edit(0, col, value);
+  await data.getByText(L(TS, 'edit.changedRows').replace('{{total}}', '2'), { exact: true }).waitFor();
+  // the toolbar (Refresh ... Commit, Rollback, Changed rows): the nearest ancestor holding all its buttons
+  const toolbar = button(data, TS, 'edit.refresh').locator('xpath=ancestor::*[count(.//button) >= 5][1]');
+  await shot('sql-table-data', {
+    notes: [
+      {
+        id: 'edited',
+        target: data.locator('[data-row="0"]').or(cell(2, 3)),
+        place: 'right',
+        gap: 70,
+        dy: 200,
+        width: 260,
+      },
+      { id: 'commit', target: toolbar, place: 'bottom', gap: 30, dx: 335, width: 320 },
+    ],
+  });
+  await button(data, TS, 'edit.rollback').click();
+
+  // sql-erd: View ERD on the schema opens the diagram in the ERD window
+  await page.locator(`[data-profile-key="${pid}"][data-schema="main"]`).click({ button: 'right' });
+  await menuItem('viewErd').click();
+  const nodes = erd.locator('.react-flow__node');
+  await nodes.nth(2).waitFor({ timeout: 30000 });
+  await erd.locator('button.ds-row', { hasText: /^orders$/ }).click();
+  await erd.getByRole('button', { name: L(ERD, 'erd.fitView'), exact: true }).click();
+  await erd.waitForTimeout(1500);
+  await erdShot('sql-erd', {
+    notes: [
+      { id: 'diagram', target: nodes, place: 'bottom', gap: 60, width: 300 },
+      { id: 'list', target: erd.locator('button.ds-row'), place: 'right', gap: 60, width: 260 },
+      {
+        id: 'properties',
+        target: erd.getByText(L(ERD, 'erd.schema'), { exact: true }).locator('xpath=../..'),
+        place: 'left',
+        gap: 60,
+        width: 260,
+      },
+    ],
+  });
+
+  await cleanSql();
+  cleanupSql = null;
+  await context.close();
+}
+
+// At the drive root, not in the user's temp folder: the demo file path shows on the profile card.
+const tempDir = join(parse(tmpdir()).root, 's3browser-shots');
 mkdirSync(tempDir, { recursive: true });
 const bigFilePath = join(tempDir, BIG_FILE);
-await createBigFile(bigFilePath);
+const demoFile = join(tempDir, 'shop.sqlite');
+if (RUN_S3) await createBigFile(bigFilePath);
+if (RUN_SQL) createDemoDb(demoFile);
 const browser = await chromium.launch();
 const failed = [];
 try {
-  // A language that fails is reported at the end and does not stop the others; rerun it with SHOTS_LANGS=<lang>.
-  for (const lang of langs) {
+  // A run that fails is reported at the end and does not stop the others; rerun it with SHOTS_LANGS=<lang>.
+  const runs = [
+    ...(RUN_S3 ? langs.map(lang => ['S3', lang, () => runLang(browser, lang, bigFilePath)]) : []),
+    ...(RUN_SQL ? langs.map(lang => ['SQL', lang, () => runSqlLang(browser, lang, demoFile)]) : []),
+  ];
+  for (const [part, lang, run] of runs) {
     try {
-      await runLang(browser, lang, bigFilePath);
+      await run();
     } catch (error) {
       const where = error.stack.split('\n').find(line => line.includes('shots.mjs:'));
-      console.error(`[fail] ${lang}: ${error.message.split('\n')[0]} (${where?.trim()})`);
-      failed.push(lang);
+      console.error(`[fail] ${part} ${lang}: ${error.message.split('\n')[0]} (${where?.trim()})`);
+      failed.push(`${part} ${lang}`);
       // Best effort: leave no demo bucket or profile behind
       await cleanupLang?.().catch(() => {});
       cleanupLang = null;
+      await cleanupSql?.().catch(() => {});
+      cleanupSql = null;
       await Promise.all(
         browser
           .contexts()
@@ -968,9 +1115,9 @@ try {
   }
 } finally {
   await browser.close();
-  rmSync(tempDir, { recursive: true, force: true });
+  rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 }
 if (failed.length) {
-  console.error(`Failed languages: ${failed.join(', ')}`);
+  console.error(`Failed runs: ${failed.join(', ')}`);
   process.exitCode = 1;
 }

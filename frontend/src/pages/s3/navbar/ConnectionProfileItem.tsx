@@ -50,7 +50,7 @@ function ConnectionProfileItem({ profileKey, connecting, onConnect }: Connection
       padding="0.5rem"
       withBorder
       orientation="horizontal"
-      h={CARD_HEIGHT}
+      h="100%"
       data-profile-key={profileKey}
       onDoubleClick={onDoubleClickCard}
       c={getProfileTextColor(profile.color, dark)}

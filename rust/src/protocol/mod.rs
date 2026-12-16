@@ -8,6 +8,7 @@
 //! `conn_id` (snake_case của Rust) thành `connId` trong JSON.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 // Phần dùng chung với `s3b_file.dll` nằm ở crate `s3b_ffi`; đổi tên lại để đường dẫn cũ không đổi.
 pub use s3b_ffi::{
@@ -23,6 +24,7 @@ pub const CURSOR_NOT_FOUND: &str = "cursorNotFound";
 pub const SQL_ERROR: &str = "sqlError";
 pub const TABLE_NOT_FOUND: &str = "tableNotFound";
 pub const CANCELLED: &str = "cancelled";
+pub const READ_ONLY: &str = "readOnly";
 
 // ---- Tham số ----
 
@@ -142,7 +144,74 @@ pub struct TableRowsParams {
     pub max_page_bytes: usize,
 }
 
+/// Một dòng cần sửa của `commit`. `original` và `changes` theo `columns` của request.
+#[derive(Deserialize)]
+pub struct RowUpdate {
+    /// Giá trị gốc từng cột (theo thứ tự `columns`); `None` = NULL.
+    pub original: Vec<Option<String>>,
+    /// Cột bị sửa -> giá trị mới (`None` = NULL).
+    pub changes: HashMap<String, Option<String>>,
+}
+
+/// Một dòng cần xoá của `commit`.
+#[derive(Deserialize)]
+pub struct RowDelete {
+    pub original: Vec<Option<String>>,
+}
+
+/// Params của `commit`: ghi các thay đổi của tab Data xuống một table trong một transaction.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitParams {
+    pub conn_id: u64,
+    pub schema: String,
+    pub table: String,
+    /// Cột mà `original`, `inserts` tham chiếu (theo thứ tự).
+    pub columns: Vec<String>,
+    #[serde(default)]
+    pub updates: Vec<RowUpdate>,
+    /// Dòng mới theo thứ tự thêm; `None` = NULL (cột dùng DEFAULT của DB).
+    #[serde(default)]
+    pub inserts: Vec<Vec<Option<String>>>,
+    #[serde(default)]
+    pub deletes: Vec<RowDelete>,
+}
+
+/// Params của `schemaMetadata`: `schema` `None` = cả database.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchemaMetadataParams {
+    pub conn_id: u64,
+    #[serde(default)]
+    pub schema: Option<String>,
+}
+
+/// Params của `createForeignKey`: thêm khoá ngoại `table.column` -> `refTable.refColumn`.
+/// `dryRun` true: chỉ dựng câu, không gửi tới database.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateForeignKeyParams {
+    pub conn_id: u64,
+    pub schema: String,
+    pub table: String,
+    pub column: String,
+    pub ref_schema: String,
+    pub ref_table: String,
+    pub ref_column: String,
+    pub name: String,
+    pub on_delete: String,
+    pub on_update: String,
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
 // ---- Kết quả ----
+
+/// Kết quả `createForeignKey`: câu đã dựng (và đã chạy khi không phải `dryRun`).
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct CreateForeignKeyResult {
+    pub sql: String,
+}
 
 /// Kết quả `open`: id connection để dùng cho các request sau.
 #[derive(Serialize)]
@@ -224,6 +293,26 @@ pub struct FetchResult {
     pub done: bool,
 }
 
+/// Thay đổi làm `commit` dừng.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct CommitFailure {
+    /// `update`, `insert` hoặc `delete`.
+    pub kind: &'static str,
+    /// Giá trị nhận diện dòng (cột khoá hoặc cột đã nhập), ≤ 200 ký tự.
+    pub key: String,
+    pub message: String,
+}
+
+/// Kết quả `commit`. Có `failure` thì transaction đã rollback (`applied` = 0).
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct CommitResult {
+    pub applied: usize,
+    pub total: usize,
+    /// `false` chỉ với MongoDB standalone (không có transaction).
+    pub transaction: bool,
+    pub failure: Option<CommitFailure>,
+}
+
 /// Index hoặc trigger kèm tên table mà nó thuộc về.
 #[derive(Serialize)]
 pub struct NamedOn {
@@ -251,6 +340,62 @@ pub struct ListDatabasesResult {
 #[derive(Serialize)]
 pub struct SchemaTreeResult {
     pub schemas: Vec<SchemaNode>,
+}
+
+/// Một cột trong `schemaMetadata`.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaColumn {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub ty: String,
+    pub not_null: bool,
+    /// Vị trí trong khoá chính (1-based), 0 nếu không thuộc khoá chính.
+    pub pk: i64,
+}
+
+/// Một khoá ngoại trong `schemaMetadata`; `columns` và `ref_columns` cùng thứ tự cặp cột.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaForeignKey {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub ref_schema: String,
+    pub ref_table: String,
+    pub ref_columns: Vec<String>,
+}
+
+/// Một table/view trong `schemaMetadata`.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaTable {
+    pub name: String,
+    pub view: bool,
+    pub columns: Vec<MetaColumn>,
+    pub foreign_keys: Vec<MetaForeignKey>,
+}
+
+/// Một schema có ít nhất một table/view.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct MetaSchema {
+    pub name: String,
+    pub tables: Vec<MetaTable>,
+}
+
+/// Một lệnh Redis (từ `COMMAND DOCS`).
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct CommandDoc {
+    pub name: String,
+    pub syntax: String,
+    pub summary: String,
+    pub group: String,
+}
+
+/// Kết quả `schemaMetadata`. `commands` chỉ Redis (`None` -> `null`).
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct SchemaMetadataResult {
+    pub schemas: Vec<MetaSchema>,
+    pub commands: Option<Vec<CommandDoc>>,
 }
 
 /// Thông tin chi tiết một cột của table (lấy từ `pragma_table_xinfo`).

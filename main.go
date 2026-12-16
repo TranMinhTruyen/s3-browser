@@ -7,6 +7,7 @@ import (
 	"S3Browser/internal/pkg/logger"
 	"S3Browser/internal/pkg/memprobe"
 	"S3Browser/internal/pkg/portable"
+	"S3Browser/internal/pkg/utils"
 	"embed"
 	"errors"
 	"log"
@@ -63,10 +64,7 @@ func portableWindowsOptions(appName string) (application.WindowsOptions, error) 
 // backgroundColour là màu nền native của cửa sổ theo giao diện đã lưu để cửa sổ không nháy sai màu trước khi trang hiển
 // thị. "auto" theo giao diện hệ điều hành (osDark, xem osDarkMode).
 func backgroundColour(theme string, osDark bool) application.RGBA {
-	if theme == "dark" || (theme == "auto" && osDark) {
-		return application.NewRGBA(36, 36, 36, 255)
-	}
-	return application.NewRGBA(255, 255, 255, 255)
+	return utils.WindowBackground(theme == "dark" || (theme == "auto" && osDark))
 }
 
 // startupErrorMessage giải thích lỗi khởi động cơ sở dữ liệu theo từng giai đoạn: sao lưu thất bại thì cơ sở dữ liệu
@@ -138,6 +136,7 @@ func main() {
 
 	theme := app.SettingHandler.GetSettings().Body.Settings.Theme
 	mainWindow := mainApp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:                   "main",
 		Title:                  cfg.Name,
 		MinWidth:               1024,
 		MinHeight:              768,
@@ -152,6 +151,11 @@ func main() {
 	mainWindow.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
 		app.BucketHandler.FilesDropped(event)
 		app.DbHandler.SqlFilesDropped(event)
+	})
+
+	// Đóng cửa sổ chính thì đóng luôn cửa sổ ERD; không gọi Quit vì Wails tự thoát khi cửa sổ cuối đóng.
+	mainWindow.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		app.DbHandler.CloseErd()
 	})
 
 	if err := mainApp.Run(); err != nil {

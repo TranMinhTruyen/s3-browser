@@ -1,7 +1,7 @@
 use super::*;
+use crate::context::CancelSignal;
 use crate::drivers::common::cancelled;
 use crate::protocol::CANCELLED;
-use crate::registry::CancelSignal;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};

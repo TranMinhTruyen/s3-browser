@@ -50,13 +50,44 @@
     "restoreRow": "取消刪除列",
     "commit": "提交",
     "rollback": "復原",
-    "commitUnsupported": "尚未支援提交",
+    "commitReadOnly": "此設定檔為唯讀。",
     "changedRows": "已變更的列：{{total}}",
     "setNull": "設為 NULL",
     "copy": "複製",
     "copyWithHeaders": "複製（含欄位名稱）",
     "rowNew": "新列",
     "rowEdited": "已編輯的列",
-    "rowDeleted": "待刪除的列"
+    "rowDeleted": "待刪除的列",
+    "pickDateTime": "選擇日期或時間"
+  },
+  "picker": {
+    "date": "日期",
+    "time": "時間",
+    "dateTime": "日期和時間",
+    "today": "今天",
+    "hours": "小時",
+    "minutes": "分鐘",
+    "seconds": "秒"
+  },
+  "mongo": {
+    "view": {
+      "label": "檢視",
+      "grid": "表格",
+      "tree": "樹狀",
+      "json": "JSON"
+    },
+    "documentSummary": "(文件) {{count}} 個欄位",
+    "arraySummary": "(陣列) {{count}} 項",
+    "expand": "展開",
+    "collapse": "收合",
+    "invalidValue": "「{{value}}」不是有效的 {{type}} 值。",
+    "addField": "新增欄位",
+    "deleteField": "刪除欄位",
+    "fieldName": "欄位名稱",
+    "fieldValue": "值",
+    "fieldType": "類型",
+    "cancel": "取消",
+    "invalidFieldName": "欄位名稱不可為空，也不可以 \"$\" 開頭。",
+    "fieldExists": "欄位「{{name}}」已存在。"
   }
 }

@@ -1,4 +1,4 @@
-import type { DbProfileInput } from '@wails/S3Browser/models';
+import type { ConnectDbInput, DbProfileInput } from '@wails/S3Browser/models';
 import z from 'zod';
 import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import type { DbProfile, Provider, SslMode } from '@/pages/sql/stores/dbProfileStore';
@@ -6,9 +6,29 @@ import type { DbProfile, Provider, SslMode } from '@/pages/sql/stores/dbProfileS
 export const SSL_MODES: SslMode[] = ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'];
 /** Chế độ TLS cần file CA: chỉ ở các chế độ này backend dùng `caFile`. */
 export const CA_FILE_MODES: SslMode[] = ['verify-ca', 'verify-full'];
-const DEFAULT_PG_PORT = 5432;
+/** Thứ tự hiển thị trong ô chọn loại DB. */
+export const PROVIDERS = [
+  'postgres',
+  'mysql',
+  'mariadb',
+  'sqlserver',
+  'sqlite',
+  'mongodb',
+  'redis',
+] as const satisfies readonly Provider[];
+/** Provider bắt buộc username (MongoDB, Redis cho phép để trống). */
+const USERNAME_REQUIRED: ReadonlySet<Provider> = new Set<Provider>(['postgres', 'mysql', 'mariadb', 'sqlserver']);
+export const DEFAULT_PORTS: Record<Exclude<Provider, 'sqlite'>, number> = {
+  postgres: 5432,
+  mysql: 3306,
+  mariadb: 3306,
+  sqlserver: 1433,
+  mongodb: 27017,
+  redis: 6379,
+};
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
+const MAX_REDIS_DATABASE = 65535;
 
 /** Giá trị form; `port` là chuỗi trong lúc người dùng nhập vào NumberInput. */
 export type DbProfileForm = {
@@ -24,6 +44,8 @@ export type DbProfileForm = {
   caFile: string;
   filePath: string;
   readOnly: boolean;
+  /** Chỉ chế độ Connect: lưu mật khẩu cùng profile mới. */
+  savePassword: boolean;
 };
 
 const text = z.string().trim();
@@ -38,7 +60,7 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
     .object({
       name: required,
       color: text,
-      provider: z.enum(['postgres', 'sqlite']),
+      provider: z.enum(PROVIDERS),
       host: text,
       port: z.union([z.number(), z.string()]),
       database: text,
@@ -48,6 +70,7 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
       caFile: text,
       filePath: text,
       readOnly: z.boolean(),
+      savePassword: z.boolean(),
     })
     .superRefine((value, ctx) => {
       const fail = (path: keyof DbProfileForm, message: string) =>
@@ -60,7 +83,13 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
         return;
       }
       if (!value.host) fail('host', 'V000001');
-      if (!value.username) fail('username', 'V000001');
+      if (!value.username && USERNAME_REQUIRED.has(value.provider)) fail('username', 'V000001');
+      // Database của Redis là số thứ tự 0..65535.
+      if (value.provider === 'redis' && value.database) {
+        const index = Number(value.database);
+        if (!/^\d+$/.test(value.database) || index > MAX_REDIS_DATABASE)
+          fail('database', `V000003:0,${MAX_REDIS_DATABASE}`);
+      }
 
       const port = value.port === '' ? Number.NaN : Number(value.port);
       if (value.port === '') fail('port', 'V000001');
@@ -75,7 +104,7 @@ export const getDefaultDbProfileForm = (name: string): DbProfileForm => ({
   color: DEFAULT_PROFILE_COLOR,
   provider: 'postgres',
   host: '',
-  port: DEFAULT_PG_PORT,
+  port: DEFAULT_PORTS.postgres,
   database: '',
   username: '',
   password: '',
@@ -83,6 +112,7 @@ export const getDefaultDbProfileForm = (name: string): DbProfileForm => ({
   caFile: '',
   filePath: '',
   readOnly: false,
+  savePassword: false,
 });
 
 /** Giá trị form của profile đã lưu; mật khẩu không bao giờ được tải nên trường này luôn bắt đầu trống. */
@@ -93,7 +123,7 @@ export const toFormValues = (profile: DbProfile): DbProfileForm => {
     color: profile.color,
     provider: profile.provider,
     host: config.host ?? '',
-    port: config.port || DEFAULT_PG_PORT,
+    port: config.port || (profile.provider === 'sqlite' ? DEFAULT_PORTS.postgres : DEFAULT_PORTS[profile.provider]),
     database: config.database ?? '',
     username: config.username ?? '',
     password: '',
@@ -101,6 +131,7 @@ export const toFormValues = (profile: DbProfile): DbProfileForm => {
     caFile: config.caFile ?? '',
     filePath: config.filePath ?? '',
     readOnly: config.readOnly ?? false,
+    savePassword: false,
   };
 };
 
@@ -122,3 +153,9 @@ export const toDbProfileInput = (values: DbProfileForm, id?: string): DbProfileI
         secret: values.password,
       };
 };
+
+/** Dữ liệu gửi `ConnectDbWithInput`/`TestDbConnection`; SQLite không có mật khẩu để lưu. */
+export const toConnectDbInput = (values: DbProfileForm, id?: string): ConnectDbInput => ({
+  profile: toDbProfileInput(values, id),
+  savePassword: values.provider !== 'sqlite' && values.savePassword,
+});

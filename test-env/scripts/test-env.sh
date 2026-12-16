@@ -2,10 +2,12 @@
 # Một script cho môi trường test (test-env/README.txt). Dùng POSIX sh để chạy được trong image MinIO
 # (sh + mc, không có grep) và image aws-cli. Có thể chạy lại an toàn từng bước.
 #
-#   sh scripts/test-env.sh up      trên máy chủ: chạy mọi thứ bằng một lệnh (tạo cert nếu thiếu, rồi chạy mọi container:
-#                                  máy chủ S3 và 6 database; kết thúc khi tất cả đều khỏe và đã khởi tạo)
+#   sh scripts/test-env.sh up [nhóm...]  trên máy chủ: chạy bằng một lệnh (tạo cert nếu thiếu, rồi chạy container của
+#                                  các nhóm s3, oidc, db, mssql; không ghi nhóm thì chạy mọi nhóm; kết thúc khi tất cả đều
+#                                  khỏe và đã khởi tạo). Ví dụ: `up db` (5 DB + mongo-rs, không SQL Server), `up s3 db mssql`
 #   sh scripts/test-env.sh certs   trên máy chủ (Git Bash, macOS, Linux; cần openssl): tạo chứng chỉ TLS trong certs/
-#   sh scripts/test-env.sh seed    trên máy chủ: nạp database mẫu "demo" vào các container database đang chạy (db/seed/)
+#   sh scripts/test-env.sh seed    trên máy chủ: nạp database mẫu "demo" vào các container database đang chạy và tạo
+#                                  generated/demo.sqlite (db/seed/)
 #   test-env.sh minio              trong container minio-init: LDAP, policy, access key và bucket
 #   test-env.sh minio-tls          trong container minio-tls-init: bucket cho profile OIDC / Certificate
 #   test-env.sh floci              trong container floci-init: user/role IAM, bucket, file profile AWS CLI trong /out
@@ -15,20 +17,34 @@ set -e
 ENV_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 # ---------------------------------------------------------------------------------------------------- up
+# up [nhóm...]: nhóm là profile trong docker-compose.yml (s3, oidc, db, mssql); không ghi nhóm thì chạy mọi nhóm.
 up() {
   cd "$ENV_DIR"
+  [ $# -eq 0 ] && set -- "*"
+  profiles=""
+  for g in "$@"; do
+    case "$g" in
+      s3 | oidc | db | mssql | "*") profiles="$profiles --profile $g" ;;
+      *) echo "Unknown group: $g (s3, oidc, db, mssql)" >&2; exit 2 ;;
+    esac
+  done
   # Dùng subshell vì lệnh tạo cert đổi thư mục. Giữ chứng chỉ nếu đã có (tạo lại sẽ cần dựng lại
   # các container đang chạy, xem phần certs bên dưới).
   [ -f certs/ca.pem ] && [ -f certs/db/server.pem ] || (certs)
-  # Lần chạy đầu tải khoảng 7 GB image; SQL Server cần Docker còn trống ít nhất 2 GB RAM.
-  docker compose up -d --wait
+  # Lần chạy đầu tải khoảng 7 GB image nếu chạy mọi nhóm; SQL Server cần Docker còn trống ít nhất 2 GB RAM.
+  # $profiles không bọc nháy để tách thành nhiều đối số; set -f để "*" không bị mở rộng thành tên file.
+  set -f
+  docker compose $profiles up -d --wait
+  set +f
   seed
   echo "Test environment is up: docker compose ps (in test-env). Profiles to create in the app: test-profiles.txt"
 }
 
 # ---------------------------------------------------------------------------------------------------- seed
 # Dữ liệu mẫu để thử chế độ SQL: database "demo" (customers, products, orders, order_items, events với
-# 10.000 hàng, view v_order_summary), Redis db 1 với key demo:*. Test Rust dùng database s3b, không dùng demo.
+# 10.000 hàng, view v_order_summary, cùng 13 bảng/collection quan hệ: 1-1, 1-n, n-n, tự tham chiếu, vòng khoá ngoại,
+# khoá ngoại kép, CASCADE/SET NULL/RESTRICT, schema audit; xem README.txt mục 7a), file SQLite generated/demo.sqlite,
+# Redis db 1 với key demo:*. Test Rust dùng database s3b, không dùng demo.
 # Bỏ qua database chưa chạy hoặc đã có demo (giữ lại thay đổi thực hiện trong ứng dụng); nếu nạp lỗi thì xóa demo
 # để lần sau nạp lại. Redis không lưu dữ liệu xuống đĩa (--save ""), vì vậy sẽ nạp lại sau mỗi lần khởi động container.
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
@@ -43,6 +59,22 @@ seed_db() {
   fi
   echo "  $1: loading failed, demo dropped (run 'sh scripts/test-env.sh seed' again)" >&2
   docker exec "$2" sh -c "$6" </dev/null >/dev/null 2>&1 || true
+  return 1
+}
+
+# SQLite không có container: chạy sqlite3 trong Alpine nên máy chủ không cần cài sqlite3. Không mount thư mục
+# (Git Bash và Docker hiểu đường dẫn Windows khác nhau): SQL đi vào qua stdin, file kết quả ra qua stdout.
+seed_sqlite() {
+  out="$ENV_DIR/generated/demo.sqlite"
+  if [ -f "$out" ]; then echo "  SQLite: demo already loaded (delete generated/demo.sqlite to reload)"; return 0; fi
+  echo "  SQLite: loading demo..."
+  mkdir -p "$ENV_DIR/generated"
+  if docker run --rm -i alpine:3.22 sh -c 'apk add -q --no-cache sqlite >&2 && sqlite3 -bail /tmp/demo.sqlite >&2 && cat /tmp/demo.sqlite'     <sqlite.sql >"$out.tmp" && [ -s "$out.tmp" ]; then
+    mv "$out.tmp" "$out"
+    return 0
+  fi
+  rm -f "$out.tmp"
+  echo "  SQLite: loading failed (run 'sh scripts/test-env.sh seed' again)" >&2
   return 1
 }
 
@@ -61,6 +93,7 @@ seed() {
   seed_db "SQL Server" s3b-test-mssql mssql.sql     "$sq -h -1 -W -Q \"SET NOCOUNT ON; SELECT name FROM sys.databases WHERE name = 'demo'\"" "$sq -I"     "$sq -Q 'DROP DATABASE IF EXISTS demo'" || ok=1
   mg='mongosh --quiet -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin'
   seed_db MongoDB s3b-test-mongo mongo.js     "$mg --eval \"if (db.getSiblingDB('demo').getCollectionNames().length) print('yes')\"" "$mg"     "$mg --eval \"db.getSiblingDB('demo').dropDatabase()\"" || ok=1
+  seed_sqlite || ok=1
   seed_db Redis s3b-test-redis redis.txt 'redis-cli -n 1 GET demo:greeting' 'redis-cli -n 1'     "redis-cli -n 1 EVAL \"for _, k in ipairs(redis.call('KEYS', 'demo:*')) do redis.call('DEL', k) end\" 0" || ok=1
   return $ok
 }
@@ -75,7 +108,7 @@ seed() {
 # certs/db/                       chứng chỉ máy chủ dùng chung cho 6 database test: server.crt, server.key (RSA 2048),
 #                                 server.pem (key + cert, dùng cho MongoDB), ca.pem (bản sao).
 #                                 SAN: localhost, 127.0.0.1, ::1 và tên các service.
-# Chạy lại để thay toàn bộ file (container đang chạy vẫn giữ file cũ: `docker compose up -d --force-recreate`).
+# Chạy lại để thay toàn bộ file (container đang chạy vẫn giữ file cũ: `docker compose --profile "*" up -d --force-recreate`).
 certs() {
   export MSYS_NO_PATHCONV=1 # Git Bash would turn the "/CN=..." subjects into Windows paths
   KEY_PASSWORD='ClientKey#2026'
@@ -280,14 +313,14 @@ floci() {
 }
 
 case "$1" in
-  up) up ;;
+  up) shift; up "$@" ;;
   certs) certs ;;
   seed) seed ;;
   minio) minio ;;
   minio-tls) minio_tls ;;
   floci) floci ;;
   *)
-    echo "Usage: sh scripts/test-env.sh up | certs | seed | minio | minio-tls | floci" >&2
+    echo "Usage: sh scripts/test-env.sh up [s3|oidc|db|mssql...] | certs | seed | minio | minio-tls | floci" >&2
     exit 2
     ;;
 esac

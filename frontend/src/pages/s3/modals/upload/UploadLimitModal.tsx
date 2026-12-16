@@ -3,6 +3,7 @@ import { DroppedFile, DroppedGroup } from '@wails/S3Browser/models/bucket';
 import { TriangleAlert } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useUiScale } from '@/common/hooks/useUiScale';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import { formatFileSize, formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
@@ -40,12 +41,13 @@ type FileListProps = {
   onToggleFile: (path: string, checked: boolean) => void;
 };
 
-// Chiều cao tối đa của danh sách theo px ở cỡ trung bình; chiều cao thực tế của danh sách được tính bằng rem.
+// Chiều cao tối đa của danh sách theo px ở cỡ trung bình; nhân với `useUiScale()` ra px thực tế.
 const LIST_MAX_HEIGHT = 320;
 
 const FileList = memo(function FileList(props: FileListProps) {
   const { rows, selected, stats, maxFilesPerFolder, largeFileMaxCount, largeOnly, onToggleFile } = props;
   const { t } = useTranslation('uploadLimitModal');
+  const scale = useUiScale();
 
   const renderRow = useCallback(
     (row: UploadRow, key: string | number | bigint, top: number) => {
@@ -81,7 +83,7 @@ const FileList = memo(function FileList(props: FileListProps) {
   return (
     <VirtualRowList
       rows={rows}
-      height={`${Math.min(rowsHeight(rows.length), LIST_MAX_HEIGHT) / 16}rem`}
+      height={Math.min(rowsHeight(rows.length, scale), LIST_MAX_HEIGHT * scale)}
       renderRow={renderRow}
     />
   );

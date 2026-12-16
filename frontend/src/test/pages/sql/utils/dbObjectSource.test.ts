@@ -1,5 +1,6 @@
 import {
   FetchRows,
+  GetSchemaMetadata,
   GetSchemaTree,
   GetTableInfo,
   ListDatabases,
@@ -12,12 +13,13 @@ import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 import {
   buildDatabaseNodes,
   buildTreeNodes,
+  databaseLabel,
   databaseNodeValue,
   databaseOfNode,
   fetchTableRows,
   isNodeOf,
   listDatabases,
-  listTableNames,
+  loadSchemaMetadata,
   loadSchemas,
   loadTableInfo,
   type NodeMeta,
@@ -28,6 +30,7 @@ import {
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn(), showOutputMessages: vi.fn() }));
 vi.mock('@wailsio/runtime', () => ({ JSONStream: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
+  GetSchemaMetadata: vi.fn(),
   GetSchemaTree: vi.fn(),
   GetTableInfo: vi.fn(),
   ListDatabases: vi.fn(),
@@ -77,10 +80,15 @@ describe('databaseNodeValue / databaseOfNode', () => {
 
 describe('buildDatabaseNodes', () => {
   it('builds one node per database: ready has schemas, loading and closed have no children', () => {
-    const nodes = buildDatabaseNodes('p1', ['app', 'sales', 'hr'], {
-      app: { status: 'ready', schemas: [schema as never] },
-      sales: { status: 'loading', schemas: [] },
-    });
+    const nodes = buildDatabaseNodes(
+      'p1',
+      ['app', 'sales', 'hr'],
+      {
+        app: { status: 'ready', schemas: [schema as never] },
+        sales: { status: 'loading', schemas: [] },
+      },
+      'postgres'
+    );
 
     expect(nodes.map(n => n.label)).toEqual(['app', 'sales', 'hr']);
     expect(nodes[0].nodeProps).toMatchObject({ kind: 'database', database: 'app', state: 'ready' });
@@ -94,22 +102,45 @@ describe('buildDatabaseNodes', () => {
     expect(nodes[2].children).toBeUndefined();
   });
 
+  it.each([
+    ['mysql', true],
+    ['mariadb', true],
+    ['sqlserver', false],
+    ['postgres', false],
+  ] as const)('builds the ready database of %s %s flat', (provider, flat) => {
+    const nodes = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } }, provider);
+    const children = nodes[0].children ?? [];
+
+    expect(children.some(c => (c.nodeProps as NodeMeta).kind === 'schema')).toBe(!flat);
+    expect(children.some(c => (c.nodeProps as NodeMeta).kind === 'group')).toBe(flat);
+  });
+
   it('returns no node for no database', () => {
-    expect(buildDatabaseNodes('p1', [], {})).toEqual([]);
+    expect(buildDatabaseNodes('p1', [], {}, 'postgres')).toEqual([]);
   });
 
   it('reuses the node of the same ready entry across calls', () => {
     const entry = { status: 'ready' as const, schemas: [schema as never] };
 
-    const first = buildDatabaseNodes('p1', ['app'], { app: entry });
-    const second = buildDatabaseNodes('p1', ['app', 'hr'], { app: entry });
+    const first = buildDatabaseNodes('p1', ['app'], { app: entry }, 'postgres');
+    const second = buildDatabaseNodes('p1', ['app', 'hr'], { app: entry }, 'postgres');
 
     expect(second[0]).toBe(first[0]);
   });
 
   it('rebuilds the node when the entry is replaced, even with equal schemas', () => {
-    const first = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
-    const second = buildDatabaseNodes('p1', ['app'], { app: { status: 'ready', schemas: [schema as never] } });
+    const first = buildDatabaseNodes(
+      'p1',
+      ['app'],
+      { app: { status: 'ready', schemas: [schema as never] } },
+      'postgres'
+    );
+    const second = buildDatabaseNodes(
+      'p1',
+      ['app'],
+      { app: { status: 'ready', schemas: [schema as never] } },
+      'postgres'
+    );
 
     expect(second[0]).not.toBe(first[0]);
     expect(second[0]).toEqual(first[0]);
@@ -118,8 +149,8 @@ describe('buildDatabaseNodes', () => {
   it('builds loading and closed databases fresh each time', () => {
     const dbs = { sales: { status: 'loading' as const, schemas: [] } };
 
-    const first = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
-    const second = buildDatabaseNodes('p1', ['sales', 'hr'], dbs);
+    const first = buildDatabaseNodes('p1', ['sales', 'hr'], dbs, 'postgres');
+    const second = buildDatabaseNodes('p1', ['sales', 'hr'], dbs, 'postgres');
 
     expect(second).toEqual(first);
     expect(second[0]).not.toBe(first[0]);
@@ -131,18 +162,85 @@ describe('buildDatabaseNodes', () => {
     const built: ReturnType<typeof buildDatabaseNodes>[] = [];
 
     produce(state, draft => {
-      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
+      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs, 'postgres'));
     });
     produce(state, draft => {
-      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs));
+      built.push(buildDatabaseNodes('p1', ['app'], draft.dbs, 'postgres'));
     });
 
     expect(built[1][0]).toBe(built[0][0]);
-    expect(buildDatabaseNodes('p1', ['app'], { app: entry })[0]).toBe(built[0][0]);
+    expect(buildDatabaseNodes('p1', ['app'], { app: entry }, 'postgres')[0]).toBe(built[0][0]);
+  });
+});
+
+describe('databaseLabel', () => {
+  it.each([
+    ['redis', '3', 'db3'],
+    ['redis', '0', 'db0'],
+    ['postgres', 'app', 'app'],
+    ['mongodb', 'admin', 'admin'],
+    ['mysql', '3', '3'],
+  ] as const)('labels %s database %s as %s', (provider, name, label) => {
+    expect(databaseLabel(provider, name)).toBe(label);
+  });
+});
+
+describe('buildDatabaseNodes for Redis', () => {
+  it('builds a ready leaf node per db, labeled dbN, without children, ignoring opened entries', () => {
+    const nodes = buildDatabaseNodes(
+      'p1',
+      ['0', '3'],
+      { '3': { status: 'ready', schemas: [schema as never] } },
+      'redis'
+    );
+    expect(nodes).toEqual([
+      {
+        value: `p1${SEP}0`,
+        label: 'db0',
+        nodeProps: { kind: 'database', database: '0', schema: '', name: '0', state: 'ready', leaf: true, label: 'db0' },
+      },
+      {
+        value: `p1${SEP}3`,
+        label: 'db3',
+        nodeProps: { kind: 'database', database: '3', schema: '', name: '3', state: 'ready', leaf: true, label: 'db3' },
+      },
+    ]);
+    expect(nodes[1].children).toBeUndefined();
+  });
+});
+
+describe('buildDatabaseNodes for MongoDB', () => {
+  it('shows Collections and Views under the ready database, without a schema node', () => {
+    const nodes = buildDatabaseNodes(
+      'p1',
+      ['app'],
+      { app: { status: 'ready', schemas: [{ name: 'app', tables: ['users'], views: ['v1'] } as never] } },
+      'mongodb'
+    );
+    const groups = nodes[0].children ?? [];
+    expect(groups.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['collections', 'views']);
+    expect(groups[0].children?.[0].nodeProps).toEqual({ kind: 'table', database: 'app', schema: 'app', name: 'users' });
+    expect(groups[1].children?.[0].nodeProps).toMatchObject({ kind: 'view', name: 'v1' });
   });
 });
 
 describe('buildTreeNodes', () => {
+  it('uses the Collections and Views groups for the MongoDB provider and four groups for the others', () => {
+    const mongo = buildTreeNodes('p1', 'app', [schema as never], true, 'mongodb')[0].children ?? [];
+    expect(mongo.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['collections', 'views']);
+    expect(mongo.map(g => g.children?.map(c => c.label))).toEqual([
+      ['a', 'b'],
+      ['v', 'a'],
+    ]);
+    const sql = buildTreeNodes('p1', 'app', [schema as never], true, 'mysql')[0].children ?? [];
+    expect(sql.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['tables', 'views', 'indexes', 'triggers']);
+  });
+
+  it('treats missing MongoDB lists as empty', () => {
+    const groups = buildTreeNodes('p1', 'app', [{ name: 'app' } as never], true, 'mongodb')[0].children ?? [];
+    expect(groups.map(g => g.children)).toEqual([[], []]);
+  });
+
   it('puts the schemas at the top for SQLite, each with four groups', () => {
     const nodes = buildTreeNodes('p1', null, [schema as never]);
 
@@ -186,6 +284,26 @@ describe('buildTreeNodes', () => {
     expect(nodes[0].children?.[0].value).toBe(`p1${SEP}app${SEP}main`);
   });
 
+  it('puts the groups straight under the database in flat mode (no schema node)', () => {
+    const nodes = buildTreeNodes('p1', 'app', [schema as never], true);
+
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].nodeProps).toEqual({ kind: 'database', database: 'app', schema: '', name: 'app', state: 'ready' });
+    const groups = nodes[0].children ?? [];
+    expect(groups.map(g => (g.nodeProps as NodeMeta).group)).toEqual(['tables', 'views', 'indexes', 'triggers']);
+    expect(groups.some(g => (g.nodeProps as NodeMeta).kind === 'schema')).toBe(false);
+    expect(groups[0].value).toBe(`p1${SEP}app${SEP}main${SEP}tables`);
+    expect(groups[0].children?.[0].nodeProps).toEqual({ kind: 'table', database: 'app', schema: 'main', name: 'a' });
+  });
+
+  it('gives a flat database with no schema no children', () => {
+    expect(buildTreeNodes('p1', 'app', [], true)[0].children).toEqual([]);
+  });
+
+  it('ignores flat for SQLite (no database)', () => {
+    expect(buildTreeNodes('p1', null, [schema as never], true)[0].nodeProps).toMatchObject({ kind: 'schema' });
+  });
+
   it('treats missing lists as empty', () => {
     const nodes = buildTreeNodes('p1', null, [{ name: 'main' } as never]);
     expect(nodes[0].children?.map(g => g.children)).toEqual([[], [], [], []]);
@@ -197,18 +315,28 @@ describe('buildTreeNodes', () => {
   });
 });
 
-describe('listTableNames', () => {
-  it('lists the tables and views once each, across schemas', () => {
-    expect(listTableNames([schema as never, { name: 'x', tables: ['c'], views: [] } as never])).toEqual([
-      'a',
-      'b',
-      'v',
-      'c',
-    ]);
+describe('loadSchemaMetadata', () => {
+  const meta = { schemas: [], commands: [] };
+
+  it('omits database and schema when both are null, and passes signal and showMessage', async () => {
+    callIPCMock.mockResolvedValue(meta as never);
+    expect(await loadSchemaMetadata('p1', null, null, signal, false)).toBe(meta);
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaMetadata, [{ profileId: 'p1' }], { signal, showMessage: false });
   });
 
-  it('copes with missing lists', () => {
-    expect(listTableNames([{ name: 'x' } as never])).toEqual([]);
+  it('sends the database and the schema when given', async () => {
+    callIPCMock.mockResolvedValue(meta as never);
+    await loadSchemaMetadata('p1', 'sales', 'public', signal, true);
+    expect(callIPCMock).toHaveBeenCalledWith(
+      GetSchemaMetadata,
+      [{ profileId: 'p1', database: 'sales', schema: 'public' }],
+      { signal, showMessage: true }
+    );
+  });
+
+  it('returns null when the call failed', async () => {
+    callIPCMock.mockResolvedValue(null);
+    expect(await loadSchemaMetadata('p1', null, null, signal, false)).toBeNull();
   });
 });
 
@@ -226,6 +354,31 @@ describe('loadSchemas', () => {
       signal,
       scope: 'scope',
     });
+  });
+
+  it('works without a scope (the ERD window passes none)', async () => {
+    callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
+    expect(await loadSchemas('p1', 'sales', signal)).toEqual([schema]);
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'p1', database: 'sales' }], {
+      signal,
+      scope: undefined,
+    });
+  });
+
+  it('showMessage=false is passed on so a failure shows no toast (B8)', async () => {
+    callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
+    expect(await loadSchemas('p1', 'sales', signal, undefined, false)).toEqual([schema]);
+    expect(callIPCMock).toHaveBeenCalledWith(GetSchemaTree, [{ profileId: 'p1', database: 'sales' }], {
+      signal,
+      scope: undefined,
+      showMessage: false,
+    });
+  });
+
+  it('shows messages by default: no showMessage option is sent', async () => {
+    callIPCMock.mockResolvedValue({ schemas: [schema] } as never);
+    await loadSchemas('p1', 'sales', signal, 'scope', true);
+    expect(callIPCMock.mock.calls.at(-1)?.[2]).not.toHaveProperty('showMessage');
   });
 
   it('returns an empty list when the body has no schemas', async () => {
@@ -278,7 +431,7 @@ describe('loadTableInfo', () => {
 });
 
 describe('openTableRows', () => {
-  it('calls OpenTableRows with the tab id and maps the column names', async () => {
+  it('calls OpenTableRows with the tab id and maps the column names and types', async () => {
     callIPCMock.mockResolvedValue({
       columns: [{ name: 'id', type: 'INTEGER' }],
       rows: [['1']],
@@ -288,6 +441,7 @@ describe('openTableRows', () => {
 
     expect(await openTableRows('t1', ref, signal)).toEqual({
       columns: ['id'],
+      columnTypes: ['INTEGER'],
       rows: [['1']],
       done: false,
       cursorId: 7,

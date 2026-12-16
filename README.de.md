@@ -23,7 +23,9 @@ S3Browser ist eine Desktop-Anwendung auf Basis von **Wails v3** (Go-Backend, Rea
 - Dateien und Ordner über einen Dialog oder per Drag-and-drop hochladen, mit Grenzen und einem Live-Fortschrittsfenster.
 - Ein oder mehrere Objekte mit parallelen Bereichs-Downloads herunterladen, mit Fortschrittsfenster, Abbruch und einem dauerhaft gespeicherten Download-Verlauf.
 - Objekte und Ordner löschen (mit Bestätigung).
-- **SQL-Modus** (Umschalter S3 / SQL in der Titelleiste): eine SQLite-Datenbankdatei öffnen, Tabellen, Ansichten, Indizes und Trigger in einem Objektbaum durchsuchen, SQL in mehreren Tabs ausführen (Editor mit Suchen und Ersetzen, laufende Abfrage abbrechen), große Ergebnisse seitenweise ansehen sowie Struktur und Daten einer Tabelle anzeigen. Die Datenbank-Engine ist eine native Rust-Bibliothek für hohe Geschwindigkeit. Weitere Datenbanken (PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB, Redis) sind in Entwicklung.
+- **SQL-Modus** (Umschalter S3 / SQL in der Titelleiste): Verbindung zu SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB und Redis, mit mehreren gespeicherten Verbindungsprofilen. Bei Netzwerkdatenbanken kann der SSL-Modus Deaktivieren, Erlauben, Bevorzugen, Erforderlich, CA prüfen oder Vollständig prüfen sein. Datenbanken, Tabellen, Ansichten, Indizes und Trigger (bei MongoDB Collections) im Objektbaum durchsuchen sowie Struktur und Daten einer Tabelle anzeigen.
+- Abfragen in mehreren Tabs ausführen (laufende Abfrage abbrechen, große Ergebnisse seitenweise ansehen). Der Editor formatiert SQL, bietet Suchen und Ersetzen, schlägt Tabellen, Spalten und Schlüsselwörter der verbundenen Datenbank vor und versteht MongoDB-Befehle im mongosh-Stil sowie Redis-Befehle. Abfragedateien (`.sql`, `.js`, `.mongodb`, `.redis`, `.txt`) öffnen und speichern, auch per Drag and Drop ins Fenster.
+- Tabellendaten im Raster bearbeiten und bei SQL-Datenbanken und MongoDB mit Commit (oder Rollback) übernehmen; die Schreibschutz-Option lässt eine SQLite-Datei unverändert. ERD anzeigen öffnet ein Schemadiagramm in einem eigenen Fenster (nur SQL-Datenbanken, nicht MongoDB und Redis), und Neuer Fremdschlüssel legt Fremdschlüssel direkt im Diagramm an (nicht für SQLite).
 - Einstellungsdialog: Design (hell / dunkel / Systemvorgabe), Schriftart, Oberflächengröße (klein / mittel / groß), Sprache und Start mit Windows; gespeichert in `settings.json` und geladen, bevor die Oberfläche erscheint.
 - Oberfläche auf Englisch, Vietnamesisch, Japanisch, Vereinfachtem Chinesisch, Traditionellem Chinesisch, Russisch und Deutsch.
 - Automatische Updates über GitHub Releases (installierte Windows-Version), mit optionalem Beta-Kanal.
@@ -36,6 +38,10 @@ S3Browser ist eine Desktop-Anwendung auf Basis von **Wails v3** (Go-Backend, Rea
 | Bucket mit einer Berechtigung erstellen | Bucket-Details |
 | --- | --- |
 | ![Bucket erstellen](docs/user-guide/de/images/31-bucket-create.png) | ![Bucket-Details](docs/user-guide/de/images/30-bucket-detail.png) |
+
+| SQL-Arbeitsbereich | ER-Diagramm |
+| --- | --- |
+| ![SQL-Arbeitsbereich](docs/user-guide/de/images/sql-workspace.png) | ![ER-Diagramm](docs/user-guide/de/images/sql-erd.png) |
 
 ## Systemanforderungen
 

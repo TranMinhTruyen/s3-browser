@@ -68,8 +68,8 @@ const modalMock = vi.mocked(DbProfileModal.show);
 const callIPCMock = vi.mocked(callIPC);
 
 const PG_PROFILES = [
-  pgProfile('mock-pg-local', { name: 'Local PostgreSQL' }),
-  pgProfile('mock-pg-staging', { name: 'Staging PostgreSQL', color: '#d3f9d8' }),
+  pgProfile('mock-pg-local', { name: 'Local PostgreSQL', hasSecret: true }),
+  pgProfile('mock-pg-staging', { name: 'Staging PostgreSQL', color: '#d3f9d8', hasSecret: true }),
 ];
 
 const addSqlite = (extra: Partial<DbProfile> = {}) =>
@@ -161,6 +161,62 @@ describe('DbProfiles', () => {
       expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'mock-pg-local' }]);
       expect(profile('mock-pg-local')?.isConnected).toBe(true);
       expect(toast.success).toHaveBeenCalledWith('Connected to Local PostgreSQL');
+    });
+
+    it('connects a SQLite profile without a saved password directly', async () => {
+      callIPCMock.mockResolvedValue(true as never);
+      addSqlite();
+      renderWithProviders(<DbProfiles />);
+      fireEvent.doubleClick(card('Local SQLite'));
+      await flush();
+      expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'sqlite-1' }]);
+      expect(modalMock).not.toHaveBeenCalled();
+      expect(toast.success).toHaveBeenCalledWith('Connected to Local SQLite');
+    });
+
+    it.each([
+      ['postgres', pgProfile('pg-nosecret', { name: 'No Secret PG' })],
+      ['mysql', pgProfile('my-nosecret', { name: 'No Secret MySQL', provider: 'mysql' })],
+    ])('opens the connect modal for a %s profile without a saved password', async (_p, noSecret) => {
+      useDbProfileStore.setState({ dbProfiles: toProfileMap(noSecret) });
+      renderWithProviders(<DbProfiles />);
+      fireEvent.doubleClick(card(noSecret.name));
+      await flush();
+      expect(modalMock).toHaveBeenCalledWith({ profile: noSecret, mode: 'connect' });
+      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('opens the connect modal from the Connect menu item for a profile without a saved password', async () => {
+      const noSecret = pgProfile('pg-nosecret', { name: 'No Secret PG' });
+      useDbProfileStore.setState({ dbProfiles: toProfileMap(noSecret) });
+      renderWithProviders(<DbProfiles />);
+      await clickMenuItem(userEvent.setup(), 'No Secret PG', 'Connect');
+      expect(modalMock).toHaveBeenCalledWith({ profile: noSecret, mode: 'connect' });
+      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('does not open the modal for a connected profile without a saved password', async () => {
+      useDbProfileStore.setState({
+        dbProfiles: toProfileMap(pgProfile('pg-c', { name: 'Conn PG', isConnected: true })),
+      });
+      renderWithProviders(<DbProfiles />);
+      fireEvent.doubleClick(card('Conn PG'));
+      await flush();
+      expect(modalMock).not.toHaveBeenCalled();
+    });
+
+    it('does not open the modal for a busy profile without a saved password', async () => {
+      useDbProfileStore.setState({
+        dbProfiles: toProfileMap(pgProfile('pg-b', { name: 'Busy PG' })),
+        busy: { 'pg-b': true },
+      });
+      renderWithProviders(<DbProfiles />);
+      fireEvent.doubleClick(card('Busy PG'));
+      await flush();
+      expect(modalMock).not.toHaveBeenCalled();
+      expect(callIPCMock).not.toHaveBeenCalled();
     });
 
     it('does nothing for an already connected profile', async () => {
@@ -673,7 +729,7 @@ describe('DbProfiles', () => {
     const openTree = (profileId: string, tree: { status: 'loading' | 'ready' | 'error'; nodes: typeof nodes }) =>
       useDbTreeStore.setState(state => ({
         opened: { ...state.opened, [profileId]: true },
-        trees: { ...state.trees, [profileId]: { ...tree, tableNames: [], databases: [], dbs: {} } },
+        trees: { ...state.trees, [profileId]: { ...tree, databases: [], dbs: {} } },
         expanded: { ...state.expanded, db: true },
       }));
 
@@ -750,7 +806,7 @@ describe('DbProfiles', () => {
         opened: { ...state.opened, [profileId]: true },
         trees: {
           ...state.trees,
-          [profileId]: { status: 'ready' as const, nodes, tableNames: [], databases: [], dbs: {} },
+          [profileId]: { status: 'ready' as const, nodes, databases: [], dbs: {} },
         },
       }));
     const closeTree = () => useDbTreeStore.setState({ opened: {} });
@@ -833,7 +889,7 @@ describe('DbProfiles', () => {
         opened: { ...state.opened, 'mock-pg-local': true },
         trees: {
           ...state.trees,
-          'mock-pg-local': { status: 'loading' as const, nodes: [], tableNames: [], databases: [], dbs: {} },
+          'mock-pg-local': { status: 'loading' as const, nodes: [], databases: [], dbs: {} },
         },
       }));
 
@@ -1000,10 +1056,7 @@ describe('DbProfiles', () => {
     const seedTree = (dbs: Record<string, 'loading' | 'ready'>) => {
       const databases = ['app', 'hr', 'sales'];
       const entries = Object.fromEntries(
-        Object.entries(dbs).map(([name, status]) => [
-          name,
-          { status, schemas: status === 'ready' ? schemas : [], tableNames: [] },
-        ])
+        Object.entries(dbs).map(([name, status]) => [name, { status, schemas: status === 'ready' ? schemas : [] }])
       );
       useDbProfileStore.getState().setConnected(PG, true);
       useDbTreeStore.setState({
@@ -1011,8 +1064,8 @@ describe('DbProfiles', () => {
         trees: {
           [PG]: {
             status: 'ready',
-            nodes: buildDatabaseNodes(PG, databases, entries as never),
-            tableNames: [],
+            provider: 'postgres',
+            nodes: buildDatabaseNodes(PG, databases, entries as never, 'postgres'),
             databases,
             dbs: entries as never,
           },

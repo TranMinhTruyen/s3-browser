@@ -7,7 +7,8 @@
     "export": "导出",
     "delete": "删除",
     "openDatabase": "打开数据库",
-    "closeDatabase": "关闭数据库"
+    "closeDatabase": "关闭数据库",
+    "viewErd": "查看 ERD"
   },
   "tooltip": {
     "connect": "连接",
@@ -20,6 +21,7 @@
   },
   "tree": {
     "tables": "表",
+    "collections": "集合",
     "views": "视图",
     "indexes": "索引",
     "triggers": "触发器",
@@ -31,7 +33,12 @@
   },
   "dbType": {
     "postgresql": "PostgreSQL",
-    "sqlite": "SQLite"
+    "mysql": "MySQL",
+    "mariadb": "MariaDB",
+    "sqlserver": "SQL Server",
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "此功能需要数据库后端，目前尚不可用。",

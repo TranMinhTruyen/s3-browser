@@ -80,6 +80,27 @@ var (
 
 	// DBE022 - Không thể nạp engine đọc/ghi file (s3b_file.dll).
 	DBE022 = "DBE022"
+
+	// DBE023 - Hồ sơ ở chế độ chỉ đọc nên không thể ghi thay đổi.
+	DBE023 = "DBE023"
+
+	// DBE024 - Không thể sửa hàng [{key}]: {detail}
+	DBE024 = "DBE024"
+
+	// DBE025 - Không thể thêm hàng [{key}]: {detail}
+	DBE025 = "DBE025"
+
+	// DBE026 - Không thể xóa hàng [{key}]: {detail}
+	DBE026 = "DBE026"
+
+	// DBW001 - {applied} thay đổi trước đó đã được lưu vì MongoDB này không phải replica set nên không thể hoàn tác.
+	DBW001 = "DBW001"
+
+	// DBS001 - Đã ghi {count} thay đổi.
+	DBS001 = "DBS001"
+
+	// DBS002 - Đã tạo khóa ngoại [{name}].
+	DBS002 = "DBS002"
 )
 
 const (
@@ -109,6 +130,7 @@ type Module struct {
 	queryMng   *submoduleQueryMng
 	nativeMng  *submoduleNativeMng
 	sqlFileMng *submoduleSqlFileMng
+	erdMng     *submoduleErdMng
 }
 
 // NewModule tạo module cơ sở dữ liệu. Hai thư viện native (s3b_db, s3b_file) đều chỉ được nạp ở lần gọi đầu tiên.
@@ -127,15 +149,16 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
 		queryMng:   newSubmoduleQueryMng(app, logger, native, conns),
 		nativeMng:  native,
 		sqlFileMng: newSubmoduleSqlFileMng(app, logger, fileNative),
+		erdMng:     newSubmoduleErdMng(app, logger),
 	}
 }
 
-// ChooseSqlFiles mở hộp thoại chọn nhiều file .sql và trả về đường dẫn đã sắp theo tên; Body nil nếu người dùng hủy.
-func (m *Module) ChooseSqlFiles() models.Output[[]string] {
-	return m.sqlFileMng.chooseFiles()
+// ChooseSqlFiles mở hộp thoại chọn nhiều file query và trả về đường dẫn đã sắp theo tên; Body nil nếu người dùng hủy.
+func (m *Module) ChooseSqlFiles(input models.ChooseSqlFilesInput) models.Output[[]string] {
+	return m.sqlFileMng.chooseFiles(input)
 }
 
-// ChooseSqlSavePath mở hộp thoại lưu file .sql và trả về đường dẫn (thêm .sql nếu thiếu đuôi); Body rỗng nếu hủy.
+// ChooseSqlSavePath mở hộp thoại lưu file query và trả về đường dẫn (thêm đuôi của nhóm nếu thiếu); Body rỗng nếu hủy.
 func (m *Module) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
 	return m.sqlFileMng.chooseSavePath(input)
 }
@@ -155,7 +178,7 @@ func (m *Module) StatSqlFiles(input models.StatSqlFilesInput) models.Output[mode
 	return m.sqlFileMng.statFiles(input)
 }
 
-// HandleSqlFilesDropped chuyển file .sql thả vào vùng data-drop-kind="sql" thành sự kiện EventSqlFilesDropped.
+// HandleSqlFilesDropped chuyển file query thả vào vùng data-drop-kind="sql" thành sự kiện EventSqlFilesDropped.
 func (m *Module) HandleSqlFilesDropped(event *application.WindowEvent) {
 	m.sqlFileMng.handleFilesDropped(event)
 }
@@ -165,12 +188,13 @@ func (m *Module) Loaded() bool {
 	return m.nativeMng.loaded()
 }
 
-// GetAllDbProfile trả về danh sách hồ sơ cơ sở dữ liệu đã lưu.
+// GetAllDbProfile trả về danh sách hồ sơ cơ sở dữ liệu đã lưu và id các hồ sơ đang kết nối.
 func (m *Module) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
 	return m.profileMng.getAll()
 }
 
-// CreateDbProfile lưu hồ sơ mới. Provider là sqlite hoặc postgres; mật khẩu được lưu ở dạng mã hóa.
+// CreateDbProfile lưu hồ sơ mới. Provider là sqlite, postgres, mysql, mariadb, sqlserver, mongodb hoặc redis;
+// mật khẩu lưu dạng mã hóa.
 func (m *Module) CreateDbProfile(input models.DbProfileInput) models.Output[models.DbProfileOutput] {
 	return m.profileMng.create(input)
 }
@@ -190,10 +214,25 @@ func (m *Module) ChooseDbFile() models.Output[string] {
 	return m.profileMng.chooseFile()
 }
 
-// ConnectDb mở kết nối chính của hồ sơ đã lưu (SQLite hoặc postgres; dùng cho cây đối tượng và thông tin bảng).
-// Postgres mở sẵn database đăng nhập. Nếu hồ sơ đã kết nối thì hàm không làm gì.
+// ConnectDb mở kết nối chính của hồ sơ đã lưu (SQLite hoặc server mạng; dùng cho cây đối tượng và thông tin bảng).
+// Server mạng mở sẵn database đăng nhập. Nếu hồ sơ đã kết nối thì hàm không làm gì.
 func (m *Module) ConnectDb(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
 	return m.connMng.connect(ctx, input.ProfileId)
+}
+
+// ConnectDbWithInput kết nối bằng dữ liệu nhập trong modal Connect (kể cả mật khẩu không lưu). Id rỗng: kết nối được
+// thì tạo hồ sơ mới; Id có: kết nối hồ sơ đã lưu, mật khẩu nhập thay mật khẩu đã lưu. Mật khẩu chỉ được lưu khi
+// SavePassword. Hồ sơ đã kết nối thì không mở thêm.
+func (m *Module) ConnectDbWithInput(
+	ctx context.Context,
+	input models.ConnectDbInput,
+) models.Output[models.DbProfileOutput] {
+	return m.profileMng.connectInput(ctx, input)
+}
+
+// TestDbConnection thử kết nối bằng dữ liệu nhập trong modal Connect rồi đóng ngay; không lưu gì.
+func (m *Module) TestDbConnection(ctx context.Context, input models.ConnectDbInput) models.Output[bool] {
+	return m.profileMng.testInput(ctx, input)
 }
 
 // DisconnectDb đóng kết nối chính, các database đang mở và mọi kết nối tab của hồ sơ.
@@ -201,7 +240,7 @@ func (m *Module) DisconnectDb(input models.DbProfileRefInput) models.Output[bool
 	return m.connMng.disconnect(input.ProfileId)
 }
 
-// ListDatabases liệt kê database trên server của hồ sơ postgres đã kết nối (bỏ template và database không cho kết nối).
+// ListDatabases liệt kê database trên server của hồ sơ mạng đã kết nối (bỏ template và database không cho kết nối).
 func (m *Module) ListDatabases(
 	ctx context.Context,
 	input models.DbProfileRefInput,
@@ -209,7 +248,7 @@ func (m *Module) ListDatabases(
 	return m.connMng.listDatabases(ctx, input.ProfileId)
 }
 
-// OpenDatabase mở kết nối riêng tới input.Database của hồ sơ postgres; database đã mở thì không làm gì.
+// OpenDatabase mở kết nối riêng tới input.Database của hồ sơ server mạng; database đã mở thì không làm gì.
 func (m *Module) OpenDatabase(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
 	return m.connMng.openDatabase(ctx, input.ProfileId, input.Database)
 }
@@ -235,6 +274,37 @@ func (m *Module) GetTableInfo(
 	return m.connMng.tableInfo(ctx, input)
 }
 
+// GetSchemaMetadata đọc schema, bảng, cột và khóa ngoại của database đã mở (Redis: danh sách lệnh).
+func (m *Module) GetSchemaMetadata(
+	ctx context.Context,
+	input models.SchemaMetadataInput,
+) models.Output[models.SchemaMetadataOutput] {
+	return m.connMng.schemaMetadata(ctx, input)
+}
+
+// CreateForeignKey tạo khóa ngoại trên database đã mở; input.DryRun chỉ trả câu lệnh, không chạy.
+func (m *Module) CreateForeignKey(
+	ctx context.Context,
+	input models.CreateForeignKeyInput,
+) models.Output[models.CreateForeignKeyOutput] {
+	return m.connMng.createForeignKey(ctx, input)
+}
+
+// OpenErd mở cửa sổ ERD (hoặc đưa cửa sổ đang mở lên trước) và đưa yêu cầu vào hàng chờ của cửa sổ đó.
+func (m *Module) OpenErd(input models.OpenErdInput) models.Output[bool] {
+	return m.erdMng.open(input)
+}
+
+// TakeErdRequests lấy và xóa các yêu cầu mở ERD đang chờ, theo thứ tự đã gửi.
+func (m *Module) TakeErdRequests() models.Output[[]models.ErdRequest] {
+	return m.erdMng.take()
+}
+
+// CloseErd đóng cửa sổ ERD nếu đang mở.
+func (m *Module) CloseErd() {
+	m.erdMng.close()
+}
+
 // ExecuteSql chạy lần lượt các câu lệnh trong input.Sql trên kết nối của tab và dừng ở câu đầu tiên thất bại.
 // Lỗi SQL được ghi vào kết quả câu lệnh, không gửi dưới dạng thông báo.
 func (m *Module) ExecuteSql(
@@ -250,6 +320,15 @@ func (m *Module) OpenTableRows(
 	input models.OpenTableRowsInput,
 ) models.Output[models.StatementResult] {
 	return m.queryMng.openTableRows(ctx, input)
+}
+
+// CommitTableChanges ghi các thay đổi đang chờ của bảng trên kết nối của tab trong một giao dịch.
+// Lỗi ở một thay đổi trả message DBE024-DBE026 kèm Body (số đã ghi) để frontend biết trạng thái.
+func (m *Module) CommitTableChanges(
+	ctx context.Context,
+	input models.CommitTableChangesInput,
+) models.Output[models.CommitTableChangesOutput] {
+	return m.queryMng.commitChanges(ctx, input)
 }
 
 // FetchRows tải trang tiếp theo từ cursor của tab hoặc, nếu input.All được bật, tải toàn bộ hàng còn lại

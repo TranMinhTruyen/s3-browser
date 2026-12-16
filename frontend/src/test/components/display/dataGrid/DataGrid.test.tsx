@@ -286,7 +286,7 @@ describe('DataGrid', () => {
       renderGrid({ rows: [['1', 'a'.repeat(45), 'x']] });
       fireEvent.doubleClick(resizer(1));
       // 450 / 1.125 + 17 = 417 ở cỡ trung bình, nhân 1.125 trên màn hình
-      expect(headerOf('name')).toHaveStyle({ width: '469.125px' });
+      expect(headerOf('name')).toHaveStyle({ width: '469px' });
     });
 
     it('cancels a pending drag frame on double click', () => {

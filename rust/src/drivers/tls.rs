@@ -43,12 +43,16 @@ fn open_failed(message: impl Into<String>) -> DbError {
 
 /// Cài `ring` làm `CryptoProvider` mặc định của cả process, để mọi crate gọi
 /// `ClientConfig::builder()` cũng dùng `ring` (không kéo `aws-lc-rs`). Đã có provider thì bỏ qua.
+// rustls 0.23.48 deprecate `ring::default_provider` (thiếu thuật toán hậu lượng tử); dự án chủ ý giữ `ring` để không kéo `aws-lc-rs` (build C), rustls nội bộ cũng gọi hàm này dưới `allow(deprecated)`.
+#[allow(deprecated)]
 pub fn install_provider() {
     // `install_default` trả `Err` nếu đã cài: không phải lỗi nên bỏ qua.
     let _ = ring::default_provider().install_default();
 }
 
 /// Provider dùng cho mọi `ClientConfig` của ta, tạo một lần.
+// Giữ `ring` có chủ ý, lý do như `install_provider`.
+#[allow(deprecated)]
 fn provider() -> Arc<CryptoProvider> {
     static PROVIDER: OnceLock<Arc<CryptoProvider>> = OnceLock::new();
     PROVIDER

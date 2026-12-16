@@ -229,6 +229,38 @@ describe('DbTreeRow database node', () => {
   });
 });
 
+describe('DbTreeRow Redis leaf database', () => {
+  const redisDb = () =>
+    flat({ kind: 'database', database: '3', schema: '', name: '3', state: 'ready', leaf: true, label: 'db3' });
+
+  it('shows the label dbN instead of the raw name', () => {
+    renderRow(redisDb());
+    expect(screen.getByText('db3')).toBeInTheDocument();
+    expect(screen.queryByText('3')).not.toBeInTheDocument();
+  });
+
+  it('has no chevron, and is not marked for the open/close database menu', () => {
+    const { container } = renderRow(redisDb());
+    expect(container.querySelector('svg.lucide-chevron-right')).not.toBeInTheDocument();
+    expect(rowOf('db3')).not.toHaveAttribute('data-profile-key');
+    expect(rowOf('db3')).not.toHaveAttribute('data-database');
+  });
+
+  it('selects on click but neither opens nor toggles on double click', () => {
+    renderRow(redisDb());
+    fireEvent.click(rowOf('db3'));
+    fireEvent.doubleClick(rowOf('db3'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onOpenDatabase).not.toHaveBeenCalled();
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('shows the name when a node has no label', () => {
+    renderRow(dbNode('closed'));
+    expect(screen.getByText('sales')).toBeInTheDocument();
+  });
+});
+
 describe('DbTreeStatusRow', () => {
   it.each([
     ['loading', 'Loading objects…', true],

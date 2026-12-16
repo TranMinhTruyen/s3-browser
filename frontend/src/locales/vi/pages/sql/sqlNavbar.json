@@ -7,7 +7,8 @@
     "export": "Xuất",
     "delete": "Xóa",
     "openDatabase": "Mở cơ sở dữ liệu",
-    "closeDatabase": "Đóng cơ sở dữ liệu"
+    "closeDatabase": "Đóng cơ sở dữ liệu",
+    "viewErd": "Xem ERD"
   },
   "tooltip": {
     "connect": "Kết nối",
@@ -20,6 +21,7 @@
   },
   "tree": {
     "tables": "Bảng",
+    "collections": "Collection",
     "views": "View",
     "indexes": "Chỉ mục",
     "triggers": "Trigger",
@@ -31,7 +33,12 @@
   },
   "dbType": {
     "postgresql": "PostgreSQL",
-    "sqlite": "SQLite"
+    "mysql": "MySQL",
+    "mariadb": "MariaDB",
+    "sqlserver": "SQL Server",
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "Tính năng này cần backend cơ sở dữ liệu, hiện chưa có.",

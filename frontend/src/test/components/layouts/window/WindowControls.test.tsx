@@ -63,10 +63,13 @@ describe('WindowControls', () => {
     rt.isMaximised.mockResolvedValue(true);
     await act(async () => handlers.max());
     expect(await screen.findByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    // design.css dựa vào thuộc tính này để bỏ phần bù viền cửa sổ.
+    expect(document.querySelector('[data-maximised]')).toBeInTheDocument();
 
     rt.isMaximised.mockResolvedValue(false);
     await act(async () => handlers.unmax());
     expect(await screen.findByRole('button', { name: 'Maximise' })).toBeInTheDocument();
+    expect(document.querySelector('[data-maximised]')).not.toBeInTheDocument();
   });
 
   it('subscribes to the three window events and unsubscribes all of them on unmount', async () => {

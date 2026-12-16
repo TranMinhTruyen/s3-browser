@@ -23,7 +23,9 @@ S3Browser 是一款使用 **Wails v3**（Go 后端，React + TypeScript 前端�
 - 通过对话框或拖放上传文件和文件夹，有上限限制和实时进度窗口。
 - 下载一个或多个对象，支持并行分段下载、进度窗口、取消和持久保存的下载历史。
 - 删除对象和文件夹（需确认）。
-- **SQL 模式**（标题栏中的 S3 / SQL 切换）：打开 SQLite 数据库文件，在对象树中浏览表、视图、索引和触发器，在多个标签页中执行 SQL（编辑器支持查找和替换，可取消正在执行的查询），分页查看大型结果，并查看表的结构和数据。数据库引擎是原生 Rust 库，速度快。其他数据库（PostgreSQL、MySQL、MariaDB、SQL Server、MongoDB、Redis）正在开发中。
+- **SQL 模式**（标题栏中的 S3 / SQL 切换）：可连接 SQLite、PostgreSQL、MySQL、MariaDB、SQL Server、MongoDB 和 Redis，并保存多个连接配置。对于网络数据库，SSL 模式可选 禁用、允许、优先、必需、验证 CA 或完全验证。在对象树中浏览数据库、表、视图、索引和触发器（MongoDB 为集合），并查看表的结构和数据。
+- 在多个标签页中执行查询（可取消正在执行的查询，分页查看大型结果）。编辑器支持 SQL 格式化、查找和替换，会根据所连接的数据库提示表、列和关键字，并支持 mongosh 风格的 MongoDB 命令和 Redis 命令。可打开和保存查询文件（`.sql`、`.js`、`.mongodb`、`.redis`、`.txt`），也可拖放到窗口中打开。
+- 在网格中编辑表数据，对 SQL 数据库和 MongoDB 可用提交（或回滚）应用更改；只读选项可保证 SQLite 文件不被改动。通过查看 ERD 在单独窗口中打开结构图（仅限 SQL 数据库，MongoDB 和 Redis 不支持），并可用新建外键直接在图中创建外键（SQLite 不支持）。
 - 设置对话框：主题（浅色 / 深色 / 跟随系统）、字体、界面大小（小 / 中 / 大）、语言和随 Windows 启动；保存在 `settings.json` 中，并在界面出现前加载。
 - 界面支持英语、越南语、日语、简体中文、繁体中文、俄语和德语。
 - 通过 GitHub Releases 自动更新（Windows 安装版），可选择接收测试版。
@@ -36,6 +38,10 @@ S3Browser 是一款使用 **Wails v3**（Go 后端，React + TypeScript 前端�
 | 创建带权限的存储桶 | 存储桶详情 |
 | --- | --- |
 | ![创建存储桶](docs/user-guide/zh-CN/images/31-bucket-create.png) | ![存储桶详情](docs/user-guide/zh-CN/images/30-bucket-detail.png) |
+
+| SQL 工作区 | ER 图 |
+| --- | --- |
+| ![SQL 工作区](docs/user-guide/zh-CN/images/sql-workspace.png) | ![ER 图](docs/user-guide/zh-CN/images/sql-erd.png) |
 
 ## 系统要求
 

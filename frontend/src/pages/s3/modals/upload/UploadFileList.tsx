@@ -45,7 +45,7 @@ const useRowStyle = (top: number): CSSProperties => {
       top: 0,
       left: 0,
       width: '100%',
-      height: ROW_HEIGHT * scale,
+      height: Math.round(ROW_HEIGHT * scale),
       transform: `translateY(${top}px)`,
     }),
     [top, scale]
@@ -175,7 +175,7 @@ export const VirtualRowList = memo(function VirtualRowList(props: VirtualRowList
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT * scale,
+    estimateSize: () => Math.round(ROW_HEIGHT * scale),
     getItemKey: idx => {
       const row = rows[idx];
       return row.kind === 'group' ? `g:${row.index}` : `f:${row.file.path}`;
@@ -196,4 +196,4 @@ export const VirtualRowList = memo(function VirtualRowList(props: VirtualRowList
 });
 
 /** Chiều cao theo px của `count` hàng ở cỡ trung bình, dùng cho danh sách co theo nội dung. */
-export const rowsHeight = (count: number) => count * ROW_HEIGHT;
+export const rowsHeight = (count: number, scale: number) => count * Math.round(ROW_HEIGHT * scale);

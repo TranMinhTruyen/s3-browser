@@ -1,17 +1,20 @@
 import {
   CloseDatabase,
+  GetSchemaMetadata,
   GetSchemaTree,
   ListDatabases,
   OpenDatabase,
 } from '@wails/S3Browser/internal/handlers/dbhandler';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
+import { useSqlHintStore } from '@/pages/sql/stores/sqlHintStore';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
+  GetSchemaMetadata: vi.fn(),
   GetSchemaTree: vi.fn(),
   ListDatabases: vi.fn(),
   OpenDatabase: vi.fn(),
@@ -71,7 +74,13 @@ describe('openProfile', () => {
     const pending = tree().openProfile('s1');
 
     expect(tree().opened.s1).toBe(true);
-    expect(tree().trees.s1).toEqual({ status: 'loading', nodes: [], tableNames: [], databases: [], dbs: {} });
+    expect(tree().trees.s1).toEqual({
+      status: 'loading',
+      provider: 'sqlite',
+      nodes: [],
+      databases: [],
+      dbs: {},
+    });
 
     call.resolve({ schemas: [mainSchema] });
     await pending;
@@ -82,7 +91,7 @@ describe('openProfile', () => {
     });
     expect(tree().trees.s1?.status).toBe('ready');
     expect(tree().trees.s1?.nodes[0].value).toBe(TOP);
-    expect(tree().trees.s1?.tableNames).toEqual(['users', 'v1']);
+    expect(tree().trees.s1).not.toHaveProperty('tableNames');
     expect(tree().expanded[TOP]).toBe(true);
   });
 
@@ -95,14 +104,36 @@ describe('openProfile', () => {
     expect(tree().opened.s1).toBe(true);
   });
 
-  it('keeps a failed load as an error with no nodes, and retries it on the next open', async () => {
+  it('keeps a failed load as an error with no nodes, and does not reload it without retryOnError', async () => {
     callIPCMock.mockResolvedValueOnce(null);
     await tree().openProfile('s1');
-    expect(tree().trees.s1).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
+    expect(tree().trees.s1).toEqual({
+      status: 'error',
+      provider: 'sqlite',
+      nodes: [],
+      databases: [],
+      dbs: {},
+    });
 
     await tree().openProfile('s1');
+    expect(callIPCMock).toHaveBeenCalledTimes(1);
+    expect(tree().trees.s1?.status).toBe('error');
+    expect(tree().opened.s1).toBe(true);
+  });
+
+  it('reloads a failed tree when retryOnError is true', async () => {
+    callIPCMock.mockResolvedValueOnce(null);
+    await tree().openProfile('s1');
+
+    await tree().openProfile('s1', true);
     expect(callIPCMock).toHaveBeenCalledTimes(2);
     expect(tree().trees.s1?.status).toBe('ready');
+  });
+
+  it('does not reload a ready tree even with retryOnError', async () => {
+    await tree().openProfile('s1');
+    await tree().openProfile('s1', true);
+    expect(callIPCMock).toHaveBeenCalledTimes(1);
   });
 
   it('ignores the result when the profile was dropped while loading', async () => {
@@ -136,7 +167,8 @@ describe('refreshProfile', () => {
     call.resolve({ schemas: [{ ...mainSchema, tables: ['orders'] }] });
     await pending;
 
-    expect(tree().trees.s1?.tableNames).toEqual(['orders', 'v1']);
+    expect(tree().trees.s1).not.toHaveProperty('tableNames');
+    expect(JSON.stringify(tree().trees.s1?.nodes)).toContain('orders');
   });
 
   it('keeps what the user collapsed and selected', async () => {
@@ -162,7 +194,7 @@ describe('refreshProfile', () => {
     first.resolve({ schemas: [{ ...mainSchema, tables: ['old'] }] });
     await opening;
 
-    expect(tree().trees.s1?.tableNames).toEqual(['new', 'v1']);
+    expect(JSON.stringify(tree().trees.s1?.nodes)).toContain('new');
   });
 
   it('shows an error when the reload fails', async () => {
@@ -181,6 +213,25 @@ describe('toggles and selection', () => {
 
     tree().toggleProfile('s1');
     expect(tree().opened.s1).toBeUndefined();
+    expect(tree().trees.s1?.status).toBe('ready');
+  });
+
+  it('toggleProfile reloads a failed tree when the user opens it again', async () => {
+    callIPCMock.mockResolvedValueOnce(null);
+    await tree().openProfile('s1');
+    tree().closeProfile('s1');
+    expect(tree().trees.s1?.status).toBe('error');
+
+    tree().toggleProfile('s1');
+    await vi.waitFor(() => expect(tree().trees.s1?.status).toBe('ready'));
+    expect(callIPCMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshProfile reloads a failed tree', async () => {
+    callIPCMock.mockResolvedValueOnce(null);
+    await tree().openProfile('s1');
+    await tree().refreshProfile('s1');
+    expect(callIPCMock).toHaveBeenCalledTimes(2);
     expect(tree().trees.s1?.status).toBe('ready');
   });
 
@@ -309,7 +360,8 @@ describe('PostgreSQL tree', () => {
     expect(nodeState('app')).toBe('ready');
     expect(nodeState('sales')).toBe('closed');
     expect(tree().trees.pg?.nodes[1].children).toBeUndefined();
-    expect(tree().trees.pg?.dbs.app?.tableNames).toEqual(['orders']);
+    expect(tree().trees.pg?.dbs.app).not.toHaveProperty('tableNames');
+    expect(tree().trees.pg?.dbs.app?.schemas[0].tables).toEqual(['orders']);
     expect(tree().expanded[PG_APP]).toBe(true);
     expect(callsOf(OpenDatabase)).toHaveLength(1);
   });
@@ -330,14 +382,24 @@ describe('PostgreSQL tree', () => {
     expect(tree().trees.pg?.databases).toEqual(['postgres']);
   });
 
-  it('shows an error without nodes when ListDatabases fails, and retries on the next open', async () => {
+  it('shows an error without nodes when ListDatabases fails, and retries only with retryOnError', async () => {
     route({ list: () => null });
     await tree().openProfile('pg');
-    expect(tree().trees.pg).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
+    expect(tree().trees.pg).toEqual({
+      status: 'error',
+      provider: 'postgres',
+      nodes: [],
+      databases: [],
+      dbs: {},
+    });
     expect(callsOf(OpenDatabase)).toHaveLength(0);
 
+    await tree().openProfile('pg');
+    expect(tree().trees.pg?.status).toBe('error');
+
     route();
-    await openPg();
+    await tree().openProfile('pg', true);
+    await vi.waitFor(() => expect(tree().trees.pg?.dbs.app?.status).toBe('ready'));
     expect(tree().trees.pg?.status).toBe('ready');
   });
 
@@ -391,6 +453,120 @@ describe('PostgreSQL tree', () => {
       expect(await tree().openDatabase('pg', 'sales')).toBe(false);
       expect(await first).toBe(true);
       expect(await tree().openDatabase('pg', 'sales')).toBe(true);
+      expect(callsOf(OpenDatabase, 'sales')).toHaveLength(1);
+    });
+
+    describe('database created after the tree was loaded (B10)', () => {
+      const names = () => tree().trees.pg?.nodes.map(n => n.label);
+
+      it('adds the new database to the tree in sorted order, ready and expanded', async () => {
+        route();
+        await openPg();
+        expect(names()).toEqual(['app', 'sales']);
+
+        expect(await tree().openDatabase('pg', 'moi')).toBe(true);
+
+        expect(tree().trees.pg?.databases).toEqual(['app', 'moi', 'sales']);
+        expect(names()).toEqual(['app', 'moi', 'sales']);
+        expect(nodeState('moi')).toBe('ready');
+        expect(tree().expanded[`pg${SEP}moi`]).toBe(true);
+      });
+
+      it('does not add it twice when it is already listed', async () => {
+        route();
+        await openPg();
+
+        await tree().openDatabase('pg', 'sales');
+
+        expect(tree().trees.pg?.databases).toEqual(['app', 'sales']);
+      });
+
+      it('adds no node when opening fails', async () => {
+        route({ open: database => (database === 'moi' ? null : true) });
+        await openPg();
+
+        expect(await tree().openDatabase('pg', 'moi')).toBe(false);
+
+        expect(tree().trees.pg?.databases).toEqual(['app', 'sales']);
+        expect(names()).toEqual(['app', 'sales']);
+      });
+
+      it('adds no node when its schemas cannot be read', async () => {
+        route({ schema: database => (database === 'moi' ? null : { schemas: [schemaOf('orders')] }) });
+        await openPg();
+
+        expect(await tree().openDatabase('pg', 'moi')).toBe(false);
+
+        expect(tree().trees.pg?.databases).toEqual(['app', 'sales']);
+      });
+
+      it('while the tree is still loading the first time: no node is added then, and the login database still opens', async () => {
+        let release!: (value: unknown) => void;
+        route({ list: () => new Promise(resolve => (release = resolve)) });
+        const loading = tree().openProfile('pg');
+        await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+        expect(tree().trees.pg?.status).toBe('loading');
+
+        await tree().openDatabase('pg', 'moi');
+        expect(tree().trees.pg?.databases).toEqual([]);
+        release({ databases: ['sales', 'app', 'moi'] });
+        await loading;
+        await vi.waitFor(() => expect(tree().trees.pg?.dbs.app?.status).toBe('ready'));
+
+        expect(callsOf(OpenDatabase, 'app')).toHaveLength(1);
+        expect(tree().trees.pg?.databases).toEqual(['app', 'moi', 'sales']);
+      });
+    });
+
+    describe('closeOnError (B11)', () => {
+      const failSchemas = () => route({ schema: database => (database === 'sales' ? null : { schemas: [] }) });
+
+      it('false: a schema read failure drops the entry but does not close the database in the backend', async () => {
+        failSchemas();
+        await openPg();
+
+        expect(await tree().openDatabase('pg', 'sales', false)).toBe(false);
+
+        expect(callsOf(CloseDatabase)).toHaveLength(0);
+        expect(nodeState('sales')).toBe('closed');
+        expect(tree().trees.pg?.dbs.sales).toBeUndefined();
+      });
+
+      it('default and true: still closes the database in the backend, silently', async () => {
+        failSchemas();
+        await openPg();
+
+        await tree().openDatabase('pg', 'sales');
+        await tree().openDatabase('pg', 'sales', true);
+
+        expect(callsOf(CloseDatabase, 'sales')).toHaveLength(2);
+        expect(callIPCMock).toHaveBeenCalledWith(CloseDatabase, [{ profileId: 'pg', database: 'sales' }], {
+          showMessage: false,
+        });
+      });
+    });
+
+    it('a database the tree already shows (login database) is not opened again by a connection event', async () => {
+      route();
+      await openPg();
+      const before = callsOf(OpenDatabase, 'app').length;
+
+      expect(await tree().openDatabase('pg', 'app')).toBe(true);
+
+      expect(before).toBe(1);
+      expect(callsOf(OpenDatabase, 'app')).toHaveLength(1);
+    });
+
+    it('a database that is still opening is not opened again either', async () => {
+      const { held, handler } = hold(true);
+      route({ open: handler });
+      await openPg();
+      const pending = tree().openDatabase('pg', 'sales');
+
+      expect(await tree().openDatabase('pg', 'sales')).toBe(false);
+      held.release(true);
+      await pending;
+
       expect(callsOf(OpenDatabase, 'sales')).toHaveLength(1);
     });
 
@@ -623,8 +799,8 @@ describe('PostgreSQL tree', () => {
       expect(tree().trees.pg?.status).toBe('ready');
       expect(tree().trees.pg?.databases).toEqual(['app', 'hr', 'sales']);
       expect(nodeState('hr')).toBe('closed');
-      expect(tree().trees.pg?.dbs.app?.tableNames).toEqual(['fresh']);
-      expect(tree().trees.pg?.dbs.sales?.tableNames).toEqual(['fresh']);
+      expect(tree().trees.pg?.dbs.app?.schemas[0].tables).toEqual(['fresh']);
+      expect(tree().trees.pg?.dbs.sales?.schemas[0].tables).toEqual(['fresh']);
       expect(callsOf(OpenDatabase)).toHaveLength(0);
       expect(callsOf(GetSchemaTree)).toHaveLength(2);
     });
@@ -693,5 +869,347 @@ describe('PostgreSQL tree', () => {
 
       expect(held.signal?.aborted).toBe(false);
     });
+  });
+});
+
+describe('MySQL, MariaDB and SQL Server trees', () => {
+  const schemaOf = (name: string) => ({ name, tables: ['orders'], views: [], indexes: [], triggers: [] });
+  const kindsOf = (children: { nodeProps?: unknown }[] | undefined) =>
+    (children ?? []).map(c => (c.nodeProps as { kind: string }).kind);
+
+  const connect = async (provider: 'mysql' | 'mariadb' | 'sqlserver', database: string, schema: string) => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('db', { provider, isConnected: true, config: { host: 'h', port: 1, database, username: 'u' } })
+      ),
+    });
+    callIPCMock.mockImplementation(((binding: unknown) =>
+      Promise.resolve(
+        binding === ListDatabases
+          ? { databases: ['other', 'sales'] }
+          : binding === GetSchemaTree
+            ? { schemas: [schemaOf(schema)] }
+            : true
+      )) as never);
+    await tree().openProfile('db');
+    await vi.waitFor(() => expect(tree().trees.db?.status).toBe('ready'));
+    await vi.waitFor(() => expect(Object.values(tree().trees.db?.dbs ?? {})[0]?.status).toBe('ready'));
+  };
+
+  it.each(['mysql', 'mariadb'] as const)(
+    'keeps the provider on the tree and puts the groups under the database for %s',
+    async provider => {
+      await connect(provider, 'sales', 'sales');
+
+      expect(tree().trees.db?.provider).toBe(provider);
+      const database = tree().trees.db?.nodes.find(n => n.label === 'sales');
+      expect(kindsOf(database?.children)).toEqual(['group', 'group', 'group', 'group']);
+      expect(tree().trees.db?.nodes.find(n => n.label === 'other')?.children).toBeUndefined();
+    }
+  );
+
+  it('opens information_schema when a MySQL profile has no database', async () => {
+    await connect('mysql', '', 'information_schema');
+
+    expect(tree().trees.db?.databases).toEqual(['information_schema', 'other', 'sales']);
+    expect(tree().trees.db?.dbs.information_schema?.status).toBe('ready');
+    expect(callIPCMock).toHaveBeenCalledWith(OpenDatabase, [{ profileId: 'db', database: 'information_schema' }], {
+      signal: expect.any(AbortSignal),
+      scope: `dbTree/load/db${SEP}information_schema`,
+    });
+  });
+
+  it('keeps database -> schema -> groups for SQL Server and opens master when empty', async () => {
+    await connect('sqlserver', '', 'dbo');
+
+    expect(tree().trees.db?.provider).toBe('sqlserver');
+    expect(tree().trees.db?.dbs.master?.status).toBe('ready');
+    const database = tree().trees.db?.nodes.find(n => n.label === 'master');
+    expect(kindsOf(database?.children)).toEqual(['schema']);
+    expect(kindsOf(database?.children?.[0].children)).toEqual(['group', 'group', 'group', 'group']);
+  });
+
+  it('keeps the provider across a refresh', async () => {
+    await connect('mysql', 'sales', 'sales');
+    await tree().refreshProfile('db');
+    await vi.waitFor(() => expect(tree().trees.db?.status).toBe('ready'));
+    await vi.waitFor(() => expect(tree().trees.db?.dbs.sales?.status).toBe('ready'));
+
+    expect(tree().trees.db?.provider).toBe('mysql');
+    expect(kindsOf(tree().trees.db?.nodes.find(n => n.label === 'sales')?.children)).toEqual([
+      'group',
+      'group',
+      'group',
+      'group',
+    ]);
+  });
+});
+
+describe('MongoDB tree', () => {
+  const connect = async () => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('mg', {
+          provider: 'mongodb',
+          isConnected: true,
+          config: { host: 'h', port: 27017, database: 'app', username: '' },
+        })
+      ),
+    });
+    callIPCMock.mockImplementation(((binding: unknown) =>
+      Promise.resolve(
+        binding === ListDatabases
+          ? { databases: ['other'] }
+          : binding === GetSchemaTree
+            ? { schemas: [{ name: 'app', tables: ['users'], views: ['v1'] }] }
+            : true
+      )) as never);
+    await tree().openProfile('mg');
+    await vi.waitFor(() => expect(tree().trees.mg?.dbs.app?.status).toBe('ready'));
+  };
+
+  it('lists every database, opens the login one and shows Collections and Views under it', async () => {
+    await connect();
+
+    expect(tree().trees.mg?.provider).toBe('mongodb');
+    expect(tree().trees.mg?.databases).toEqual(['app', 'other']);
+    const database = tree().trees.mg?.nodes.find(n => n.label === 'app');
+    expect(database?.children?.map(g => (g.nodeProps as { group: string }).group)).toEqual(['collections', 'views']);
+    expect(database?.children?.[0].children?.map(c => c.label)).toEqual(['users']);
+    expect(tree().trees.mg?.nodes.find(n => n.label === 'other')?.children).toBeUndefined();
+  });
+});
+
+describe('Redis tree', () => {
+  const connect = async (database = '0') => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('rd', {
+          provider: 'redis',
+          isConnected: true,
+          config: { host: 'h', port: 6379, database, username: '' },
+        })
+      ),
+    });
+    callIPCMock.mockImplementation(((binding: unknown) =>
+      Promise.resolve(binding === ListDatabases ? { databases: ['0', '1', '3'] } : true)) as never);
+    await tree().openProfile('rd');
+    await vi.waitFor(() => expect(tree().trees.rd?.status).toBe('ready'));
+  };
+
+  it('shows the listed dbs as leaf nodes labeled dbN and does not open the login database', async () => {
+    await connect('3');
+
+    expect(tree().trees.rd?.databases).toEqual(['0', '1', '3']);
+    expect(tree().trees.rd?.dbs).toEqual({});
+    expect(tree().trees.rd?.nodes.map(n => n.label)).toEqual(['db0', 'db1', 'db3']);
+    expect(tree().trees.rd?.nodes.every(n => n.children === undefined)).toBe(true);
+    expect(callIPCMock.mock.calls.map(c => c[0])).toEqual([ListDatabases]);
+  });
+
+  it('keeps the dbs across a refresh without opening any of them', async () => {
+    await connect();
+    await tree().refreshProfile('rd');
+    await vi.waitFor(() => expect(callIPCMock.mock.calls.filter(c => c[0] === ListDatabases)).toHaveLength(2));
+
+    expect(tree().trees.rd?.status).toBe('ready');
+    expect(tree().trees.rd?.nodes.map(n => n.label)).toEqual(['db0', 'db1', 'db3']);
+    expect(callIPCMock.mock.calls.some(c => c[0] === OpenDatabase)).toBe(false);
+  });
+
+  it('shows an error without nodes when the listing fails', async () => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('rd', { provider: 'redis', isConnected: true, config: { host: 'h', port: 6379, database: '0' } })
+      ),
+    });
+    callIPCMock.mockResolvedValue(null as never);
+    await tree().openProfile('rd');
+    await vi.waitFor(() => expect(tree().trees.rd?.status).toBe('error'));
+
+    expect(tree().trees.rd?.databases).toEqual([]);
+    expect(tree().trees.rd?.nodes).toEqual([]);
+  });
+
+  it('writes nothing when the tree was removed before the listing came back', async () => {
+    useDbProfileStore.setState({
+      dbProfiles: toProfileMap(
+        pgProfile('rd', { provider: 'redis', isConnected: true, config: { host: 'h', port: 6379, database: '0' } })
+      ),
+    });
+    const call = deferred();
+    const pending = tree().openProfile('rd');
+    useDbTreeStore.setState({ trees: {} });
+    call.resolve({ databases: ['0'] });
+    await pending;
+
+    expect(tree().trees.rd).toBeUndefined();
+  });
+
+  it('openDatabase returns true at once without calling the backend', async () => {
+    await connect();
+    callIPCMock.mockClear();
+
+    expect(await tree().openDatabase('rd', '3')).toBe(true);
+    expect(callIPCMock).not.toHaveBeenCalled();
+    expect(tree().trees.rd?.dbs).toEqual({});
+  });
+});
+
+describe('editor hints (R7)', () => {
+  const realInvalidate = useSqlHintStore.getState().invalidateHints;
+  const entry = { status: 'ready' as const, meta: null };
+  const seed = () =>
+    useSqlHintStore.setState({
+      hints: { 's1|': entry, 'pg|app': entry, 'pg|sales': entry, 'other|': entry },
+    });
+  const keys = () => Object.keys(useSqlHintStore.getState().hints).sort();
+  /** Ghi lại trạng thái cây tại thời điểm xoá hint: hint chỉ được xoá sau khi cây đã đổi. */
+  const spyInvalidate = (observe: () => unknown) => {
+    const calls: { args: unknown[]; seen: unknown }[] = [];
+    useSqlHintStore.setState({
+      invalidateHints: ((...args: unknown[]) => {
+        calls.push({ args, seen: observe() });
+        (realInvalidate as (...a: unknown[]) => void)(...args);
+      }) as never,
+    });
+    return calls;
+  };
+  const routePg = () =>
+    callIPCMock.mockImplementation((async (binding: unknown) => {
+      if (binding === ListDatabases) return { databases: ['app', 'sales'] };
+      if (binding === GetSchemaTree) return { schemas: [mainSchema] };
+      return true;
+    }) as never);
+  const openPg = async () => {
+    routePg();
+    await tree().openProfile('pg');
+    await vi.waitFor(() => expect(tree().trees.pg?.dbs.app?.status).toBe('ready'));
+    await tree().openDatabase('pg', 'sales');
+  };
+
+  afterEach(() => useSqlHintStore.setState({ invalidateHints: realInvalidate }));
+
+  it('refreshProfile clears the hints of the profile after the tree went back to loading, before reloading', async () => {
+    await tree().openProfile('s1');
+    seed();
+    const calls = spyInvalidate(() => tree().trees.s1?.status);
+
+    await tree().refreshProfile('s1');
+
+    expect(calls).toEqual([{ args: ['s1'], seen: 'loading' }]);
+    expect(keys()).toEqual(['other|', 'pg|app', 'pg|sales']);
+    expect(tree().trees.s1?.status).toBe('ready');
+  });
+
+  it('refreshProfile of an unknown or disconnected profile keeps the hints', async () => {
+    seed();
+    await tree().refreshProfile('nope');
+    await tree().refreshProfile('off');
+    expect(keys()).toEqual(['other|', 'pg|app', 'pg|sales', 's1|']);
+  });
+
+  it('closeDatabase clears only the hints of that database, after the node was emptied', async () => {
+    await openPg();
+    seed();
+    const calls = spyInvalidate(() => tree().trees.pg?.dbs.sales);
+
+    expect(await tree().closeDatabase('pg', 'sales')).toBe(true);
+
+    expect(calls).toEqual([{ args: ['pg', 'sales'], seen: undefined }]);
+    expect(keys()).toEqual(['other|', 'pg|app', 's1|']);
+  });
+
+  it('closeDatabase keeps the hints when CloseDatabase fails', async () => {
+    await openPg();
+    seed();
+    callIPCMock.mockResolvedValue(null as never);
+
+    expect(await tree().closeDatabase('pg', 'sales')).toBe(false);
+
+    expect(keys()).toEqual(['other|', 'pg|app', 'pg|sales', 's1|']);
+  });
+
+  it('dropProfile clears every hint of the profile, after its tree was removed', async () => {
+    await openPg();
+    seed();
+    const calls = spyInvalidate(() => tree().trees.pg);
+
+    tree().dropProfile('pg');
+
+    expect(calls).toEqual([{ args: ['pg'], seen: undefined }]);
+    expect(keys()).toEqual(['other|', 's1|']);
+  });
+
+  describe('schema reload failure (B2, RG-F11-03)', () => {
+    const databaseOf = (args: unknown) => (args as { database?: string }[])[0]?.database;
+    /** `sales` mở được nhưng GetSchemaTree của `sales` trả null; `onSalesSchema` chạy ngay lúc đó. */
+    const routeSalesFails = (onSalesSchema?: () => void) =>
+      callIPCMock.mockImplementation((async (binding: unknown, args: unknown) => {
+        if (binding === ListDatabases) return { databases: ['app', 'sales'] };
+        if (binding === GetSchemaTree) {
+          if (databaseOf(args) !== 'sales') return { schemas: [mainSchema] };
+          onSalesSchema?.();
+          return null;
+        }
+        return true;
+      }) as never);
+
+    it('openDatabase: closes silently, drops dbs.sales, returns false and leaves dbs.app alone (RG-F11-03)', async () => {
+      routeSalesFails();
+      await tree().openProfile('pg');
+      await vi.waitFor(() => expect(tree().trees.pg?.dbs.app?.status).toBe('ready'));
+      const app = tree().trees.pg?.dbs.app;
+
+      expect(await tree().openDatabase('pg', 'sales')).toBe(false);
+
+      expect(callIPCMock).toHaveBeenCalledWith(CloseDatabase, [{ profileId: 'pg', database: 'sales' }], {
+        showMessage: false,
+      });
+      expect(tree().trees.pg?.dbs.sales).toBeUndefined();
+      expect(tree().trees.pg?.dbs.app).toBe(app);
+    });
+
+    it('refreshProfile: drops the stale error hint of the failed database after dbs.sales is gone, keeps app', async () => {
+      await openPg();
+      callIPCMock.mockClear();
+      const calls = spyInvalidate(() => tree().trees.pg?.dbs.sales);
+      // Lúc schema của `sales` đang tải, editor đã nạp hint và bị lỗi.
+      routeSalesFails(() =>
+        useSqlHintStore.setState(state => ({
+          hints: { ...state.hints, 'pg|sales': { status: 'error', meta: null }, 'pg|app': entry },
+        }))
+      );
+
+      await tree().refreshProfile('pg');
+
+      expect(callIPCMock).toHaveBeenCalledWith(CloseDatabase, [{ profileId: 'pg', database: 'sales' }], {
+        showMessage: false,
+      });
+      expect(tree().trees.pg?.dbs.sales).toBeUndefined();
+      expect(useSqlHintStore.getState().hints['pg|sales']).toBeUndefined();
+      expect(useSqlHintStore.getState().hints['pg|app']).toBe(entry);
+      const forSales = calls.find(call => (call.args as unknown[])[1] === 'sales');
+      expect(forSales).toEqual({ args: ['pg', 'sales'], seen: undefined });
+    });
+
+    it('reopening the database afterwards loads its hints again', async () => {
+      await openPg();
+      routeSalesFails(() => useSqlHintStore.setState({ hints: { 'pg|sales': { status: 'error', meta: null } } }));
+      await tree().refreshProfile('pg');
+      callIPCMock.mockClear();
+      routePg();
+
+      expect(await tree().openDatabase('pg', 'sales')).toBe(true);
+      await useSqlHintStore.getState().ensureHints('pg', 'postgres', 'sales');
+
+      expect(callIPCMock.mock.calls.filter(([binding]) => binding === GetSchemaMetadata)).toHaveLength(1);
+    });
+  });
+
+  it('reset clears every hint', async () => {
+    seed();
+    tree().reset();
+    expect(keys()).toEqual([]);
   });
 });

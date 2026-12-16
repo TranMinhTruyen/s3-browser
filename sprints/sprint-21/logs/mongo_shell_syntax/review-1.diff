@@ -1,0 +1,2588 @@
+diff --git a/rust/src/drivers/mongodb/command.rs b/rust/src/drivers/mongodb/command.rs
+index 8828e8c..dc514ab 100644
+--- a/rust/src/drivers/mongodb/command.rs
++++ b/rust/src/drivers/mongodb/command.rs
+@@ -5,18 +5,25 @@
+ //! của crate `mongodb`. Phần này thuần (không chạm mạng) nên test được riêng.
+ //!
+ //! Cú pháp: mỗi lệnh là một document JSON, phần tử đầu tiên là tên lệnh, ví dụ
+-//! `{"find": "users", "filter": {"age": {"$gt": 30}}}`. Nhiều lệnh viết liền nhau (cách nhau bằng
+-//! khoảng trắng, xuống dòng hoặc `;`) thì chạy lần lượt. Giá trị đặc biệt viết theo Extended JSON
+-//! (`{"$oid": "..."}`, `{"$date": "..."}`, `{"$numberLong": "..."}`, `{"$numberDecimal": "..."}`...)
+-//! và được đổi thành đúng kiểu BSON. Khoá `"$db"` (tuỳ chọn, chuỗi) chọn database chạy lệnh thay
+-//! cho database mặc định của connection, ví dụ `{"listDatabases": 1, "$db": "admin"}`; nó bị gỡ
+-//! khỏi lệnh trước khi gửi.
++//! `{"find": "users", "filter": {"age": {"$gt": 30}}}`, hoặc một lời gọi kiểu mongosh như
++//! `db.users.find({age: {$gt: 30}}).limit(10)` (do `shell` dịch sang document lệnh). Nhiều lệnh
++//! viết liền nhau (cách nhau bằng khoảng trắng, xuống dòng hoặc `;`) thì chạy lần lượt. Giá trị
++//! đặc biệt viết theo Extended JSON (`{"$oid": "..."}`, `{"$date": "..."}`,
++//! `{"$numberLong": "..."}`, `{"$numberDecimal": "..."}`...) và được đổi thành đúng kiểu BSON.
++//! Khoá `"$db"` (tuỳ chọn, chuỗi) chọn database chạy lệnh thay cho database mặc định của
++//! connection, ví dụ `{"listDatabases": 1, "$db": "admin"}`; nó bị gỡ khỏi lệnh trước khi gửi.
++//!
++//! Kiểu số ở đường JSON: số nguyên trơn vừa i32 là Int32 (kể cả số âm), vừa i64 là Int64, có `.`
++//! hoặc mũ là Double, từ 2^63 tới 2^64-1 bị từ chối. Đường mongosh theo luật của mongosh (xem
++//! `shell`). Giá trị có thẻ Extended JSON hoặc hàm (`NumberLong`...) giữ đúng kiểu ở cả hai đường.
+ //!
+ //! Khái niệm Rust xuất hiện ở đây:
+ //! - `serde_json::Deserializer` + `into_iter`: đọc *một chuỗi* giá trị JSON nối liền nhau từ cùng
+-//!   một văn bản; `byte_offset` cho biết giá trị vừa đọc kết thúc ở byte nào.
++//!   một văn bản; `byte_offset` cho biết giá trị vừa đọc kết thúc ở byte nào. Giá trị đọc thành
++//!   `serde_json::Value` rồi `Bson::try_from` đổi sang BSON (hiểu Extended JSON).
+ //! - `Document` của `bson` giữ thứ tự khoá như người dùng viết (tên lệnh phải đứng đầu).
+ 
++use super::shell;
+ use mongodb::bson::{Bson, Document, RawDocumentBuf};
+ 
+ /// Loại lệnh, quyết định cách chạy và dựng kết quả (suy ra từ tên lệnh).
+@@ -64,15 +71,16 @@ pub struct Parsed {
+ }
+ 
+ /// Gợi ý gắn vào mọi lỗi cú pháp, vì người quen mongosh hay gõ `db.users.find()`.
+-const HINT: &str = "a command is a JSON document such as {\"find\": \"users\"}";
++const HINT: &str = "a command is a JSON document such as {\"find\": \"users\"} or a shell call such as db.users.find({})";
+ 
+ /// Tách và đọc các lệnh trong `text`. Văn bản rỗng cho `Parsed` rỗng.
+ pub fn parse(text: &str) -> Parsed {
+     let mut commands = Vec::new();
+     let mut pos = 0;
+     loop {
+-        // Bỏ khoảng trắng và `;` giữa các lệnh.
+-        let rest = text[pos..].trim_start_matches(|c: char| c.is_whitespace() || c == ';');
++        // Bỏ khoảng trắng, chú thích và `;` giữa các lệnh.
++        let rest = &text[pos..];
++        let rest = &rest[shell::trivia(rest, true)..];
+         pos = text.len() - rest.len();
+         if rest.is_empty() {
+             return Parsed {
+@@ -80,21 +88,17 @@ pub fn parse(text: &str) -> Parsed {
+                 error: None,
+             };
+         }
+-        // Mỗi vòng đọc đúng một document từ chỗ `pos`.
+-        let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<Document>();
+-        let outcome = match stream.next() {
+-            Some(Ok(doc)) => {
+-                let used = stream.byte_offset();
+-                build(rest[..used].trim(), doc).map(|c| (c, used))
+-            }
+-            Some(Err(e)) => Err(syntax_message(text, pos, &e)),
+-            // Không xảy ra vì `rest` không rỗng và không toàn khoảng trắng.
+-            None => {
+-                return Parsed {
+-                    commands,
+-                    error: None,
+-                };
+-            }
++        // Mỗi vòng đọc đúng một lệnh từ chỗ `pos`; ký tự đầu quyết định đường đọc.
++        let outcome = if rest.starts_with('{') {
++            parse_json(text, pos, rest)
++        } else if shell::is_call(rest) {
++            parse_shell(text, pos, rest)
++        } else {
++            Err(invalid(
++                text,
++                pos,
++                "expected a JSON document or a db.<collection>.<method>(...) call",
++            ))
+         };
+         match outcome {
+             Ok((command, used)) => {
+@@ -114,6 +118,59 @@ pub fn parse(text: &str) -> Parsed {
+     }
+ }
+ 
++/// Đọc một document JSON ở đầu `rest` (`rest` bắt đầu tại byte `pos` của `text`). Trả lệnh và số
++/// byte đã dùng.
++fn parse_json(text: &str, pos: usize, rest: &str) -> Result<(Command, usize), String> {
++    let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<serde_json::Value>();
++    match stream.next() {
++        Some(Ok(value)) => finish(text, pos, rest, value, stream.byte_offset()),
++        Some(Err(e)) => Err(syntax_message(text, pos, &e)),
++        // `rest` bắt đầu bằng `{` nên luôn có giá trị hoặc lỗi.
++        None => Err(invalid(text, pos, "empty command")),
++    }
++}
++
++/// Dịch một lệnh `db.<collection>.<method>(...)` ở đầu `rest`.
++fn parse_shell(text: &str, pos: usize, rest: &str) -> Result<(Command, usize), String> {
++    let (value, used) =
++        shell::parse_one(rest).map_err(|e| invalid(text, pos + e.offset, &e.reason))?;
++    finish(text, pos, rest, value, used)
++}
++
++/// Đổi giá trị đã đọc (`rest[..used]`) thành `Command`.
++fn finish(
++    text: &str,
++    pos: usize,
++    rest: &str,
++    value: serde_json::Value,
++    used: usize,
++) -> Result<(Command, usize), String> {
++    let doc = to_document(value).map_err(|reason| invalid(text, pos, &reason))?;
++    build(rest[..used].trim(), doc).map(|c| (c, used))
++}
++
++/// Đổi giá trị Extended JSON thành document BSON. `Bson::try_from` cho số nguyên vừa i32 kiểu
++/// Int32 (kể cả số âm), vừa i64 kiểu Int64, còn lại Double.
++fn to_document(value: serde_json::Value) -> Result<Document, String> {
++    // `try_from` sẽ đổi số trong 2^63..2^64-1 thành Double; từ chối như trước nay.
++    fn check(v: &serde_json::Value) -> Result<(), String> {
++        match v {
++            serde_json::Value::Number(n) if n.is_u64() && n.as_i64().is_none() => {
++                Err(format!("cannot represent {n} as a 64-bit signed integer"))
++            }
++            serde_json::Value::Array(items) => items.iter().try_for_each(check),
++            serde_json::Value::Object(map) => map.values().try_for_each(check),
++            _ => Ok(()),
++        }
++    }
++    check(&value)?;
++    match Bson::try_from(value) {
++        Ok(Bson::Document(doc)) => Ok(doc),
++        Ok(_) => Err("a command must be a document, not an extended JSON value".to_owned()),
++        Err(e) => Err(e.to_string()),
++    }
++}
++
+ /// Dựng `Command` từ document đã đọc: gỡ `$db`, xác định tên lệnh và loại.
+ fn build(text: &str, mut doc: Document) -> Result<Command, String> {
+     let db = match doc.remove("$db") {
+@@ -138,6 +195,21 @@ fn build(text: &str, mut doc: Document) -> Result<Command, String> {
+     })
+ }
+ 
++/// Dòng và cột (từ 1; cột đếm theo byte) của byte `byte` trong `text`. `byte` phải là ranh giới
++/// ký tự.
++fn line_col(text: &str, byte: usize) -> (usize, usize) {
++    let before = &text[..byte];
++    let line = before.matches('\n').count() + 1;
++    let column = before.len() - before.rfind('\n').map_or(0, |i| i + 1) + 1;
++    (line, column)
++}
++
++/// Thông báo lỗi đọc lệnh tại byte `byte` của `text`.
++fn invalid(text: &str, byte: usize, reason: &str) -> String {
++    let (line, column) = line_col(text, byte);
++    format!("invalid command: {reason} at line {line} column {column} ({HINT})")
++}
++
+ /// Thông báo lỗi cú pháp của `serde_json` với dòng/cột tính trong *toàn văn bản* (`serde_json`
+ /// chỉ biết phần văn bản bắt đầu từ lệnh đang đọc, tại byte `pos`).
+ fn syntax_message(text: &str, pos: usize, e: &serde_json::Error) -> String {
+@@ -147,9 +219,7 @@ fn syntax_message(text: &str, pos: usize, e: &serde_json::Error) -> String {
+     let reason = full
+         .rsplit_once(" at line ")
+         .map_or(full.as_str(), |(r, _)| r);
+-    let before = &text[..pos];
+-    let base_line = before.matches('\n').count() + 1;
+-    let base_col = before.len() - before.rfind('\n').map_or(0, |i| i + 1) + 1;
++    let (base_line, base_col) = line_col(text, pos);
+     let (line, column) = if e.line() <= 1 {
+         (base_line, base_col + e.column().saturating_sub(1))
+     } else {
+diff --git a/rust/src/drivers/mongodb/mod.rs b/rust/src/drivers/mongodb/mod.rs
+index c5e4b99..80e3045 100644
+--- a/rust/src/drivers/mongodb/mod.rs
++++ b/rust/src/drivers/mongodb/mod.rs
+@@ -2,7 +2,7 @@
+ //!
+ //! Vị trí trong luồng: `dispatch::open` gọi `open` ở file này; `dispatch::ask` gửi `Cmd` qua kênh
+ //! tới `drivers::actor::run` của connection, vòng đó gọi `impl Driver` ở `actor` rồi trả kết quả
+-//! ngược qua kênh (xem `drivers::actor` về mô hình actor). Văn bản lệnh do `command` đọc, document kết quả do `ejson` ghi
++//! ngược qua kênh (xem `drivers::actor` về mô hình actor). Văn bản lệnh do `command` đọc (cú pháp mongosh do `shell` dịch), document kết quả do `ejson` ghi
+ //! thành JSON.
+ //!
+ //! `open` dựng `ClientOptions` bằng code (không qua chuỗi URI, nên mật khẩu không bao giờ nằm
+@@ -46,6 +46,8 @@ mod commit;
+ pub mod ejson;
+ /// Danh sách database, cây collection/view, kiểm collection tồn tại.
+ mod schema;
++/// Dịch cú pháp mongosh (`db.users.find(...)`) sang lệnh runCommand.
++mod shell;
+ 
+ use crate::context::NoInterrupt;
+ use crate::drivers::actor::spawn_actor;
+diff --git a/rust/src/drivers/mongodb/shell.rs b/rust/src/drivers/mongodb/shell.rs
+new file mode 100644
+index 0000000..5db731a
+--- /dev/null
++++ b/rust/src/drivers/mongodb/shell.rs
+@@ -0,0 +1,956 @@
++//! Dịch một lệnh kiểu mongosh (`db.users.find({age: {$gt: 30}}).sort({name: 1}).limit(10)`) thành
++//! document lệnh `runCommand` dạng Extended JSON v2 canonical (`serde_json::Value`).
++//!
++//! Vị trí trong luồng: `command::parse` gọi `parse_one` khi lệnh bắt đầu bằng `db.`; document trả
++//! về được `Bson::try_from` đổi thành BSON rồi đi tiếp như một lệnh JSON. File này thuần (không
++//! chạm mạng) nên test được riêng.
++//!
++//! Literal đối số theo cú pháp JavaScript: khoá không nháy (`{a: 1}`), nháy đơn hoặc kép, dấu phẩy
++//! cuối, chú thích `//` và `/* */`, regex `/p/i`, và các hàm `ObjectId`, `ISODate`, `NumberLong`...
++//! Số theo luật của mongosh: giá trị nguyên vừa i32 (không phải `-0`) là Int32, còn lại là Double
++//! (kể cả `3000000000`; muốn Int64 viết `NumberLong(...)`). Object người dùng viết dạng Extended
++//! JSON (`{"$oid": "..."}`, `{$numberLong: "5"}`) giữ nguyên để `Bson::try_from` đổi kiểu; dán
++//! document từ chế độ JSON thì số trơn cũng theo luật trên (Int64 lớn thành Double).
++//!
++//! Khái niệm Rust xuất hiện ở đây:
++//! - Parser đệ quy xuống (recursive descent): mỗi hàm `value`/`object`/`array` đọc một mảnh cú
++//!   pháp rồi tiến `pos`; độ sâu bị giới hạn để văn bản lồng sâu không làm tràn stack.
++//! - `serde_json::Map` ở đây giữ thứ tự khoá như người dùng gõ (tên lệnh phải đứng đầu).
++
++use mongodb::bson::DateTime;
++use mongodb::bson::oid::ObjectId;
++use serde_json::{Map, Value, json};
++
++/// Độ sâu lồng tối đa, bằng giới hạn của `serde_json`.
++const MAX_DEPTH: usize = 128;
++
++/// Method của collection (`db.<c>.<method>`).
++const COLLECTION_METHODS: [&str; 14] = [
++    "find",
++    "findOne",
++    "aggregate",
++    "countDocuments",
++    "estimatedDocumentCount",
++    "distinct",
++    "insertOne",
++    "insertMany",
++    "updateOne",
++    "updateMany",
++    "replaceOne",
++    "deleteOne",
++    "deleteMany",
++    "drop",
++];
++/// Method của database (`db.<method>`).
++const DB_METHODS: [&str; 4] = [
++    "runCommand",
++    "getCollectionNames",
++    "createCollection",
++    "dropDatabase",
++];
++/// Method nối sau `find()`.
++const CURSOR_METHODS: [&str; 5] = ["sort", "limit", "skip", "projection", "batchSize"];
++
++/// Lỗi cú pháp: vị trí byte (tính từ đầu văn bản đưa vào `parse_one`) và lý do.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ShellError {
++    pub offset: usize,
++    pub reason: String,
++}
++
++type Res<T> = Result<T, ShellError>;
++
++/// Lệnh bắt đầu bằng `db` rồi tới `.` (cho phép khoảng trắng giữa) thì là lệnh mongosh.
++pub fn is_call(text: &str) -> bool {
++    text.strip_prefix("db")
++        .is_some_and(|r| r[trivia(r, false)..].starts_with('.'))
++}
++
++/// Độ dài phần đầu `s` gồm khoảng trắng, chú thích `//`, `/* */` và (nếu `semicolons`) dấu `;`.
++/// Chú thích `/*` không đóng thì dừng tại nó. `command::parse` dùng để bỏ phần giữa các lệnh.
++pub fn trivia(s: &str, semicolons: bool) -> usize {
++    let mut rest = s;
++    loop {
++        rest = rest.trim_start_matches(|c: char| c.is_whitespace() || (semicolons && c == ';'));
++        if rest.starts_with("//") {
++            rest = rest.find('\n').map_or("", |i| &rest[i..]);
++        } else if let Some(body) = rest.strip_prefix("/*") {
++            match body.find("*/") {
++                Some(i) => rest = &body[i + 2..],
++                None => break,
++            }
++        } else {
++            break;
++        }
++    }
++    s.len() - rest.len()
++}
++
++/// Đọc một lệnh mongosh ở đầu `text` (đã qua `is_call`). Trả document lệnh `runCommand` và số
++/// byte đã dùng (hết `)` cuối của chuỗi gọi).
++pub fn parse_one(text: &str) -> Res<(Value, usize)> {
++    let mut p = Parser {
++        s: text,
++        pos: "db".len(),
++        depth: 0,
++    };
++    let command = p.command()?;
++    Ok((command, p.pos))
++}
++
++/// Một lời gọi `name(args)`.
++struct Call {
++    name: String,
++    /// Vị trí tên.
++    at: usize,
++    /// Vị trí dấu `(`: nơi báo lỗi đối số.
++    paren: usize,
++    args: Vec<Value>,
++}
++
++/// Một lời gọi nối sau `find()`; `dot` là vị trí dấu `.` trước nó.
++struct Chain {
++    call: Call,
++    dot: usize,
++}
++
++struct Parser<'a> {
++    s: &'a str,
++    pos: usize,
++    depth: usize,
++}
++
++impl<'a> Parser<'a> {
++    fn err<T>(&self, offset: usize, reason: impl Into<String>) -> Res<T> {
++        Err(ShellError {
++            offset,
++            reason: reason.into(),
++        })
++    }
++
++    fn peek(&self) -> Option<char> {
++        self.s[self.pos..].chars().next()
++    }
++
++    fn skip_ws(&mut self) {
++        self.pos += trivia(&self.s[self.pos..], false);
++    }
++
++    /// Lỗi "gặp ký tự không mong đợi": hết văn bản thì báo tại cuối văn bản.
++    fn unexpected<T>(&self, expected: &str) -> Res<T> {
++        match self.peek() {
++            None => self.err(
++                self.s.len(),
++                format!("unexpected end of input, expected {expected}"),
++            ),
++            Some(c) => self.err(self.pos, format!("unexpected '{c}', expected {expected}")),
++        }
++    }
++
++    /// Ăn `c` (sau khoảng trắng) hoặc báo lỗi.
++    fn eat(&mut self, c: char) -> Res<()> {
++        self.skip_ws();
++        if self.peek() == Some(c) {
++            self.pos += c.len_utf8();
++            Ok(())
++        } else {
++            self.unexpected(&format!("'{c}'"))
++        }
++    }
++
++    /// Định danh `[A-Za-z_$][A-Za-z0-9_$]*` tại `pos`.
++    fn ident(&mut self) -> Option<&'a str> {
++        let rest = &self.s[self.pos..];
++        let is_start = |c: char| c.is_ascii_alphabetic() || c == '_' || c == '$';
++        if !rest.starts_with(is_start) {
++            return None;
++        }
++        let len = rest
++            .find(|c: char| !(is_start(c) || c.is_ascii_digit()))
++            .unwrap_or(rest.len());
++        self.pos += len;
++        Some(&rest[..len])
++    }
++
++    // ---- lệnh ----
++
++    /// `db.<tên>.<tên>...method(args)` + chuỗi `.sort(...)`...
++    fn command(&mut self) -> Res<Value> {
++        let mut coll: Vec<String> = Vec::new();
++        let call = loop {
++            self.eat('.')?;
++            self.skip_ws();
++            let at = self.pos;
++            let Some(name) = self.ident() else {
++                return self.unexpected("a collection or method name");
++            };
++            self.skip_ws();
++            if self.peek() != Some('(') {
++                coll.push(name.to_owned());
++                continue;
++            }
++            // `db.getCollection("c")` thay cho `db.c`.
++            if name == "getCollection" {
++                let mut call = self.call(name, at)?;
++                if let (1, Some(Value::String(c))) = (call.args.len(), call.args.pop()) {
++                    coll = vec![c];
++                    continue;
++                }
++                return self.err(call.paren, "getCollection: expected a collection name");
++            }
++            let known = if coll.is_empty() {
++                DB_METHODS.contains(&name)
++            } else {
++                COLLECTION_METHODS.contains(&name)
++            };
++            if !known {
++                return self.unsupported(name, at, coll.is_empty());
++            }
++            break self.call(name, at)?;
++        };
++
++        let mut chain = Vec::new();
++        loop {
++            let before = self.pos;
++            self.skip_ws();
++            let dot = self.pos;
++            if self.peek() != Some('.') {
++                self.pos = before;
++                break;
++            }
++            self.pos += 1;
++            self.skip_ws();
++            let at = self.pos;
++            let Some(name) = self.ident() else {
++                return self.unexpected("a method name");
++            };
++            if call.name != "find" {
++                return self.err(dot, format!(".{name}() is only supported after find()"));
++            }
++            if !CURSOR_METHODS.contains(&name) {
++                return self.err(
++                    at,
++                    format!(
++                        "unsupported method {name}; supported after find(): {}",
++                        CURSOR_METHODS.join(", ")
++                    ),
++                );
++            }
++            self.skip_ws();
++            chain.push(Chain {
++                call: self.call(name, at)?,
++                dot,
++            });
++        }
++        translate((!coll.is_empty()).then(|| coll.join(".")), call, chain)
++    }
++
++    fn unsupported<T>(&self, name: &str, at: usize, db_level: bool) -> Res<T> {
++        let hint = if db_level && COLLECTION_METHODS.contains(&name) {
++            format!("{name} needs a collection: db.<collection>.{name}(...)")
++        } else {
++            format!(
++                "unsupported method {name}; supported: {}",
++                COLLECTION_METHODS.join(", ")
++            )
++        };
++        self.err(at, hint)
++    }
++
++    /// Đọc `(arg, arg, ...)` (dấu `(` đang ở `pos` sau khoảng trắng).
++    fn call(&mut self, name: &str, at: usize) -> Res<Call> {
++        let paren = self.pos;
++        self.pos += 1;
++        let mut args = Vec::new();
++        loop {
++            self.skip_ws();
++            if self.peek() == Some(')') {
++                self.pos += 1;
++                break;
++            }
++            args.push(self.value()?);
++            self.skip_ws();
++            match self.peek() {
++                Some(',') => self.pos += 1,
++                Some(')') => {}
++                _ => return self.unexpected("',' or ')'"),
++            }
++        }
++        Ok(Call {
++            name: name.to_owned(),
++            at,
++            paren,
++            args,
++        })
++    }
++
++    // ---- literal ----
++
++    fn value(&mut self) -> Res<Value> {
++        self.skip_ws();
++        if self.depth >= MAX_DEPTH {
++            return self.err(self.pos, "recursion limit exceeded");
++        }
++        self.depth += 1;
++        let v = self.value_inner();
++        self.depth -= 1;
++        v
++    }
++
++    fn value_inner(&mut self) -> Res<Value> {
++        match self.peek() {
++            Some('{') => self.object(),
++            Some('[') => self.array(),
++            Some(q @ ('\'' | '"')) => Ok(Value::String(self.string(q)?)),
++            Some('/') => self.regex(),
++            Some(c) if c.is_ascii_digit() || matches!(c, '-' | '+' | '.') => self.number(),
++            Some(c) if c.is_ascii_alphabetic() || c == '_' || c == '$' => self.word(),
++            _ => self.unexpected("a value"),
++        }
++    }
++
++    fn object(&mut self) -> Res<Value> {
++        self.pos += 1;
++        let mut map = Map::new();
++        loop {
++            self.skip_ws();
++            let key = match self.peek() {
++                Some('}') => {
++                    self.pos += 1;
++                    return Ok(Value::Object(map));
++                }
++                Some(q @ ('\'' | '"')) => self.string(q)?,
++                _ => match self.ident() {
++                    Some(k) => k.to_owned(),
++                    None => return self.unexpected("a property name or '}'"),
++                },
++            };
++            self.eat(':')?;
++            let v = self.value()?;
++            map.insert(key, v);
++            self.skip_ws();
++            match self.peek() {
++                Some(',') => self.pos += 1,
++                Some('}') => {}
++                _ => return self.unexpected("',' or '}'"),
++            }
++        }
++    }
++
++    fn array(&mut self) -> Res<Value> {
++        self.pos += 1;
++        let mut items = Vec::new();
++        loop {
++            self.skip_ws();
++            if self.peek() == Some(']') {
++                self.pos += 1;
++                return Ok(Value::Array(items));
++            }
++            items.push(self.value()?);
++            self.skip_ws();
++            match self.peek() {
++                Some(',') => self.pos += 1,
++                Some(']') => {}
++                _ => return self.unexpected("',' or ']'"),
++            }
++        }
++    }
++
++    /// Chuỗi nháy `quote`; `pos` đang ở dấu nháy mở.
++    fn string(&mut self, quote: char) -> Res<String> {
++        let open = self.pos;
++        self.pos += 1;
++        let mut out = String::new();
++        loop {
++            let Some(c) = self.peek() else {
++                return self.err(open, "unterminated string");
++            };
++            let at = self.pos;
++            self.pos += c.len_utf8();
++            match c {
++                c if c == quote => return Ok(out),
++                '\\' => out.push(self.escape(at)?),
++                c => out.push(c),
++            }
++        }
++    }
++
++    /// Ký tự sau dấu `\` (đã ăn); `at` là vị trí dấu `\`.
++    fn escape(&mut self, at: usize) -> Res<char> {
++        let Some(c) = self.peek() else {
++            return self.err(at, "unterminated string");
++        };
++        self.pos += c.len_utf8();
++        Ok(match c {
++            '\\' | '\'' | '"' | '/' => c,
++            'n' => '\n',
++            'r' => '\r',
++            't' => '\t',
++            'b' => '\u{8}',
++            'f' => '\u{c}',
++            '0' => '\0',
++            'u' => {
++                let hi = self.hex4(at)?;
++                // Cặp surrogate `😀` là một ký tự ngoài BMP.
++                if (0xD800..0xDC00).contains(&hi) && self.s[self.pos..].starts_with("\\u") {
++                    self.pos += 2;
++                    let lo = self.hex4(at)?;
++                    if (0xDC00..0xE000).contains(&lo) {
++                        let cp = 0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00);
++                        return char::from_u32(cp)
++                            .map_or_else(|| self.err(at, "invalid unicode escape"), Ok);
++                    }
++                    return self.err(at, "invalid unicode escape");
++                }
++                char::from_u32(hi).map_or_else(|| self.err(at, "invalid unicode escape"), Ok)?
++            }
++            _ => return self.err(at, format!("invalid escape '\\{c}'")),
++        })
++    }
++
++    fn hex4(&mut self, at: usize) -> Res<u32> {
++        // `from_str_radix` nhận cả dấu `+`, nên lọc chữ số hex trước.
++        let digits = self
++            .s
++            .get(self.pos..self.pos + 4)
++            .filter(|d| d.bytes().all(|b| b.is_ascii_hexdigit()));
++        match digits.and_then(|d| u32::from_str_radix(d, 16).ok()) {
++            Some(v) => {
++                self.pos += 4;
++                Ok(v)
++            }
++            None => self.err(at, "invalid unicode escape"),
++        }
++    }
++
++    /// Regex `/pattern/flags` thành `$regularExpression`.
++    fn regex(&mut self) -> Res<Value> {
++        let open = self.pos;
++        self.pos += 1;
++        let start = self.pos;
++        let mut in_class = false;
++        loop {
++            let Some(c) = self.peek() else {
++                return self.err(open, "unterminated regular expression");
++            };
++            if c == '\n' {
++                return self.err(open, "unterminated regular expression");
++            }
++            self.pos += c.len_utf8();
++            match c {
++                // Ký tự sau `\` là literal, kể cả `/`.
++                '\\' => {
++                    if let Some(n) = self.peek() {
++                        self.pos += n.len_utf8();
++                    }
++                }
++                '[' => in_class = true,
++                ']' => in_class = false,
++                '/' if !in_class => break,
++                _ => {}
++            }
++        }
++        let pattern = &self.s[start..self.pos - 1];
++        let flags_start = self.pos;
++        while self.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
++            self.pos += 1;
++        }
++        Ok(json!({"$regularExpression": {
++            "pattern": pattern,
++            "options": &self.s[flags_start..self.pos],
++        }}))
++    }
++
++    /// Số theo luật mongosh (xem doc đầu file).
++    fn number(&mut self) -> Res<Value> {
++        let start = self.pos;
++        let rest = &self.s[start..];
++        let b = rest.as_bytes();
++        let digits = |from: usize| b[from..].iter().take_while(|c| c.is_ascii_digit()).count();
++        let mut i = usize::from(matches!(b[0], b'-' | b'+'));
++        let int = digits(i);
++        i += int;
++        let mut frac = 0;
++        if b.get(i) == Some(&b'.') {
++            frac = digits(i + 1);
++            i += 1 + frac;
++        }
++        if int + frac == 0 {
++            return self.unexpected("a number");
++        }
++        if matches!(b.get(i), Some(b'e' | b'E')) {
++            let mut j = i + 1;
++            if matches!(b.get(j), Some(b'-' | b'+')) {
++                j += 1;
++            }
++            let exp = digits(j);
++            if exp == 0 {
++                self.pos = start + j;
++                return self.unexpected("exponent digits");
++            }
++            i = j + exp;
++        }
++        self.pos = start + i;
++        match rest[..i].parse::<f64>() {
++            Ok(v) if v.is_finite() => Ok(number(v)),
++            _ => self.err(start, "number out of range"),
++        }
++    }
++
++    /// `true`/`false`/`null`, hàm `Name(...)`, hoặc `new Name(...)`.
++    fn word(&mut self) -> Res<Value> {
++        let at = self.pos;
++        let Some(mut name) = self.ident() else {
++            return self.unexpected("a value");
++        };
++        match name {
++            "true" => return Ok(Value::Bool(true)),
++            "false" => return Ok(Value::Bool(false)),
++            "null" => return Ok(Value::Null),
++            _ => {}
++        }
++        self.skip_ws();
++        if name == "new" {
++            let at = self.pos;
++            let Some(n) = self.ident() else {
++                return self.unexpected("a constructor name");
++            };
++            name = n;
++            self.skip_ws();
++            if self.peek() != Some('(') {
++                return self.err(at, format!("expected '(' after new {name}"));
++            }
++        }
++        if self.peek() != Some('(') {
++            return self.err(at, format!("unexpected identifier {name}"));
++        }
++        function(self.call(name, at)?)
++    }
++}
++
++/// Số thành Extended JSON canonical: nguyên vừa i32 (trừ `-0`) là Int32, còn lại Double.
++fn number(v: f64) -> Value {
++    let int = v.fract() == 0.0
++        && (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&v)
++        && !(v == 0.0 && v.is_sign_negative());
++    if int {
++        // Đã kiểm vừa i32 và không có phần lẻ.
++        #[allow(clippy::cast_possible_truncation)]
++        let i = v as i32;
++        json!({"$numberInt": i.to_string()})
++    } else {
++        json!({"$numberDouble": format!("{v:?}")})
++    }
++}
++
++/// Số đọc lại từ giá trị `number()` tạo ra (hoặc thẻ số do người dùng viết).
++fn as_f64(v: &Value) -> Option<f64> {
++    let o = v.as_object()?;
++    let (k, s) = o.iter().next()?;
++    (o.len() == 1 && matches!(k.as_str(), "$numberInt" | "$numberDouble" | "$numberLong"))
++        .then(|| s.as_str()?.parse().ok())?
++}
++
++/// Đối số số nguyên: chuỗi số hoặc số có giá trị nguyên vừa i64.
++fn as_i64(v: &Value) -> Option<i64> {
++    if let Some(s) = v.as_str() {
++        return s.trim().parse().ok();
++    }
++    let f = as_f64(v)?;
++    // Cận trên 2^63 loại trừ; so sánh trong f64 chính xác vì cả hai cận là luỹ thừa của 2.
++    ((-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&f) && f.fract() == 0.0)
++        .then(|| {
++            #[allow(clippy::cast_possible_truncation)]
++            let i = f as i64;
++            i
++        })
++}
++
++/// Hàm dựng giá trị (`ObjectId("...")`, `NumberLong(5)`...). Lỗi báo tại `(`.
++fn function(mut call: Call) -> Res<Value> {
++    let bad = |c: &Call, why: &str| -> Res<Value> {
++        Err(ShellError {
++            offset: c.paren,
++            reason: format!("{}: {why}", c.name),
++        })
++    };
++    let n = call.args.len();
++    match call.name.as_str() {
++        "ObjectId" => match call.args.pop() {
++            None => Ok(json!({"$oid": ObjectId::new().to_hex()})),
++            Some(Value::String(s)) if n == 1 => Ok(json!({"$oid": s})),
++            _ => bad(&call, "expected an optional hex string"),
++        },
++        "ISODate" | "Date" => {
++            let ms = match call.args.pop() {
++                None => Some(DateTime::now().timestamp_millis()),
++                Some(Value::String(s)) if n == 1 => parse_date(&s),
++                _ => None,
++            };
++            match ms {
++                Some(ms) => Ok(json!({"$date": {"$numberLong": ms.to_string()}})),
++                None => bad(&call, "expected an optional RFC 3339 date string"),
++            }
++        }
++        "NumberLong" | "Long" => match call.args.first().filter(|_| n == 1).and_then(as_i64) {
++            Some(v) => Ok(json!({"$numberLong": v.to_string()})),
++            None => bad(&call, "expected one integer or numeric string"),
++        },
++        "NumberInt" | "Int32" => {
++            match call
++                .args
++                .first()
++                .filter(|_| n == 1)
++                .and_then(as_i64)
++                .and_then(|v| i32::try_from(v).ok())
++            {
++                Some(v) => Ok(json!({"$numberInt": v.to_string()})),
++                None => bad(&call, "expected one 32-bit integer or numeric string"),
++            }
++        }
++        "NumberDecimal" | "Decimal128" => match call.args.pop() {
++            Some(Value::String(s)) if n == 1 => Ok(json!({"$numberDecimal": s})),
++            _ => bad(&call, "expected one numeric string"),
++        },
++        "UUID" => match call.args.pop() {
++            Some(Value::String(s)) if n == 1 => Ok(json!({"$uuid": s})),
++            _ => bad(&call, "expected one UUID string"),
++        },
++        "Double" => {
++            let v = match call.args.first().filter(|_| n == 1) {
++                Some(Value::String(s)) => s.trim().parse::<f64>().ok(),
++                Some(v) => as_f64(v),
++                None => None,
++            };
++            match v.filter(|v| v.is_finite()) {
++                Some(v) => Ok(json!({"$numberDouble": format!("{v:?}")})),
++                None => bad(&call, "expected one number or numeric string"),
++            }
++        }
++        _ => Err(ShellError {
++            offset: call.at,
++            reason: format!("unsupported function {}", call.name),
++        }),
++    }
++}
++
++/// Mili giây từ epoch của chuỗi RFC 3339 (hoặc ngày trần `YYYY-MM-DD`, tính là 00:00 UTC).
++fn parse_date(s: &str) -> Option<i64> {
++    let parsed = if s.len() == 10 {
++        DateTime::parse_rfc3339_str(format!("{s}T00:00:00Z"))
++    } else {
++        DateTime::parse_rfc3339_str(s)
++    };
++    parsed.ok().map(DateTime::timestamp_millis)
++}
++
++// ---- dịch method ----
++
++/// Kiểu đối số mong đợi.
++#[derive(Clone, Copy)]
++enum Want {
++    Object,
++    ObjectOrArray,
++    Array,
++    Text,
++    /// Số nguyên Int32 hoặc Int64 (`$numberInt`/`$numberLong`).
++    Integer,
++}
++
++impl Call {
++    /// Số đối số trong `[min, max]`.
++    fn arity(&self, min: usize, max: usize) -> Res<()> {
++        let n = self.args.len();
++        if (min..=max).contains(&n) {
++            return Ok(());
++        }
++        let expected = if min == max {
++            min.to_string()
++        } else {
++            format!("{min} to {max}")
++        };
++        self.fail(format!("expected {expected} arguments, got {n}"))
++    }
++
++    /// Đối số thứ `i` (nếu có) đúng kiểu.
++    fn want(&self, i: usize, want: Want) -> Res<()> {
++        let Some(v) = self.args.get(i) else {
++            return Ok(());
++        };
++        // Literal số/hàm/regex sinh ra object thẻ Extended JSON; đó là giá trị, không phải document.
++        let document = v.as_object().is_some_and(|o| {
++            !(o.len() == 1
++                && o.keys().next().is_some_and(|k| {
++                    matches!(
++                        k.as_str(),
++                        "$oid"
++                            | "$date"
++                            | "$numberInt"
++                            | "$numberLong"
++                            | "$numberDouble"
++                            | "$numberDecimal"
++                            | "$regularExpression"
++                            | "$uuid"
++                            | "$binary"
++                            | "$timestamp"
++                            | "$symbol"
++                            | "$code"
++                            | "$minKey"
++                            | "$maxKey"
++                            | "$undefined"
++                            | "$dbPointer"
++                    )
++                }))
++        });
++        let (ok, what) = match want {
++            Want::Object => (document, "an object"),
++            Want::ObjectOrArray => (document || v.is_array(), "an object or an array"),
++            Want::Array => (v.is_array(), "an array"),
++            Want::Text => (v.is_string(), "a string"),
++            Want::Integer => (
++                v.as_object().is_some_and(|o| {
++                    o.len() == 1 && (o.contains_key("$numberInt") || o.contains_key("$numberLong"))
++                }),
++                "an integer",
++            ),
++        };
++        if ok {
++            Ok(())
++        } else {
++            self.fail(format!("argument {} must be {what}", i + 1))
++        }
++    }
++
++    fn fail<T>(&self, why: String) -> Res<T> {
++        Err(ShellError {
++            offset: self.paren,
++            reason: format!("{}: {why}", self.name),
++        })
++    }
++
++    /// Lấy đối số `i`, hoặc `default` nếu không có.
++    fn take_or(&mut self, i: usize, default: Value) -> Value {
++        self.args.get_mut(i).map_or(default, std::mem::take)
++    }
++
++    /// Lấy đối số `i` nếu có.
++    fn take(&mut self, i: usize) -> Option<Value> {
++        self.args.get_mut(i).map(std::mem::take)
++    }
++}
++
++fn into_map(v: Value) -> Map<String, Value> {
++    match v {
++        Value::Object(m) => m,
++        _ => Map::new(),
++    }
++}
++
++/// Chép các khoá `keys` có trong `options` (đối số object tuỳ chọn) sang `dst`.
++fn copy_keys(dst: &mut Map<String, Value>, options: Option<Value>, keys: &[&str]) {
++    let mut options = into_map(options.unwrap_or_default());
++    for k in keys {
++        if let Some(v) = options.remove(*k) {
++            dst.insert((*k).to_owned(), v);
++        }
++    }
++}
++
++fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Value> {
++    let c = coll.map(Value::String);
++    let mut m = Map::new();
++    // Sao tên ra để `call` vẫn mượn được mutable trong các nhánh.
++    let name = call.name.clone();
++    match (name.as_str(), c) {
++        ("find", Some(c)) => return find(c, call, chain),
++        ("findOne", Some(c)) => {
++            call.arity(0, 2)?;
++            call.want(0, Want::Object)?;
++            call.want(1, Want::Object)?;
++            m.insert("find".into(), c);
++            m.insert("filter".into(), call.take_or(0, json!({})));
++            if let Some(p) = call.take(1) {
++                m.insert("projection".into(), p);
++            }
++            m.insert("limit".into(), json!(1));
++            m.insert("singleBatch".into(), json!(true));
++        }
++        ("aggregate", Some(c)) => {
++            call.arity(1, 2)?;
++            call.want(0, Want::Array)?;
++            call.want(1, Want::Object)?;
++            m.insert("aggregate".into(), c);
++            m.insert("pipeline".into(), call.take_or(0, Value::Null));
++            m.insert("cursor".into(), json!({}));
++            // Tuỳ chọn khác (`allowDiskUse`, `collation`...) đi thẳng vào lệnh; không ghi đè tên lệnh.
++            for (k, v) in into_map(call.take(1).unwrap_or_default()) {
++                if k != "aggregate" && k != "pipeline" {
++                    m.insert(k, v);
++                }
++            }
++        }
++        ("countDocuments", Some(c)) => {
++            call.arity(0, 1)?;
++            call.want(0, Want::Object)?;
++            m.insert("count".into(), c);
++            m.insert("query".into(), call.take_or(0, json!({})));
++        }
++        ("estimatedDocumentCount", Some(c)) => {
++            call.arity(0, 0)?;
++            m.insert("count".into(), c);
++        }
++        ("distinct", Some(c)) => {
++            call.arity(1, 2)?;
++            call.want(0, Want::Text)?;
++            call.want(1, Want::Object)?;
++            m.insert("distinct".into(), c);
++            m.insert("key".into(), call.take_or(0, Value::Null));
++            m.insert("query".into(), call.take_or(1, json!({})));
++        }
++        ("insertOne", Some(c)) => {
++            call.arity(1, 1)?;
++            call.want(0, Want::Object)?;
++            m.insert("insert".into(), c);
++            m.insert(
++                "documents".into(),
++                Value::Array(vec![call.take_or(0, Value::Null)]),
++            );
++        }
++        ("insertMany", Some(c)) => {
++            call.arity(1, 1)?;
++            call.want(0, Want::Array)?;
++            m.insert("insert".into(), c);
++            m.insert("documents".into(), call.take_or(0, Value::Null));
++        }
++        (name @ ("updateOne" | "updateMany" | "replaceOne"), Some(c)) => {
++            call.arity(2, 3)?;
++            call.want(0, Want::Object)?;
++            call.want(
++                1,
++                if name == "replaceOne" {
++                    Want::Object
++                } else {
++                    Want::ObjectOrArray
++                },
++            )?;
++            call.want(2, Want::Object)?;
++            let mut spec = Map::new();
++            spec.insert("q".into(), call.take_or(0, Value::Null));
++            spec.insert("u".into(), call.take_or(1, Value::Null));
++            spec.insert("multi".into(), Value::Bool(name == "updateMany"));
++            copy_keys(
++                &mut spec,
++                call.take(2),
++                &["upsert", "arrayFilters", "collation", "hint"],
++            );
++            m.insert("update".into(), c);
++            m.insert("updates".into(), Value::Array(vec![Value::Object(spec)]));
++        }
++        (name @ ("deleteOne" | "deleteMany"), Some(c)) => {
++            call.arity(1, 1)?;
++            call.want(0, Want::Object)?;
++            let spec =
++                json!({"q": call.take_or(0, Value::Null), "limit": i32::from(name == "deleteOne")});
++            m.insert("delete".into(), c);
++            m.insert("deletes".into(), Value::Array(vec![spec]));
++        }
++        ("drop", Some(c)) => {
++            call.arity(0, 0)?;
++            m.insert("drop".into(), c);
++        }
++        ("runCommand", None) => {
++            call.arity(1, 1)?;
++            call.want(0, Want::Object)?;
++            return Ok(call.take_or(0, Value::Null));
++        }
++        ("getCollectionNames", None) => {
++            call.arity(0, 0)?;
++            m.insert("listCollections".into(), json!(1));
++            m.insert("nameOnly".into(), json!(true));
++        }
++        ("createCollection", None) => {
++            call.arity(1, 2)?;
++            call.want(0, Want::Text)?;
++            call.want(1, Want::Object)?;
++            m.insert("create".into(), call.take_or(0, Value::Null));
++            for (k, v) in into_map(call.take(1).unwrap_or_default()) {
++                if k != "create" {
++                    m.insert(k, v);
++                }
++            }
++        }
++        ("dropDatabase", None) => {
++            call.arity(0, 0)?;
++            m.insert("dropDatabase".into(), json!(1));
++        }
++        // `command` đã chặn method lạ và method sai cấp trước khi gọi vào đây.
++        _ => {
++            return Err(ShellError {
++                offset: call.at,
++                reason: format!("unsupported method {}", call.name),
++            });
++        }
++    }
++    Ok(Value::Object(m))
++}
++
++/// `find(filter?, projection?)` + `.sort/.limit/.skip/.projection/.batchSize` (mỗi cái tối đa một lần).
++fn find(c: Value, mut call: Call, chain: Vec<Chain>) -> Res<Value> {
++    call.arity(0, 2)?;
++    call.want(0, Want::Object)?;
++    call.want(1, Want::Object)?;
++    let filter = call.take_or(0, json!({}));
++    let mut projection = call.take(1);
++    let (mut sort, mut limit, mut skip, mut batch_size) = (None, None, None, None);
++    for Chain { mut call, dot } in chain {
++        let slot = match call.name.as_str() {
++            "sort" => {
++                call.want(0, Want::Object)?;
++                &mut sort
++            }
++            "projection" => {
++                call.want(0, Want::Object)?;
++                &mut projection
++            }
++            "limit" => {
++                call.want(0, Want::Integer)?;
++                &mut limit
++            }
++            "skip" => {
++                call.want(0, Want::Integer)?;
++                &mut skip
++            }
++            _ => {
++                call.want(0, Want::Integer)?;
++                &mut batch_size
++            }
++        };
++        call.arity(1, 1)?;
++        if slot.is_some() {
++            return Err(ShellError {
++                offset: dot,
++                reason: format!("{}: specified twice", call.name),
++            });
++        }
++        *slot = call.take(0);
++    }
++    let mut m = Map::new();
++    m.insert("find".into(), c);
++    m.insert("filter".into(), filter);
++    for (k, v) in [
++        ("projection", projection),
++        ("sort", sort),
++        ("limit", limit),
++        ("skip", skip),
++        ("batchSize", batch_size),
++    ] {
++        if let Some(v) = v {
++            m.insert(k.into(), v);
++        }
++    }
++    Ok(Value::Object(m))
++}
++
++#[cfg(test)]
++#[path = "../../../tests/unit/drivers/mongodb/shell.rs"]
++mod tests;
+diff --git a/rust/tests/mongo.rs b/rust/tests/mongo.rs
+index 6d3c974..771abc3 100644
+--- a/rust/tests/mongo.rs
++++ b/rust/tests/mongo.rs
+@@ -211,7 +211,8 @@ mongo! {
+             json!({"query": {"_id": 1}, "update": {"$set": {"v": -1}}, "new": true}),
+             Some(&db),
+         );
+-        assert_eq!(c.doc(&fam)["value"]["v"], json!({"$numberLong": "-1"}));
++        // Số nguyên âm trơn qua đường JSON là Int32 (N20, Q47).
++        assert_eq!(c.doc(&fam)["value"]["v"], json!({"$numberInt": "-1"}));
+     }
+ 
+     fn several_commands_run_in_order_and_each_has_its_own_statement(s: &Server) {
+@@ -1073,8 +1074,8 @@ mongo! {
+             "i32": {"$numberInt": "5"}, "f64": {"$numberDouble": "1.5"},
+             "whole": {"$numberDouble": "2.0"},
+             "i64": {"$numberLong": "9007199254740993"},
+-            // Số âm nhỏ vào qua `bson` thành Int64 (đường nhập, không đổi ở N15).
+-            "neg": {"$numberLong": "-7"},
++            // Số âm trơn vừa i32 là Int32 như số dương (N20, Q47).
++            "neg": {"$numberInt": "-7"},
+             "dec": {"$numberDecimal": "1.50"},
+             "date": {"$date": {"$numberLong": "1577934245678"}},
+             "old": {"$date": {"$numberLong": "-1000"}},
+@@ -1110,6 +1111,17 @@ mongo! {
+         );
+     }
+ 
++    fn json_path_keeps_int32_for_negative_integers_and_int64_beyond_i32(s: &Server) {
++        // N20 (Q47): `-7` là Int32, `3000000000` vẫn là Int64 ở đường JSON.
++        let c = s.conn();
++        let db = c.scratch_db("n20");
++        let docs = json!([{"_id": 1, "n": -7, "e": 3_000_000_000_i64}]);
++        c.exec(&cmd("insert", json!("c"), json!({"documents": docs}), Some(&db)));
++        let doc = c.doc(&find(&db, "c", json!({})));
++        assert_eq!(doc["n"], json!({"$numberInt": "-7"}));
++        assert_eq!(doc["e"], json!({"$numberLong": "3000000000"}));
++    }
++
+     fn a_multi_megabyte_document_round_trips(s: &Server) {
+         let c = s.conn();
+         let db = c.scratch_db("big");
+diff --git a/rust/tests/mongo_shell.rs b/rust/tests/mongo_shell.rs
+new file mode 100644
+index 0000000..2e86ad7
+--- /dev/null
++++ b/rust/tests/mongo_shell.rs
+@@ -0,0 +1,205 @@
++//! N8 (SP-21): lệnh kiểu mongosh (`db.<collection>.<method>(...)`) chạy qua `execute` với server
++//! thật của `test-env/` (`s3b-test-mongo`). Mỗi test mở connection vào một database tạm riêng
++//! (tham số `database`) để `db.` trỏ đúng; database bị xoá khi `Conn` quản lý nó bị drop. Không có
++//! server thì in `SKIP` (hoặc fail khi `S3B_REQUIRE_DB=1`).
++
++mod common;
++mod mongo_common;
++
++use common::*;
++use mongo_common::*;
++use serde_json::{Value, json};
++
++fn st(r: &Value, i: usize) -> &Value {
++    &statements(r)[i]
++}
++
++/// Connection mà `db.` là database tạm; trả cả `Conn` giữ việc dọn dẹp.
++fn open_scratch(s: &Server, prefix: &str) -> (Conn, Conn, String) {
++    let owner = s.conn();
++    let db = owner.scratch_db(prefix);
++    let c = s.conn_with("disable", json!({"database": db}));
++    (owner, c, db)
++}
++
++fn i(n: i64) -> Value {
++    json!({"$numberInt": n.to_string()})
++}
++
++mongo! {
++    fn insert_find_sort_limit_skip_and_projection(s: &Server) {
++        let (_owner, c, _db) = open_scratch(s, "sh_find");
++        let r = c.exec("db.c.insertOne({_id: 1, a: 1, b: 'x'})");
++        assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
++        let r = c.exec("db.c.insertMany([{_id: 2, a: 2}, {_id: 3, a: 3}, {_id: 4, a: 3}])");
++        assert_eq!(st(&r, 0)["rowsAffected"], 3, "{r}");
++
++        // Document đúng một dòng và `a` là Int32 canonical.
++        let docs = c.docs("db.c.find({a: 1})");
++        assert_eq!(docs, [json!({"_id": i(1), "a": i(1), "b": "x"})]);
++
++        let ids = |text: &str| -> Vec<i64> { c.docs(text).iter().map(|d| int_of(&d["_id"])).collect() };
++        assert_eq!(ids("db.c.find({}).sort({_id: -1}).limit(2)"), [4, 3]);
++        assert_eq!(ids("db.c.find().sort({_id: 1}).skip(1).limit(2)"), [2, 3]);
++        assert_eq!(ids("db.c.find({a: {$gt: 1}}, {_id: 1}).sort({_id: 1})"), [2, 3, 4]);
++        assert_eq!(c.docs("db.c.find({_id: 1}, {a: 1})")[0], json!({"_id": i(1), "a": i(1)}));
++        assert_eq!(c.docs("db.c.find({_id: 1}).projection({b: 1})")[0], json!({"_id": i(1), "b": "x"}));
++        assert_eq!(ids("db.c.find().sort({_id: 1}).batchSize(2)"), [1, 2, 3, 4]);
++    }
++
++    fn find_one_count_distinct_and_estimated_count(s: &Server) {
++        let (_owner, c, _db) = open_scratch(s, "sh_misc");
++        c.exec("db.c.insertMany([{_id: 1, t: 'a'}, {_id: 2, t: 'b'}, {_id: 3, t: 'a'}])");
++        let one = c.docs("db.c.findOne({t: 'b'})");
++        assert_eq!(one, [json!({"_id": i(2), "t": "b"})]);
++        assert!(c.docs("db.c.findOne({t: 'zzz'})").is_empty());
++        assert_eq!(int_of(&c.doc("db.c.countDocuments({t: 'a'})")["n"]), 2);
++        assert_eq!(int_of(&c.doc("db.c.countDocuments()")["n"]), 3);
++        assert_eq!(int_of(&c.doc("db.c.estimatedDocumentCount()")["n"]), 3);
++        let d = c.doc("db.c.distinct('t')");
++        let mut values: Vec<_> = d["values"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_owned()).collect();
++        values.sort();
++        assert_eq!(values, ["a", "b"]);
++        let d = c.doc("db.c.distinct('_id', {t: 'a'})");
++        assert_eq!(d["values"].as_array().unwrap().len(), 2);
++    }
++
++    fn update_upsert_replace_and_delete(s: &Server) {
++        let (_owner, c, _db) = open_scratch(s, "sh_upd");
++        c.exec("db.c.insertMany([{_id: 1, g: 1, n: 0}, {_id: 2, g: 1, n: 0}, {_id: 3, g: 2, n: 0}])");
++        let r = c.exec("db.c.updateOne({g: 1}, {$inc: {n: 1}})");
++        assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
++        let r = c.exec("db.c.updateMany({g: 1}, {$set: {m: true}})");
++        assert_eq!(st(&r, 0)["rowsAffected"], 2, "{r}");
++        // Upsert tạo mới (n=1 theo `rowsAffected`: upserted được tính).
++        let r = c.exec("db.c.updateOne({_id: 9}, {$set: {u: 1}}, {upsert: true})");
++        assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
++        assert_eq!(c.docs("db.c.find({_id: 9})")[0], json!({"_id": i(9), "u": i(1)}));
++        let r = c.exec("db.c.replaceOne({_id: 3}, {_id: 3, replaced: true})");
++        assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
++        assert_eq!(c.docs("db.c.find({_id: 3})")[0], json!({"_id": i(3), "replaced": true}));
++        let r = c.exec("db.c.deleteOne({g: 1})");
++        assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
++        let r = c.exec("db.c.deleteMany({})");
++        assert_eq!(st(&r, 0)["rowsAffected"], 3, "{r}");
++        assert!(c.docs("db.c.find()").is_empty());
++    }
++
++    fn aggregate_runs_a_pipeline_and_drop_removes_the_collection(s: &Server) {
++        let (_owner, c, _db) = open_scratch(s, "sh_agg");
++        c.exec("db.c.insertMany([{_id: 1, g: 'a', v: 1}, {_id: 2, g: 'a', v: 2}, {_id: 3, g: 'b', v: 5}])");
++        let docs = c.docs("db.c.aggregate([{$group: {_id: '$g', total: {$sum: '$v'}}}, {$sort: {_id: 1}}])");
++        assert_eq!(docs, [json!({"_id": "a", "total": i(3)}), json!({"_id": "b", "total": i(5)})]);
++        let docs = c.docs("db.c.aggregate([{$match: {v: {$gte: 2}}}], {allowDiskUse: true})");
++        assert_eq!(docs.len(), 2);
++        let r = c.exec("db.c.drop()");
++        assert_eq!(st(&r, 0)["kind"], "rows", "{r}");
++        let names: Vec<String> = c.docs("db.getCollectionNames()").iter().map(|d| d["name"].as_str().unwrap().to_owned()).collect();
++        assert!(!names.contains(&"c".to_owned()), "{names:?}");
++    }
++
++    fn number_types_follow_the_mongosh_rule_and_the_json_rule(s: &Server) {
++        let (_owner, c, _db) = open_scratch(s, "sh_num");
++        c.exec("db.c.insertOne({_id: 1, n: -7, m: 3000000000, p: 7.0, f: 1.5, z: -0, l: NumberLong(3000000000), e: 1e3})");
++        let d = c.doc("db.c.find({_id: 1})");
++        assert_eq!(d["n"], i(-7), "{d}");
++        assert_eq!(d["p"], i(7), "{d}");
++        assert_eq!(d["e"], i(1000), "{d}");
++        assert_eq!(d["f"], json!({"$numberDouble": "1.5"}), "{d}");
++        // mongosh: 3000000000 vượt Int32 nên là Double.
++        let m = d["m"]["$numberDouble"].as_str().unwrap_or_else(|| panic!("m không phải Double: {d}"));
++        assert_eq!(m.parse::<f64>().unwrap(), 3_000_000_000.0);
++        assert_eq!(d["l"], json!({"$numberLong": "3000000000"}), "{d}");
++        assert_eq!(d["z"]["$numberDouble"].as_str().unwrap().parse::<f64>().unwrap().to_bits(), (-0.0_f64).to_bits());
++    }
++
++    fn typed_literals_round_trip(s: &Server) {
++        let (_owner, c, _db) = open_scratch(s, "sh_types");
++        c.exec(
++            "db.c.insertOne({_id: ObjectId('507f1f77bcf86cd799439011'), at: ISODate('2024-01-02T03:04:05.678Z'), \
++             d: NumberDecimal('1.50'), u: UUID('123e4567-e89b-12d3-a456-426614174000'), re: /^a/i, \
++             when: new Date('2024-01-02T03:04:05.678Z'), s: 'tiếng Việt 😀'})",
++        );
++        let d = c.doc("db.c.find()");
++        assert_eq!(d["_id"], json!({"$oid": "507f1f77bcf86cd799439011"}));
++        assert_eq!(d["at"], json!({"$date": {"$numberLong": "1704164645678"}}));
++        assert_eq!(d["when"], d["at"]);
++        assert_eq!(d["d"], json!({"$numberDecimal": "1.50"}));
++        assert_eq!(d["u"], json!({"$binary": {"base64": "Ej5FZ+ibEtOkVkJmFBdAAA==", "subType": "04"}}));
++        assert_eq!(d["re"], json!({"$regularExpression": {"pattern": "^a", "options": "i"}}));
++        assert_eq!(d["s"], "tiếng Việt 😀");
++        // Lọc theo regex và ObjectId của chính literal.
++        assert_eq!(c.docs("db.c.find({re: /^a/i, _id: ObjectId('507f1f77bcf86cd799439011')})").len(), 1);
++    }
++
++    fn json_and_shell_commands_mix_and_each_gets_its_own_statement(s: &Server) {
++        let (_owner, c, _db) = open_scratch(s, "sh_mix");
++        let r = c.exec("db.c.insertOne({_id: 1}); {\"count\": \"c\"}\n// note\ndb.c.find()");
++        let all = statements(&r);
++        assert_eq!(all.len(), 3, "{r}");
++        assert_eq!(all[0]["sql"], "db.c.insertOne({_id: 1})");
++        assert_eq!(all[1]["sql"], "{\"count\": \"c\"}");
++        assert_eq!(all[2]["sql"], "db.c.find()");
++        assert_eq!(all[2]["rows"].as_array().unwrap().len(), 1);
++    }
++
++    fn shell_syntax_error_runs_the_commands_before_it_and_reports_line_and_column(s: &Server) {
++        let (_owner, c, _db) = open_scratch(s, "sh_err");
++        let r = c.exec("db.c.insertOne({_id: 1})\n\ndb.c.fooBar({})");
++        let all = statements(&r);
++        assert_eq!(all.len(), 2, "{r}");
++        assert_eq!(all[0]["rowsAffected"], 1);
++        let msg = all[1]["error"]["message"].as_str().unwrap();
++        assert!(msg.starts_with("invalid command: unsupported method fooBar"), "{msg}");
++        assert!(msg.contains(" at line 3 column 6 "), "{msg}");
++        // Lệnh trước lỗi thật sự đã chạy.
++        assert_eq!(c.docs("db.c.find()").len(), 1);
++    }
++
++    fn json_path_negative_integer_is_int32_through_execute(s: &Server) {
++        // N20 (Q47) qua `execute`: `-7` là Int32; `3000000000` ở đường JSON là Int64.
++        let (_owner, c, _db) = open_scratch(s, "sh_n20");
++        c.exec(r#"{"insert": "c", "documents": [{"_id": 1, "n": -7, "e": 3000000000}]}"#);
++        let d = c.doc(r#"{"find": "c"}"#);
++        assert_eq!(d["n"], i(-7), "{d}");
++        assert_eq!(d["e"], json!({"$numberLong": "3000000000"}), "{d}");
++    }
++
++    /// RG-N20-02: giá trị hỗn hợp qua đường JSON giữ đúng kiểu.
++    fn rg_n20_02_json_insert_keeps_each_numeric_and_date_type(s: &Server) {
++        let (_owner, c, _db) = open_scratch(s, "sh_rg20");
++        let ins = r#"{"insert": "c", "documents": [{"_id": 1, "p": 7, "d": 1.5, "l": {"$numberLong": "5"}, "at": {"$date": "2024-01-02T03:04:05.678Z"}}]}"#;
++        let r = c.exec(ins);
++        assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
++        let d = c.doc(r#"{"find": "c", "filter": {"_id": 1}}"#);
++        assert_eq!(d["p"], i(7));
++        assert_eq!(d["d"], json!({"$numberDouble": "1.5"}));
++        assert_eq!(d["l"], json!({"$numberLong": "5"}));
++        assert_eq!(d["at"], json!({"$date": {"$numberLong": "1704164645678"}}));
++    }
++
++    /// RG-N8-02: lệnh JSON `find` trên collection lớn vẫn phân trang 10.000 dòng một cột.
++    fn rg_n8_02_json_find_pages_through_25000_documents(s: &Server) {
++        let (_owner, c, db) = open_scratch(s, "sh_rg8");
++        c.seed(&db, "c", 25_000, 0);
++        let r = c.exec_page(r#"{"find": "c", "sort": {"_id": 1}}"#, 10_000, MAX_BYTES);
++        let x = st(&r, 0);
++        assert_eq!(x["kind"], "rows");
++        assert_eq!(x["rows"].as_array().unwrap().len(), 10_000);
++        assert_eq!(x["columns"].as_array().unwrap().len(), 1);
++        let pages = walk(&c, x, 10_000, MAX_BYTES);
++        let sizes: Vec<usize> = pages.iter().map(Vec::len).collect();
++        assert_eq!(sizes, [10_000, 10_000, 5_000]);
++        let flat: Vec<i64> = pages.concat();
++        assert_eq!(flat, (0..25_000).collect::<Vec<i64>>());
++    }
++
++    fn shell_find_pages_like_the_json_command(s: &Server) {
++        let (_owner, c, db) = open_scratch(s, "sh_page");
++        c.seed(&db, "c", 2_500, 0);
++        let r = c.exec_page("db.c.find({}).sort({_id: 1})", 1_000, MAX_BYTES);
++        let pages = walk(&c, st(&r, 0), 1_000, MAX_BYTES);
++        let sizes: Vec<usize> = pages.iter().map(Vec::len).collect();
++        assert_eq!(sizes, [1_000, 1_000, 500]);
++    }
++}
+diff --git a/rust/tests/unit/drivers/mongodb/command.rs b/rust/tests/unit/drivers/mongodb/command.rs
+index 3cc4b12..84d3d99 100644
+--- a/rust/tests/unit/drivers/mongodb/command.rs
++++ b/rust/tests/unit/drivers/mongodb/command.rs
+@@ -151,10 +151,7 @@ fn empty_command_is_an_error_with_the_hint() {
+         let parsed = parse(text);
+         assert!(parsed.commands.is_empty(), "{text}");
+         let e = parsed.error.unwrap();
+-        assert_eq!(
+-            e.message, "empty command: a command is a JSON document such as {\"find\": \"users\"}",
+-            "{text}"
+-        );
++        assert_eq!(e.message, format!("empty command: {HINT_TEXT}"), "{text}");
+         assert_eq!(e.text, text.trim());
+     }
+ }
+@@ -179,7 +176,9 @@ fn duplicate_keys_last_value_wins() {
+ 
+ // ---- lỗi cú pháp ----
+ 
+-const HINT: &str = "(a command is a JSON document such as {\"find\": \"users\"})";
++const HINT_TEXT: &str = "a command is a JSON document such as {\"find\": \"users\"} or a shell call such as db.users.find({})";
++const HINT: &str = "(a command is a JSON document such as {\"find\": \"users\"} or a shell call such as db.users.find({}))";
++const NOT_A_COMMAND: &str = "expected a JSON document or a db.<collection>.<method>(...) call";
+ 
+ #[test]
+ fn syntax_error_has_reason_position_and_hint() {
+@@ -253,26 +252,15 @@ fn unicode_before_the_error_does_not_shift_or_panic() {
+ #[test]
+ fn root_array_is_not_a_command() {
+     let e = error_of(r#"[{"find": "users"}]"#);
+-    assert!(
+-        e.message.contains("invalid type: sequence"),
+-        "{}",
+-        e.message
+-    );
++    assert!(e.message.contains(NOT_A_COMMAND), "{}", e.message);
++    assert!(e.message.contains("at line 1 column 1 "), "{}", e.message);
+     assert!(e.message.ends_with(HINT), "{}", e.message);
+     assert!(parse(r#"[1]"#).commands.is_empty());
+ }
+ 
+ #[test]
+ fn root_scalars_and_garbage_are_errors() {
+-    for text in [
+-        "1",
+-        "\"find\"",
+-        "null",
+-        "true",
+-        "find",
+-        "db.users.find()",
+-        "{'a': 1}",
+-    ] {
++    for text in ["1", "\"find\"", "null", "true", "find", "{'a': 1}"] {
+         let e = error_of(text);
+         assert!(
+             e.message.starts_with("invalid command: "),
+@@ -292,7 +280,7 @@ fn trailing_garbage_after_a_command_is_an_error_after_that_command() {
+     assert_eq!(e.text, "xyz");
+     assert_eq!(
+         e.message,
+-        format!("invalid command: expected value at line 1 column 13 {HINT}")
++        format!("invalid command: {NOT_A_COMMAND} at line 1 column 13 {HINT}")
+     );
+ }
+ 
+@@ -339,9 +327,8 @@ fn numbers_become_int32_int64_or_double() {
+     assert_eq!(get("a"), RawBsonRef::Int64(3_000_000_000));
+     assert_eq!(get("b"), RawBsonRef::Int32(1));
+     assert_eq!(get("c"), RawBsonRef::Double(2.0));
+-    // Số âm luôn thành int64 (cách `bson` đọc `i64` âm của `serde_json`): xem
+-    // `known_limit_negative_integers_are_int64`; giá trị vẫn đúng.
+-    assert_eq!(get("d"), RawBsonRef::Int64(-2_147_483_647));
++    // Số âm vừa i32 là Int32 như số dương (N20, Q47).
++    assert_eq!(get("d"), RawBsonRef::Int32(-2_147_483_647));
+     assert_eq!(get("e"), RawBsonRef::Int64(2_147_483_648));
+     assert_eq!(get("f"), RawBsonRef::Int64(i64::MIN));
+     assert_eq!(get("g"), RawBsonRef::Double(1000.0));
+@@ -349,14 +336,11 @@ fn numbers_become_int32_int64_or_double() {
+     assert!(matches!(get("i"), RawBsonRef::Double(d) if d == 0.0 && d.is_sign_negative()));
+ }
+ 
+-/// GIỚI HẠN ĐÃ BIẾT (do cách `bson` đọc số của `serde_json`, không phải bug riêng của driver):
+-/// số nguyên ÂM nhỏ như `-1` thành int64 chứ không phải int32. Lệnh vẫn đúng về giá trị (server
+-/// so sánh số theo giá trị), chỉ khác kiểu lưu khi `insert`. Khi sửa được thì đổi test này.
+ #[test]
+-fn known_limit_negative_integers_are_int64() {
++fn negative_integers_in_i32_are_int32() {
+     let mut c = only(r#"{"ping": 1, "a": -1, "b": 1}"#);
+     let raw = c.to_raw(10).unwrap();
+-    assert_eq!(raw.get("a").unwrap(), Some(RawBsonRef::Int64(-1)));
++    assert_eq!(raw.get("a").unwrap(), Some(RawBsonRef::Int32(-1)));
+     assert_eq!(raw.get("b").unwrap(), Some(RawBsonRef::Int32(1)));
+ }
+ 
+@@ -545,3 +529,276 @@ fn huge_page_size_saturates_instead_of_wrapping() {
+         Some(RawBsonRef::Int64(i64::MAX))
+     );
+ }
++
++// ---- RG-N8-01: đường JSON giữ nguyên khi thêm mongosh ----
++
++#[test]
++fn rg_n8_01_json_commands_db_key_and_error_after_a_good_command() {
++    let parsed = parse(r#"{"find":"u"} ; {"ping":1}"#);
++    assert_eq!(parsed.error, None);
++    assert_eq!(parsed.commands.len(), 2);
++    assert_eq!(parsed.commands[0].kind, Kind::Find);
++    assert_eq!(parsed.commands[1].kind, Kind::Plain);
++
++    let mut c = only(r#"{"listDatabases":1,"$db":"admin"}"#);
++    assert_eq!(c.db.as_deref(), Some("admin"));
++    assert_eq!(keys(&mut c, 10), ["listDatabases"]);
++
++    let parsed = parse(r#"{"find":"u"} {bad"#);
++    assert_eq!(parsed.commands.len(), 1);
++    let e = parsed.error.unwrap();
++    assert!(e.message.starts_with("invalid command: "), "{}", e.message);
++    assert!(e.message.contains("at line 1 column 15 "), "{}", e.message);
++    assert!(e.message.ends_with(HINT), "{}", e.message);
++}
++
++// ---- N8: mongosh qua parse ----
++
++#[test]
++fn shell_call_becomes_a_command_with_its_own_text() {
++    let mut c = only("  db.users.find({age: {$gt: 30}}).sort({name: 1}).limit(10)  ;");
++    assert_eq!(
++        c.text,
++        "db.users.find({age: {$gt: 30}}).sort({name: 1}).limit(10)"
++    );
++    assert_eq!(c.kind, Kind::Find);
++    assert_eq!(c.db, None);
++    assert_eq!(
++        keys(&mut c, 10),
++        ["find", "filter", "sort", "limit", "batchSize"]
++    );
++    let raw = c.to_raw(10).unwrap();
++    assert_eq!(raw.get("find").unwrap(), Some(RawBsonRef::String("users")));
++    assert_eq!(raw.get("limit").unwrap(), Some(RawBsonRef::Int32(10)));
++}
++
++#[test]
++fn shell_kinds_follow_the_translated_command() {
++    assert_eq!(only("db.c.aggregate([])").kind, Kind::Cursor);
++    assert_eq!(only("db.c.insertOne({a: 1})").kind, Kind::Write);
++    assert_eq!(only("db.c.updateOne({}, {$set: {a: 1}})").kind, Kind::Write);
++    assert_eq!(only("db.c.deleteMany({})").kind, Kind::Write);
++    assert_eq!(only("db.c.countDocuments()").kind, Kind::Plain);
++    assert_eq!(only("db.getCollectionNames()").kind, Kind::Cursor);
++    assert_eq!(only("db.dropDatabase()").kind, Kind::Plain);
++}
++
++#[test]
++fn shell_run_command_honours_the_db_key() {
++    let mut c = only(r#"db.runCommand({listDatabases: 1, $db: "admin"})"#);
++    assert_eq!(c.db.as_deref(), Some("admin"));
++    assert_eq!(keys(&mut c, 10), ["listDatabases"]);
++}
++
++#[test]
++fn json_and_shell_commands_mix_in_one_text() {
++    let parsed = parse("{\"ping\":1}\ndb.c.find({}) ; db.c.drop(){\"ping\":2}");
++    assert_eq!(parsed.error, None);
++    let texts: Vec<_> = parsed.commands.iter().map(|c| c.text.as_str()).collect();
++    assert_eq!(
++        texts,
++        [
++            r#"{"ping":1}"#,
++            "db.c.find({})",
++            "db.c.drop()",
++            r#"{"ping":2}"#
++        ]
++    );
++}
++
++#[test]
++fn comments_between_commands_are_skipped() {
++    let parsed = parse("// first\n{\"ping\":1} /* mid */ db.c.drop() // end");
++    assert_eq!(parsed.error, None);
++    assert_eq!(parsed.commands.len(), 2);
++    assert_eq!(parse("/* only a comment */").commands.len(), 0);
++}
++
++#[test]
++fn shell_call_with_trailing_garbage_is_an_error_after_it() {
++    let parsed = parse("db.c.find() xyz");
++    assert_eq!(parsed.commands.len(), 1);
++    let e = parsed.error.unwrap();
++    assert_eq!(e.text, "xyz");
++    assert!(e.message.contains(NOT_A_COMMAND), "{}", e.message);
++    assert!(e.message.contains("at line 1 column 13 "), "{}", e.message);
++}
++
++#[test]
++fn unknown_shell_method_after_a_good_command_reports_line_and_column_of_the_method() {
++    let parsed = parse("{\"ping\": 1}\n\ndb.c.fooBar({})");
++    assert_eq!(parsed.commands.len(), 1);
++    assert_eq!(parsed.commands[0].kind, Kind::Plain);
++    let e = parsed.error.unwrap();
++    assert!(
++        e.message
++            .starts_with("invalid command: unsupported method fooBar; supported: find, findOne,"),
++        "{}",
++        e.message
++    );
++    assert!(e.message.contains(" at line 3 column 6 "), "{}", e.message);
++    assert!(e.message.ends_with(HINT), "{}", e.message);
++    assert_eq!(e.text, "db.c.fooBar({})");
++}
++
++#[test]
++fn shell_errors_use_the_standard_shape() {
++    for text in [
++        "db.c.find(",
++        "db.c.find({a: })",
++        "db.c.insertOne({a: 1}).sort({a: 1})",
++        "db.c.find('abc)",
++        "db.c.find().limit('x')",
++        "db.c.find({a: Foo(1)})",
++        "db.c.",
++        "db",
++        "db .",
++    ] {
++        let parsed = parse(text);
++        let e = parsed
++            .error
++            .unwrap_or_else(|| panic!("không có lỗi: {text}"));
++        assert!(parsed.commands.is_empty(), "{text}");
++        assert!(
++            e.message.starts_with("invalid command: "),
++            "{text}: {}",
++            e.message
++        );
++        assert!(
++            e.message.contains(" at line 1 column "),
++            "{text}: {}",
++            e.message
++        );
++        assert!(e.message.ends_with(HINT), "{text}: {}", e.message);
++    }
++}
++
++#[test]
++fn shell_error_position_is_absolute_even_after_multibyte_text() {
++    let prefix = "{\"tên\": \"Việt 😀\"}\n";
++    let e = error_of(&format!("{prefix}db.c.find({{a: @}})"));
++    assert!(e.message.contains(" at line 2 column 15 "), "{}", e.message);
++}
++
++#[test]
++fn shell_extended_json_conversion_error_points_at_the_command_start() {
++    let e = error_of("{\"ping\":1} db.c.find({_id: {$oid: \"zz\"}})");
++    assert!(e.message.starts_with("invalid command: "), "{}", e.message);
++    assert!(e.message.contains(" at line 1 column 12 "), "{}", e.message);
++}
++
++#[test]
++fn shell_deep_nesting_is_an_error_not_a_panic() {
++    let text = format!("db.c.find({}1{})", "[".repeat(300), "]".repeat(300));
++    let e = error_of(&text);
++    assert!(
++        e.message.contains("recursion limit exceeded"),
++        "{}",
++        e.message
++    );
++}
++
++#[test]
++fn shell_garbage_never_panics() {
++    for text in [
++        "db.",
++        "db.c.find(\"日本",
++        "db.c.find({'日': 1})extra",
++        "db.c.find(/日",
++        "db.c.find({a: '\\u12'})",
++        "db.c.find(\u{0})",
++        "db\u{a0}.c.find()",
++        "db.c.find(😀)",
++        "db.c.find({😀: 1})",
++    ] {
++        let _ = parse(text);
++    }
++}
++
++// ---- N20: số ở đường JSON ----
++
++#[test]
++fn n20_negative_and_wide_integers_keep_their_types_and_key_order() {
++    let mut c = only(
++        r#"{"ping": 1, "a": -7, "b": 7, "c": -2147483648, "d": -2147483649, "e": 3000000000, "f": 2.0}"#,
++    );
++    assert_eq!(keys(&mut c, 10), ["ping", "a", "b", "c", "d", "e", "f"]);
++    let raw = c.to_raw(10).unwrap();
++    let get = |k: &str| raw.get(k).unwrap().unwrap();
++    assert_eq!(get("a"), RawBsonRef::Int32(-7));
++    assert_eq!(get("b"), RawBsonRef::Int32(7));
++    assert_eq!(get("c"), RawBsonRef::Int32(i32::MIN));
++    assert_eq!(get("d"), RawBsonRef::Int64(-2_147_483_649));
++    assert_eq!(get("e"), RawBsonRef::Int64(3_000_000_000));
++    assert_eq!(get("f"), RawBsonRef::Double(2.0));
++}
++
++#[test]
++fn n20_big_unsigned_is_rejected_with_cannot_represent_at_the_command_start() {
++    let parsed = parse(r#"{"ping": 1} {"ping": 1, "big": 9223372036854775808}"#);
++    assert_eq!(parsed.commands.len(), 1);
++    let e = parsed.error.unwrap();
++    assert!(e.message.contains("cannot represent"), "{}", e.message);
++    assert!(e.message.contains(" at line 1 column 13 "), "{}", e.message);
++    // Số u64 lớn lồng sâu cũng bị chặn; u64 max cũng vậy.
++    let e = error_of(r#"{"insert": "c", "documents": [{"a": [18446744073709551615]}]}"#);
++    assert!(e.message.contains("cannot represent"), "{}", e.message);
++}
++
++#[test]
++fn n20_extended_json_value_at_the_root_is_not_a_command() {
++    let e = error_of(r#"{"$oid": "507f1f77bcf86cd799439011"}"#);
++    assert!(
++        e.message.contains("a command must be a document"),
++        "{}",
++        e.message
++    );
++    assert!(e.message.ends_with(HINT), "{}", e.message);
++}
++
++#[test]
++fn n20_nested_negative_integers_are_int32_and_tags_keep_their_type() {
++    let mut c = only(
++        r#"{"insert": "c", "documents": [{"a": {"b": [-1]}, "l": {"$numberLong": "-7"}, "i": {"$numberInt": "-7"}}]}"#,
++    );
++    let raw = c.to_raw(10).unwrap();
++    let RawBsonRef::Array(docs) = raw.get("documents").unwrap().unwrap() else {
++        panic!("documents không phải mảng");
++    };
++    let RawBsonRef::Document(d) = docs.get(0).unwrap().unwrap() else {
++        panic!("phần tử không phải document");
++    };
++    let RawBsonRef::Document(a) = d.get("a").unwrap().unwrap() else {
++        panic!("a");
++    };
++    let RawBsonRef::Array(b) = a.get("b").unwrap().unwrap() else {
++        panic!("b");
++    };
++    assert_eq!(b.get(0).unwrap().unwrap(), RawBsonRef::Int32(-1));
++    assert_eq!(d.get("l").unwrap(), Some(RawBsonRef::Int64(-7)));
++    assert_eq!(d.get("i").unwrap(), Some(RawBsonRef::Int32(-7)));
++}
++
++#[test]
++fn scalar_object_arguments_report_line_and_column() {
++    for text in [
++        "db.c.find(1)",
++        "db.c.find(NumberLong(1))",
++        "db.c.find(/a/)",
++        "db.c.find().sort(1)",
++        "db.c.updateOne({}, 1)",
++    ] {
++        let p = parse(&format!("\n{text}"));
++        let e = p.error.expect(text);
++        assert!(
++            e.message.contains("must be an object"),
++            "{text}: {}",
++            e.message
++        );
++        assert!(
++            e.message.contains("line 2 column "),
++            "{text}: {}",
++            e.message
++        );
++    }
++}
+diff --git a/rust/tests/unit/drivers/mongodb/shell.rs b/rust/tests/unit/drivers/mongodb/shell.rs
+new file mode 100644
+index 0000000..b3fb73d
+--- /dev/null
++++ b/rust/tests/unit/drivers/mongodb/shell.rs
+@@ -0,0 +1,789 @@
++use super::*;
++use serde_json::json;
++
++/// Số Int32 dạng Extended JSON canonical.
++fn i(n: i32) -> Value {
++    json!({"$numberInt": n.to_string()})
++}
++
++/// Dịch `text`; phải thành công và dùng hết văn bản.
++fn ok(text: &str) -> Value {
++    let (v, used) = parse_one(text).unwrap_or_else(|e| panic!("{text}: {e:?}"));
++    assert_eq!(used, text.len(), "{text}");
++    v
++}
++
++fn err(text: &str) -> ShellError {
++    parse_one(text).expect_err(text)
++}
++
++/// Dịch `db.c.insertOne({v: <arg>})` và lấy giá trị `v` (literal ở vị trí giá trị bất kỳ).
++fn lit(arg: &str) -> Value {
++    ok(&format!("db.c.insertOne({{v: {arg}}})"))["documents"][0]["v"].clone()
++}
++
++/// Thứ tự khoá cấp ngoài cùng.
++fn keys(v: &Value) -> Vec<&str> {
++    v.as_object().unwrap().keys().map(String::as_str).collect()
++}
++
++// ---- is_call / trivia ----
++
++#[test]
++fn is_call_needs_db_then_a_dot() {
++    for t in ["db.c.find()", "db .c", "db\n.c", "db/*x*/.c", "db. c"] {
++        assert!(is_call(t), "{t}");
++    }
++    for t in [
++        "db",
++        "dbx.c",
++        "database.c",
++        "{db.c}",
++        "db;.c",
++        "xdb.c",
++        "",
++        "d",
++        "Db.c",
++    ] {
++        assert!(!is_call(t), "{t}");
++    }
++}
++
++#[test]
++fn trivia_skips_whitespace_comments_and_optionally_semicolons() {
++    assert_eq!(trivia("  \n\tx", false), 4);
++    assert_eq!(trivia(" ; ;x", false), 1);
++    assert_eq!(trivia(" ; ;x", true), 4);
++    assert_eq!(trivia("// c\nx", false), 5);
++    assert_eq!(trivia("/* a */ /* b */x", false), 15);
++    assert_eq!(trivia("// only", false), 7);
++    // `/*` không đóng: dừng tại nó.
++    assert_eq!(trivia("  /* open", false), 2);
++    assert_eq!(trivia("x", false), 0);
++    assert_eq!(trivia("", true), 0);
++    // `/` đơn lẻ không phải chú thích.
++    assert_eq!(trivia("/ x", false), 0);
++    assert_eq!(trivia("\u{a0}\u{3000}x", false), 5);
++}
++
++// ---- bảng dịch method ----
++
++#[test]
++fn find_defaults_and_options_in_any_chain_order() {
++    assert_eq!(
++        ok("db.users.find()"),
++        json!({"find": "users", "filter": {}})
++    );
++    let v = ok("db.u.find({a: 1}, {b: 1}).sort({c: -1}).limit(10).skip(5).batchSize(2)");
++    assert_eq!(
++        keys(&v),
++        [
++            "find",
++            "filter",
++            "projection",
++            "sort",
++            "limit",
++            "skip",
++            "batchSize"
++        ]
++    );
++    assert_eq!(v["filter"], json!({"a": i(1)}));
++    assert_eq!(v["projection"], json!({"b": i(1)}));
++    assert_eq!(v["sort"], json!({"c": i(-1)}));
++    assert_eq!(v["limit"], i(10));
++    assert_eq!(v["skip"], i(5));
++    assert_eq!(v["batchSize"], i(2));
++    // Thứ tự gõ trong chuỗi không đổi thứ tự khoá đầu ra; khoá vắng không được thêm.
++    let w = ok("db.u.find().limit(1).sort({a: 1})");
++    assert_eq!(keys(&w), ["find", "filter", "sort", "limit"]);
++    // `.projection(d)` thay cho đối số thứ hai.
++    let p = ok("db.u.find({}).projection({x: 1})");
++    assert_eq!(p["projection"], json!({"x": i(1)}));
++}
++
++#[test]
++fn find_limit_accepts_int64_wrappers_and_chain_is_separated_by_whitespace_and_comments() {
++    let v = ok("db.u.find({})\n  .sort({a: 1}) // c\n  .limit(NumberLong(5))");
++    assert_eq!(v["limit"], json!({"$numberLong": "5"}));
++}
++
++#[test]
++fn find_one_aggregate_counts_distinct() {
++    assert_eq!(
++        ok("db.c.findOne({a: 1}, {b: 1})"),
++        json!({"find": "c", "filter": {"a": i(1)}, "projection": {"b": i(1)}, "limit": 1, "singleBatch": true})
++    );
++    let v = ok("db.c.findOne()");
++    assert_eq!(keys(&v), ["find", "filter", "limit", "singleBatch"]);
++    assert_eq!(v["filter"], json!({}));
++
++    assert_eq!(
++        ok("db.c.aggregate([{$match: {a: 1}}])"),
++        json!({"aggregate": "c", "pipeline": [{"$match": {"a": i(1)}}], "cursor": {}})
++    );
++    let v = ok("db.c.aggregate([], {allowDiskUse: true, pipeline: 1, aggregate: 2})");
++    assert_eq!(
++        keys(&v),
++        ["aggregate", "pipeline", "cursor", "allowDiskUse"]
++    );
++    assert_eq!(v["aggregate"], "c");
++    assert_eq!(v["pipeline"], json!([]));
++
++    assert_eq!(
++        ok("db.c.countDocuments()"),
++        json!({"count": "c", "query": {}})
++    );
++    assert_eq!(
++        ok("db.c.countDocuments({a: 1})"),
++        json!({"count": "c", "query": {"a": i(1)}})
++    );
++    assert_eq!(ok("db.c.estimatedDocumentCount()"), json!({"count": "c"}));
++    assert_eq!(
++        ok("db.c.distinct('a')"),
++        json!({"distinct": "c", "key": "a", "query": {}})
++    );
++    assert_eq!(
++        ok("db.c.distinct('a', {b: 1})"),
++        json!({"distinct": "c", "key": "a", "query": {"b": i(1)}})
++    );
++}
++
++#[test]
++fn insert_update_delete_drop() {
++    assert_eq!(
++        ok("db.c.insertOne({a: 1})"),
++        json!({"insert": "c", "documents": [{"a": i(1)}]})
++    );
++    assert_eq!(
++        ok("db.c.insertMany([{a: 1}, {a: 2}])"),
++        json!({"insert": "c", "documents": [{"a": i(1)}, {"a": i(2)}]})
++    );
++    assert_eq!(
++        ok("db.c.updateOne({a: 1}, {$set: {b: 2}})"),
++        json!({"update": "c", "updates": [{"q": {"a": i(1)}, "u": {"$set": {"b": i(2)}}, "multi": false}]})
++    );
++    assert_eq!(
++        ok("db.c.updateMany({}, {$inc: {n: 1}})")["updates"][0]["multi"],
++        true
++    );
++    // Pipeline update (mảng) hợp lệ cho updateOne/updateMany.
++    assert!(ok("db.c.updateOne({}, [{$set: {a: 1}}])")["updates"][0]["u"].is_array());
++    let v = ok(
++        "db.c.updateOne({a: 1}, {$set: {b: 1}}, {upsert: true, hint: {a: 1}, arrayFilters: [], collation: {locale: 'en'}, junk: 1})",
++    );
++    let spec = &v["updates"][0];
++    assert_eq!(
++        keys(spec),
++        [
++            "q",
++            "u",
++            "multi",
++            "upsert",
++            "arrayFilters",
++            "collation",
++            "hint"
++        ]
++    );
++    assert_eq!(spec["upsert"], true);
++    let r = ok("db.c.replaceOne({a: 1}, {a: 2}, {upsert: true})");
++    assert_eq!(r["updates"][0]["multi"], false);
++    assert_eq!(r["updates"][0]["u"], json!({"a": i(2)}));
++    assert_eq!(r["updates"][0]["upsert"], true);
++
++    assert_eq!(
++        ok("db.c.deleteOne({a: 1})"),
++        json!({"delete": "c", "deletes": [{"q": {"a": i(1)}, "limit": 1}]})
++    );
++    assert_eq!(ok("db.c.deleteMany({})")["deletes"][0]["limit"], 0);
++    assert_eq!(ok("db.c.drop()"), json!({"drop": "c"}));
++}
++
++#[test]
++fn collection_names_and_database_methods() {
++    assert_eq!(ok("db.system.users.find()")["find"], "system.users");
++    assert_eq!(ok("db.a.b.c.drop()"), json!({"drop": "a.b.c"}));
++    assert_eq!(ok("db.getCollection('my coll').find()")["find"], "my coll");
++    assert_eq!(
++        ok("db.getCollection(\"x.y\").drop()"),
++        json!({"drop": "x.y"})
++    );
++    assert_eq!(ok("db . users . find ( )")["find"], "users");
++    assert_eq!(ok("db.runCommand({ping: 1})"), json!({"ping": i(1)}));
++    // `1` của bảng dịch là số JSON trơn (`Bson::try_from` đổi thành Int32).
++    assert_eq!(
++        ok("db.getCollectionNames()"),
++        json!({"listCollections": 1, "nameOnly": true})
++    );
++    assert_eq!(ok("db.createCollection('c')"), json!({"create": "c"}));
++    let v = ok("db.createCollection('c', {capped: true, size: 100, create: 'x'})");
++    assert_eq!(keys(&v), ["create", "capped", "size"]);
++    assert_eq!(v["create"], "c");
++    assert_eq!(ok("db.dropDatabase()"), json!({"dropDatabase": 1}));
++}
++
++// ---- literal ----
++
++#[test]
++fn object_keys_in_every_form_and_trailing_commas() {
++    assert_eq!(
++        lit("{a: 1, 'b': 2, \"c\": 3, $d: 4, _e: 5, f1$: 6,}"),
++        json!({
++            "a": i(1), "b": i(2), "c": i(3), "$d": i(4), "_e": i(5), "f1$": i(6)
++        })
++    );
++    assert_eq!(keys(&lit("{z: 1, a: 2, m: 3}")), ["z", "a", "m"]);
++    assert_eq!(lit("[1, 2,]"), json!([i(1), i(2)]));
++    assert_eq!(lit("{}"), json!({}));
++    assert_eq!(lit("[]"), json!([]));
++    assert_eq!(lit("{ 'a b': { c : [ ] } }"), json!({"a b": {"c": []}}));
++    // Khoá trùng: giá trị sau thắng.
++    assert_eq!(lit("{a: 1, a: 2}"), json!({"a": i(2)}));
++}
++
++#[test]
++fn comments_are_allowed_inside_literals() {
++    let v = ok("db.c.find({ // line\n a: /* x */ 1, /* y */ })");
++    assert_eq!(v["filter"], json!({"a": i(1)}));
++}
++
++#[test]
++fn strings_and_escapes() {
++    assert_eq!(lit(r#"'it\'s'"#), json!("it's"));
++    assert_eq!(lit(r#""say \"hi\"""#), json!("say \"hi\""));
++    assert_eq!(lit(r#"'a\\b\nc\rd\te'"#), json!("a\\b\nc\rd\te"));
++    assert_eq!(lit(r#"'AAé'"#), json!("AAé"));
++    assert_eq!(lit(r#"'😀'"#), json!("😀"));
++    assert_eq!(lit("'日本語 😀'"), json!("日本語 😀"));
++    assert_eq!(lit(r#"'a\/b'"#), json!("a/b"));
++    assert_eq!(lit("''"), json!(""));
++    // Nháy khác loại bên trong không cần escape.
++    assert_eq!(lit(r#""it's""#), json!("it's"));
++}
++
++#[test]
++fn numbers_follow_the_mongosh_rule() {
++    let n = |s: &str| lit(s);
++    assert_eq!(n("1"), i(1));
++    assert_eq!(n("-7"), i(-7));
++    assert_eq!(n("+7"), i(7));
++    assert_eq!(n("7.0"), i(7));
++    assert_eq!(n("1e3"), i(1000));
++    assert_eq!(n("1E+3"), i(1000));
++    assert_eq!(n("25e-1"), json!({"$numberDouble": "2.5"}));
++    assert_eq!(n("0"), i(0));
++    assert_eq!(n("-2147483648"), i(i32::MIN));
++    assert_eq!(n("2147483647"), i(i32::MAX));
++    assert_eq!(n("1.5"), json!({"$numberDouble": "1.5"}));
++    assert_eq!(n(".5"), json!({"$numberDouble": "0.5"}));
++    assert_eq!(n("3000000000"), json!({"$numberDouble": "3000000000.0"}));
++    assert_eq!(n("2147483648"), json!({"$numberDouble": "2147483648.0"}));
++    assert_eq!(n("-0"), json!({"$numberDouble": "-0.0"}));
++    assert_eq!(n("-0.0"), json!({"$numberDouble": "-0.0"}));
++    assert_eq!(n("1e21"), json!({"$numberDouble": "1e21"}));
++}
++
++#[test]
++fn numbers_out_of_range_or_malformed_are_errors() {
++    for t in [
++        "db.c.find(1e999)",
++        "db.c.find(-)",
++        "db.c.find(1e)",
++        "db.c.find(1e+)",
++        "db.c.find(.)",
++        "db.c.find(+)",
++    ] {
++        let e = err(t);
++        assert!(e.offset <= t.len(), "{t}");
++    }
++    assert_eq!(err("db.c.find(1e999)").reason, "number out of range");
++    assert!(err("db.c.find(1e)").reason.contains("exponent"));
++}
++
++#[test]
++fn bool_null_and_regex() {
++    assert_eq!(lit("true"), json!(true));
++    assert_eq!(lit("false"), json!(false));
++    assert_eq!(lit("null"), json!(null));
++    assert_eq!(
++        lit("/^a.b$/i"),
++        json!({"$regularExpression": {"pattern": "^a.b$", "options": "i"}})
++    );
++    assert_eq!(
++        lit("/a/gim"),
++        json!({"$regularExpression": {"pattern": "a", "options": "gim"}})
++    );
++    // `/` trong lớp ký tự và sau `\` không kết thúc regex.
++    assert_eq!(
++        lit(r"/[/]x\/y/")["$regularExpression"]["pattern"],
++        r"[/]x\/y"
++    );
++    assert_eq!(lit("/a/")["$regularExpression"]["options"], "");
++    assert_eq!(
++        err("db.c.find(/abc").reason,
++        "unterminated regular expression"
++    );
++    assert_eq!(
++        err("db.c.find(/abc\n/)").reason,
++        "unterminated regular expression"
++    );
++}
++
++#[test]
++fn constructor_functions() {
++    assert_eq!(
++        lit("ObjectId('507f1f77bcf86cd799439011')"),
++        json!({"$oid": "507f1f77bcf86cd799439011"})
++    );
++    let generated = lit("ObjectId()");
++    assert_eq!(generated["$oid"].as_str().unwrap().len(), 24);
++
++    assert_eq!(
++        lit("ISODate('2024-01-02T03:04:05.678Z')"),
++        json!({"$date": {"$numberLong": "1704164645678"}})
++    );
++    assert_eq!(
++        lit("new Date('2024-01-02T03:04:05.678Z')"),
++        json!({"$date": {"$numberLong": "1704164645678"}})
++    );
++    assert_eq!(
++        lit("ISODate('2024-01-02')"),
++        json!({"$date": {"$numberLong": "1704153600000"}})
++    );
++    assert_eq!(
++        lit("ISODate('2024-01-02T03:04:05+07:00')"),
++        json!({"$date": {"$numberLong": "1704139445000"}})
++    );
++    let now = lit("new Date()");
++    assert!(
++        now["$date"]["$numberLong"]
++            .as_str()
++            .unwrap()
++            .parse::<i64>()
++            .unwrap()
++            > 1_700_000_000_000
++    );
++    assert!(lit("ISODate()")["$date"].is_object());
++
++    assert_eq!(lit("NumberLong(5)"), json!({"$numberLong": "5"}));
++    assert_eq!(
++        lit("NumberLong('-9223372036854775808')"),
++        json!({"$numberLong": "-9223372036854775808"})
++    );
++    assert_eq!(
++        lit("Long(3000000000)"),
++        json!({"$numberLong": "3000000000"})
++    );
++    assert_eq!(lit("NumberInt(5)"), i(5));
++    assert_eq!(lit("Int32('-5')"), i(-5));
++    assert_eq!(
++        lit("NumberDecimal('1.50')"),
++        json!({"$numberDecimal": "1.50"})
++    );
++    assert_eq!(lit("Decimal128('2')"), json!({"$numberDecimal": "2"}));
++    assert_eq!(
++        lit("UUID('123e4567-e89b-12d3-a456-426614174000')"),
++        json!({"$uuid": "123e4567-e89b-12d3-a456-426614174000"})
++    );
++    assert_eq!(lit("Double(2)"), json!({"$numberDouble": "2.0"}));
++    assert_eq!(lit("Double('1.5')"), json!({"$numberDouble": "1.5"}));
++}
++
++#[test]
++fn constructor_argument_errors_point_at_the_open_paren() {
++    for (text, name) in [
++        ("db.c.find({a: NumberLong('x')})", "NumberLong"),
++        ("db.c.find({a: NumberLong(1.5)})", "NumberLong"),
++        ("db.c.find({a: NumberLong()})", "NumberLong"),
++        ("db.c.find({a: NumberLong(1, 2)})", "NumberLong"),
++        ("db.c.find({a: NumberInt(3000000000)})", "NumberInt"),
++        ("db.c.find({a: ObjectId(5)})", "ObjectId"),
++        ("db.c.find({a: ObjectId('a', 'b')})", "ObjectId"),
++        ("db.c.find({a: ISODate('nope')})", "ISODate"),
++        ("db.c.find({a: ISODate(1)})", "ISODate"),
++        ("db.c.find({a: NumberDecimal(1)})", "NumberDecimal"),
++        ("db.c.find({a: UUID()})", "UUID"),
++        ("db.c.find({a: Double('x')})", "Double"),
++        ("db.c.find({a: Double()})", "Double"),
++    ] {
++        let e = err(text);
++        assert!(
++            e.reason.starts_with(&format!("{name}: ")),
++            "{text}: {}",
++            e.reason
++        );
++        assert_eq!(text.as_bytes()[e.offset], b'(', "{text}");
++    }
++}
++
++#[test]
++fn unknown_function_and_bare_identifier_are_errors() {
++    let t = "db.c.find({a: Foo(1)})";
++    let e = err(t);
++    assert_eq!(e.reason, "unsupported function Foo");
++    assert_eq!(&t[e.offset..e.offset + 3], "Foo");
++    let t = "db.c.find({a: foo})";
++    let e = err(t);
++    assert_eq!(e.reason, "unexpected identifier foo");
++    assert_eq!(&t[e.offset..e.offset + 3], "foo");
++    assert!(
++        err("db.c.find({a: new})")
++            .reason
++            .contains("constructor name")
++    );
++    assert!(
++        err("db.c.find({a: new Date})")
++            .reason
++            .contains("expected '(' after new Date")
++    );
++}
++
++#[test]
++fn extended_json_written_by_hand_is_kept() {
++    assert_eq!(
++        lit(r#"{"$oid": "507f1f77bcf86cd799439011"}"#),
++        json!({"$oid": "507f1f77bcf86cd799439011"})
++    );
++    assert_eq!(lit("{$numberLong: '5'}"), json!({"$numberLong": "5"}));
++    assert_eq!(
++        lit(r#"{"$date": "2024-01-02T03:04:05Z"}"#),
++        json!({"$date": "2024-01-02T03:04:05Z"})
++    );
++    // Số trơn trong document dán từ chế độ JSON theo luật mongosh (Int64 lớn thành Double).
++    assert_eq!(
++        lit("{n: 5000000000}"),
++        json!({"n": {"$numberDouble": "5000000000.0"}})
++    );
++}
++
++// ---- kết thúc lệnh ----
++
++#[test]
++fn parse_one_stops_after_the_last_paren_and_leaves_the_rest() {
++    let text = "db.c.find({a: 1}).limit(1) db.c.drop()";
++    let (_, used) = parse_one(text).unwrap();
++    assert_eq!(&text[used..], " db.c.drop()");
++    let text = "db.c.drop();{\"ping\": 1}";
++    let (_, used) = parse_one(text).unwrap();
++    assert_eq!(&text[used..], ";{\"ping\": 1}");
++    // Khoảng trắng/chú thích trước `.sort` thuộc chuỗi; sau `)` cuối không bị ăn.
++    let text = "db.c.find() // end";
++    let (_, used) = parse_one(text).unwrap();
++    assert_eq!(&text[used..], " // end");
++}
++
++// ---- lỗi: lý do và vị trí ----
++
++#[test]
++fn unknown_method_reports_the_method_position_and_supported_list() {
++    let t = "db.c.fooBar({})";
++    let e = err(t);
++    assert_eq!(&t[e.offset..e.offset + 6], "fooBar");
++    assert!(
++        e.reason.starts_with(
++            "unsupported method fooBar; supported: find, findOne, aggregate, countDocuments, \
++             estimatedDocumentCount, distinct, insertOne, insertMany, updateOne, updateMany, \
++             replaceOne, deleteOne, deleteMany, drop"
++        ),
++        "{}",
++        e.reason
++    );
++    // Method của database lạ: cũng báo `unsupported method`.
++    assert!(
++        err("db.getSiblingDB('x')")
++            .reason
++            .starts_with("unsupported method getSiblingDB")
++    );
++    // Method collection gọi trực tiếp trên `db`.
++    let e = err("db.find()");
++    assert_eq!(
++        e.reason,
++        "find needs a collection: db.<collection>.find(...)"
++    );
++    // Method database gọi trên collection: lạ với collection.
++    assert!(
++        err("db.c.runCommand({})")
++            .reason
++            .starts_with("unsupported method runCommand")
++    );
++}
++
++#[test]
++fn chain_after_non_find_and_unsupported_chain_methods() {
++    let t = "db.c.insertOne({a: 1}).sort({a: 1})";
++    let e = err(t);
++    assert_eq!(e.reason, ".sort() is only supported after find()");
++    assert_eq!(t.as_bytes()[e.offset], b'.');
++    let t = "db.c.find().pretty()";
++    let e = err(t);
++    assert!(e.reason.starts_with("unsupported method pretty; supported after find(): sort, limit, skip, projection, batchSize"));
++    assert_eq!(&t[e.offset..e.offset + 6], "pretty");
++    let t = "db.c.find().limit(1).limit(2)";
++    let e = err(t);
++    assert_eq!(e.reason, "limit: specified twice");
++    assert_eq!(&t[e.offset..e.offset + 6], ".limit");
++    assert!(
++        err("db.c.find().")
++            .reason
++            .contains("unexpected end of input")
++    );
++}
++
++#[test]
++fn argument_count_and_type_errors() {
++    let cases = [
++        (
++            "db.c.find({}, {}, {})",
++            "find: expected 0 to 2 arguments, got 3",
++        ),
++        ("db.c.find({}, 'x')", "find: argument 2 must be an object"),
++        (
++            "db.c.find().sort('a')",
++            "sort: argument 1 must be an object",
++        ),
++        (
++            "db.c.find().limit(1.5)",
++            "limit: argument 1 must be an integer",
++        ),
++        (
++            "db.c.find().limit('1')",
++            "limit: argument 1 must be an integer",
++        ),
++        (
++            "db.c.find().skip({})",
++            "skip: argument 1 must be an integer",
++        ),
++        ("db.c.find().limit()", "limit: expected 1 arguments, got 0"),
++        ("db.c.findOne('x')", "findOne: argument 1 must be an object"),
++        (
++            "db.c.aggregate({})",
++            "aggregate: argument 1 must be an array",
++        ),
++        (
++            "db.c.aggregate()",
++            "aggregate: expected 1 to 2 arguments, got 0",
++        ),
++        (
++            "db.c.countDocuments([])",
++            "countDocuments: argument 1 must be an object",
++        ),
++        (
++            "db.c.estimatedDocumentCount({})",
++            "estimatedDocumentCount: expected 0 arguments, got 1",
++        ),
++        ("db.c.distinct(1)", "distinct: argument 1 must be a string"),
++        (
++            "db.c.distinct()",
++            "distinct: expected 1 to 2 arguments, got 0",
++        ),
++        (
++            "db.c.insertOne([])",
++            "insertOne: argument 1 must be an object",
++        ),
++        ("db.c.insertOne()", "insertOne: expected 1 arguments, got 0"),
++        (
++            "db.c.insertMany({})",
++            "insertMany: argument 1 must be an array",
++        ),
++        (
++            "db.c.updateOne({})",
++            "updateOne: expected 2 to 3 arguments, got 1",
++        ),
++        (
++            "db.c.updateOne({}, 'x')",
++            "updateOne: argument 2 must be an object or an array",
++        ),
++        (
++            "db.c.replaceOne({}, [])",
++            "replaceOne: argument 2 must be an object",
++        ),
++        (
++            "db.c.updateMany({}, {}, 'x')",
++            "updateMany: argument 3 must be an object",
++        ),
++        ("db.c.deleteOne()", "deleteOne: expected 1 arguments, got 0"),
++        (
++            "db.c.deleteMany([])",
++            "deleteMany: argument 1 must be an object",
++        ),
++        ("db.c.drop(1)", "drop: expected 0 arguments, got 1"),
++        ("db.runCommand()", "runCommand: expected 1 arguments, got 0"),
++        (
++            "db.runCommand([])",
++            "runCommand: argument 1 must be an object",
++        ),
++        (
++            "db.getCollectionNames(1)",
++            "getCollectionNames: expected 0 arguments, got 1",
++        ),
++        (
++            "db.createCollection(1)",
++            "createCollection: argument 1 must be a string",
++        ),
++        (
++            "db.dropDatabase(1)",
++            "dropDatabase: expected 0 arguments, got 1",
++        ),
++    ];
++    for (text, reason) in cases {
++        let e = err(text);
++        assert_eq!(e.reason, reason, "{text}");
++        // Lỗi đối số báo tại dấu `(` của method đó.
++        assert_eq!(text.as_bytes()[e.offset], b'(', "{text}");
++    }
++    let e = err("db.getCollection(1).find()");
++    assert_eq!(e.reason, "getCollection: expected a collection name");
++    assert!(
++        err("db.getCollection().find()")
++            .reason
++            .contains("getCollection")
++    );
++    assert!(
++        err("db.getCollection('a', 'b').find()")
++            .reason
++            .contains("getCollection")
++    );
++}
++
++#[test]
++fn argument_error_offset_is_the_paren_of_the_failing_chain_call() {
++    let t = "db.c.find().limit('x')";
++    let e = err(t);
++    assert_eq!(e.offset, t.rfind('(').unwrap());
++}
++
++#[test]
++fn syntax_errors_have_exact_offsets() {
++    // Ký tự lạ trong giá trị.
++    let t = "db.c.find({a: @})";
++    assert_eq!(err(t).offset, t.find('@').unwrap());
++    assert!(
++        err(t)
++            .reason
++            .starts_with("unexpected '@', expected a value")
++    );
++    // Thiếu `)`, `}`, `]` → hết văn bản.
++    for t in [
++        "db.c.find(",
++        "db.c.find({a: 1",
++        "db.c.find([1, 2",
++        "db.c.find({a: 1}",
++    ] {
++        let e = err(t);
++        assert_eq!(e.offset, t.len(), "{t}");
++        assert!(
++            e.reason.starts_with("unexpected end of input"),
++            "{t}: {}",
++            e.reason
++        );
++    }
++    // Chuỗi không đóng: tại dấu nháy mở.
++    let t = "db.c.find({a: 'abc})";
++    let e = err(t);
++    assert_eq!(e.reason, "unterminated string");
++    assert_eq!(e.offset, t.find('\'').unwrap());
++    // Thiếu dấu phẩy.
++    let t = "db.c.find({a: 1 b: 2})";
++    let e = err(t);
++    assert_eq!(e.offset, t.rfind('b').unwrap());
++    assert!(e.reason.contains("',' or '}'"), "{}", e.reason);
++    // Thiếu `:`.
++    let t = "db.c.find({a 1})";
++    assert_eq!(err(t).offset, t.rfind('1').unwrap());
++    // Khoá không hợp lệ.
++    let t = "db.c.find({1: 1})";
++    assert_eq!(err(t).offset, t.find('1').unwrap());
++    // Sau `db` thiếu tên.
++    assert!(
++        err("db..find()")
++            .reason
++            .contains("a collection or method name")
++    );
++    // Không có method (chỉ tên collection rồi hết).
++    let e = err("db.c");
++    assert_eq!(e.offset, 4);
++    assert!(e.reason.starts_with("unexpected end of input"));
++}
++
++#[test]
++fn escape_errors() {
++    assert_eq!(err(r"db.c.find('\q')").reason, "invalid escape '\\q'");
++    for t in [
++        r"db.c.find('\u12')",
++        r"db.c.find('\uZZZZ')",
++        r"db.c.find('\ud83d')",
++        r"db.c.find('\ud83dA')",
++        r"db.c.find('\+123')",
++    ] {
++        let e = err(t);
++        assert!(e.reason.starts_with("invalid "), "{t}: {}", e.reason);
++    }
++    // `\` ở cuối văn bản.
++    assert!(err("db.c.find('\\").reason.contains("unterminated string"));
++}
++
++#[test]
++fn multibyte_text_never_panics_and_offsets_are_char_boundaries() {
++    for t in [
++        "db.c.find({'日本': '語', é: 1})",
++        "db.c.find({a: '😀'}).sort({'é': 1})",
++        "db.c.find({a: 日})",
++        "db.c.find({日: 1})",
++        "db.日.find()",
++        "db.c.find('日",
++        "db.c.find(/日",
++        "db.c.find({a: 1})日",
++        "db.c.日()",
++        "db.c.find().日()",
++    ] {
++        match parse_one(t) {
++            Ok((_, used)) => assert!(t.is_char_boundary(used), "{t}"),
++            Err(e) => assert!(t.is_char_boundary(e.offset), "{t}: {e:?}"),
++        }
++    }
++    assert!(
++        parse_one("db.c.find({'日本': '語', é: 1})").is_err(),
++        "é không phải định danh ASCII"
++    );
++}
++
++#[test]
++fn recursion_depth_is_limited_without_overflowing_the_stack() {
++    let deep = |n: usize| format!("db.c.insertMany({}1{})", "[".repeat(n), "]".repeat(n));
++    let e = err(&deep(300));
++    assert_eq!(e.reason, "recursion limit exceeded");
++    assert!(parse_one(&deep(100)).is_ok());
++    // Biên: find() đã dùng 0 độ sâu; 128 tầng mảng + giá trị là giới hạn.
++    assert!(parse_one(&deep(127)).is_ok());
++    assert_eq!(err(&deep(129)).reason, "recursion limit exceeded");
++    // Object lồng cũng bị giới hạn.
++    let obj = format!("db.c.insertOne({}1{})", "{a:".repeat(300), "}".repeat(300));
++    assert_eq!(err(&obj).reason, "recursion limit exceeded");
++    // Rất sâu không tràn stack.
++    let _ = parse_one(&deep(100_000));
++}
++
++/// Đối số có thẻ Extended JSON (số, ObjectId, regex...) cũng là "object" trong biểu diễn trung
++/// gian, nên `Want::Object` đang nhận nhầm chúng; plan N8 yêu cầu filter/sort không phải object
++/// thì báo lỗi `<method>: <mô tả>`.
++#[test]
++fn scalar_wrappers_are_not_accepted_as_object_arguments() {
++    for text in [
++        "db.c.find(1)",
++        "db.c.findOne(1)",
++        "db.c.updateOne({}, 1)",
++        "db.c.updateMany({}, {}, 1)",
++        "db.c.find(NumberLong(1))",
++        "db.c.find(ObjectId('507f1f77bcf86cd799439011'))",
++        "db.c.find(/a/)",
++        "db.c.find().sort(1)",
++        "db.c.countDocuments(1)",
++        "db.c.deleteOne(ISODate('2024-01-02'))",
++    ] {
++        let e = parse_one(text).expect_err(&format!("phải là lỗi kiểu đối số: {text}"));
++        assert!(
++            e.reason.contains("must be an object"),
++            "{text}: {}",
++            e.reason
++        );
++    }
++}

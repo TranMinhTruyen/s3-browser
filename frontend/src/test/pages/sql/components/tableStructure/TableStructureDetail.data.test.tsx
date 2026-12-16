@@ -40,7 +40,13 @@ beforeEach(() => {
     foreignKeys: [],
     ddl: '',
   } as unknown as TableInfoOutput);
-  openMock.mockResolvedValue({ columns: ['id'], rows: [['1'], ['2']], done: false, cursorId: 7 });
+  openMock.mockResolvedValue({
+    columns: ['id'],
+    columnTypes: ['INTEGER'],
+    rows: [['1'], ['2']],
+    done: false,
+    cursorId: 7,
+  });
 });
 
 describe('TableStructureDetail with the real Data view', () => {

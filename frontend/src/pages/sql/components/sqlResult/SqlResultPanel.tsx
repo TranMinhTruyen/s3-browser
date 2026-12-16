@@ -5,15 +5,19 @@ import { type ChangeEvent, memo, useCallback, useId, useMemo, useRef, useState }
 import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
+import MongoDocumentView from '@/components/display/mongoView/MongoDocumentView';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import SqlMessageList from '@/pages/sql/components/sqlResult/SqlMessageList';
 import { canLoadMore } from '@/pages/sql/hooks/useSqlRunner';
+import type { Provider } from '@/pages/sql/stores/dbProfileStore';
 
 const MESSAGES_TAB = 'messages';
 const NOOP_FETCH_ALL_CHANGE = () => {};
 
 type ResultGridProps = {
   statement: StatementResult;
+  /** MongoDB trả document nên hiện Grid/Tree/JSON của document (chỉ xem) thay cho grid SQL. */
+  provider: Provider | null;
   /** Chỉ câu lệnh cuối của một lượt chạy có con trỏ nên chỉ câu đó mới tải thêm hàng được. */
   loadingMore: boolean;
   onLoadMore: () => void;
@@ -25,6 +29,7 @@ type ResultGridProps = {
 /** Các hàng của một SELECT, kèm ghi chú nếu chỉ giữ lại các hàng đầu hoặc đang tải thêm. */
 const ResultGrid = memo(function ResultGrid({
   statement,
+  provider,
   loadingMore,
   fetchAll,
   fetchAllAvailable,
@@ -38,6 +43,7 @@ const ResultGrid = memo(function ResultGrid({
     [i18n.language]
   );
   const columns = useMemo(() => statement.columns.map(column => column.name), [statement.columns]);
+  const isMongo = provider === 'mongodb';
   const hasMore = canLoadMore(statement);
   const fetchAllId = useId();
   const fetchAllDisabled = !fetchAll && (!hasMore || !fetchAllAvailable || loadingMore);
@@ -58,14 +64,16 @@ const ResultGrid = memo(function ResultGrid({
     <Stack gap={0} h="100%">
       {/* Toolbar of the result: buttons on the left, row count and time on the right (same text as Messages). */}
       <Group gap="0.25rem" p="0.25rem" wrap="nowrap" style={{ flexShrink: 0 }}>
-        <ActionIcon
-          size="md"
-          tooltip={t('result.fitColumns')}
-          disabled={columns.length === 0 || statement.rows.length === 0}
-          onClick={onClickFitColumns}
-        >
-          <ChevronsLeftRight size="1rem" />
-        </ActionIcon>
+        {isMongo ? null : (
+          <ActionIcon
+            size="md"
+            tooltip={t('result.fitColumns')}
+            disabled={columns.length === 0 || statement.rows.length === 0}
+            onClick={onClickFitColumns}
+          >
+            <ChevronsLeftRight size="1rem" />
+          </ActionIcon>
+        )}
         <Group gap="0.5rem" ml="auto" pr="0.25rem" wrap="nowrap">
           <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
             {loadedRowsText}
@@ -96,16 +104,27 @@ const ResultGrid = memo(function ResultGrid({
       </Group>
       <Divider />
       <div style={{ flex: 1, minHeight: 0 }}>
-        <DataGrid
-          ref={gridRef}
-          columns={columns}
-          rows={statement.rows}
-          nullText={t('result.nullValue')}
-          copyLabels={copyLabels}
-          hasMore={hasMore}
-          loading={loadingMore}
-          onEndReached={onLoadMore}
-        />
+        {isMongo ? (
+          <MongoDocumentView
+            rows={statement.rows}
+            nullText={t('result.nullValue')}
+            copyLabels={copyLabels}
+            hasMore={hasMore}
+            loading={loadingMore}
+            onEndReached={onLoadMore}
+          />
+        ) : (
+          <DataGrid
+            ref={gridRef}
+            columns={columns}
+            rows={statement.rows}
+            nullText={t('result.nullValue')}
+            copyLabels={copyLabels}
+            hasMore={hasMore}
+            loading={loadingMore}
+            onEndReached={onLoadMore}
+          />
+        )}
       </div>
       {statement.truncated || (hasMore && loadingMore) ? (
         <Text size="xs" c="dimmed" px="0.5rem" py="0.25rem" style={{ flexShrink: 0 }}>
@@ -117,6 +136,7 @@ const ResultGrid = memo(function ResultGrid({
 });
 
 type SqlResultPanelProps = {
+  provider: Provider | null;
   statements: StatementResult[];
   cancelled: boolean;
   running: boolean;
@@ -131,7 +151,7 @@ type SqlResultPanelProps = {
  * để tab được chọn trở về kết quả cuối (hoặc Messages nếu lượt chạy thất bại hay không trả về hàng nào).
  */
 function SqlResultPanel(props: SqlResultPanelProps) {
-  const { statements, cancelled, running, loadingMore, onLoadMore } = props;
+  const { provider, statements, cancelled, running, loadingMore, onLoadMore } = props;
   const fetchAll = props.fetchAll ?? false;
   const onChangeFetchAll = props.onChangeFetchAll ?? NOOP_FETCH_ALL_CHANGE;
   const { t } = useTranslation('sqlTab');
@@ -186,6 +206,7 @@ function SqlResultPanel(props: SqlResultPanelProps) {
           <Tabs.Panel key={index} value={String(index)} flex={1} style={{ minHeight: 0 }}>
             <ResultGrid
               statement={statement}
+              provider={provider}
               loadingMore={loadingMore}
               fetchAll={fetchAll && fetchAllAvailable}
               fetchAllAvailable={fetchAllAvailable}

@@ -20,7 +20,7 @@ func NewDbHandler(db *db.Module) *DbHandler {
 	}
 }
 
-// GetAllDbProfile liệt kê các hồ sơ cơ sở dữ liệu đã lưu.
+// GetAllDbProfile liệt kê các hồ sơ cơ sở dữ liệu đã lưu và id các hồ sơ đang kết nối.
 func (h *DbHandler) GetAllDbProfile() models.Output[models.GetAllDbProfileOutput] {
 	return h.db.GetAllDbProfile()
 }
@@ -48,6 +48,19 @@ func (h *DbHandler) ChooseDbFile() models.Output[string] {
 // ConnectDb mở kết nối chính của hồ sơ đã lưu.
 func (h *DbHandler) ConnectDb(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
 	return h.db.ConnectDb(ctx, input)
+}
+
+// ConnectDbWithInput kết nối bằng dữ liệu nhập trong modal Connect.
+func (h *DbHandler) ConnectDbWithInput(
+	ctx context.Context,
+	input models.ConnectDbInput,
+) models.Output[models.DbProfileOutput] {
+	return h.db.ConnectDbWithInput(ctx, input)
+}
+
+// TestDbConnection thử kết nối bằng dữ liệu nhập trong modal Connect.
+func (h *DbHandler) TestDbConnection(ctx context.Context, input models.ConnectDbInput) models.Output[bool] {
+	return h.db.TestDbConnection(ctx, input)
 }
 
 // DisconnectDb đóng mọi kết nối của một hồ sơ.
@@ -89,6 +102,40 @@ func (h *DbHandler) GetTableInfo(
 	return h.db.GetTableInfo(ctx, input)
 }
 
+// CreateForeignKey tạo khóa ngoại trên database đã mở; input.DryRun chỉ trả câu lệnh, không chạy.
+func (h *DbHandler) CreateForeignKey(
+	ctx context.Context,
+	input models.CreateForeignKeyInput,
+) models.Output[models.CreateForeignKeyOutput] {
+	return h.db.CreateForeignKey(ctx, input)
+}
+
+// OpenErd mở cửa sổ ERD (hoặc đưa cửa sổ đang mở lên trước) và đưa yêu cầu vào hàng chờ của cửa sổ đó.
+func (h *DbHandler) OpenErd(input models.OpenErdInput) models.Output[bool] {
+	return h.db.OpenErd(input)
+}
+
+// TakeErdRequests lấy và xóa các yêu cầu mở ERD đang chờ, theo thứ tự đã gửi.
+func (h *DbHandler) TakeErdRequests() models.Output[[]models.ErdRequest] {
+	return h.db.TakeErdRequests()
+}
+
+// CloseErd là listener WindowClosing của cửa sổ chính, không phải API frontend:
+// wails:ignore ngăn hàm này xuất hiện trong binding được sinh tự động.
+//
+//wails:ignore
+func (h *DbHandler) CloseErd() {
+	h.db.CloseErd()
+}
+
+// GetSchemaMetadata đọc schema, bảng, cột và khóa ngoại của database đã mở (Redis: danh sách lệnh) cho editor.
+func (h *DbHandler) GetSchemaMetadata(
+	ctx context.Context,
+	input models.SchemaMetadataInput,
+) models.Output[models.SchemaMetadataOutput] {
+	return h.db.GetSchemaMetadata(ctx, input)
+}
+
 // ExecuteSql chạy các câu lệnh SQL trên kết nối của tab.
 func (h *DbHandler) ExecuteSql(
 	ctx context.Context,
@@ -105,6 +152,14 @@ func (h *DbHandler) OpenTableRows(
 	return h.db.OpenTableRows(ctx, input)
 }
 
+// CommitTableChanges ghi các thay đổi đang chờ của bảng trên kết nối của tab.
+func (h *DbHandler) CommitTableChanges(
+	ctx context.Context,
+	input models.CommitTableChangesInput,
+) models.Output[models.CommitTableChangesOutput] {
+	return h.db.CommitTableChanges(ctx, input)
+}
+
 // FetchRows tải trang tiếp theo của cursor thuộc tab.
 func (h *DbHandler) FetchRows(ctx context.Context, input models.FetchRowsInput) models.Output[models.FetchRowsOutput] {
 	return h.db.FetchRows(ctx, input)
@@ -115,12 +170,12 @@ func (h *DbHandler) CloseDbTab(input models.CloseDbTabInput) models.Output[bool]
 	return h.db.CloseDbTab(input)
 }
 
-// ChooseSqlFiles mở hộp thoại chọn các file .sql; Body nil nếu người dùng hủy.
-func (h *DbHandler) ChooseSqlFiles() models.Output[[]string] {
-	return h.db.ChooseSqlFiles()
+// ChooseSqlFiles mở hộp thoại chọn các file query; Body nil nếu người dùng hủy.
+func (h *DbHandler) ChooseSqlFiles(input models.ChooseSqlFilesInput) models.Output[[]string] {
+	return h.db.ChooseSqlFiles(input)
 }
 
-// ChooseSqlSavePath mở hộp thoại lưu file .sql; Body rỗng nếu người dùng hủy.
+// ChooseSqlSavePath mở hộp thoại lưu file query; Body rỗng nếu người dùng hủy.
 func (h *DbHandler) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
 	return h.db.ChooseSqlSavePath(input)
 }

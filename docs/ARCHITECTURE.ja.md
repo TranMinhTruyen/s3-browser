@@ -27,7 +27,7 @@ s3-browser
 │   │   └── update/         GitHub Releases からの自動更新
 │   └── pkg/                cnst、db (schemas、queries、sqlc)、logger、memprobe、portable、utils
 ├── models/                 入出力モデル + alias.go
-├── rust/                   s3b_db.dll の Cargo ワークスペース: src/{ffi,dispatch,registry,runtime}.rs、protocol/、drivers/、tests/
+├── rust/                   s3b_db.dll と s3b_file.dll の Cargo ワークスペース: src/{ffi,dispatch,context}.rs、protocol/、drivers/、crates/{s3b_ffi,s3b_file}, tests/
 ├── frontend/
 │   ├── bindings/           自動生成された Wails バインディング (編集禁止)
 │   └── src/                common、components、pages (pages/s3, pages/sql)、locales、test
@@ -102,7 +102,7 @@ SQLite ファイル `data.db` はアプリのデータディレクトリにあ�
 
 テーマ、フォント、言語、スタートアップ時の起動、更新オプション (`autoUpdate`、`betaUpdate`) は、`data.db` と同じデータディレクトリの `settings.json` に保存されます (SQLite ではありません)。
 
-- `GetSettings`、`SaveSettings`、`ResetSettings` (`SettingHandler`)。値は固定リストで検証されます (`submodule_setting_mng.go` の `languages` に 7 つの言語コードがあります)。ファイルが無い、または壊れている場合は既定値 (`light`、`nunito`、`en`、自動更新オン) に戻り、不明な値はそのフィールドだけをリセットします。
+- `GetSettings`、`SaveSettings`、`ResetSettings` (`SettingHandler`)。値は固定リストで検証されます (`submodule_setting_mng.go` の `languages` に 7 つの言語コードがあります)。ファイルが無い、または壊れている場合は既定値 (`light`、`sf-pro`、`en`、自動更新オン) に戻り、不明な値はそのフィールドだけをリセットします。
 - 書き込みはミューテックス下でアトミック (一時ファイル + rename) です。`ResetSettings` は既定値を返すだけで、Save するまで何も書き込みません。
 - `SaveSettings` が成功すると、ハンドラーが `betaUpdate` と `autoUpdate` を `update.Module` に渡します (`SetBeta`、`SetAutoUpdate`)。
 - スタートアップ時の起動は `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に書き込みます (`autostart_windows.go`)。ポータブル版や他の OS では未対応です (`autostartSupported=false`)。Save は先にファイル、次にレジストリへ書き込みます。レジストリが失敗した場合、ファイルは古い値のままで、警告 `STE003` を返します。
@@ -154,7 +154,20 @@ SQLite ファイル `data.db` はアプリのデータディレクトリにあ�
 
 ### 2.11 SQL モード: Go から Rust を呼び出す仕組み (`modules/db` -> `s3b_db.dll`)
 
-**ユーザーが接続するデータベースに対する処理はすべて Rust が行います**: 接続を開く、SQL を実行する、文を分割する、オブジェクトツリー、ページング、値の変換、キャンセル。Go は橋渡しだけを担当し、入力をチェックしてリクエストを送り、エラーをメッセージに変換して結果をそのまま渡します。フロントエンドは Rust の存在を知らず、ほかのバインディングと同じように `DbHandler` を呼び出します。アプリ自身の SQLite (プロファイル、設定) は引き続き Go が扱います。
+**ユーザーが接続するデータベースに対する処理はすべて Rust が行います**: 接続を開く、SQL を実行する、文を分割する、オブジェクトツリー、ページング、値の変換、テーブル変更の書き込み、キャンセル。Go は橋渡し役にすぎません。入力を検証し、リクエストを送り、エラーをメッセージに変換して、結果をそのまま渡します。アプリ自身の SQLite (プロファイル、設定) は Go のままです。
+
+```mermaid
+flowchart LR
+  ST["Stores (pages/sql, pages/erd)<br/>dbProfileStore, dbTreeStore,<br/>sqlTabStore, sqlHintStore, erdStore"] -->|callIPC| H[DbHandler]
+  H --> M["modules/db<br/>profiles, connections, input checks"]
+  M -->|"JSON, no cgo"| DB[["s3b_db.dll<br/>7 drivers"]]
+  M -->|"JSON, no cgo"| FL[["s3b_file.dll<br/>query files"]]
+  DB --> U[(user databases)]
+```
+
+- **ストア**: `dbProfileStore` (保存済みプロファイルと接続中のプロファイル)、`dbTreeStore` (オブジェクトツリーとツリー上で開いたデータベース)、`sqlTabStore` (SQL タブ、テーブルタブ、クエリファイル)、`sqlHintStore` (エディターの入力補完用スキーマメタデータ。プロファイルとデータベースごとに一度だけ読み込み)、ERD ウィンドウでは `erdStore`。いずれも `callIPC` 経由で `DbHandler` のバインディングを呼ぶため、フロントエンドは Rust の存在を知りません。
+- **`modules/db`** (`Module`): プロファイル (`submodule_profile_mng.go`: 検証、秘密でないオプションは JSON、パスワードは S3 プロファイルと同じく `KeyManager` で暗号化)、接続 (`submodule_conn_mng.go`)、クエリ (`submodule_query_mng.go`)、ネイティブとの橋渡し (`submodule_native_mng.go`)、クエリファイル (`submodule_sql_file_mng.go`)、ERD ウィンドウ (`submodule_erd_mng.go`)。
+- **Rust**: `s3b_db.dll` は接続ごとに 1 つのアクターを動かします。`s3b_file.dll` はクエリファイル (`.sql`、`.js`、`.mongodb`、`.redis`、`.txt`) の読み取り、書き込み、確認だけを行い (文字コード変換を含む)、接続は不要です。
 
 ```mermaid
 sequenceDiagram
@@ -167,7 +180,7 @@ sequenceDiagram
   FE->>M: ExecuteSql(input) (binding)
   M->>N: callNativeRaw(ctx, "execute", params)
   N->>F: s3b_call(request JSON), syscall without cgo
-  F->>D: dispatch::call (tokio, block_on)
+  F->>D: block_on(dispatch::dispatch)
   D->>A: Cmd::Execute (mpsc channel)
   A-->>D: ExecuteResult (oneshot channel)
   D-->>F: {"ok":true,"result":{...}}
@@ -179,12 +192,12 @@ sequenceDiagram
 
 **DLL の読み込み** (`internal/modules/db/native_windows.go`)
 
-- アプリは `CGO_ENABLED=0` でビルドされます。Go は `golang.org/x/sys/windows` で DLL を読み込みます: `LoadLibraryEx(<exe のフォルダー>\s3b_db.dll, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`。絶対パスなので、検索パス上の別フォルダーの DLL にすり替えられることはありません。
-- `GetProcAddress` で 4 つのエクスポートを取得し、`s3b_init` を 1 回だけ実行します。呼び出しはすべて `syscall.SyscallN` を通ります。
-- DLL はアプリ起動時ではなく、最初の呼び出し (通常は Connect) で読み込まれます。読み込みに失敗した場合は次の呼び出しで再試行し、`DBE009` を返します。ほかの OS では `native_other.go` がエラーを返すだけです。
-- DLL は `+crt-static` (`rust/.cargo/config.toml`) でリンクされるため、`VCRUNTIME140.dll` は不要です。
+- アプリは `CGO_ENABLED=0` でビルドされます。Go は各 DLL を `golang.org/x/sys/windows` で読み込みます: `LoadLibraryEx(<exe フォルダー>\<名前>, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`。パスは絶対パスなので、検索パス上のフォルダーが DLL を差し替えることはできません。
+- `s3b_db.dll` は `s3b_init`、`s3b_call`、`s3b_cancel`、`s3b_free` をエクスポートし、読み込み後に `s3b_init` を一度実行します。`s3b_file.dll` がエクスポートするのは `s3b_call` と `s3b_free` だけです (処理は同期でキャンセルできません)。すべての呼び出しは `syscall.SyscallN` を通ります。
+- DLL は、それを必要とする最初の呼び出し (通常は Connect、またはクエリファイルの最初の操作) で読み込まれ、アプリ起動時には読み込まれません。読み込みに失敗すると次の呼び出しで再試行し、`DBE009` を報告します。他の OS では `native_other.go` がエラーを返すだけです。
+- 両方の DLL は `+crt-static` でリンクされる (`rust/.cargo/config.toml`) ため、`VCRUNTIME140.dll` は不要です。
 
-**FFI の取り決め** (`rust/src/ffi.rs`)
+**FFI の取り決め** (`rust/src/ffi.rs`。`s3b_file.dll` と共通の部分はクレート `rust/crates/s3b_ffi`)
 
 | エクスポート | シグネチャ | 役割 |
 |---|---|---|
@@ -208,15 +221,31 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- メソッド: `open`、`close`、`execute`、`fetch`、`schemaTree`、`tableInfo`、`tableRows`。
-- エラーコードは固定で、`errorCodeMessage` (`submodule_native_mng.go`) がメッセージに変換します: `invalidRequest` `DBE001`、`openFailed` `DBE002`、`notADatabase` `DBE003`、`connNotFound` `DBE004`、`cursorNotFound` `DBE005`、`sqlError` `DBE006` (トーストではなく文と一緒に表示)、`tableNotFound` `DBE007`、それ以外は `DBE008`。`cancelled` は何も表示せず `Result=false` を返します。読み込み失敗は `DBE009`、Go 側のタイムアウトは `DBE015` です。新しいコードには 7 つの `ipcMessage.json` にキーが必要です。
+`s3b_db.dll` のメソッド (`dispatch.rs` の `route`) と、それをサポートするドライバー。`open`、`close`、`execute`、`fetch` はすべてのドライバーで動きます。それ以外のメソッドはゲート `Cmd::supported_by` を通ります。ゲートは接続のドライバーの `Driver::METHODS` を読み、アクターに届く前に `invalidRequest` ("method not supported by driver") を返します。
 
-**Rust の内部**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
+| メソッド | 役割 | 呼び出す Go 側 | ドライバー |
+|---|---|---|---|
+| `open` | 接続 (TLS、タイムアウト) してアクターを起動し、`connId` を返す。 | `ConnectDb`, `OpenDatabase`, タブの最初の実行 | 7 つすべて (`mysql` と `mariadb` は 1 つのドライバーを共有) |
+| `close` | 接続とそのカーソルを閉じる。不明な id は閉じ済みとして扱う。 | `CloseDbTab`, `CloseDatabase`, `DisconnectDb` | すべて |
+| `execute` | SQL、MongoDB、Redis のコマンドを分割して実行。文ごとに 1 つの結果と最初のページを返す。 | `ExecuteSql` | すべて |
+| `fetch` | カーソルの次のページ。 | `FetchRows` | すべて |
+| `schemaTree` | オブジェクトツリー (スキーマ、テーブル、ビューなど)。 | `GetSchemaTree` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `listDatabases` | サーバー上のデータベース一覧。 | `ListDatabases` | PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB, Redis |
+| `tableInfo` | テーブルの列、インデックス、制約、外部キー、DDL。 | `GetTableInfo` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server |
+| `tableRows` | テーブルの最初のページ (Data タブ)。 | `OpenTableRows` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `commit` | Data タブの追加、更新、削除を反映する。 | `CommitTableChanges` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `schemaMetadata` | エディターの入力補完と ERD 用のスキーマ、テーブル、列、外部キー (Redis はコマンド一覧)。 | `GetSchemaMetadata` | すべて |
+| `createForeignKey` | `ALTER TABLE ... ADD FOREIGN KEY` を組み立てて実行する (`dryRun` は文を組み立てるだけ)。 | `CreateForeignKey` | PostgreSQL, MySQL/MariaDB, SQL Server |
 
-- `dispatch::call` は各リクエストを唯一のマルチスレッド tokio ランタイム (`runtime.rs`) 上のタスクとして実行し、`block_on` で待ちます。Go から見ると `s3b_call` は同期関数だからです。タスク内の panic はエラー `internal` になります。
-- `dispatch` はリクエストを解析して `method` ごとに振り分けます。解析エラーには不正な値を含めないため、パスワードがメッセージに漏れることはありません。
-- 各接続は **アクター** です。接続を所有するのは 1 つの tokio タスクだけで、コマンド (`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`Close`) を `mpsc` チャネルで受け取り、`oneshot` チャネルで応答します。そのため接続の周りにロックは不要です (Go の goroutine + channel と同じ考え方)。
-- `registry.rs` は `connId` をアクターのチャネルに、リクエストの `id` をその接続と `CancelSignal` に対応付けます。
+- エラーコードは安定しており、`errorCodeMessage` (`submodule_native_mng.go`) が対応付けます: `invalidRequest` `DBE001`、`openFailed` `DBE002`、`notADatabase` `DBE003`、`connNotFound` `DBE004`、`cursorNotFound` `DBE005`、`sqlError` `DBE006` (トーストではなく文とともに表示)、`tableNotFound` `DBE007`、`readOnly` `DBE023`、その他は `DBE008`。`cancelled` は `Result=false` を黙って返します。読み込み失敗は `DBE009`、Go 側のタイムアウトは `DBE015` です。新しいコードには 7 つの `ipcMessage.json` にキーが必要です。
+- `s3b_file.dll` には独自のメソッド (`readFile`、`writeFile`、`statFiles`) とエラーコード (`fileNotFound`、`accessDenied`、`notAFile`、`fileTooLarge`、`ioError`) があり、`submodule_sql_file_mng.go` で対応付けます。
+
+**Rust の内部**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/` (1 つのリクエストの経路は `rust/README.md` に図示されています)
+
+- `ffi::call` は各リクエストを単一のマルチスレッド tokio ランタイム (`context.rs`) 上で `block_on` により、呼び出し元の Go スレッドでそのまま実行します。`s3b_call` は Go にとって同期関数だからです。2 層の `catch_unwind` がパニックをエラー `internal` に変えます。
+- `dispatch` はリクエストを解析して `method` で振り分けます: `open` と `close` は直接、それ以外のコマンドはすべて `ask` を通ります。解析エラーは不正な値を繰り返さないため、パスワードがメッセージに漏れることはありません。
+- 各接続は **アクター** です。接続を単独で所有する 1 つの tokio タスクです。ループは共通の `drivers::actor::run<D: Driver>` (キャンセル、カーソル、実行中状態、応答) で、各データベースは `drivers/<db>/actor.rs` で `Driver` トレイトを実装するだけです (`execute`、`table_rows`、`schema_tree`、`table_info`、`list_databases`、`commit`、`schema_metadata`、`create_foreign_key`、`close`。ドライバーが上書きしないメソッドは "unsupported" を返します)。コマンド (`Cmd::Execute`、`Fetch`、`TableRows`、`SchemaTree`、`TableInfo`、`ListDatabases`、`Commit`、`SchemaMetadata`、`CreateForeignKey`、`Close`) は `mpsc` チャネルで届き、`oneshot` チャネルで応答されるため、接続の周りにロックは不要です (Go の goroutine とチャネルに似ています)。
+- `context.rs` はグローバルを保持します: ランタイム、`connId` からアクターのチャネルとドライバーへの対応、リクエスト `id` から接続と `CancelSignal` への対応。
 - 各データベースは最も低レベルのドライバーを使い、あらかじめ容量を確保したうえで行を直接 JSON テキストに書き出します:
 
 | データベース | Rust のドライバー |
@@ -225,12 +254,12 @@ sequenceDiagram
 | PostgreSQL | `tokio-postgres` |
 | MySQL / MariaDB | `mysql_async` |
 | SQL Server | `tiberius` |
-| MongoDB | `mongodb` (生の BSON) |
+| MongoDB | `mongodb` (生の BSON。Int32/Int64/Double/Date の型を保つため canonical Extended JSON v2 で書き出す) |
 | Redis | `redis` |
 
 **Go は結果をデコードしない**
 
-`callNativeRaw` はレスポンスが `{"ok":true,"result":` で始まることを確認し、結果部分のバイト列を解析せずに切り出します。`StatementResult`、`ExecuteSqlOutput`、`FetchRowsOutput` (`models/db`) はこのバイト列を保持し、その `MarshalJSON` (`query_output_json.go`、ビルドタグ `!wailsgen`) が Wails のレスポンスにそのまま書き込みます。そのため 10,000 行のページがデコードされて再エンコードされることはありません。バインディング生成ツールは `MarshalJSON` を持つ型を `any` として出力するため、バインディングは `-tags=wailsgen` 付きで生成します (4 章)。小さな結果 (`open`、`schemaTree`、`tableInfo`) は `callNative[T]` で通常どおりデコードします。
+`callNativeRaw` はレスポンスが `{"ok":true,"result":` で始まることを確認し、結果部分のバイト列を解析せずに切り出します。`StatementResult`、`ExecuteSqlOutput`、`FetchRowsOutput` (`models/db`) はこのバイト列を保持し、その `MarshalJSON` (`query_output_json.go`、ビルドタグ `!wailsgen`) が Wails のレスポンスにそのまま書き込みます。そのため 10,000 行のページがデコードされて再エンコードされることはありません。バインディング生成ツールは `MarshalJSON` を持つ型を `any` として出力するため、バインディングは `-tags=wailsgen` 付きで生成します (4 章)。小さな結果 (`open`、`schemaTree`、`tableInfo`、`commit`) は `callNative[T]` で通常どおりデコードします。
 
 **キャンセルとタイムアウト**
 
@@ -238,20 +267,43 @@ sequenceDiagram
 - コンテキストが終わると、`callNativeRaw` 内の goroutine が `s3b_call` から戻るまで 100 ms ごとに `s3b_cancel(id)` を呼びます。最初のキャンセルが、Rust がリクエストを登録する前に届くことがあるためです。
 - Rust は `CancelSignal` をセットし、実行中の文を中断して `cancelled` を返します。Go はフロントエンドがキャンセルした場合は何も表示せず `Result=false` を返し、タイムアウトの場合は `DBE015` を返します。
 
-**接続とページング**
+**接続、ページング、コミット**
 
-- プロファイルごとに **メイン接続** が 1 つ (`ConnectDb`) あり、オブジェクトツリーとテーブル情報に使います。さらに **SQL タブごとに接続が 1 つ** あり、そのタブで最初に実行したときに開きます。`CloseDbTab` はタブの接続を、`DisconnectDb` はプロファイルのすべての接続を閉じ、`Close` (終了時) はすべてを閉じます。
+- プロファイルごとに **メイン接続** が 1 つ (`ConnectDb`) あり、オブジェクトツリーとテーブル情報に使います。複数データベースを持つエンジン (SQLite 以外) では、ツリーで開いた各データベース (`OpenDatabase`) に専用の接続があり、さらに **SQL タブごとに専用の接続** が、そのタブで最初に実行したときに開きます。`CloseDbTab` はタブの接続を、`CloseDatabase` は 1 つのデータベースの接続を、`DisconnectDb` はプロファイルのすべての接続を閉じ、`Close` (終了時) はすべてを閉じます。データベースを開く、または閉じるとイベント `db:connection-changed` を送出します (2.5 節)。
 - 結果はページ単位です。最初のページと以降の各ページは最大 10,000 行または 16 MiB (`pageSize`、`maxPageBytes`) です。残りは Rust 側のカーソル (`cursorId`) に残り、結果全体をメモリに読み込むことはありません。
+- `commit` (`CommitTableChanges`) は Data タブで変更したセル、新しい行、削除した行を受け取ります。Rust が文を組み立て (`drivers/commit.rs`、`drivers/mongodb/commit.rs`)、1 つのトランザクションで実行します。MongoDB がトランザクションを使うのはレプリカセットまたは mongos の場合だけで、スタンドアロンのサーバーでは変更を 1 件ずつ適用し、最初のエラーで止まり、ロールバックできません (`CommitResult.transaction = false`)。読み取り専用の SQLite 接続は `readOnly` を返します。
+
+**ERD ウィンドウ** (`/?window=erd`)
+
+ERD は独立したフレームレスの Wails ウィンドウ (名前 `erd`、最大 1 つ) で、同じフロントエンドのバンドルをクエリ `?window=erd` 付きで読み込みます。`main.tsx` はこのとき `pages/erd/ErdApp` を描画し、S3/SQL のタブを復元しないので、`tabs.json` を上書きしません。`erdStore` は図のタブ (プロファイル + データベース + スキーマごとに 1 つ。テーブル、外部キー、位置を保持) を持ちます。データは `schemaMetadata` (`GetSchemaMetadata`) から取得し、外部キーは `CreateForeignKey` で作成します (SQLite は既存テーブルに外部キーを追加できないため対象外)。レイアウトは `elkjs` が Web Worker (`utils/erdLayout.ts`) で計算するので、UI スレッドを止めません。
+
+```mermaid
+sequenceDiagram
+  participant MW as Main window (DbProfiles)
+  participant G as modules/db (submoduleErdMng)
+  participant EW as ERD window (useErdEvents)
+  MW->>G: OpenErd({request, dark})
+  G->>G: append request to pending, open or focus the window
+  G-->>EW: db:erd-requested (no payload)
+  EW->>G: TakeErdRequests() (returns and clears pending)
+  EW->>EW: erdStore.openErd(request) for each request
+  EW-->>MW: db:open-table {profileId, database, schema, table}
+  EW-->>MW: db:schema-changed {profileId, database} (after a foreign key)
+```
+
+- **待機キュー**: 新しいウィンドウは、リクエスト時点ではまだイベントを待ち受けていないため、`OpenErd` はリクエストを `pending` に追加し、ERD ページはリスナー登録の直後に `TakeErdRequests` を呼びます (`db:erd-requested` のたびにも再度呼びます)。取得のたびにキューは空になるので、リクエストは一度だけ処理されます。**サーバーモード** も同じ仕組みです。実際のウィンドウは開かないため、e2e とスクリーンショットのスクリプトは同じブラウザーコンテキストの 2 つ目のページとして `/?window=erd` を開き、そのページが `TakeErdRequests` で待機中のリクエストを取得します。
+- **ウィンドウ間のイベント**: `db:erd-requested` (Go から ERD へ。ペイロードなし)、`db:open-table` (ERD からメインへ。メインウィンドウは SQL モードに切り替えてテーブルを開く)、`db:schema-changed` (ERD からメインへ。メインウィンドウはそのプロファイルとデータベースのエディター補完を破棄して再読み込みさせる)、`db:connection-changed` (Go からすべてのウィンドウへ。ERD は閉じた接続のタブを切断扱いにして閲覧は可能なままにし、メインウィンドウは ERD から開いたデータベースをツリーに表示する)。`db:open-table` と `db:schema-changed` はフロントエンドが送出し、Go はバインディングに含めるためにペイロード型を登録するだけです。ERD ウィンドウはテーマ、インターフェースサイズ、言語も `setting:sync-requested` と `setting:applied` でメインウィンドウから受け取ります。
+- ERD ウィンドウはメインウィンドウが閉じると一緒に閉じます (`DbHandler.CloseErd`)。
 
 **現在の状況**
 
 - Rust には SQLite、PostgreSQL、MySQL、MariaDB、SQL Server、MongoDB、Redis のドライバーがあり、実サーバーでテスト済みです。
-- 現時点で Go が開くのは **SQLite** だけです (`submodule_conn_mng.go` の `openParams{"sqlite", path, readOnly}`)。
-- PostgreSQL のプロファイルは保存できます (`db_profiles`) が、フロントエンドでの接続、オブジェクトツリー、行データはまだモックです (`frontend/src/pages/sql/mock`)。ほかのネットワークデータベースはまだ UI にありません。
+- Go はすべてのプロバイダーを開きます: `sqlite` (ファイル) と、ネットワークデータベースの `postgres`、`mysql`、`mariadb`、`sqlserver`、`mongodb`、`redis` (`submodule_conn_mng.go` の `profileParams`)。
+- MongoDB の結果は canonical Extended JSON の `document` 列 1 つです。フロントエンドはこれを Grid、Tree、JSON で表示します (`components/display/mongoView`)。
 
 **機能を追加するとき**
 
-1. Rust: `protocol` にパラメーターと結果の型、`dispatch::route` に分岐、`Cmd` のバリアント、各ドライバーに処理を追加し、`cargo test` でテストします。
+1. Rust: `protocol` にパラメーターと結果の型を追加し、続いて `rust/README.md` ("Thêm một lệnh mới") の 5 か所を行います: `drivers/mod.rs` の `Cmd` バリアント (`supported_by` を含む)、`drivers/actor.rs` の `Methods` のフィールドと `Driver` のメソッド、対応する各ドライバーの `METHODS` と上書き、`dispatch::route` の分岐、`rust/tests/unit/drivers/mod.rs` のゲートのケース。`cargo test` を実行します。
 2. Go: パラメーターの構造体と `callNative[T]` (小さな結果) または `callNativeRaw` (行データ) による呼び出し、新しいエラーコードの `DBE...` への対応付けと 7 言語のキー、モジュールのメソッド、ハンドラー、バインディングの再生成。
 3. 近道として Go 側で処理をしないこと。Go はあくまで橋渡しです。
 
@@ -302,7 +354,7 @@ const body = await callIPC(GetListObject, [input], { scope: `${SCOPE}/load`, sig
 
 ### 3.8 SQL モード
 
-`SqlWorkspace` (`pages/sql`) は、オブジェクトツリー (`dbTreeStore`) を含むプロファイルのナビゲーションバーと、SQL タブ (`sqlTabStore`) を持つ `SqlTabPage` で構成されます。タブには CodeMirror のエディター、Run (Ctrl+E) と Cancel、Find/Replace、結果パネル (SELECT ごとのタブと Messages タブ、行は仮想化された `DataGrid` に表示) があります。`useSqlRunner` は `ExecuteSql` を呼び、スクロールに合わせて `FetchRows` で次のページを読み込み、タブを閉じたときやタブのプロファイルを変えたときに `CloseDbTab` を呼びます。テーブルを開くと構造とデータが表示されます (`useTableRows`、`OpenTableRows`)。プロファイルは `dbProfileStore` にあります (`sqlite` または `postgres`)。
+`SqlWorkspace` (`pages/sql`) は、オブジェクトツリー (`dbTreeStore`) を含むプロファイルのナビゲーションバーと、SQL タブ (`sqlTabStore`) を持つ `SqlTabPage` で構成されます。タブには CodeMirror のエディター、Run (Ctrl+E) と Cancel、Find/Replace、結果パネル (SELECT ごとのタブと Messages タブ、行は仮想化された `DataGrid` に表示) があります。`useSqlRunner` は `ExecuteSql` を呼び、スクロールに合わせて `FetchRows` で次のページを読み込み、タブを閉じたときやタブのプロファイルを変えたときに `CloseDbTab` を呼びます。テーブルを開くと構造とデータが表示されます (`useTableRows`、`OpenTableRows`)。プロファイルは `dbProfileStore` にあります (`sqlite`, `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis`)。 MongoDB の結果とテーブルデータは `MongoDocumentView` を使います: Grid (既定)、Tree、JSON。Grid と Tree は Data タブで編集でき、JSON と SQL の結果は閲覧のみです。
 
 ### 3.9 設定、テーマ、更新
 
@@ -320,7 +372,7 @@ Wails のバインディングは Go のハンドラーから生成されます�
 go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts
 ```
 
-タグ `wailsgen` は必須です (2.11 節)。Windows のビルドタスクは、まず Rust ライブラリをビルドし (`common:build:dll`: `rust/` で `cargo build --release --target x86_64-pc-windows-msvc`)、次に `s3b_db.dll` を exe の隣にコピーします (`common:copy:dll`)。`dev`、`build`、`package`、`build:portable` はこれを自動で行い、NSIS インストーラーと portable フォルダーにも DLL が含まれます。ビルドの前に実行中のアプリを終了してください。終了しないと DLL を置き換えられません。
+タグ `wailsgen` は必須です (2.11 節)。Windows のビルドタスクは、まず Rust ライブラリをビルドし (`common:build:dll`: `rust/` で `cargo build --release --target x86_64-pc-windows-msvc`)、次に `s3b_db.dll` と `s3b_file.dll` を exe の隣にコピーします (`common:copy:dll`)。`dev`、`build`、`package`、`build:portable` はこれを自動で行い、NSIS インストーラーと portable フォルダーにも DLL が含まれます。ビルドの前に実行中のアプリを終了してください。終了しないと DLL を置き換えられません。
 
 | 作業 | コマンド (特記なき限りリポジトリのルートで実行) |
 |---|---|

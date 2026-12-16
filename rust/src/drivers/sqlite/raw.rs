@@ -1,7 +1,7 @@
 //! Mọi `unsafe` gọi SQLite C API nằm ở file này.
 //!
 //! Vị trí trong luồng: `actor` dùng `prepare_next`/`total_changes` để chạy từng câu và `Stmt` để
-//! đọc dòng kết quả trực tiếp từ SQLite (nhanh hơn đi qua sqlx); `registry` giữ `InterruptHandle`
+//! đọc dòng kết quả trực tiếp từ SQLite (nhanh hơn đi qua sqlx); `context` (registry) giữ `InterruptHandle`
 //! để huỷ câu đang chạy.
 //!
 //! `unsafe` là chỗ compiler không kiểm được tính đúng đắn (gọi hàm C, con trỏ thô); người viết
@@ -12,9 +12,9 @@
 //! sqlx đang không dùng handle trong lúc ta gọi.
 
 use super::value;
+use crate::context::Interrupt;
 use crate::drivers::common::hex;
 use crate::protocol::Column;
-use crate::registry::Interrupt;
 use libsqlite3_sys as ffi;
 use sqlx::sqlite::LockedSqliteHandle;
 use std::ffi::{CStr, c_char, c_int, c_void};
@@ -261,6 +261,13 @@ pub fn total_changes(handle: &mut LockedSqliteHandle<'_>) -> i32 {
     let db = handle.as_raw_handle().as_ptr();
     // SAFETY: `db` hợp lệ trong lúc `handle` còn được mượn.
     unsafe { ffi::sqlite3_total_changes(db) }
+}
+
+/// Đặt `busy_timeout` của connection (ms; 0 là không chờ, báo `SQLITE_BUSY` ngay).
+pub fn set_busy_timeout(handle: &mut LockedSqliteHandle<'_>, ms: c_int) {
+    let db = handle.as_raw_handle().as_ptr();
+    // SAFETY: `db` hợp lệ trong lúc `handle` còn được mượn; hàm luôn trả `SQLITE_OK` nên bỏ giá trị trả.
+    unsafe { ffi::sqlite3_busy_timeout(db, ms) };
 }
 
 #[cfg(test)]

@@ -1,16 +1,18 @@
 import type { TreeNodeData } from '@mantine/core';
 import {
   FetchRows,
+  GetSchemaMetadata,
   GetSchemaTree,
   GetTableInfo,
   ListDatabases,
   OpenTableRows,
 } from '@wails/S3Browser/internal/handlers/dbhandler';
-import type { FetchRowsOutput, SchemaTreeOutput, TableInfoOutput } from '@wails/S3Browser/models';
+import type { FetchRowsOutput, SchemaMetadataOutput, SchemaTreeOutput, TableInfoOutput } from '@wails/S3Browser/models';
 import type { Output } from '@wails/S3Browser/models/common';
 import { JSONStream } from '@wailsio/runtime';
 import { isDraft, original } from 'immer';
 import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
+import type { Provider } from '@/pages/sql/stores/dbProfileStore';
 
 /*
  * Nguồn lấy cây đối tượng, cấu trúc bảng và các hàng từ backend.
@@ -20,9 +22,9 @@ import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 export type DbSchema = SchemaTreeOutput['schemas'][number];
 
 export type NodeKind = 'database' | 'schema' | 'group' | 'table' | 'view' | 'index' | 'trigger';
-type GroupKind = 'tables' | 'views' | 'indexes' | 'triggers';
+type GroupKind = 'tables' | 'collections' | 'views' | 'indexes' | 'triggers';
 
-/** Trạng thái của node database (PostgreSQL): chưa mở, đang mở, hoặc đã mở và có schema. */
+/** Trạng thái của node database (DB nhiều database): chưa mở, đang mở, hoặc đã mở và có schema. */
 type DbNodeState = 'closed' | 'loading' | 'ready';
 
 /**
@@ -36,6 +38,10 @@ export type NodeMeta = {
   name: string;
   group?: GroupKind;
   state?: DbNodeState;
+  /** Chữ hiển thị khi khác `name` (db Redis hiện `dbN`). */
+  label?: string;
+  /** Node lá của database: không mở/đóng được (db Redis). */
+  leaf?: true;
 };
 
 const SEP = '\u001f';
@@ -59,7 +65,12 @@ const leaf = (profileId: string, path: string[], meta: NodeMeta): TreeNodeData =
   nodeProps: meta,
 });
 
-const schemaNode = (profileId: string, database: string | null, schema: DbSchema): TreeNodeData => {
+const schemaNode = (
+  profileId: string,
+  database: string | null,
+  schema: DbSchema,
+  provider: Provider | null
+): TreeNodeData => {
   const { name } = schema;
   const path = [database ?? '', name];
   const group = (id: GroupKind, kind: NodeKind, names: string[]): TreeNodeData => ({
@@ -72,36 +83,55 @@ const schemaNode = (profileId: string, database: string | null, schema: DbSchema
     value: nodeValue(profileId, ...path),
     label: name,
     nodeProps: { kind: 'schema', database, schema: name, name } satisfies NodeMeta,
-    children: [
-      group('tables', 'table', schema.tables ?? []),
-      group('views', 'view', schema.views ?? []),
-      group(
-        'indexes',
-        'index',
-        (schema.indexes ?? []).map(item => item.name)
-      ),
-      group(
-        'triggers',
-        'trigger',
-        (schema.triggers ?? []).map(item => item.name)
-      ),
-    ],
+    children:
+      provider === 'mongodb'
+        ? [group('collections', 'table', schema.tables ?? []), group('views', 'view', schema.views ?? [])]
+        : [
+            group('tables', 'table', schema.tables ?? []),
+            group('views', 'view', schema.views ?? []),
+            group(
+              'indexes',
+              'index',
+              (schema.indexes ?? []).map(item => item.name)
+            ),
+            group(
+              'triggers',
+              'trigger',
+              (schema.triggers ?? []).map(item => item.name)
+            ),
+          ],
   };
 };
 
-/** Cây của profile: schema ở cấp trên cùng (SQLite `main`), hoặc một node database phía trên chúng (PostgreSQL). */
-export const buildTreeNodes = (profileId: string, database: string | null, schemas: DbSchema[]): TreeNodeData[] => {
-  const nodes = schemas.map(schema => schemaNode(profileId, database, schema));
+/** Provider không có tầng schema: nhóm đối tượng nằm ngay dưới database. */
+const FLAT_PROVIDERS: ReadonlySet<Provider> = new Set<Provider>(['mysql', 'mariadb', 'mongodb']);
+
+/**
+ * Cây của profile: schema ở cấp trên cùng (SQLite `main`), hoặc một node database phía trên chúng (DB nhiều database).
+ * `flat`: bỏ node schema, nhóm của schema đầu tiên làm con trực tiếp của database (MySQL/MariaDB/MongoDB).
+ * `provider` chọn các nhóm của schema (MongoDB: Collections và Views).
+ */
+export const buildTreeNodes = (
+  profileId: string,
+  database: string | null,
+  schemas: DbSchema[],
+  flat = false,
+  provider: Provider | null = null
+): TreeNodeData[] => {
+  const nodes = schemas.map(schema => schemaNode(profileId, database, schema, provider));
   if (database === null) return nodes;
   return [
     {
       value: databaseNodeValue(profileId, database),
       label: database,
       nodeProps: { kind: 'database', database, schema: '', name: database, state: 'ready' } satisfies NodeMeta,
-      children: nodes,
+      children: flat ? (nodes[0]?.children ?? []) : nodes,
     },
   ];
 };
+
+/** Chữ hiển thị của database: Redis đánh số nên hiện `dbN`, provider khác hiện đúng tên. */
+export const databaseLabel = (provider: Provider, name: string): string => (provider === 'redis' ? `db${name}` : name);
 
 /** Các database đã mở trên cây, theo tên: đang tải hoặc đã có schema. */
 type OpenDatabases = Partial<Record<string, { status: 'loading' | 'ready'; schemas: DbSchema[] }>>;
@@ -112,16 +142,37 @@ type OpenDatabases = Partial<Record<string, { status: 'loading' | 'ready'; schem
  */
 const readyNodes = new WeakMap<object, TreeNodeData>();
 
-/** Cây PostgreSQL: mọi database trên server; database đã mở có schema, database chưa mở hoặc đang mở không có con. */
-export const buildDatabaseNodes = (profileId: string, databases: string[], dbs: OpenDatabases): TreeNodeData[] =>
+/** Cây DB nhiều database: mọi database trên server; database đã mở có schema, database chưa mở hoặc đang mở không có con. */
+export const buildDatabaseNodes = (
+  profileId: string,
+  databases: string[],
+  dbs: OpenDatabases,
+  provider: Provider
+): TreeNodeData[] =>
   databases.map(database => {
+    if (provider === 'redis') {
+      // Redis chỉ có db đánh số, không có schema: node lá, không mở/đóng.
+      return {
+        value: databaseNodeValue(profileId, database),
+        label: databaseLabel(provider, database),
+        nodeProps: {
+          kind: 'database',
+          database,
+          schema: '',
+          name: database,
+          state: 'ready',
+          leaf: true,
+          label: databaseLabel(provider, database),
+        } satisfies NodeMeta,
+      };
+    }
     const entry = dbs[database];
     if (entry?.status === 'ready') {
       // Trong `set` của immer entry là draft (proxy mới mỗi lần): khoá cache theo bản gốc; entry mới gán là object thường.
       const key = isDraft(entry) ? original(entry) : entry;
       let node = key && readyNodes.get(key);
       if (!node) {
-        node = buildTreeNodes(profileId, database, entry.schemas)[0];
+        node = buildTreeNodes(profileId, database, entry.schemas, FLAT_PROVIDERS.has(provider), provider)[0];
         if (key) readyNodes.set(key, node);
       }
       return node;
@@ -139,26 +190,46 @@ export const buildDatabaseNodes = (profileId: string, databases: string[], dbs: 
     };
   });
 
-/** Tên các bảng và view để gợi ý SQL tự động. */
-export const listTableNames = (schemas: DbSchema[]): string[] => [
-  ...new Set(schemas.flatMap(schema => [...(schema.tables ?? []), ...(schema.views ?? [])])),
-];
-
-/** Chỉ gửi `database` khi có (PostgreSQL) để lời gọi của SQLite giữ nguyên. */
+/** Chỉ gửi `database` khi có (DB nhiều database) để lời gọi của SQLite giữ nguyên. */
 const withDatabase = (database: string | null) => (database === null ? {} : { database });
 
-/** Các schema của profile đã kết nối, trong `database` (null với SQLite). */
+/** Các schema của profile đã kết nối, trong `database` (null với SQLite). `showMessage` false: lỗi không hiện toast. */
 export const loadSchemas = async (
   profileId: string,
   database: string | null,
   signal: AbortSignal,
-  scope: string
+  scope?: string,
+  showMessage = true
 ): Promise<DbSchema[] | null> => {
-  const output = await callIPC(GetSchemaTree, [{ profileId, ...withDatabase(database) }], { signal, scope });
+  const output = await callIPC(GetSchemaTree, [{ profileId, ...withDatabase(database) }], {
+    signal,
+    scope,
+    ...(showMessage ? {} : { showMessage }),
+  });
   return output ? (output.schemas ?? []) : null;
 };
 
-/** Các database trên server của profile PostgreSQL đã kết nối. */
+/**
+ * Schema, bảng, cột và khóa ngoại của `database` (null với SQLite/Redis), hoặc chỉ một `schema`; Redis: danh sách lệnh.
+ * `showMessage` false: nạp ngầm cho gợi ý, lỗi không hiện toast.
+ */
+export const loadSchemaMetadata = async (
+  profileId: string,
+  database: string | null,
+  schema: string | null,
+  signal: AbortSignal,
+  showMessage: boolean
+): Promise<SchemaMetadataOutput | null> =>
+  (await callIPC(
+    GetSchemaMetadata,
+    [{ profileId, ...withDatabase(database), ...(schema === null ? {} : { schema }) }],
+    {
+      signal,
+      showMessage,
+    }
+  )) ?? null;
+
+/** Các database trên server của profile nhiều database đã kết nối. */
 export const listDatabases = async (
   profileId: string,
   signal: AbortSignal,
@@ -261,14 +332,20 @@ export const streamCursorRows = (
 };
 
 /** Trang đầu của bảng; `cursorId` là null khi đã đọc hết dữ liệu. */
-export type TableRows = RowPage & { columns: string[]; cursorId: number | null };
+export type TableRows = RowPage & { columns: string[]; columnTypes: string[]; cursorId: number | null };
 
 /** Trang đầu các hàng của bảng, trên kết nối của tab `tabId`. */
 export const openTableRows = async (tabId: string, ref: TableRef, signal: AbortSignal): Promise<TableRows | null> => {
   const result = await callIPC(OpenTableRows, [{ ...toInput(ref), tabId }], { signal });
   if (!result) return null;
   const { columns, rows, done, cursorId } = result;
-  return { columns: columns.map(column => column.name), rows, done, cursorId };
+  return {
+    columns: columns.map(column => column.name),
+    columnTypes: columns.map(column => column.type),
+    rows,
+    done,
+    cursorId,
+  };
 };
 
 /** Trang kế tiếp của con trỏ; `all` đọc toàn bộ số hàng còn lại trong một lần gọi. */

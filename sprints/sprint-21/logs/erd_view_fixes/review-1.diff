@@ -1,0 +1,222 @@
+diff --git a/frontend/src/pages/erd/components/ErdCanvas.module.css b/frontend/src/pages/erd/components/ErdCanvas.module.css
+index 5bbb139c..c5b68518 100644
+--- a/frontend/src/pages/erd/components/ErdCanvas.module.css
++++ b/frontend/src/pages/erd/components/ErdCanvas.module.css
+@@ -7,8 +7,9 @@
+   --xy-edge-stroke: var(--ds-line);
+   --xy-edge-stroke-width: 1.25;
+   --xy-minimap-background-color: var(--ds-surface);
+-  --xy-minimap-mask-background-color: color-mix(in srgb, var(--ds-page) 70%, transparent);
+-  --xy-minimap-node-background-color: var(--ds-line);
++  /* Phủ tối nhẹ phần ngoài khung nhìn: vẫn thấy các bảng ở đó, khung nhìn nổi lên. */
++  --xy-minimap-mask-background-color: color-mix(in srgb, var(--ds-ink) 12%, transparent);
++  --xy-minimap-node-background-color: var(--ds-muted);
+ }
+ 
+ .flow :global(.react-flow__edge) {
+diff --git a/frontend/src/pages/erd/components/ErdCanvas.tsx b/frontend/src/pages/erd/components/ErdCanvas.tsx
+index f6ecdbdf..2a172271 100644
+--- a/frontend/src/pages/erd/components/ErdCanvas.tsx
++++ b/frontend/src/pages/erd/components/ErdCanvas.tsx
+@@ -194,6 +194,8 @@ function ErdDiagram({ tabId }: { tabId: string }) {
+       <MiniMap
+         pannable
+         zoomable
++        maskStrokeColor="var(--ds-accent)"
++        maskStrokeWidth={2}
+         width={Math.round(MINIMAP_WIDTH * scale)}
+         height={Math.round(MINIMAP_HEIGHT * scale)}
+       />
+diff --git a/frontend/src/pages/erd/components/ErdObjectList.tsx b/frontend/src/pages/erd/components/ErdObjectList.tsx
+index b36fb190..5d21e2e7 100644
+--- a/frontend/src/pages/erd/components/ErdObjectList.tsx
++++ b/frontend/src/pages/erd/components/ErdObjectList.tsx
+@@ -15,7 +15,7 @@ import { erdNodeSize } from '@/pages/erd/utils/erdLayout';
+ 
+ type ListRow =
+   | { type: 'group'; key: string; label: string; count: number }
+-  | { type: 'item'; key: string; label: string; selection: ErdSelection; nodeId: string };
++  | { type: 'item'; key: string; label: string; selection: ErdSelection; nodeIds: string[] };
+ 
+ /** Chiều cao hàng (px) ở cỡ giao diện trung bình. */
+ const ROW_HEIGHT = 32;
+@@ -27,7 +27,7 @@ function ErdObjectList({ tabId }: { tabId: string }) {
+   const fks = useErdStore(s => s.tabs[tabId].fks);
+   const selected = useErdStore(s => s.tabs[tabId].selected);
+   const select = useErdStore(s => s.select);
+-  const { getNode, getZoom, setCenter } = useReactFlow();
++  const { getNode, getZoom, setCenter, fitView } = useReactFlow();
+   const reducedMotion = useReducedMotion();
+ 
+   const [search, setSearch] = useState('');
+@@ -44,18 +44,18 @@ function ErdObjectList({ tabId }: { tabId: string }) {
+           key: id,
+           label: ghost ? `${schema}.${table}` : table,
+           selection: { kind: 'table', id },
+-          nodeId: id,
++          nodeIds: [id],
+         })
+       )
+       .filter(match);
+     const fkRows = fks
+       .map(
+-        ({ id, name, sourceId }): ListRow => ({
++        ({ id, name, sourceId, targetId }): ListRow => ({
+           type: 'item',
+           key: id,
+           label: name,
+           selection: { kind: 'fk', id },
+-          nodeId: sourceId,
++          nodeIds: [sourceId, targetId],
+         })
+       )
+       .filter(match);
+@@ -85,18 +85,24 @@ function ErdObjectList({ tabId }: { tabId: string }) {
+       const row = rows[Number(e.currentTarget.dataset.index)];
+       if (row?.type !== 'item') return;
+       select(tabId, row.selection);
+-      const node = getNode(row.nodeId);
+-      const table = tables.find(item => item.id === row.nodeId);
++      const node = getNode(row.nodeIds[0]);
++      const table = tables.find(item => item.id === row.nodeIds[0]);
+       if (!node || !table) return;
+-      const { width, height } = erdNodeSize(table);
+-      void setCenter(node.position.x + width / 2, node.position.y + height / 2, {
+-        zoom: getZoom(),
++      const zoom = getZoom();
++      const move = {
+         duration: reducedMotion ? 0 : 300,
+         // Mặc định ('smooth') thu nhỏ giữa đường nên phải vẽ hàng trăm bảng, giật ở sơ đồ lớn.
+         interpolate: 'linear',
+-      });
++      } as const;
++      if (row.selection.kind === 'fk') {
++        // Đưa cả hai bảng vào giữa; chỉ thu nhỏ khi chúng không vừa khung nhìn.
++        void fitView({ ...move, nodes: row.nodeIds.map(id => ({ id })), includeHiddenNodes: true, maxZoom: zoom });
++        return;
++      }
++      const { width, height } = erdNodeSize(table);
++      void setCenter(node.position.x + width / 2, node.position.y + height / 2, { ...move, zoom });
+     },
+-    [rows, tables, select, tabId, getNode, getZoom, setCenter, reducedMotion]
++    [rows, tables, select, tabId, getNode, getZoom, setCenter, fitView, reducedMotion]
+   );
+ 
+   return (
+diff --git a/frontend/src/test/_helpers/xyflowMock.tsx b/frontend/src/test/_helpers/xyflowMock.tsx
+index 3661a9f9..188a23e7 100644
+--- a/frontend/src/test/_helpers/xyflowMock.tsx
++++ b/frontend/src/test/_helpers/xyflowMock.tsx
+@@ -56,7 +56,15 @@ export const xyflowMock = {
+   ReactFlow,
+   BackgroundVariant: { Lines: 'lines' },
+   Background: (props: AnyProps) => <div data-testid="background" data-id={props.id} data-gap={props.gap} />,
+-  MiniMap: (props: AnyProps) => <div data-testid="minimap" data-width={props.width} data-height={props.height} />,
++  MiniMap: (props: AnyProps) => (
++    <div
++      data-testid="minimap"
++      data-width={props.width}
++      data-height={props.height}
++      data-mask-stroke-color={props.maskStrokeColor}
++      data-mask-stroke-width={props.maskStrokeWidth}
++    />
++  ),
+   Panel: ({ children }: { children: ReactNode }) => <div data-testid="panel">{children}</div>,
+   ViewportPortal: ({ children }: { children: ReactNode }) => <div data-testid="viewport-portal">{children}</div>,
+   Handle: (props: AnyProps) => (
+diff --git a/frontend/src/test/pages/erd/components/ErdCanvas.test.tsx b/frontend/src/test/pages/erd/components/ErdCanvas.test.tsx
+index d7d58c92..8a5dc761 100644
+--- a/frontend/src/test/pages/erd/components/ErdCanvas.test.tsx
++++ b/frontend/src/test/pages/erd/components/ErdCanvas.test.tsx
+@@ -250,6 +250,14 @@ describe('ErdCanvas', () => {
+       expect(diagramNode(USERS.id).width).toBe(16 * 18);
+     });
+ 
++    it('outlines the viewport frame on the minimap with the accent color', () => {
++      renderCanvas();
++
++      const minimap = screen.getByTestId('minimap');
++      expect(minimap).toHaveAttribute('data-mask-stroke-color', 'var(--ds-accent)');
++      expect(minimap).toHaveAttribute('data-mask-stroke-width', '2');
++    });
++
+     it('scales the minimap with the interface size', () => {
+       useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size: 'large' } });
+       renderCanvas();
+diff --git a/frontend/src/test/pages/erd/components/ErdObjectList.test.tsx b/frontend/src/test/pages/erd/components/ErdObjectList.test.tsx
+index e106a65b..9a8821ae 100644
+--- a/frontend/src/test/pages/erd/components/ErdObjectList.test.tsx
++++ b/frontend/src/test/pages/erd/components/ErdObjectList.test.tsx
+@@ -183,14 +183,57 @@ describe('ErdObjectList', () => {
+       expect(flow.api.setCenter).toHaveBeenCalledWith(x, y, { zoom: 1.7, duration: 300, interpolate: 'linear' });
+     });
+ 
+-    it('selects a foreign key and centers on its source table', async () => {
++    it('selects a foreign key and fits both its tables without zooming in', async () => {
+       renderList();
+ 
+       await userEvent.click(screen.getByRole('button', { name: FK_USER.name }));
+ 
+       expect(select).toHaveBeenCalledWith(tabId, { kind: 'fk', id: FK_USER.id });
+-      const [x, y] = center(ORDERS, { x: 300, y: 40 });
+-      expect(flow.api.setCenter).toHaveBeenCalledWith(x, y, expect.objectContaining({ zoom: 1.7 }));
++      expect(flow.api.fitView).toHaveBeenCalledWith({
++        nodes: [{ id: ORDERS.id }, { id: USERS.id }],
++        includeHiddenNodes: true,
++        maxZoom: 1.7,
++        duration: 300,
++        interpolate: 'linear',
++      });
++      expect(flow.api.setCenter).not.toHaveBeenCalled();
++    });
++
++    it('fits a self-referencing foreign key on its single table', async () => {
++      seedErdTab({
++        tables: [USERS, ORDERS, GHOST],
++        fks: [{ ...FK_USER, sourceId: ORDERS.id, targetId: ORDERS.id }],
++      });
++      renderList();
++
++      await userEvent.click(screen.getByRole('button', { name: FK_USER.name }));
++
++      expect(flow.api.fitView).toHaveBeenCalledWith(
++        expect.objectContaining({ nodes: [{ id: ORDERS.id }, { id: ORDERS.id }], maxZoom: 1.7 })
++      );
++    });
++
++    it('fits a foreign key without animation when the user prefers reduced motion', async () => {
++      motion.reduced = true;
++      renderList();
++
++      await userEvent.click(screen.getByRole('button', { name: FK_USER.name }));
++
++      expect(flow.api.fitView).toHaveBeenCalledWith(expect.objectContaining({ duration: 0, interpolate: 'linear' }));
++    });
++
++    it('selects a foreign key but does not move when its source table is not in the diagram', async () => {
++      seedErdTab({
++        tables: [USERS, ORDERS, GHOST],
++        fks: [{ ...FK_USER, sourceId: GHOST.id }],
++      });
++      renderList();
++
++      await userEvent.click(screen.getByRole('button', { name: FK_USER.name }));
++
++      expect(select).toHaveBeenCalledWith(tabId, { kind: 'fk', id: FK_USER.id });
++      expect(flow.api.fitView).not.toHaveBeenCalled();
++      expect(flow.api.setCenter).not.toHaveBeenCalled();
+     });
+ 
+     it('moves without animation when the user prefers reduced motion', async () => {
+diff --git a/internal/modules/db/submodule_erd_mng.go b/internal/modules/db/submodule_erd_mng.go
+index 6eef3bdb..c2d210a7 100644
+--- a/internal/modules/db/submodule_erd_mng.go
++++ b/internal/modules/db/submodule_erd_mng.go
+@@ -49,6 +49,7 @@ func (m *submoduleErdMng) open(input models.OpenErdInput) models.Output[bool] {
+ 			MinWidth:         1024,
+ 			MinHeight:        640,
+ 			Frameless:        true,
++			StartState:       application.WindowStateMaximised,
+ 			BackgroundColour: utils.WindowBackground(input.Dark),
+ 		})
+ 		// Hook chạy đồng bộ trước khi Wails huỷ cửa sổ nên OpenErd gọi ngay sau đó tạo cửa sổ mới thay vì focus cửa sổ

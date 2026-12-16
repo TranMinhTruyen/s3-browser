@@ -1,0 +1,1013 @@
+diff --git a/frontend/src/components/display/dataGrid/DataGrid.tsx b/frontend/src/components/display/dataGrid/DataGrid.tsx
+index 32312b4..7f9f7a9 100644
+--- a/frontend/src/components/display/dataGrid/DataGrid.tsx
++++ b/frontend/src/components/display/dataGrid/DataGrid.tsx
+@@ -95,7 +95,7 @@ function DataGrid(props: DataGridProps) {
+   const rowVirtualizer = useVirtualizer({
+     count: newCount + rows.length,
+     getScrollElement: () => scrollRef.current,
+-    estimateSize: () => ROW_HEIGHT * scale,
++    estimateSize: () => Math.round(ROW_HEIGHT * scale),
+     paddingStart: HEADER_HEIGHT * scale,
+     scrollPaddingStart: HEADER_HEIGHT * scale,
+     rangeExtractor: extractRows,
+@@ -106,7 +106,7 @@ function DataGrid(props: DataGridProps) {
+     horizontal: true,
+     count: columns.length,
+     getScrollElement: () => scrollRef.current,
+-    estimateSize: i => (widths[i] ?? COLUMN_WIDTH) * scale,
++    estimateSize: i => Math.round((widths[i] ?? COLUMN_WIDTH) * scale),
+     paddingStart: INDEX_WIDTH * scale,
+     scrollPaddingStart: INDEX_WIDTH * scale,
+     rangeExtractor: extractColumns,
+diff --git a/frontend/src/pages/s3/bucket/BucketListView.tsx b/frontend/src/pages/s3/bucket/BucketListView.tsx
+index 009a9b4..6d8f42a 100644
+--- a/frontend/src/pages/s3/bucket/BucketListView.tsx
++++ b/frontend/src/pages/s3/bucket/BucketListView.tsx
+@@ -234,7 +234,7 @@ function BucketListView(props: BucketListViewProps) {
+   const virtualizer = useVirtualizer({
+     count: bucketList.length,
+     getScrollElement: () => scrollRef.current,
+-    estimateSize: () => LIST_ROW_HEIGHT * scale,
++    estimateSize: () => Math.round(LIST_ROW_HEIGHT * scale),
+     getItemKey: idx => bucketList[idx].name ?? idx,
+     gap: LIST_ROW_GAP * scale,
+     overscan: 5,
+diff --git a/frontend/src/pages/s3/modals/history/HistoryModal.tsx b/frontend/src/pages/s3/modals/history/HistoryModal.tsx
+index 51469a2..1f14f5a 100644
+--- a/frontend/src/pages/s3/modals/history/HistoryModal.tsx
++++ b/frontend/src/pages/s3/modals/history/HistoryModal.tsx
+@@ -150,7 +150,7 @@ export default createMantineModal<{}, false>(props => {
+   const virtualizer = useVirtualizer({
+     count: historyList.length,
+     getScrollElement: () => scrollRef.current,
+-    estimateSize: () => HISTORY_ROW_ESTIMATE * scale,
++    estimateSize: () => Math.round(HISTORY_ROW_ESTIMATE * scale),
+     getItemKey: idx => historyList[idx].id,
+     gap: LIST_ROW_GAP * scale,
+     overscan: 5,
+diff --git a/frontend/src/pages/s3/modals/upload/UploadFileList.tsx b/frontend/src/pages/s3/modals/upload/UploadFileList.tsx
+index 061099c..b461023 100644
+--- a/frontend/src/pages/s3/modals/upload/UploadFileList.tsx
++++ b/frontend/src/pages/s3/modals/upload/UploadFileList.tsx
+@@ -45,7 +45,7 @@ const useRowStyle = (top: number): CSSProperties => {
+       top: 0,
+       left: 0,
+       width: '100%',
+-      height: ROW_HEIGHT * scale,
++      height: Math.round(ROW_HEIGHT * scale),
+       transform: `translateY(${top}px)`,
+     }),
+     [top, scale]
+@@ -175,7 +175,7 @@ export const VirtualRowList = memo(function VirtualRowList(props: VirtualRowList
+   const virtualizer = useVirtualizer({
+     count: rows.length,
+     getScrollElement: () => scrollRef.current,
+-    estimateSize: () => ROW_HEIGHT * scale,
++    estimateSize: () => Math.round(ROW_HEIGHT * scale),
+     getItemKey: idx => {
+       const row = rows[idx];
+       return row.kind === 'group' ? `g:${row.index}` : `f:${row.file.path}`;
+diff --git a/frontend/src/pages/s3/navbar/ConnectionProfiles.tsx b/frontend/src/pages/s3/navbar/ConnectionProfiles.tsx
+index c07df53..73d5339 100644
+--- a/frontend/src/pages/s3/navbar/ConnectionProfiles.tsx
++++ b/frontend/src/pages/s3/navbar/ConnectionProfiles.tsx
+@@ -214,7 +214,7 @@ function ConnectionProfiles() {
+     count: keys.length,
+     getScrollElement: () => scrollRef.current,
+     // Chiều cao thẻ cố định: virtualizer không cần đo nên kích thước vùng cuộn ổn định khi cuộn.
+-    estimateSize: () => CARD_HEIGHT * scale,
++    estimateSize: () => Math.round(CARD_HEIGHT * scale),
+     gap: ROW_GAP * scale,
+     getItemKey: idx => keys[idx],
+     overscan: 10,
+@@ -250,7 +250,7 @@ function ConnectionProfiles() {
+                 style={{
+                   position: 'absolute',
+                   width: '100%',
+-                  height: CARD_HEIGHT * scale,
++                  height: Math.round(CARD_HEIGHT * scale),
+                   transform: `translateY(${row.start}px)`,
+                 }}
+               >
+diff --git a/frontend/src/pages/s3/object/ObjectListView.tsx b/frontend/src/pages/s3/object/ObjectListView.tsx
+index 709a7f2..4e9a622 100644
+--- a/frontend/src/pages/s3/object/ObjectListView.tsx
++++ b/frontend/src/pages/s3/object/ObjectListView.tsx
+@@ -233,7 +233,7 @@ function ObjectListView(props: ObjectListViewProps) {
+   const virtualizer = useVirtualizer({
+     count: objectList.length,
+     getScrollElement: () => scrollRef.current,
+-    estimateSize: () => LIST_ROW_HEIGHT * scale,
++    estimateSize: () => Math.round(LIST_ROW_HEIGHT * scale),
+     getItemKey: idx => objectList[idx].key,
+     gap: LIST_ROW_GAP * scale,
+     overscan: 5,
+diff --git a/frontend/src/pages/sql/navbar/DbProfiles.tsx b/frontend/src/pages/sql/navbar/DbProfiles.tsx
+index 1eee400..e1b3a44 100644
+--- a/frontend/src/pages/sql/navbar/DbProfiles.tsx
++++ b/frontend/src/pages/sql/navbar/DbProfiles.tsx
+@@ -1,4 +1,4 @@
+-import { type FlattenedTreeNodeData, flattenTreeData, Menu, Text } from '@mantine/core';
++import { type FlattenedTreeNodeData, Menu, Text } from '@mantine/core';
+ import { useVirtualizer } from '@tanstack/react-virtual';
+ import { FileDown, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
+ import type { MouseEvent } from 'react';
+@@ -16,6 +16,7 @@ import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+ import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
+ import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
+ import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
++import { flattenTreeCached } from '@/pages/sql/utils/flattenTree';
+ import { notifyNoBackend } from '@/pages/sql/utils/sqlToast';
+ 
+ // Tạo khoảng cách phía trên mọi thẻ trừ thẻ đầu tiên để danh sách có khoảng trống 8px bằng nhau ở trên và dưới.
+@@ -217,7 +218,7 @@ function DbProfiles() {
+           const status = tree.status === 'ready' ? 'empty' : tree.status;
+           return [card, treeStart, { key: `status:${key}`, type: 'status', profileKey: key, status }, treeEnd];
+         }
+-        const nodes = flattenTreeData(tree.nodes, expanded);
++        const nodes = flattenTreeCached(tree.nodes, expanded);
+         return [
+           card,
+           treeStart,
+diff --git a/frontend/src/pages/sql/stores/dbTreeStore.ts b/frontend/src/pages/sql/stores/dbTreeStore.ts
+index dd7d074..df48c90 100644
+--- a/frontend/src/pages/sql/stores/dbTreeStore.ts
++++ b/frontend/src/pages/sql/stores/dbTreeStore.ts
+@@ -40,8 +40,8 @@ interface DbTreeState {
+ }
+ 
+ interface DbTreeAction {
+-  /** Mở Accordion của profile đã kết nối và tải cây một lần (nếu lần trước thất bại thì thử lại). */
+-  openProfile: (profileId: string) => Promise<void>;
++  /** Mở Accordion của profile đã kết nối và tải cây một lần; cây lỗi chỉ tải lại khi `retryOnError` (người dùng chủ động mở). */
++  openProfile: (profileId: string, retryOnError?: boolean) => Promise<void>;
+   /** Tải lại cây của profile đã kết nối (dừng lượt tải đang chạy); giữ các node đang mở rộng/chọn nếu chúng vẫn tồn tại. */
+   refreshProfile: (profileId: string) => Promise<void>;
+   closeProfile: (profileId: string) => void;
+@@ -200,12 +200,12 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
+     expanded: {},
+     selected: null,
+ 
+-    openProfile: async profileId => {
++    openProfile: async (profileId, retryOnError) => {
+       const profile = useDbProfileStore.getState().getDbProfileById(profileId);
+       if (!profile?.isConnected) return;
+ 
+       const current = get().trees[profileId];
+-      const needsLoad = !current || current.status === 'error';
++      const needsLoad = !current || (retryOnError === true && current.status === 'error');
+       const loading = needsLoad ? loadingTree(profileId) : null;
+       set(
+         state => {
+@@ -247,7 +247,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
+ 
+     toggleProfile: profileId => {
+       if (get().opened[profileId]) get().closeProfile(profileId);
+-      else void get().openProfile(profileId);
++      else void get().openProfile(profileId, true);
+     },
+ 
+     toggleNode: value => {
+diff --git a/frontend/src/test/components/display/dataGrid/DataGrid.test.tsx b/frontend/src/test/components/display/dataGrid/DataGrid.test.tsx
+index b18fe4d..9ccffe6 100644
+--- a/frontend/src/test/components/display/dataGrid/DataGrid.test.tsx
++++ b/frontend/src/test/components/display/dataGrid/DataGrid.test.tsx
+@@ -286,7 +286,7 @@ describe('DataGrid', () => {
+       renderGrid({ rows: [['1', 'a'.repeat(45), 'x']] });
+       fireEvent.doubleClick(resizer(1));
+       // 450 / 1.125 + 17 = 417 ở cỡ trung bình, nhân 1.125 trên màn hình
+-      expect(headerOf('name')).toHaveStyle({ width: '469.125px' });
++      expect(headerOf('name')).toHaveStyle({ width: '469px' });
+     });
+ 
+     it('cancels a pending drag frame on double click', () => {
+diff --git a/frontend/src/test/components/display/dataGrid/DataGridFit.test.tsx b/frontend/src/test/components/display/dataGrid/DataGridFit.test.tsx
+index d09b2de..5432a9e 100644
+--- a/frontend/src/test/components/display/dataGrid/DataGridFit.test.tsx
++++ b/frontend/src/test/components/display/dataGrid/DataGridFit.test.tsx
+@@ -151,7 +151,7 @@ describe('DataGrid fit columns', () => {
+     const { ref } = setup({ columns: ['v', 'w'], rows: [['a'.repeat(40), 'a'.repeat(70)]] });
+     fit(ref);
+     // 400 / 1.125 -> 356 + 17 = 373 ở cỡ trung bình, nhân 1.125 trên màn hình
+-    expect(widthOf(0)).toBe('419.625px');
++    expect(widthOf(0)).toBe('420px');
+     expect(widthOf(1)).toBe('675px'); // 700 >= (600 - 17) x 1.125: capped at 600
+   });
+ 
+diff --git a/frontend/src/test/pages/s3/modals/history/HistoryModal.test.tsx b/frontend/src/test/pages/s3/modals/history/HistoryModal.test.tsx
+index b2b48db..78247d5 100644
+--- a/frontend/src/test/pages/s3/modals/history/HistoryModal.test.tsx
++++ b/frontend/src/test/pages/s3/modals/history/HistoryModal.test.tsx
+@@ -332,9 +332,9 @@ describe('HistoryModal', () => {
+     const secondRowOffset = () => (screen.getByText('b.bin').closest('[data-index]') as HTMLElement).style.transform;
+ 
+     it.each([
+-      ['small', 7, 87.5],
++      ['small', 7, 88],
+       ['medium', 8, 100],
+-      ['large', 9, 112.5],
++      ['large', 9, 113],
+     ] as const)('scales the row gap and estimate at the %s size', async (size, gap, estimate) => {
+       useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size } });
+       callIPCMock.mockResolvedValueOnce(pageOf([item('a'), item('b')]));
+diff --git a/frontend/src/test/pages/s3/modals/upload/UploadFileList.test.tsx b/frontend/src/test/pages/s3/modals/upload/UploadFileList.test.tsx
+index e15c254..f7367ba 100644
+--- a/frontend/src/test/pages/s3/modals/upload/UploadFileList.test.tsx
++++ b/frontend/src/test/pages/s3/modals/upload/UploadFileList.test.tsx
+@@ -166,9 +166,9 @@ describe('FileRow positioning', () => {
+   });
+ 
+   it.each([
+-    ['small', '31.5px'],
++    ['small', '32px'],
+     ['medium', '36px'],
+-    ['large', '40.5px'],
++    ['large', '41px'],
+   ] as const)('scales the fixed height at the %s size (%s) when rendered by VirtualRowList', (size, height) => {
+     useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size } });
+     renderWithProviders(
+@@ -303,8 +303,8 @@ describe('VirtualRowList', () => {
+   });
+ 
+   it.each([
+-    ['small', 31.5],
+-    ['large', 40.5],
++    ['small', 32],
++    ['large', 41],
+   ] as const)('scales the row size at the %s size', (size, estimate) => {
+     useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size } });
+     renderWithProviders(<VirtualRowList rows={rows} height={200} renderRow={() => null} />);
+@@ -320,7 +320,7 @@ describe('VirtualRowList', () => {
+     await setSize('large');
+ 
+     expect(virtual.measure).toHaveBeenCalledTimes(1);
+-    expect(virtual.estimates.at(-1)).toBe(40.5);
++    expect(virtual.estimates.at(-1)).toBe(41);
+   });
+ 
+   it('gives the virtualizer a 36px row size and the scroll container', () => {
+diff --git a/frontend/src/test/pages/s3/navbar/ConnectionProfiles.test.tsx b/frontend/src/test/pages/s3/navbar/ConnectionProfiles.test.tsx
+index f27cf6e..f7645b7 100644
+--- a/frontend/src/test/pages/s3/navbar/ConnectionProfiles.test.tsx
++++ b/frontend/src/test/pages/s3/navbar/ConnectionProfiles.test.tsx
+@@ -206,18 +206,18 @@ describe('ConnectionProfiles', () => {
+         renderProfiles({ a: profile('a'), b: profile('b'), c: profile('c') });
+ 
+         const opts = virtual.options as { estimate: number; gap: number };
+-        expect(opts.estimate).toBe(76.5);
++        expect(opts.estimate).toBe(77);
+         expect(opts.gap).toBe(9);
+-        expect(row('a-name')).toHaveStyle({ height: '76.5px', transform: 'translateY(0px)' });
+-        expect(row('c-name')).toHaveStyle({ height: '76.5px', transform: 'translateY(171px)' });
++        expect(row('a-name')).toHaveStyle({ height: '77px', transform: 'translateY(0px)' });
++        expect(row('c-name')).toHaveStyle({ height: '77px', transform: 'translateY(172px)' });
+       });
+ 
+       it('scales down at the small size', () => {
+         useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size: 'small' } });
+         renderProfiles({ a: profile('a') });
+ 
+-        expect((virtual.options as { estimate: number }).estimate).toBe(59.5);
+-        expect(row('a-name')).toHaveStyle({ height: '59.5px' });
++        expect((virtual.options as { estimate: number }).estimate).toBe(60);
++        expect(row('a-name')).toHaveStyle({ height: '60px' });
+       });
+ 
+       it('measures once after the size changes and not on mount', async () => {
+@@ -227,7 +227,7 @@ describe('ConnectionProfiles', () => {
+         await setSize('large');
+ 
+         expect(virtual.measure).toHaveBeenCalledTimes(1);
+-        expect(row('a-name')).toHaveStyle({ height: '76.5px' });
++        expect(row('a-name')).toHaveStyle({ height: '77px' });
+       });
+ 
+       it('draws the menu icons in rem', async () => {
+diff --git a/frontend/src/test/pages/sql/navbar/DbProfilesTree.test.tsx b/frontend/src/test/pages/sql/navbar/DbProfilesTree.test.tsx
+index 8752c99..8eb2190 100644
+--- a/frontend/src/test/pages/sql/navbar/DbProfilesTree.test.tsx
++++ b/frontend/src/test/pages/sql/navbar/DbProfilesTree.test.tsx
+@@ -387,6 +387,24 @@ describe('DbProfiles object tree', () => {
+       await waitFor(() => expect(tree().opened.s2).toBe(true));
+     });
+ 
++    it('does not load a failed tree again when the user switches to another tab of the same profile', async () => {
++      callIPCMock.mockImplementation((async (b: unknown) => (b === GetSchemaTree ? null : true)) as never);
++      renderWithProviders(<DbProfiles />);
++      const first = Object.keys(tabs())[0];
++      selectTab('s1');
++      expect(await screen.findByText('Could not load the objects')).toBeInTheDocument();
++      expect(schemaCalls()).toHaveLength(1);
++
++      act(() => useSqlTabStore.getState().addTab());
++      const other = useSqlTabStore.getState().activeTab;
++      act(() => useSqlTabStore.getState().setTabProfile(other, 's1'));
++      act(() => useSqlTabStore.getState().setActiveTab(first));
++      await flush();
++
++      expect(schemaCalls()).toHaveLength(1);
++      expect(screen.getByText('Could not load the objects')).toBeInTheDocument();
++    });
++
+     it('opens the tree of the new profile without closing the other', async () => {
+       setProfiles(connectedSqlite('s1', 'Local SQLite'), connectedSqlite('s3', 'Other SQLite'));
+       renderWithProviders(<DbProfiles />);
+diff --git a/frontend/src/test/pages/sql/stores/dbTreeStore.test.ts b/frontend/src/test/pages/sql/stores/dbTreeStore.test.ts
+index a20bd1d..e4d83ab 100644
+--- a/frontend/src/test/pages/sql/stores/dbTreeStore.test.ts
++++ b/frontend/src/test/pages/sql/stores/dbTreeStore.test.ts
+@@ -95,16 +95,32 @@ describe('openProfile', () => {
+     expect(tree().opened.s1).toBe(true);
+   });
+ 
+-  it('keeps a failed load as an error with no nodes, and retries it on the next open', async () => {
++  it('keeps a failed load as an error with no nodes, and does not reload it without retryOnError', async () => {
+     callIPCMock.mockResolvedValueOnce(null);
+     await tree().openProfile('s1');
+     expect(tree().trees.s1).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
+ 
+     await tree().openProfile('s1');
++    expect(callIPCMock).toHaveBeenCalledTimes(1);
++    expect(tree().trees.s1?.status).toBe('error');
++    expect(tree().opened.s1).toBe(true);
++  });
++
++  it('reloads a failed tree when retryOnError is true', async () => {
++    callIPCMock.mockResolvedValueOnce(null);
++    await tree().openProfile('s1');
++
++    await tree().openProfile('s1', true);
+     expect(callIPCMock).toHaveBeenCalledTimes(2);
+     expect(tree().trees.s1?.status).toBe('ready');
+   });
+ 
++  it('does not reload a ready tree even with retryOnError', async () => {
++    await tree().openProfile('s1');
++    await tree().openProfile('s1', true);
++    expect(callIPCMock).toHaveBeenCalledTimes(1);
++  });
++
+   it('ignores the result when the profile was dropped while loading', async () => {
+     const call = deferred();
+     const pending = tree().openProfile('s1');
+@@ -184,6 +200,25 @@ describe('toggles and selection', () => {
+     expect(tree().trees.s1?.status).toBe('ready');
+   });
+ 
++  it('toggleProfile reloads a failed tree when the user opens it again', async () => {
++    callIPCMock.mockResolvedValueOnce(null);
++    await tree().openProfile('s1');
++    tree().closeProfile('s1');
++    expect(tree().trees.s1?.status).toBe('error');
++
++    tree().toggleProfile('s1');
++    await vi.waitFor(() => expect(tree().trees.s1?.status).toBe('ready'));
++    expect(callIPCMock).toHaveBeenCalledTimes(2);
++  });
++
++  it('refreshProfile reloads a failed tree', async () => {
++    callIPCMock.mockResolvedValueOnce(null);
++    await tree().openProfile('s1');
++    await tree().refreshProfile('s1');
++    expect(callIPCMock).toHaveBeenCalledTimes(2);
++    expect(tree().trees.s1?.status).toBe('ready');
++  });
++
+   it('toggleNode flips the expanded flag, starting from collapsed', () => {
+     tree().toggleNode('x');
+     expect(tree().expanded.x).toBe(true);
+@@ -330,14 +365,18 @@ describe('PostgreSQL tree', () => {
+     expect(tree().trees.pg?.databases).toEqual(['postgres']);
+   });
+ 
+-  it('shows an error without nodes when ListDatabases fails, and retries on the next open', async () => {
++  it('shows an error without nodes when ListDatabases fails, and retries only with retryOnError', async () => {
+     route({ list: () => null });
+     await tree().openProfile('pg');
+     expect(tree().trees.pg).toEqual({ status: 'error', nodes: [], tableNames: [], databases: [], dbs: {} });
+     expect(callsOf(OpenDatabase)).toHaveLength(0);
+ 
++    await tree().openProfile('pg');
++    expect(tree().trees.pg?.status).toBe('error');
++
+     route();
+-    await openPg();
++    await tree().openProfile('pg', true);
++    await vi.waitFor(() => expect(tree().trees.pg?.dbs.app?.status).toBe('ready'));
+     expect(tree().trees.pg?.status).toBe('ready');
+   });
+ 
+diff --git a/internal/modules/db/submodule_conn_mng.go b/internal/modules/db/submodule_conn_mng.go
+index 278a580..9861f08 100644
+--- a/internal/modules/db/submodule_conn_mng.go
++++ b/internal/modules/db/submodule_conn_mng.go
+@@ -299,9 +299,18 @@ func (m *submoduleConnMng) closeTab(tabId string) models.Output[bool] {
+ 	return output
+ }
+ 
+-// closeAll đóng mọi kết nối.
++// closeAll đóng mọi kết nối và đánh dấu closed các lần mở đang chạy (tabConnOf, openDatabase) để chúng tự đóng
++// kết nối vừa mở thay vì ghi vào map đã reset.
+ func (m *submoduleConnMng) closeAll() {
+ 	m.mu.Lock()
++	for _, set := range m.opening {
++		for p := range set {
++			p.closed = true
++		}
++	}
++	for p := range m.dbOpening {
++		p.closed = true
++	}
+ 	ids := make([]uint64, 0, len(m.mains)+len(m.tabs))
+ 	for _, main := range m.mains {
+ 		ids = append(ids, main.connId)
+@@ -393,6 +402,13 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
+ 	if len(m.opening[tabId]) == 0 {
+ 		delete(m.opening, tabId)
+ 	}
++	if closed {
++		m.mu.Unlock()
++		if err == nil {
++			m.closeConns(connId)
++		}
++		return 0, errTabClosed // tab đã đóng thì báo errTabClosed, kể cả khi lần mở lỗi
++	}
+ 	if err != nil {
+ 		m.mu.Unlock()
+ 		return 0, err
+@@ -410,10 +426,6 @@ func (m *submoduleConnMng) tabConnOf(ctx context.Context, profileId, database, t
+ 	}
+ 	m.mu.Unlock()
+ 
+-	if closed {
+-		m.closeConns(connId)
+-		return 0, errTabClosed
+-	}
+ 	if !stillConnected {
+ 		m.closeConns(connId)
+ 		return 0, errNotConnected
+diff --git a/internal/modules/db/submodule_profile_mng.go b/internal/modules/db/submodule_profile_mng.go
+index 462c4ad..7b682c0 100644
+--- a/internal/modules/db/submodule_profile_mng.go
++++ b/internal/modules/db/submodule_profile_mng.go
+@@ -122,7 +122,8 @@ func (m *submoduleProfileMng) seal(v string) (sql.NullString, error) {
+ }
+ 
+ // prepare kiểm tra input rồi trả JSON cấu hình và secret đã mã hóa để lưu. stored là hàng hiện tại khi cập nhật
+-// (nil khi tạo mới): secret để trống sẽ giữ giá trị đã lưu nếu provider không đổi, nếu không thì xóa secret cũ.
++// (nil khi tạo mới): SQLite không lưu secret; với provider mạng,
++// secret để trống sẽ giữ giá trị đã lưu nếu provider không đổi, nếu không thì xóa secret cũ.
+ func (m *submoduleProfileMng) prepare(
+ 	input models.DbProfileInput,
+ 	stored *sqlc.DbProfile,
+@@ -136,6 +137,9 @@ func (m *submoduleProfileMng) prepare(
+ 		return "", sql.NullString{}, err
+ 	}
+ 
++	if input.Provider == providerSqlite {
++		return string(raw), sql.NullString{}, nil // SQLite không có secret
++	}
+ 	if input.Secret == "" && stored != nil && stored.Provider == input.Provider {
+ 		return string(raw), stored.Secret, nil
+ 	}
+diff --git a/rust/src/drivers/sqlite/actor.rs b/rust/src/drivers/sqlite/actor.rs
+index 0a2a9e0..9c6b5e0 100644
+--- a/rust/src/drivers/sqlite/actor.rs
++++ b/rust/src/drivers/sqlite/actor.rs
+@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::time::Instant;
+ use tokio::sync::mpsc;
+ 
+-/// Cursor đang mở: câu SELECT đọc dần từng dòng (không nạp cả kết quả vào RAM). `stmt` mượn
++/// Cursor của tab SQL (`execute`): câu SELECT đọc dần từng dòng (không nạp cả kết quả vào RAM). `stmt` mượn
+ /// connection (`'c`, nó giữ luôn khoá handle) nên actor không dùng được connection cho tới khi
+ /// bỏ cursor, đồng thời worker thread của sqlx không đụng vào handle trong lúc ta `step`.
+ /// Vì vậy actor chuyển sang `hold` để chỉ phục vụ `fetch` cho tới khi cursor kết thúc.
+@@ -52,6 +52,37 @@ impl Cursor for Held<'_> {
+     }
+ }
+ 
++/// Cursor của tab Data (`tableRows`): không giữ câu SELECT mở giữa hai trang (câu mở giữ read
++/// transaction, connection khác ghi cùng file phải chờ `busy_timeout`). Mỗi trang prepare lại câu
++/// với `OFFSET`, đọc xong thì finalize ngay.
++struct PagedTable<'c> {
++    cursor_id: u64,
++    conn: &'c mut SqliteConnection,
++    /// `SELECT * FROM <schema>.<table>` (tên đã `quote_ident`).
++    base_sql: String,
++    /// Số dòng đã trả cho client.
++    offset: u64,
++}
++
++impl Cursor for PagedTable<'_> {
++    fn id(&self) -> u64 {
++        self.cursor_id
++    }
++
++    async fn next_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
++        // `offset` là số nguyên tự sinh, không phải input người dùng.
++        let sql = format!("{} LIMIT -1 OFFSET {}", self.base_sql, self.offset);
++        let page = {
++            let mut held = open_cursor(self.conn, &sql, self.cursor_id).await?;
++            // Dòng peek (dòng n+1) bị bỏ cùng `held`; trang sau đọc lại từ `offset`.
++            read_page(&mut held.stmt, &mut held.peeked, limits, cancel.flag())?
++            // `held` drop ở đây: finalize câu, nhả read transaction.
++        };
++        self.offset += page.rows.len() as u64;
++        Ok(page)
++    }
++}
++
+ /// Vòng lặp của actor: nhận từng `Cmd` rồi chạy tới khi gặp `Close` hoặc kênh đóng.
+ /// Nhận `conn` và `rx` theo giá trị (move): actor là chủ sở hữu duy nhất của chúng.
+ pub async fn run(id: u64, mut conn: SqliteConnection, mut rx: mpsc::Receiver<Cmd>) {
+@@ -121,9 +152,22 @@ pub async fn run(id: u64, mut conn: SqliteConnection, mut rx: mpsc::Receiver<Cmd
+                 let (res, held) = table_rows(&mut conn, &job, next_cursor).await;
+                 reg.set_running(id, 0);
+                 let (res, held) = drop_cursor_if_cancelled(res, held, job.cancel.flag());
++                // Bỏ `Held` (finalize câu của trang đầu) trước khi trả lời; chỉ giữ `PagedTable`.
++                let more = held.map(|h| h.cursor_id);
++                let rows = res
++                    .as_ref()
++                    .ok()
++                    .and_then(|s| s.rows.as_ref())
++                    .map_or(0, |r| r.len() as u64);
+                 let _ = job.reply.send(res);
+-                if let Some(held) = held {
+-                    pending = hold(id, held, &mut rx).await;
++                if let Some(cursor_id) = more {
++                    let paged = PagedTable {
++                        cursor_id,
++                        conn: &mut conn,
++                        base_sql: table_sql(&job.params),
++                        offset: rows,
++                    };
++                    pending = hold(id, paged, &mut rx).await;
+                 }
+             }
+             Cmd::Fetch(job) => {
+@@ -399,7 +443,17 @@ async fn changes(conn: &mut SqliteConnection) -> DbResult<i32> {
+     Ok(raw::total_changes(&mut handle))
+ }
+ 
+-/// `SELECT * FROM <schema>.<table>` dùng chung cursor với `execute`.
++/// `SELECT * FROM <schema>.<table>`; tên được `quote_ident` nên không thể chèn SQL.
++fn table_sql(p: &crate::protocol::TableRowsParams) -> String {
++    format!(
++        "SELECT * FROM {}.{}",
++        schema::quote_ident(&p.schema),
++        schema::quote_ident(&p.table)
++    )
++}
++
++/// Trang đầu của tab Data chạy qua `execute` (có cột + `StatementResult`); trả kèm `Held` của
++/// câu đó, `run` bỏ nó rồi chuyển sang `PagedTable` cho các trang sau.
+ /// Kiểm table tồn tại trước để báo `tableNotFound`; tên được `quote_ident` nên không thể chèn SQL.
+ async fn table_rows<'c>(
+     conn: &'c mut SqliteConnection,
+@@ -417,11 +471,7 @@ async fn table_rows<'c>(
+         }
+         Err(e) => return (Err(e.into_db(job.cancel.flag())), None),
+     }
+-    let sql = format!(
+-        "SELECT * FROM {}.{}",
+-        schema::quote_ident(&p.schema),
+-        schema::quote_ident(&p.table)
+-    );
++    let sql = table_sql(p);
+     let limits = Limits::new(p.page_size, p.max_page_bytes);
+     let (res, held) = execute(conn, &sql, limits, job.cancel.flag(), cursor_id).await;
+     // `and_then`: chỉ chạy closure khi `res` là `Ok`; lấy câu đầu tiên, lỗi của câu đó thành lỗi cả request.
+diff --git a/rust/src/drivers/sqlite/split.rs b/rust/src/drivers/sqlite/split.rs
+index 6cf028b..3d1a257 100644
+--- a/rust/src/drivers/sqlite/split.rs
++++ b/rust/src/drivers/sqlite/split.rs
+@@ -68,7 +68,12 @@ pub fn first_statement(rest: &[u8]) -> &[u8] {
+             _ => i += 1,
+         }
+     }
+-    &rest[..i.min(MAX_ERROR_SQL).min(rest.len())]
++    // Không cắt giữa một ký tự UTF-8: lùi về byte đầu ký tự (byte tiếp nối có dạng `10xxxxxx`).
++    let mut end = i.min(MAX_ERROR_SQL).min(rest.len());
++    while end > 0 && end < rest.len() && rest[end] & 0xC0 == 0x80 {
++        end -= 1;
++    }
++    &rest[..end]
+ }
+ 
+ #[cfg(test)]
+diff --git a/rust/tests/unit/drivers/sqlite/split.rs b/rust/tests/unit/drivers/sqlite/split.rs
+index 70a03fb..3107852 100644
+--- a/rust/tests/unit/drivers/sqlite/split.rs
++++ b/rust/tests/unit/drivers/sqlite/split.rs
+@@ -96,3 +96,27 @@ fn first_statement_caps_at_max_bytes() {
+     let s = format!("'{}'; x", "a".repeat(MAX_ERROR_SQL + 10));
+     assert_eq!(first_statement(s.as_bytes()).len(), MAX_ERROR_SQL);
+ }
++
++/// Câu dài toàn ký tự nhiều byte: không cắt giữa ký tự, kết quả vẫn là UTF-8 hợp lệ và ≤ giới hạn.
++#[test]
++fn first_statement_cuts_on_utf8_boundary() {
++    for ch in ["é", "あ", "😀"] {
++        let s = ch.repeat(600);
++        let out = first_statement(s.as_bytes());
++        assert!(out.len() <= MAX_ERROR_SQL, "{ch}");
++        assert!(!out.is_empty(), "{ch}");
++        assert!(std::str::from_utf8(out).is_ok(), "{ch}");
++    }
++    // `é` 2 byte: 500 là ranh giới; "a" lệch 1 byte thì phải lùi 1
++    let s = format!("a{}", "é".repeat(300));
++    let out = first_statement(s.as_bytes());
++    assert_eq!(out.len(), 499);
++    assert!(std::str::from_utf8(out).is_ok());
++}
++
++/// `;` trước giới hạn thì cắt tại `;` dù sau đó có ký tự nhiều byte.
++#[test]
++fn first_statement_semicolon_before_limit_with_multibyte() {
++    let s = format!("é;{}", "é".repeat(600));
++    assert_eq!(first_statement(s.as_bytes()), "é;".as_bytes());
++}
+diff --git a/frontend/src/pages/sql/utils/flattenTree.ts b/frontend/src/pages/sql/utils/flattenTree.ts
+new file mode 100644
+index 0000000..f696741
+--- /dev/null
++++ b/frontend/src/pages/sql/utils/flattenTree.ts
+@@ -0,0 +1,55 @@
++import type { FlatTreeLineState, FlattenedTreeNodeData, TreeNodeData } from '@mantine/core';
++
++// Giữ object cũ của mỗi node khi dữ liệu hàng không đổi, để hàng `memo` không render lại khi toggle node khác.
++const cache = new WeakMap<TreeNodeData, FlattenedTreeNodeData>();
++
++const sameLines = (a: FlatTreeLineState[], b: FlatTreeLineState[]) =>
++  a.length === b.length && a.every((line, i) => line === b[i]);
++
++function flattenTo(
++  acc: FlattenedTreeNodeData[],
++  nodes: TreeNodeData[],
++  expandedState: Record<string, boolean>,
++  parent: string | null,
++  level: number,
++  ancestorIsLast: boolean[]
++) {
++  nodes.forEach((node, i) => {
++    const isLast = i === nodes.length - 1;
++    const hasLoadedChildren = Array.isArray(node.children) && node.children.length > 0;
++    const hasChildren = hasLoadedChildren || !!node.hasChildren;
++    const expanded = expandedState[node.value] || false;
++    const linesPath: FlatTreeLineState[] = [];
++    for (let l = 2; l <= level; l++)
++      linesPath.push(l === level ? (isLast ? 'closing' : 'continuing') : ancestorIsLast[l - 1] ? 'none' : 'continuing');
++
++    const old = cache.get(node);
++    let flat: FlattenedTreeNodeData;
++    if (
++      old &&
++      old.level === level &&
++      old.parent === parent &&
++      old.hasChildren === hasChildren &&
++      old.expanded === expanded &&
++      sameLines(old.linesPath, linesPath)
++    )
++      flat = old;
++    else {
++      flat = { node, level, parent, hasChildren, expanded, linesPath };
++      cache.set(node, flat);
++    }
++    acc.push(flat);
++    if (expanded && hasLoadedChildren)
++      flattenTo(acc, node.children as TreeNodeData[], expandedState, node.value, level + 1, [
++        ...ancestorIsLast,
++        isLast,
++      ]);
++  });
++}
++
++/** Giống `flattenTreeData` của Mantine nhưng trả lại đúng object cũ cho hàng không đổi. */
++export function flattenTreeCached(nodes: TreeNodeData[], expanded: Record<string, boolean>): FlattenedTreeNodeData[] {
++  const result: FlattenedTreeNodeData[] = [];
++  flattenTo(result, nodes, expanded, null, 1, []);
++  return result;
++}
+diff --git a/frontend/src/test/pages/sql/utils/flattenTree.test.ts b/frontend/src/test/pages/sql/utils/flattenTree.test.ts
+new file mode 100644
+index 0000000..9ed0f28
+--- /dev/null
++++ b/frontend/src/test/pages/sql/utils/flattenTree.test.ts
+@@ -0,0 +1,89 @@
++import { flattenTreeData, type TreeNodeData } from '@mantine/core';
++import { describe, expect, it } from 'vitest';
++import { flattenTreeCached } from '@/pages/sql/utils/flattenTree';
++
++const leaf = (value: string): TreeNodeData => ({ value, label: value });
++const makeTree = (): TreeNodeData[] => [
++  {
++    value: 'a',
++    label: 'a',
++    children: [leaf('a1'), { value: 'a2', label: 'a2', children: [leaf('a2x'), leaf('a2y')] }],
++  },
++  { value: 'b', label: 'b', hasChildren: true },
++  { value: 'c', label: 'c', children: [] },
++  { value: 'd', label: 'd', children: [leaf('d1')] },
++];
++const strip = (flat: ReturnType<typeof flattenTreeCached>) =>
++  flat.map(({ node, level, parent, hasChildren, expanded }) => ({
++    value: node.value,
++    level,
++    parent,
++    hasChildren,
++    expanded,
++  }));
++
++describe('flattenTreeCached', () => {
++  it.each([
++    ['all collapsed', {}],
++    ['top expanded', { a: true, d: true }],
++    ['nested expanded', { a: true, a2: true }],
++    ['expanded node without loaded children', { b: true, c: true }],
++  ])('matches Mantine flattenTreeData: %s', (_name, expanded) => {
++    const nodes = makeTree();
++    const mine = flattenTreeCached(nodes, expanded);
++    const theirs = flattenTreeData(nodes, expanded);
++    expect(strip(mine)).toEqual(strip(theirs));
++    expect(mine.map(f => f.linesPath)).toEqual(theirs.map(f => f.linesPath));
++  });
++
++  it('returns an empty list for no node', () => {
++    expect(flattenTreeCached([], {})).toEqual([]);
++  });
++
++  it('keeps the object of every row that did not change when another node is toggled', () => {
++    const nodes = makeTree();
++    const before = flattenTreeCached(nodes, { a: true });
++    const after = flattenTreeCached(nodes, { a: true, d: true });
++
++    const byValue = (list: typeof before, v: string) => list.find(f => f.node.value === v);
++    for (const v of ['a', 'a1', 'a2', 'b', 'c']) expect(byValue(after, v)).toBe(byValue(before, v));
++    expect(byValue(after, 'd')).not.toBe(byValue(before, 'd'));
++    expect(byValue(after, 'd')?.expanded).toBe(true);
++    expect(byValue(after, 'd1')).toBeDefined();
++  });
++
++  it('returns the same objects when called again with the same input', () => {
++    const nodes = makeTree();
++    const first = flattenTreeCached(nodes, { a: true });
++    const second = flattenTreeCached(nodes, { a: true });
++    first.forEach((f, i) => expect(second[i]).toBe(f));
++  });
++
++  it('builds a new object when the level, parent or line path of a node changes', () => {
++    const shared = leaf('s');
++    const top = flattenTreeCached([shared], {})[0];
++    const nested = flattenTreeCached([{ value: 'p', label: 'p', children: [shared] }], { p: true }).find(
++      f => f.node === shared
++    );
++    expect(nested).not.toBe(top);
++    expect(nested?.level).toBe(2);
++    expect(nested?.parent).toBe('p');
++
++    // Cùng level + parent nhưng khác vị trí cuối cùng nên khác `linesPath`.
++    const other = leaf('o');
++    const parent = (children: TreeNodeData[]): TreeNodeData[] => [{ value: 'p2', label: 'p2', children }];
++    const last = flattenTreeCached(parent([other, shared]), { p2: true }).find(f => f.node === shared);
++    const notLast = flattenTreeCached(parent([shared, other]), { p2: true }).find(f => f.node === shared);
++    expect(last?.linesPath).not.toEqual(notLast?.linesPath);
++    expect(notLast).not.toBe(last);
++  });
++
++  it('builds a new object when hasChildren changes for the same node', () => {
++    const node: TreeNodeData = { value: 'h', label: 'h' };
++    const first = flattenTreeCached([node], {})[0];
++    node.children = [leaf('h1')];
++    const second = flattenTreeCached([node], {})[0];
++    expect(second).not.toBe(first);
++    expect(second.hasChildren).toBe(true);
++  });
++});
+diff --git a/rust/tests/sqlite_table_rows.rs b/rust/tests/sqlite_table_rows.rs
+new file mode 100644
+index 0000000..dc0292d
+--- /dev/null
++++ b/rust/tests/sqlite_table_rows.rs
+@@ -0,0 +1,220 @@
++//! Hồi quy tab Data của SQLite (`tableRows` + `fetch`): cursor không giữ read transaction giữa hai
++//! trang, và các hành vi cũ (cột, thứ tự, `done`, lỗi, huỷ), kiểm qua `s3b_call` như Go gọi.
++
++mod common;
++
++use common::*;
++use serde_json::{Value, json};
++use std::sync::mpsc;
++use std::thread;
++use std::time::{Duration, Instant};
++
++const ROWS: u64 = 25_000;
++const PAGE_SIZE: u64 = 10_000;
++const BIG: u64 = 1 << 30;
++
++/// DB tạm có bảng `t(id INTEGER PRIMARY KEY, v TEXT)` với `n` dòng.
++fn db_with_rows(n: u64) -> Db {
++    let db = Db::new();
++    ok(&db.exec(&format!(
++        "CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT); \
++         INSERT INTO t SELECT x, 'v'||x FROM ({})",
++        series(n)
++    )));
++    db
++}
++
++fn table_rows(conn: u64, table: &str, page: u64) -> Value {
++    call(
++        "tableRows",
++        json!({"connId": conn, "schema": "main", "table": table, "pageSize": page, "maxPageBytes": BIG}),
++    )
++}
++
++#[test]
++fn table_rows_then_fetch_returns_all_rows_in_order() {
++    // RG-N1-01
++    let db = db_with_rows(ROWS);
++    let r = table_rows(db.conn, "t", PAGE_SIZE);
++    let first = ok(&r);
++    let names: Vec<&str> = first["columns"]
++        .as_array()
++        .unwrap()
++        .iter()
++        .map(|c| c["name"].as_str().unwrap())
++        .collect();
++    assert_eq!(names, ["id", "v"]);
++    assert_eq!(first["columns"][0]["type"], "INTEGER");
++    assert_eq!(first["columns"][1]["type"], "TEXT");
++    assert_eq!(first["done"], false);
++    let cur = first["cursorId"].as_u64().unwrap();
++    let mut all: Vec<Value> = first["rows"].as_array().unwrap().clone();
++    assert_eq!(all.len() as u64, PAGE_SIZE);
++
++    let f = fetch_page(db.conn, cur, PAGE_SIZE, BIG);
++    assert_eq!(ok(&f)["rows"].as_array().unwrap().len() as u64, PAGE_SIZE);
++    assert_eq!(ok(&f)["done"], false);
++    all.extend(ok(&f)["rows"].as_array().unwrap().clone());
++    let f = fetch_page(db.conn, cur, PAGE_SIZE, BIG);
++    assert_eq!(
++        ok(&f)["rows"].as_array().unwrap().len() as u64,
++        ROWS - 2 * PAGE_SIZE
++    );
++    assert_eq!(ok(&f)["done"], true);
++    all.extend(ok(&f)["rows"].as_array().unwrap().clone());
++
++    assert_eq!(all.len() as u64, ROWS);
++    for (i, row) in all.iter().enumerate() {
++        let id = (i + 1).to_string();
++        assert_eq!(row, &json!([id, format!("v{id}")]), "dòng {i}");
++    }
++    assert_eq!(err_code(&fetch(db.conn, cur)), "cursorNotFound");
++}
++
++#[test]
++fn table_rows_exact_multiple_of_page_is_done_without_empty_page() {
++    let db = db_with_rows(200);
++    let r = table_rows(db.conn, "t", 100);
++    let cur = ok(&r)["cursorId"].as_u64().unwrap();
++    assert_eq!(ok(&r)["done"], false);
++    let f = fetch_page(db.conn, cur, 100, BIG);
++    assert_eq!(ok(&f)["rows"].as_array().unwrap().len(), 100);
++    assert_eq!(ok(&f)["done"], true);
++}
++
++#[test]
++fn table_rows_small_table_is_done_in_first_page() {
++    let db = db_with_rows(3);
++    let r = table_rows(db.conn, "t", 100);
++    assert_eq!(ok(&r)["done"], true);
++    assert_eq!(ok(&r)["rows"].as_array().unwrap().len(), 3);
++    let empty = Db::new();
++    ok(&empty.exec("CREATE TABLE e(a)"));
++    let r = table_rows(empty.conn, "e", 100);
++    assert_eq!(ok(&r)["done"], true);
++    assert_eq!(ok(&r)["rows"].as_array().unwrap().len(), 0);
++}
++
++#[test]
++fn table_rows_missing_table_is_table_not_found() {
++    // RG-N1-02
++    let db = Db::new();
++    assert_eq!(err_code(&table_rows(db.conn, "x", 100)), "tableNotFound");
++}
++
++#[test]
++fn second_connection_can_write_while_table_cursor_is_open() {
++    let db = db_with_rows(ROWS);
++    let r = table_rows(db.conn, "t", PAGE_SIZE);
++    let cur = ok(&r)["cursorId"].as_u64().unwrap();
++
++    let other = db.open_more();
++    let t = Instant::now();
++    ok(&exec(other, "INSERT INTO t VALUES (100000, 'new')"));
++    assert!(
++        t.elapsed() < Duration::from_secs(1),
++        "INSERT bị chặn {:?} bởi cursor tab Data",
++        t.elapsed()
++    );
++
++    // Cursor vẫn đọc tiếp được tới hết (dòng mới ở cuối bảng nên có thể xuất hiện).
++    let mut n = PAGE_SIZE;
++    loop {
++        let f = fetch_page(db.conn, cur, PAGE_SIZE, BIG);
++        n += ok(&f)["rows"].as_array().unwrap().len() as u64;
++        if ok(&f)["done"] == true {
++            break;
++        }
++    }
++    assert!(n == ROWS || n == ROWS + 1, "n = {n}");
++    call("close", json!({"connId": other}));
++}
++
++#[test]
++fn rows_deleted_by_other_connection_between_pages_do_not_error() {
++    let db = db_with_rows(ROWS);
++    let r = table_rows(db.conn, "t", PAGE_SIZE);
++    let cur = ok(&r)["cursorId"].as_u64().unwrap();
++    let other = db.open_more();
++    ok(&exec(
++        other,
++        "DELETE FROM t WHERE id > 12000 AND id <= 14000",
++    ));
++    let f = fetch_page(db.conn, cur, PAGE_SIZE, BIG);
++    assert!(ok(&f).get("rows").is_some(), "{f}");
++    let f = fetch_page(db.conn, cur, PAGE_SIZE, BIG);
++    assert_eq!(ok(&f)["done"], true);
++    call("close", json!({"connId": other}));
++}
++
++#[test]
++fn fetch_with_wrong_cursor_id_after_table_rows() {
++    // RG-N1-03
++    let db = db_with_rows(500);
++    let r = table_rows(db.conn, "t", 100);
++    let cur = ok(&r)["cursorId"].as_u64().unwrap();
++    for bad in [0, cur + 1, u64::MAX] {
++        assert_eq!(err_code(&fetch(db.conn, bad)), "cursorNotFound");
++    }
++    assert_eq!(
++        ok(&fetch_page(db.conn, cur, 100, BIG))["rows"][0],
++        json!(["101", "v101"])
++    );
++}
++
++#[test]
++fn cancel_during_table_fetch_is_cancelled_and_drops_cursor() {
++    // RG-N1-03
++    let db = db_with_rows(ROWS);
++    let r = table_rows(db.conn, "t", 10);
++    let cur = ok(&r)["cursorId"].as_u64().unwrap();
++    let (conn, id) = (db.conn, next_id());
++    let (tx, rx) = mpsc::channel();
++    let h = thread::spawn(move || {
++        // Ngưỡng cực lớn buộc fetch quét hết bảng nên huỷ kịp giữa chừng ở máy chậm; máy nhanh
++        // có thể xong trước khi huỷ, nên chấp nhận `done` rồi kiểm cursor.
++        let r = call_with_id(
++            id,
++            "fetch",
++            json!({"connId": conn, "cursorId": cur, "pageSize": 4_000_000_000u64, "maxPageBytes": 4_000_000_000u64}),
++        );
++        let _ = tx.send(());
++        r
++    });
++    while rx.recv_timeout(Duration::from_millis(1)).is_err() {
++        cancel(id);
++    }
++    let r = h.join().unwrap();
++    if r["ok"] == false || r.get("error").is_some() {
++        assert_eq!(err_code(&r), "cancelled");
++    }
++    assert_eq!(err_code(&fetch(db.conn, cur)), "cursorNotFound");
++    assert_eq!(
++        ok(&db.exec("SELECT 8"))["statements"][0]["rows"][0],
++        json!(["8"])
++    );
++}
++
++#[test]
++fn execute_cursor_still_holds_and_pages() {
++    // RG-N1-04 (tab SQL không đổi): bản đầy đủ ở sqlite_cursor.rs; đây kiểm nhanh
++    let db = db_with_rows(ROWS);
++    let r = db.exec("SELECT * FROM t");
++    let st = &statements(&r)[0];
++    let cur = st["cursorId"].as_u64().unwrap();
++    assert_eq!(st["rows"].as_array().unwrap().len() as u64, PAGE);
++    assert_eq!(
++        ok(&fetch(db.conn, cur))["rows"][0],
++        json!([(PAGE + 1).to_string(), format!("v{}", PAGE + 1)])
++    );
++}
++
++#[test]
++fn error_sql_ascii_is_reported_as_before() {
++    // RG-N1-05
++    let db = Db::new();
++    let r = db.exec("SELEC 1; SELECT 2");
++    let msg = r.to_string();
++    assert!(msg.contains("SELEC 1;"), "{msg}");
++    assert!(!msg.contains("SELECT 2"), "{msg}");
++}

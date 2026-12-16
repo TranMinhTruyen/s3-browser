@@ -2,7 +2,7 @@ S3Browser - profile test thủ công cho các phương thức đăng nhập
 ================================================================
 
 Chỉ dùng cho môi trường Docker local, KHÔNG dùng cho môi trường thật.
-Dựng môi trường: xem README.txt (mục 2 MinIO + LDAP, mục 3 Floci, mục 7 MinIO TLS + Keycloak).
+Dựng môi trường: xem README.txt (mục 3 MinIO + LDAP, mục 4 Floci, mục 5 MinIO TLS + Keycloak).
 Tên field bên dưới theo nhãn tiếng Anh trong form "Connection Profile" của app.
 
 Kiểm thêm với mỗi profile:
@@ -11,7 +11,7 @@ Kiểm thêm với mỗi profile:
   - Bật "Auto connect" thì profile tự kết nối khi mở app (profile sai credential phải báo lỗi).
 
 
-1. MinIO (README mục 2)
+1. MinIO (README mục 3)
 -----------------------
 
 Field chung: Provider = MinIO | Endpoint = http://localhost:10010 | Path style = bật
@@ -55,7 +55,7 @@ Field chung: Provider = MinIO | Endpoint = http://localhost:10010 | Path style =
     - Khi MinIO bật LDAP, user nội bộ MinIO đăng nhập được nhưng mọi thao tác đều Access Denied.
 
 
-2. AWS giả lập bằng Floci (README mục 3)
+2. AWS giả lập bằng Floci (README mục 4)
 ----------------------------------------
 
 Field chung: Provider = AWS | Endpoint = http://localhost:4566 | Region = ap-southeast-1 | Path style = bật
@@ -89,7 +89,7 @@ Access key/secret key do Floci sinh ngẫu nhiên: lấy trong ~/.aws/floci-cred
   đi tới AWS thật. Hai method này cần test trên AWS thật.
 
 
-3. MinIO TLS, OIDC và Client certificate (README mục 7)
+3. MinIO TLS, OIDC và Client certificate (README mục 5)
 -------------------------------------------------------
 
 Field chung: Provider = MinIO | Endpoint = https://localhost:10020 | Path style = bật

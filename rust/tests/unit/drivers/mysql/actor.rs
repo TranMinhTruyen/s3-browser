@@ -334,12 +334,10 @@ fn affected_saturates_instead_of_wrapping() {
 
 #[test]
 fn broken_and_unsupported_errors_have_stable_codes() {
+    // `unsupported()` đã bị xoá (4 lệnh metadata nay được hỗ trợ), chỉ còn `broken()`.
     let b = broken();
     assert_eq!(b.code, CONN_NOT_FOUND);
     assert!(b.message.contains("broken"));
-    let u = unsupported();
-    assert_eq!(u.code, INVALID_REQUEST);
-    assert_eq!(u.message, "method not supported by driver");
 }
 
 #[test]

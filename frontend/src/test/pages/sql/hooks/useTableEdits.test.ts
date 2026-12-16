@@ -187,6 +187,110 @@ describe('useTableEdits', () => {
     });
   });
 
+  describe('setCellValues', () => {
+    const values = (...pairs: [number, string | null][]) => new Map(pairs);
+
+    it('sets a different value per row in one update', () => {
+      const { result } = mount();
+      act(() => result.current.setCellValues(values([0, 'a'], [2, null]), 1));
+      expect(result.current.edits.edited.get(0)?.get(1)).toBe('a');
+      expect(result.current.edits.edited.get(2)?.get(1)).toBeNull();
+      expect(result.current.edits.edited.has(1)).toBe(false);
+      expect(result.current.changedCount).toBe(2);
+    });
+
+    it('edits new rows and shifts loaded rows by the new row count', () => {
+      const { result } = mount();
+      act(() => result.current.addRow());
+      act(() => result.current.setCellValues(values([0, 'n'], [1, 'L0']), 0));
+      expect(result.current.edits.newRows).toEqual([['n', null]]);
+      expect(result.current.edits.edited.get(0)?.get(0)).toBe('L0');
+    });
+
+    it('keeps the other cells of the row', () => {
+      const { result } = mount();
+      act(() => result.current.setCell(0, 0, '9'));
+      act(() => result.current.setCellValues(values([0, 'B']), 1));
+      expect(result.current.edits.edited.get(0)).toEqual(
+        new Map([
+          [0, '9'],
+          [1, 'B'],
+        ])
+      );
+    });
+
+    it('drops the mark when the value returns to the loaded one, and the row when it has no other mark', () => {
+      const { result } = mount();
+      act(() => result.current.setCell(0, 0, '9'));
+      act(() => result.current.setCellValues(values([0, 'B'], [1, 'x']), 1));
+      act(() => result.current.setCellValues(values([0, 'Ann'], [1, null]), 1));
+      expect(result.current.edits.edited.get(0)?.has(1)).toBe(false);
+      expect(result.current.edits.edited.get(0)?.get(0)).toBe('9');
+      expect(result.current.edits.edited.has(1)).toBe(false);
+      act(() => result.current.setCellValues(values([0, '1']), 0));
+      expect(result.current.edits.edited.has(0)).toBe(false);
+      expect(result.current.changedCount).toBe(0);
+    });
+
+    it('does not mark a row whose new value equals the loaded one', () => {
+      const { result } = mount();
+      const before = result.current.edits;
+      act(() => result.current.setCellValues(values([0, 'Ann'], [1, null]), 1));
+      expect(result.current.edits).toBe(before);
+    });
+
+    it('returns the same state when nothing changes (same edit again, same new row value)', () => {
+      const { result } = mount();
+      act(() => result.current.addRow());
+      act(() => result.current.setCellValues(values([0, 'n'], [1, 'x']), 0));
+      const before = result.current.edits;
+      act(() => result.current.setCellValues(values([0, 'n'], [1, 'x']), 0));
+      expect(result.current.edits).toBe(before);
+    });
+
+    it('skips deleted rows and unknown rows or columns, but still edits the others', () => {
+      const { result } = mount();
+      act(() => result.current.toggleDeleteRows([1]));
+      act(() => result.current.setCellValues(values([0, 'a'], [1, 'b'], [9, 'c']), 1));
+      expect(result.current.edits.edited.get(0)?.get(1)).toBe('a');
+      expect(result.current.edits.edited.has(1)).toBe(false);
+      expect(result.current.edits.edited.has(9)).toBe(false);
+
+      const before = result.current.edits;
+      act(() => result.current.setCellValues(values([0, 'z']), 5));
+      expect(result.current.edits).toBe(before);
+    });
+
+    it('ignores a column that does not exist in a new row', () => {
+      const { result } = mount();
+      act(() => result.current.addRow());
+      const before = result.current.edits;
+      act(() => result.current.setCellValues(values([0, 'n']), 5));
+      expect(result.current.edits).toBe(before);
+    });
+
+    it('keeps untouched edited rows and new rows by reference', () => {
+      const { result } = mount();
+      act(() => result.current.addRow());
+      act(() => result.current.addRow());
+      act(() => result.current.setCellValues(values([2, 'a'], [3, 'b']), 1));
+      const { edited, newRows } = result.current.edits;
+      const row0 = newRows[0];
+      act(() => result.current.setCellValues(values([3, 'c']), 1));
+      expect(result.current.edits.newRows).toBe(newRows);
+      expect(result.current.edits.newRows[0]).toBe(row0);
+      expect(result.current.edits.edited).not.toBe(edited);
+      expect(result.current.edits.edited.get(0)).toBe(edited.get(0));
+    });
+
+    it('does nothing for an empty map', () => {
+      const { result } = mount();
+      const before = result.current.edits;
+      act(() => result.current.setCellValues(new Map(), 0));
+      expect(result.current.edits).toBe(before);
+    });
+  });
+
   describe('toggleDeleteRows', () => {
     it('marks loaded rows as deleted and restores them when all are deleted', () => {
       const { result } = mount();

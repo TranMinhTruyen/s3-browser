@@ -5,6 +5,7 @@ import confirmModal from '@/locales/zh-CN/components/modals/confirmModal.json';
 import settingModal from '@/locales/zh-CN/components/modals/settingModal.json';
 import ipcMessage from '@/locales/zh-CN/messages/ipcMessage.json';
 import validateMessage from '@/locales/zh-CN/messages/validateMessage.json';
+import erd from '@/locales/zh-CN/pages/erd/erd.json';
 import bucketPage from '@/locales/zh-CN/pages/s3/bucket/page.json';
 import bucketDetailDrawer from '@/locales/zh-CN/pages/s3/bucketDetailDrawer.json';
 import bucketPicker from '@/locales/zh-CN/pages/s3/components/bucketPicker.json';
@@ -65,6 +66,7 @@ const simplifiedChineseResource: ResourceLanguage = {
   bucketDetailDrawer: bucketDetailDrawer,
   objectDetailDrawer: objectDetailDrawer,
   tabLayout: tabLayout,
+  erd: erd,
   sqlNavbar: sqlNavbar,
   sqlTab: sqlTab,
   tableStructure: tableStructure,

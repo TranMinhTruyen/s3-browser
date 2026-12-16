@@ -37,10 +37,21 @@ describe('SqlHeaderButtonGroup', () => {
     expect(toast.info).not.toHaveBeenCalled();
   });
 
-  it.each(['Connect', 'Import database profile'])('%s only tells that the backend is missing', async name => {
+  it('Connect opens the connect-mode modal without a toast', async () => {
     renderWithProviders(<SqlHeaderButtonGroup />);
 
-    await userEvent.click(screen.getByRole('button', { name }));
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+    expect(DbProfileModal.show).toHaveBeenCalledTimes(1);
+    expect(DbProfileModal.show).toHaveBeenCalledWith({ mode: 'connect' });
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(callIPC).not.toHaveBeenCalled();
+  });
+
+  it('Import database profile only tells that the backend is missing', async () => {
+    renderWithProviders(<SqlHeaderButtonGroup />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Import database profile' }));
 
     expect(toast.info).toHaveBeenCalledWith(NO_BACKEND);
     expect(DbProfileModal.show).not.toHaveBeenCalled();

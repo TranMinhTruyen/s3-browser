@@ -27,7 +27,7 @@ s3-browser
 │   │   └── update/         самообновление из GitHub Releases
 │   └── pkg/                cnst, db (schemas, queries, sqlc), logger, memprobe, portable, utils
 ├── models/                 модели ввода/вывода + alias.go
-├── rust/                   Cargo workspace для s3b_db.dll: src/{ffi,dispatch,registry,runtime}.rs, protocol/, drivers/, tests/
+├── rust/                   Cargo workspace для s3b_db.dll и s3b_file.dll: src/{ffi,dispatch,context}.rs, protocol/, drivers/, crates/{s3b_ffi,s3b_file}, tests/
 ├── frontend/
 │   ├── bindings/           СГЕНЕРИРОВАННЫЕ привязки Wails (не редактировать)
 │   └── src/                common, components, pages (pages/s3, pages/sql), locales, test
@@ -102,7 +102,7 @@ return output.ThrowError(msg)      // Result = false + сообщение
 
 Тема, шрифт, язык, запуск при старте системы и параметры обновления (`autoUpdate`, `betaUpdate`) хранятся в `settings.json` в том же каталоге данных, что и `data.db` (не в SQLite).
 
-- `GetSettings`, `SaveSettings`, `ResetSettings` (`SettingHandler`). Значения проверяются по фиксированным спискам (`languages` в `submodule_setting_mng.go` содержит 7 кодов языков); при отсутствии или повреждении файла используются значения по умолчанию (`light`, `nunito`, `en`, автообновление включено), неизвестное значение сбрасывает только своё поле.
+- `GetSettings`, `SaveSettings`, `ResetSettings` (`SettingHandler`). Значения проверяются по фиксированным спискам (`languages` в `submodule_setting_mng.go` содержит 7 кодов языков); при отсутствии или повреждении файла используются значения по умолчанию (`light`, `sf-pro`, `en`, автообновление включено), неизвестное значение сбрасывает только своё поле.
 - Запись атомарная (временный файл + rename) под мьютексом. `ResetSettings` лишь возвращает значения по умолчанию; ничего не записывается до Save.
 - После успешного `SaveSettings` обработчик передаёт `betaUpdate` и `autoUpdate` в `update.Module` (`SetBeta`, `SetAutoUpdate`).
 - Запуск при старте системы пишет в `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`autostart_windows.go`). Он не поддерживается в портативной сборке и в других ОС (`autostartSupported=false`). Save сначала пишет файл, затем реестр; если запись в реестр не удалась, в файле остаётся старое значение и возвращается предупреждение `STE003`.
@@ -154,7 +154,20 @@ return output.ThrowError(msg)      // Result = false + сообщение
 
 ### 2.11 Режим SQL: как Go вызывает Rust (`modules/db` -> `s3b_db.dll`)
 
-**Всю работу с базой данных, к которой подключается пользователь, выполняет Rust**: открытие подключения, выполнение SQL, разбиение на операторы, дерево объектов, постраничная выдача, преобразование значений и отмена. Go служит только мостом: проверяет входные данные, отправляет запрос, превращает ошибки в сообщения и передаёт результат дальше. Фронтенд не знает о существовании Rust и вызывает `DbHandler`, как любую другую привязку. Собственная SQLite приложения (профили, настройки) по-прежнему обрабатывается в Go.
+**Всю работу с базой данных, к которой подключается пользователь, выполняет Rust**: открытие подключения, выполнение SQL, разбиение на операторы, дерево объектов, постраничная выдача, преобразование значений, запись изменений таблицы и отмена. Go лишь мост: он проверяет ввод, отправляет запрос, преобразует ошибки в сообщения и передаёт результат дальше. Собственная SQLite приложения (профили, настройки) остаётся в Go.
+
+```mermaid
+flowchart LR
+  ST["Stores (pages/sql, pages/erd)<br/>dbProfileStore, dbTreeStore,<br/>sqlTabStore, sqlHintStore, erdStore"] -->|callIPC| H[DbHandler]
+  H --> M["modules/db<br/>profiles, connections, input checks"]
+  M -->|"JSON, no cgo"| DB[["s3b_db.dll<br/>7 drivers"]]
+  M -->|"JSON, no cgo"| FL[["s3b_file.dll<br/>query files"]]
+  DB --> U[(user databases)]
+```
+
+- **Хранилища**: `dbProfileStore` (сохранённые профили и то, какие из них подключены), `dbTreeStore` (дерево объектов и открытые в нём базы данных), `sqlTabStore` (вкладки SQL, вкладки таблиц, файлы запросов), `sqlHintStore` (метаданные схемы для подсказок редактора, загружаются один раз для профиля и базы данных) и, в окне ERD, `erdStore`. Они вызывают привязки `DbHandler` через `callIPC`, поэтому фронтенд не знает о существовании Rust.
+- **`modules/db`** (`Module`): профили (`submodule_profile_mng.go`: проверка, несекретные параметры в JSON, пароль шифруется через `KeyManager`, как у профилей S3), подключения (`submodule_conn_mng.go`), запросы (`submodule_query_mng.go`), мост к нативному коду (`submodule_native_mng.go`), файлы запросов (`submodule_sql_file_mng.go`) и окно ERD (`submodule_erd_mng.go`).
+- **Rust**: `s3b_db.dll` запускает по одному актору на подключение; `s3b_file.dll` только читает, записывает и проверяет файлы запросов (`.sql`, `.js`, `.mongodb`, `.redis`, `.txt`, с преобразованием кодировки) и не требует подключения.
 
 ```mermaid
 sequenceDiagram
@@ -167,7 +180,7 @@ sequenceDiagram
   FE->>M: ExecuteSql(input) (binding)
   M->>N: callNativeRaw(ctx, "execute", params)
   N->>F: s3b_call(request JSON), syscall without cgo
-  F->>D: dispatch::call (tokio, block_on)
+  F->>D: block_on(dispatch::dispatch)
   D->>A: Cmd::Execute (mpsc channel)
   A-->>D: ExecuteResult (oneshot channel)
   D-->>F: {"ok":true,"result":{...}}
@@ -179,12 +192,12 @@ sequenceDiagram
 
 **Загрузка DLL** (`internal/modules/db/native_windows.go`)
 
-- Приложение собирается с `CGO_ENABLED=0`. Go загружает DLL через `golang.org/x/sys/windows`: `LoadLibraryEx(<папка exe>\s3b_db.dll, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`. Путь абсолютный, поэтому ни одна папка из пути поиска не может подменить DLL.
-- `GetProcAddress` находит четыре экспортируемые функции, затем один раз выполняется `s3b_init`. Все вызовы проходят через `syscall.SyscallN`.
-- DLL загружается при первом вызове (обычно Connect), а не при запуске приложения. При неудачной загрузке следующий вызов пробует снова, а ошибка сообщается как `DBE009`. В других ОС `native_other.go` просто возвращает ошибку.
-- DLL собирается с `+crt-static` (`rust/.cargo/config.toml`), поэтому ей не нужна `VCRUNTIME140.dll`.
+- Приложение собирается с `CGO_ENABLED=0`. Go загружает каждую DLL через `golang.org/x/sys/windows`: `LoadLibraryEx(<папка exe>\<имя>, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`. Путь абсолютный, поэтому никакая папка из пути поиска не может подменить DLL.
+- `s3b_db.dll` экспортирует `s3b_init`, `s3b_call`, `s3b_cancel` и `s3b_free`; `s3b_init` выполняется один раз после загрузки. `s3b_file.dll` экспортирует только `s3b_call` и `s3b_free` (её работа синхронна и не отменяется). Каждый вызов проходит через `syscall.SyscallN`.
+- DLL загружается первым вызовом, которому она нужна (обычно Connect или первый файл запроса), а не при запуске приложения. Неудачная загрузка повторяется следующим вызовом и сообщается как `DBE009`. В других операционных системах `native_other.go` лишь возвращает ошибку.
+- Обе DLL компонуются с `+crt-static` (`rust/.cargo/config.toml`), поэтому `VCRUNTIME140.dll` им не нужна.
 
-**Контракт FFI** (`rust/src/ffi.rs`)
+**Контракт FFI** (`rust/src/ffi.rs`; часть, общая с `s3b_file.dll`, находится в крейте `rust/crates/s3b_ffi`)
 
 | Экспорт | Сигнатура | Назначение |
 |---|---|---|
@@ -208,15 +221,31 @@ sequenceDiagram
 {"ok": false, "error": {"code": "sqlError", "message": "no such table: t"}}
 ```
 
-- Методы: `open`, `close`, `execute`, `fetch`, `schemaTree`, `tableInfo`, `tableRows`.
-- Коды ошибок стабильны; `errorCodeMessage` (`submodule_native_mng.go`) превращает их в сообщения: `invalidRequest` `DBE001`, `openFailed` `DBE002`, `notADatabase` `DBE003`, `connNotFound` `DBE004`, `cursorNotFound` `DBE005`, `sqlError` `DBE006` (показывается вместе с оператором, а не всплывающим уведомлением), `tableNotFound` `DBE007`, любой другой код `DBE008`. `cancelled` молча возвращает `Result=false`. Ошибка загрузки — `DBE009`, тайм-аут на стороне Go — `DBE015`. Для новых кодов нужны ключи во всех 7 файлах `ipcMessage.json`.
+Методы `s3b_db.dll` (`route` в `dispatch.rs`) и драйверы, которые их поддерживают. `open`, `close`, `execute` и `fetch` работают для всех драйверов. Остальные методы проходят через шлюз `Cmd::supported_by`: он читает `Driver::METHODS` драйвера подключения и отвечает `invalidRequest` ("method not supported by driver") до того, как команда попадёт к актору.
 
-**Внутри Rust**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/`
+| Метод | Назначение | Вызывает в Go | Драйверы |
+|---|---|---|---|
+| `open` | Подключение (TLS, тайм-ауты) и запуск актора; возвращает `connId`. | `ConnectDb`, `OpenDatabase`, первый запуск во вкладке | все 7 (`mysql` и `mariadb` используют один драйвер) |
+| `close` | Закрывает подключение и его курсоры; неизвестный id считается уже закрытым. | `CloseDbTab`, `CloseDatabase`, `DisconnectDb` | все |
+| `execute` | Разбивает и выполняет команды SQL, MongoDB или Redis; по одному результату на оператор, с первой страницей. | `ExecuteSql` | все |
+| `fetch` | Следующая страница курсора. | `FetchRows` | все |
+| `schemaTree` | Дерево объектов (схемы, таблицы, представления...). | `GetSchemaTree` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `listDatabases` | Базы данных на сервере. | `ListDatabases` | PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB, Redis |
+| `tableInfo` | Столбцы, индексы, ограничения, внешние ключи и DDL таблицы. | `GetTableInfo` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server |
+| `tableRows` | Первая страница таблицы (вкладка Data). | `OpenTableRows` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `commit` | Применяет добавления, изменения и удаления вкладки Data. | `CommitTableChanges` | SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB |
+| `schemaMetadata` | Схемы, таблицы, столбцы и внешние ключи для подсказок редактора и ERD (Redis: список команд). | `GetSchemaMetadata` | все |
+| `createForeignKey` | Формирует и выполняет `ALTER TABLE ... ADD FOREIGN KEY` (`dryRun` только формирует оператор). | `CreateForeignKey` | PostgreSQL, MySQL/MariaDB, SQL Server |
 
-- `dispatch::call` запускает каждый запрос как задачу в единственном многопоточном runtime tokio (`runtime.rs`) и ждёт её через `block_on`, потому что для Go функция `s3b_call` синхронная. Panic внутри задачи превращается в ошибку `internal`.
-- `dispatch` разбирает запрос и направляет его по `method`. Ошибки разбора никогда не повторяют неверное значение, поэтому пароль не может попасть в сообщение.
-- Каждое подключение — это **актор**: одна задача tokio, которая единолично владеет подключением. Она получает команды (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `Close`) по каналу `mpsc` и отвечает по каналу `oneshot`, поэтому блокировка вокруг подключения не нужна (как goroutine с channel в Go).
-- `registry.rs` сопоставляет `connId` с каналом актора, а `id` запроса — с его подключением и `CancelSignal`.
+- Коды ошибок стабильны и сопоставляются функцией `errorCodeMessage` (`submodule_native_mng.go`): `invalidRequest` `DBE001`, `openFailed` `DBE002`, `notADatabase` `DBE003`, `connNotFound` `DBE004`, `cursorNotFound` `DBE005`, `sqlError` `DBE006` (показывается вместе с оператором, а не как toast), `tableNotFound` `DBE007`, `readOnly` `DBE023`, любой другой код `DBE008`. `cancelled` молча возвращает `Result=false`. Неудачная загрузка DLL — `DBE009`, тайм-аут на стороне Go — `DBE015`. Новым кодам нужны ключи в 7 файлах `ipcMessage.json`.
+- У `s3b_file.dll` свои методы (`readFile`, `writeFile`, `statFiles`) и свои коды ошибок (`fileNotFound`, `accessDenied`, `notAFile`, `fileTooLarge`, `ioError`), которые сопоставляются в `submodule_sql_file_mng.go`.
+
+**Внутри Rust**: `ffi.rs` -> `dispatch.rs` -> `drivers/<db>/` (путь одного запроса нарисован в `rust/README.md`)
+
+- `ffi::call` выполняет каждый запрос через `block_on` на единственном многопоточном рантайме tokio (`context.rs`) прямо в вызывающем потоке Go, потому что `s3b_call` для Go синхронна. Два слоя `catch_unwind` превращают панику в ошибку `internal`.
+- `dispatch` разбирает запрос и направляет его по `method`: `open` и `close` обрабатываются напрямую, все остальные команды идут через `ask`. Ошибки разбора никогда не повторяют неверное значение, поэтому пароль не может попасть в сообщение.
+- Каждое соединение — **актор**: одна задача tokio, которая единолично владеет соединением. Цикл общий, `drivers::actor::run<D: Driver>` (отмена, курсор, состояние выполнения, ответ), а каждая база данных только реализует трейт `Driver` в `drivers/<db>/actor.rs` (`execute`, `table_rows`, `schema_tree`, `table_info`, `list_databases`, `commit`, `schema_metadata`, `create_foreign_key`, `close`; метод, который драйвер не переопределил, отвечает "unsupported"). Команды (`Cmd::Execute`, `Fetch`, `TableRows`, `SchemaTree`, `TableInfo`, `ListDatabases`, `Commit`, `SchemaMetadata`, `CreateForeignKey`, `Close`) приходят по каналу `mpsc`, а ответ уходит по каналу `oneshot`, поэтому блокировка вокруг соединения не нужна (как горутина с каналом в Go).
+- `context.rs` хранит глобальное состояние: runtime, соответствие `connId` -> канал и драйвер его актора, а также `id` запроса -> его соединение и `CancelSignal`.
 - Для каждой БД используется самый низкоуровневый драйвер, который пишет строки сразу в текст JSON с заранее выделенной ёмкостью:
 
 | База данных | Драйвер Rust |
@@ -225,12 +254,12 @@ sequenceDiagram
 | PostgreSQL | `tokio-postgres` |
 | MySQL / MariaDB | `mysql_async` |
 | SQL Server | `tiberius` |
-| MongoDB | `mongodb` (сырой BSON) |
+| MongoDB | `mongodb` (сырой BSON, записывается как канонический Extended JSON v2, чтобы Int32/Int64/Double/Date сохраняли тип) |
 | Redis | `redis` |
 
 **Go не декодирует результаты**
 
-`callNativeRaw` проверяет, что ответ начинается с `{"ok":true,"result":`, и вырезает байты результата без разбора. `StatementResult`, `ExecuteSqlOutput` и `FetchRowsOutput` (`models/db`) хранят эти байты, а их `MarshalJSON` (`query_output_json.go`, тег сборки `!wailsgen`) записывает их в ответ Wails без изменений, поэтому страница из 10 000 строк никогда не декодируется и не кодируется заново. Генератор привязок превращает тип с `MarshalJSON` в `any`, поэтому привязки генерируются с `-tags=wailsgen` (раздел 4). Небольшие результаты (`open`, `schemaTree`, `tableInfo`) декодируются обычным образом через `callNative[T]`.
+`callNativeRaw` проверяет, что ответ начинается с `{"ok":true,"result":`, и вырезает байты результата без разбора. `StatementResult`, `ExecuteSqlOutput` и `FetchRowsOutput` (`models/db`) хранят эти байты, а их `MarshalJSON` (`query_output_json.go`, тег сборки `!wailsgen`) записывает их в ответ Wails без изменений, поэтому страница из 10 000 строк никогда не декодируется и не кодируется заново. Генератор привязок превращает тип с `MarshalJSON` в `any`, поэтому привязки генерируются с `-tags=wailsgen` (раздел 4). Небольшие результаты (`open`, `schemaTree`, `tableInfo`, `commit`) декодируются обычным образом через `callNative[T]`.
 
 **Отмена и тайм-ауты**
 
@@ -238,20 +267,43 @@ sequenceDiagram
 - Когда контекст завершается, горутина в `callNativeRaw` вызывает `s3b_cancel(id)` каждые 100 мс, пока `s3b_call` не вернётся, потому что первая отмена может прийти раньше, чем Rust зарегистрирует запрос.
 - Rust выставляет `CancelSignal`, прерывает выполняемый оператор и отвечает `cancelled`. Go молча возвращает `Result=false`, если отменил фронтенд, и `DBE015` при тайм-ауте.
 
-**Подключения и постраничная выдача**
+**Подключения, постраничная выдача и commit**
 
-- У каждого профиля есть одно **основное подключение** (`ConnectDb`) для дерева объектов и сведений о таблицах и **отдельное подключение для каждой вкладки SQL**, которое открывается при первом запуске в этой вкладке. `CloseDbTab` закрывает подключение вкладки, `DisconnectDb` — все подключения профиля, а `Close` (при закрытии приложения) — все сразу.
+- У каждого профиля есть одно **основное подключение** (`ConnectDb`) для дерева объектов и сведений о таблицах. Для СУБД с несколькими базами данных (кроме SQLite) у каждой базы, открытой в дереве (`OpenDatabase`), своё подключение, и **у каждой вкладки SQL тоже своё подключение**, которое открывается при первом запуске в этой вкладке. `CloseDbTab` закрывает подключение вкладки, `CloseDatabase` — подключения одной базы данных, `DisconnectDb` — все подключения профиля, а `Close` (при завершении) закрывает все. Открытие или закрытие базы данных отправляет событие `db:connection-changed` (раздел 2.5).
 - Результаты выдаются постранично: первая и каждая следующая страница содержат не более 10 000 строк или 16 МиБ (`pageSize`, `maxPageBytes`). Остальное хранится в курсоре на стороне Rust (`cursorId`); весь результат никогда не читается в память.
+- `commit` (`CommitTableChanges`) получает изменённые ячейки, новые и удалённые строки вкладки Data; Rust формирует операторы (`drivers/commit.rs`, `drivers/mongodb/commit.rs`) и выполняет их в одной транзакции. MongoDB использует транзакцию только на replica set или mongos; одиночный (standalone) сервер применяет изменения по одному, останавливается на первой ошибке и не может откатить (`CommitResult.transaction = false`). Подключение к SQLite только для чтения отвечает `readOnly`.
+
+**Окно ERD** (`/?window=erd`)
+
+ERD — отдельное окно Wails без рамки (имя `erd`, не более одного), которое загружает тот же бандл фронтенда с параметром `?window=erd`: `main.tsx` тогда отображает `pages/erd/ErdApp` и не восстанавливает вкладки S3/SQL, поэтому не может перезаписать `tabs.json`. `erdStore` хранит вкладки диаграмм (по одной на профиль + базу данных + схему, с таблицами, внешними ключами и позициями). Данные берутся из `schemaMetadata` (`GetSchemaMetadata`), внешние ключи создаются через `CreateForeignKey` (для SQLite это не предлагается: в существующую таблицу нельзя добавить внешний ключ), а раскладку считает `elkjs` в Web Worker (`utils/erdLayout.ts`), чтобы не блокировать поток UI.
+
+```mermaid
+sequenceDiagram
+  participant MW as Main window (DbProfiles)
+  participant G as modules/db (submoduleErdMng)
+  participant EW as ERD window (useErdEvents)
+  MW->>G: OpenErd({request, dark})
+  G->>G: append request to pending, open or focus the window
+  G-->>EW: db:erd-requested (no payload)
+  EW->>G: TakeErdRequests() (returns and clears pending)
+  EW->>EW: erdStore.openErd(request) for each request
+  EW-->>MW: db:open-table {profileId, database, schema, table}
+  EW-->>MW: db:schema-changed {profileId, database} (after a foreign key)
+```
+
+- **Очередь ожидания**: в момент запроса новое окно ещё не слушает события, поэтому `OpenErd` добавляет запрос в `pending`, а страница ERD вызывает `TakeErdRequests` сразу после регистрации слушателей (и снова при каждом `db:erd-requested`). Каждое получение очищает очередь, поэтому запрос обрабатывается один раз. **Server mode** работает так же: настоящее окно не открывается, поэтому скрипты e2e и скриншотов открывают `/?window=erd` как вторую страницу того же контекста браузера, и эта страница получает ожидающие запросы через `TakeErdRequests`.
+- **События между окнами**: `db:erd-requested` (Go -> ERD, без payload); `db:open-table` (ERD -> главное окно: главное окно переключается в режим SQL и открывает таблицу); `db:schema-changed` (ERD -> главное окно: главное окно сбрасывает подсказки редактора этого профиля и базы данных, чтобы они загрузились заново); `db:connection-changed` (Go -> все окна: ERD помечает вкладки закрытого подключения как отключённые, их по-прежнему можно просматривать, а главное окно показывает в дереве базу данных, открытую из ERD). `db:open-table` и `db:schema-changed` отправляет фронтенд; Go только регистрирует типы их payload, чтобы они попали в привязки. Окно ERD также получает тему, размер интерфейса и язык от главного окна через `setting:sync-requested` и `setting:applied`.
+- Окно ERD закрывается вместе с главным окном (`DbHandler.CloseErd`).
 
 **Текущее состояние**
 
 - В Rust есть драйверы для SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB и Redis, проверенные на реальных серверах.
-- Пока Go открывает только **SQLite** (`openParams{"sqlite", path, readOnly}` в `submodule_conn_mng.go`).
-- Профили PostgreSQL можно сохранять (`db_profiles`), но подключение, дерево объектов и строки для них во фронтенде пока заглушки (`frontend/src/pages/sql/mock`). Других сетевых БД в интерфейсе пока нет.
+- Go открывает любой провайдер: `sqlite` (файл) и сетевые базы данных `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis` (`profileParams` в `submodule_conn_mng.go`).
+- Результат MongoDB — один столбец `document` в каноническом Extended JSON. Фронтенд показывает его как Grid, Tree или JSON (`components/display/mongoView`).
 
 **Добавление новой возможности**
 
-1. Rust: типы параметров и результата в `protocol`, ветка в `dispatch::route`, вариант `Cmd`, реализация в каждом драйвере, тесты через `cargo test`.
+1. Rust: типы параметров и результата в `protocol`, затем пять мест из `rust/README.md` ("Thêm một lệnh mới"): вариант `Cmd` в `drivers/mod.rs` (с `supported_by`), поле в `Methods` и метод `Driver` в `drivers/actor.rs`, `METHODS` и переопределение в каждом драйвере, который поддерживает команду, ветка в `dispatch::route`, случай шлюза в `rust/tests/unit/drivers/mod.rs`; запустите `cargo test`.
 2. Go: структура параметров и вызов через `callNative[T]` (небольшой результат) или `callNativeRaw` (строки), новые коды ошибок, сопоставленные с `DBE...`, с ключами на 7 языках, затем метод модуля, обработчик и заново сгенерированные привязки.
 3. Никогда не делайте эту работу в Go ради упрощения: Go остаётся мостом.
 
@@ -302,7 +354,7 @@ const body = await callIPC(GetListObject, [input], { scope: `${SCOPE}/load`, sig
 
 ### 3.8 Режим SQL
 
-`SqlWorkspace` (`pages/sql`) состоит из панели профилей с деревом объектов (`dbTreeStore`) и `SqlTabPage` с вкладками SQL (`sqlTabStore`): редактор CodeMirror, Run (Ctrl+E) и Cancel, Find/Replace и панель результатов (по вкладке на каждый SELECT плюс Messages, строки в виртуализированном `DataGrid`). `useSqlRunner` вызывает `ExecuteSql`, при прокрутке подгружает следующие страницы через `FetchRows` и вызывает `CloseDbTab`, когда вкладку закрывают или меняют её профиль. При открытии таблицы показываются её структура и данные (`useTableRows`, `OpenTableRows`). Профили хранятся в `dbProfileStore` (`sqlite` или `postgres`).
+`SqlWorkspace` (`pages/sql`) состоит из панели профилей с деревом объектов (`dbTreeStore`) и `SqlTabPage` с вкладками SQL (`sqlTabStore`): редактор CodeMirror, Run (Ctrl+E) и Cancel, Find/Replace и панель результатов (по вкладке на каждый SELECT плюс Messages, строки в виртуализированном `DataGrid`). `useSqlRunner` вызывает `ExecuteSql`, при прокрутке подгружает следующие страницы через `FetchRows` и вызывает `CloseDbTab`, когда вкладку закрывают или меняют её профиль. При открытии таблицы показываются её структура и данные (`useTableRows`, `OpenTableRows`). Профили хранятся в `dbProfileStore` (`sqlite`, `postgres`, `mysql`, `mariadb`, `sqlserver`, `mongodb`, `redis`). Результаты и данные таблиц MongoDB используют `MongoDocumentView`: Grid (по умолчанию), Tree и JSON; Grid и Tree редактируются на вкладке Data, JSON и результаты SQL только для просмотра.
 
 ### 3.9 Настройки, тема и обновления
 
@@ -320,7 +372,7 @@ const body = await callIPC(GetListObject, [input], { scope: `${SCOPE}/load`, sig
 go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts
 ```
 
-Тег `wailsgen` обязателен (раздел 2.11). Задачи сборки для Windows сначала собирают библиотеку Rust (`common:build:dll`: `cargo build --release --target x86_64-pc-windows-msvc` в `rust/`), затем копируют `s3b_db.dll` рядом с exe (`common:copy:dll`). `dev`, `build`, `package` и `build:portable` делают это сами, а установщик NSIS и папка portable содержат DLL. Перед сборкой закройте запущенное приложение, иначе DLL не удастся заменить.
+Тег `wailsgen` обязателен (раздел 2.11). Задачи сборки для Windows сначала собирают библиотеку Rust (`common:build:dll`: `cargo build --release --target x86_64-pc-windows-msvc` в `rust/`), затем копируют `s3b_db.dll` и `s3b_file.dll` рядом с exe (`common:copy:dll`). `dev`, `build`, `package` и `build:portable` делают это сами, а установщик NSIS и папка portable содержат DLL. Перед сборкой закройте запущенное приложение, иначе DLL не удастся заменить.
 
 | Задача | Команда (из корня репозитория, если не указано иное) |
 |---|---|

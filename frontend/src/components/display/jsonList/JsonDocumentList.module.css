@@ -1,0 +1,34 @@
+.root {
+  height: 100%;
+  overflow: auto;
+  background-color: var(--mantine-color-body);
+}
+
+.canvas {
+  position: relative;
+  width: 100%;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.gutter {
+  flex-shrink: 0;
+  width: 3rem;
+  text-align: right;
+}
+
+/* Khung JSON co theo chiều ngang container, không làm danh sách cuộn ngang. */
+.json {
+  flex: 1;
+  min-width: 0;
+}

@@ -5,6 +5,7 @@ import confirmModal from '@/locales/ja/components/modals/confirmModal.json';
 import settingModal from '@/locales/ja/components/modals/settingModal.json';
 import ipcMessage from '@/locales/ja/messages/ipcMessage.json';
 import validateMessage from '@/locales/ja/messages/validateMessage.json';
+import erd from '@/locales/ja/pages/erd/erd.json';
 import bucketPage from '@/locales/ja/pages/s3/bucket/page.json';
 import bucketDetailDrawer from '@/locales/ja/pages/s3/bucketDetailDrawer.json';
 import bucketPicker from '@/locales/ja/pages/s3/components/bucketPicker.json';
@@ -65,6 +66,7 @@ const japaneseResource: ResourceLanguage = {
   bucketDetailDrawer: bucketDetailDrawer,
   objectDetailDrawer: objectDetailDrawer,
   tabLayout: tabLayout,
+  erd: erd,
   sqlNavbar: sqlNavbar,
   sqlTab: sqlTab,
   tableStructure: tableStructure,

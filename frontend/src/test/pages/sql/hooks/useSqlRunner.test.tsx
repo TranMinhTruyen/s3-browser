@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { ExecuteSql, FetchRows } from '@wails/S3Browser/internal/handlers/dbhandler';
+import { ConnectDb, ExecuteSql, FetchRows } from '@wails/S3Browser/internal/handlers/dbhandler';
 import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { toast } from 'sonner';
@@ -7,13 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import i18n from '@/locales/i18n';
 import { canLoadMore, useSqlRunner } from '@/pages/sql/hooks/useSqlRunner';
-import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
+import { type DbProfile, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { streamCursorRows } from '@/pages/sql/utils/dbObjectSource';
 import { pgProfile, sqliteProfile } from '@/test/_helpers/dbProfiles';
 import { statement } from '@/test/_helpers/sqlStatement';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
+vi.mock('@/pages/sql/modals/dbProfile/DbProfileModal', () => ({ default: { show: vi.fn() } }));
 vi.mock('@/pages/sql/utils/dbObjectSource', () => ({ streamCursorRows: vi.fn() }));
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   ExecuteSql: vi.fn(),
@@ -28,6 +30,7 @@ const wrapper = ({ children }: { children: ReactNode }) => <I18nextProvider i18n
 const mountRunner = () => renderHook(() => useSqlRunner(TAB), { wrapper });
 
 const callIPCMock = vi.mocked(callIPC);
+const modalMock = vi.mocked(DbProfileModal.show);
 const TAB = 'tab-1';
 
 const addSqlite = (isConnected: boolean) =>
@@ -89,9 +92,9 @@ describe('useSqlRunner', () => {
   });
 
   describe('run on PostgreSQL', () => {
-    const connectedPg = (isConnected: boolean) =>
+    const connectedPg = (isConnected: boolean, extra: Partial<DbProfile> = {}) =>
       useDbProfileStore.setState({
-        dbProfiles: { 'mock-pg-local': pgProfile('mock-pg-local', { name: 'Local PG', isConnected }) },
+        dbProfiles: { 'mock-pg-local': pgProfile('mock-pg-local', { name: 'Local PG', isConnected, ...extra }) },
       });
 
     it('goes to the backend with the database of the tab', async () => {
@@ -121,14 +124,58 @@ describe('useSqlRunner', () => {
     });
 
     it('connects the profile first when it is not connected', async () => {
-      connectedPg(false);
+      connectedPg(false, { hasSecret: true });
       reply({ connect: true, execute: { statements: [] } });
       const { result } = mountRunner();
 
       await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
 
       expect(toast.success).toHaveBeenCalledWith('Connected to Local PG');
+      expect(callsOf(ConnectDb)).toHaveLength(1);
       expect(callsOf(ExecuteSql)).toHaveLength(1);
+      expect(modalMock).not.toHaveBeenCalled();
+    });
+
+    it('does not run when connecting a profile with a saved password fails', async () => {
+      connectedPg(false, { hasSecret: true });
+      reply({ connect: null });
+      const { result } = mountRunner();
+
+      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
+
+      expect(callsOf(ExecuteSql)).toHaveLength(0);
+      expect(result.current.running).toBe(false);
+    });
+
+    it('opens the connect modal for a profile without a saved password and runs after it connected', async () => {
+      connectedPg(false);
+      modalMock.mockResolvedValue(true);
+      reply({ execute: { statements: [] } });
+      const { result } = mountRunner();
+
+      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
+
+      expect(modalMock).toHaveBeenCalledWith({
+        profile: expect.objectContaining({ id: 'mock-pg-local' }),
+        mode: 'connect',
+      });
+      expect(callsOf(ConnectDb)).toHaveLength(0);
+      expect(callsOf(ExecuteSql)).toHaveLength(1);
+      expect(result.current.running).toBe(false);
+    });
+
+    it('does not run the SQL when the connect modal is closed', async () => {
+      connectedPg(false);
+      modalMock.mockResolvedValue(false);
+      reply({ execute: { statements: [] } });
+      const { result } = mountRunner();
+
+      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
+
+      expect(modalMock).toHaveBeenCalledTimes(1);
+      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(result.current.statements).toEqual([]);
+      expect(result.current.running).toBe(false);
     });
 
     it('returns early without any call or toast when the profile is busy', async () => {

@@ -1,5 +1,6 @@
 import { AppShell, Box, Center, Group, Image, Loader, Text } from '@mantine/core';
-import { Window } from '@wailsio/runtime';
+import * as AppEvents from '@wails/events';
+import { Events, Window } from '@wailsio/runtime';
 import { RotateCcwClock, Settings } from 'lucide-react';
 import {
   type ComponentType,
@@ -8,6 +9,7 @@ import {
   type MouseEvent,
   Suspense,
   useCallback,
+  useEffect,
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -84,6 +86,9 @@ function MainLayout() {
     },
     [visit]
   );
+
+  // Cửa sổ ERD yêu cầu mở bảng: chuyển sang chế độ SQL, SqlWorkspace mở tab.
+  useEffect(() => Events.On(AppEvents.DbOpenTable, () => onChangeMode('SQL')), [onChangeMode]);
 
   const onClickRetry = useCallback(() => {
     visit(mode);

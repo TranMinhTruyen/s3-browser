@@ -1,4 +1,5 @@
 use super::*;
+use crate::context::Interrupt;
 use serde_json::json;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream as StdTcpStream};

@@ -1,4 +1,6 @@
-/** File `.sql` đang gắn với một tab SQL. */
+import type { Provider } from '@/pages/sql/stores/dbProfileStore';
+
+/** File query đang gắn với một tab SQL. */
 export type SqlTabFile = {
   path: string;
   encoding: string;
@@ -10,8 +12,16 @@ export type SqlTabFile = {
   dirty: boolean;
 };
 
+/** Nhóm file query ở hộp thoại Open/Save as; khớp `groupOf` của Go submodule_sql_file_mng.go. */
+export type FileGroup = 'sql' | 'mongodb' | 'redis';
+
+/** Nhóm file theo provider của profile gắn với tab; chưa gắn profile hoặc SQL thì `sql`. */
+export const fileGroupOf = (provider: Provider | null | undefined): FileGroup =>
+  provider === 'mongodb' || provider === 'redis' ? provider : 'sql';
+
 /** Tên mặc định ở hộp thoại lưu của tab nháp. */
-export const DEFAULT_FILE_NAME = 'query.sql';
+export const defaultFileName = (group: FileGroup): string =>
+  group === 'mongodb' ? 'query.js' : group === 'redis' ? 'query.redis' : 'query.sql';
 /** Số tab SQL tối đa, khớp `maxTabs` của Go submodule_tab_mng.go. */
 export const MAX_SQL_TABS = 100;
 /** Số tên file tối đa liệt kê trong toast file không còn tồn tại. */

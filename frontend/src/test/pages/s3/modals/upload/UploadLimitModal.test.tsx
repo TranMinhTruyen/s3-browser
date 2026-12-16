@@ -2,7 +2,9 @@ import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DroppedFile, DroppedGroup } from '@wails/S3Browser/models/bucket';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
+import { useSettingStore } from '@/common/stores/settingStore';
 import UploadLimitModal from '@/pages/s3/modals/upload/UploadLimitModal';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -43,6 +45,7 @@ function open(groups: DroppedGroup[], extra: { capped?: boolean } = {}) {
 describe('UploadLimitModal', () => {
   beforeEach(() => {
     useModalStackStore.getState().reset();
+    useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS } });
   });
 
   const photos = () =>
@@ -59,17 +62,33 @@ describe('UploadLimitModal', () => {
     const listHeight = () =>
       (screen.getByRole('checkbox', { name: 'f1.jpg' }).closest('[style*="overflow"]') as HTMLElement).style.height;
 
-    it('fits the rows in rem when there are few (1 group + 4 files = 180px = 11.25rem)', async () => {
+    it('fits the rows in px when there are few (1 group + 4 files = 180px)', async () => {
       open([photos()]);
       await flush();
-      expect(listHeight()).toBe('11.25rem');
+      expect(listHeight()).toBe('180px');
     });
 
-    it('stops growing at 20rem when there are many rows', async () => {
-      const files = Array.from({ length: 10 }, (_, i) => file(`photos/f${i + 1}.jpg`));
+    it.each([
+      ['small', '280px'],
+      ['medium', '320px'],
+      ['large', '360px'],
+    ] as const)('stops growing at the %s cap (%s) when there are many rows', async (size, cap) => {
+      useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size } });
+      const files = Array.from({ length: 12 }, (_, i) => file(`photos/f${i + 1}.jpg`));
       open([group('photos', files, { max: true })]);
       await flush();
-      expect(listHeight()).toBe('20rem');
+      expect(listHeight()).toBe(cap);
+    });
+
+    it.each([
+      ['small', '128px'],
+      ['medium', '144px'],
+      ['large', '164px'],
+    ] as const)('scales the height of a short list at the %s size (4 rows = %s)', async (size, height) => {
+      useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size } });
+      open([group('photos', [file('photos/f1.jpg'), file('photos/f2.jpg'), file('photos/f3.jpg')], { max: true })]);
+      await flush();
+      expect(listHeight()).toBe(height);
     });
   });
 

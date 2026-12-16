@@ -149,6 +149,20 @@
   outline: none;
 }
 
+/* Ô có viền dưới 1px nên vùng nội dung thấp hơn ô 1px; padding-top bù lại để nội dung flex nằm giữa ô như chữ (line-height) của ô thường. */
+.cellPick {
+  display: flex;
+  padding-top: 1px;
+  align-items: center;
+  gap: 0.25rem;
+  padding-inline-end: 0.125rem;
+}
+
+.cellPick > .editor {
+  flex: 1 1 auto;
+  width: auto;
+}
+
 .cell:has(> .editor) {
   background-color: var(--mantine-color-body);
   outline: 2px solid var(--mantine-primary-color-filled);

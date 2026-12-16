@@ -165,6 +165,8 @@ type (
 	DbProfileInput = db.DbProfileInput
 	// DbProfileRefInput tái xuất db.DbProfileRefInput.
 	DbProfileRefInput = db.DbProfileRefInput
+	// ConnectDbInput tái xuất db.ConnectDbInput.
+	ConnectDbInput = db.ConnectDbInput
 	// DbProfileOutput tái xuất db.DbProfileOutput.
 	DbProfileOutput = db.DbProfileOutput
 	// GetAllDbProfileOutput tái xuất db.GetAllDbProfileOutput.
@@ -175,6 +177,14 @@ type (
 	ExecuteSqlInput = db.ExecuteSqlInput
 	// OpenTableRowsInput tái xuất db.OpenTableRowsInput.
 	OpenTableRowsInput = db.OpenTableRowsInput
+	// CommitTableChangesInput tái xuất db.CommitTableChangesInput.
+	CommitTableChangesInput = db.CommitTableChangesInput
+	// CommitRowUpdate tái xuất db.CommitRowUpdate.
+	CommitRowUpdate = db.CommitRowUpdate
+	// CommitRowDelete tái xuất db.CommitRowDelete.
+	CommitRowDelete = db.CommitRowDelete
+	// CommitTableChangesOutput tái xuất db.CommitTableChangesOutput.
+	CommitTableChangesOutput = db.CommitTableChangesOutput
 	// FetchRowsInput tái xuất db.FetchRowsInput.
 	FetchRowsInput = db.FetchRowsInput
 	// CloseDbTabInput tái xuất db.CloseDbTabInput.
@@ -189,6 +199,8 @@ type (
 	ExecuteSqlOutput = db.ExecuteSqlOutput
 	// FetchRowsOutput tái xuất db.FetchRowsOutput.
 	FetchRowsOutput = db.FetchRowsOutput
+	// ChooseSqlFilesInput tái xuất db.ChooseSqlFilesInput.
+	ChooseSqlFilesInput = db.ChooseSqlFilesInput
 	// ChooseSqlSavePathInput tái xuất db.ChooseSqlSavePathInput.
 	ChooseSqlSavePathInput = db.ChooseSqlSavePathInput
 	// ReadSqlFileInput tái xuất db.ReadSqlFileInput.
@@ -225,6 +237,34 @@ type (
 	TableForeignKey = db.TableForeignKey
 	// TableInfoOutput tái xuất db.TableInfoOutput.
 	TableInfoOutput = db.TableInfoOutput
+	// CreateForeignKeyInput tái xuất db.CreateForeignKeyInput.
+	CreateForeignKeyInput = db.CreateForeignKeyInput
+	// CreateForeignKeyOutput tái xuất db.CreateForeignKeyOutput.
+	CreateForeignKeyOutput = db.CreateForeignKeyOutput
+	// ErdRequest tái xuất db.ErdRequest.
+	ErdRequest = db.ErdRequest
+	// OpenErdInput tái xuất db.OpenErdInput.
+	OpenErdInput = db.OpenErdInput
+	// DbConnectionChanged tái xuất db.DbConnectionChanged.
+	DbConnectionChanged = db.DbConnectionChanged
+	// DbSchemaChanged tái xuất db.DbSchemaChanged.
+	DbSchemaChanged = db.DbSchemaChanged
+	// DbOpenTable tái xuất db.DbOpenTable.
+	DbOpenTable = db.DbOpenTable
+	// SchemaMetadataInput tái xuất db.SchemaMetadataInput.
+	SchemaMetadataInput = db.SchemaMetadataInput
+	// SchemaMetadataOutput tái xuất db.SchemaMetadataOutput.
+	SchemaMetadataOutput = db.SchemaMetadataOutput
+	// MetaSchema tái xuất db.MetaSchema.
+	MetaSchema = db.MetaSchema
+	// MetaTable tái xuất db.MetaTable.
+	MetaTable = db.MetaTable
+	// MetaColumn tái xuất db.MetaColumn.
+	MetaColumn = db.MetaColumn
+	// MetaForeignKey tái xuất db.MetaForeignKey.
+	MetaForeignKey = db.MetaForeignKey
+	// RedisCommandDoc tái xuất db.RedisCommandDoc.
+	RedisCommandDoc = db.RedisCommandDoc
 )
 
 // Các hàm dùng chung.

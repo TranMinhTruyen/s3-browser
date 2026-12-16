@@ -5,7 +5,7 @@
 ## Chọn Go hay Rust cho chức năng mới
 
 - Trước khi làm một chức năng mới bằng Go, đánh giá chức năng đó có tốn nhiều tài nguyên không: xử lý hoặc giữ dữ liệu lớn trong RAM (hàng nghìn dòng/object trở lên, file lớn), tính toán nặng CPU (parse, chuyển đổi, nén, mã hoá, so sánh dữ liệu lớn), hoặc chạy lâu/song song nhiều.
-- Nếu có thì để **Rust làm** (thêm `method` trong `s3b_db.dll`, theo phân lớp và hợp đồng FFI ở `rust.md`). Go chỉ là cầu nối: nhận input từ WebView, kiểm input, gửi request sang Rust, rồi chuyển nguyên kết quả Rust đã xử lý về WebView để hiển thị (như `modules/db`), không xử lý lại dữ liệu.
+- Nếu có thì để **Rust làm** (thêm `method` trong DLL phù hợp, theo phân lớp và hợp đồng FFI ở `rust.md`). Go chỉ là cầu nối: nhận input từ WebView, kiểm input, gửi request sang Rust, rồi chuyển nguyên kết quả Rust đã xử lý về WebView để hiển thị (như `modules/db`), không xử lý lại dữ liệu.
 - Chức năng nhẹ (CRUD cấu hình, profile, setting, gọi API trả ít dữ liệu) vẫn viết bằng Go.
 - `planner` ghi rõ ở plan chức năng nào làm bằng Rust, chức năng nào bằng Go, kèm lý do. Không chắc thì hỏi người dùng theo luật 3 ở mục 4 của `CLAUDE.md`.
 
@@ -52,10 +52,12 @@
 
 ## Lệnh
 
+Kiểm tra toàn bộ (`go vet`, `go build`, golangci-lint, `sqlc diff` khi đổi `internal/pkg/db/queries|schemas`, cùng kiểm tĩnh không còn `*_test.go`, `alias.go`, message code đủ 7 ngôn ngữ) chạy bằng `s3b-check verify --only go` ở gốc repo (`go-backend` thêm `--skip-tests`), xem mục "Chạy lệnh và đọc output" của `docs/conventions/testing.md`. Tool không sinh code và không kiểm bindings: sinh bindings/sqlc và chạy dev vẫn bằng các lệnh dưới đây.
+
 Tất cả tool Go được khai báo trong `tool (...)` của `go.mod` (wails3, sqlc, golangci-lint), luôn gọi qua `go tool`, không cần cài riêng:
 
-- Format/lint: `go tool golangci-lint run ./...` theo `.golangci.yml` (errcheck, govet, staticcheck, lll 120, goimports, golines 120).
-- Kiểm tra: `go vet ./...`, `go build ./...` (chạy ở gốc repo).
+- Format/lint (lặp hẹp): `go tool golangci-lint run ./...` theo `.golangci.yml` (errcheck, govet, staticcheck, lll 120, goimports, golines 120); thêm `--fix` để tự sửa format.
+- Kiểm tra (lặp hẹp, ở gốc repo): `go vet ./...`, `go build ./...`.
 - Sinh bindings: `go tool wails3 generate bindings -f "-tags=wailsgen" -clean=true -ts` (chạy qua skill `wails3-bindings` để có luôn bước kiểm tra frontend). Tag `wailsgen` bắt buộc: các model kết quả trong `models/db` có `MarshalJSON` (file `//go:build !wailsgen`) để Go chuyển nguyên JSON của Rust ra FE, mà generator render type có `MarshalJSON` thành `any`; thiếu tag thì `StatementResult`, `ExecuteSqlOutput`, `FetchRowsOutput` mất class và `tsc` báo lỗi. Build app và `go test` không dùng tag.
 - Sinh sqlc: `go tool sqlc generate`.
 - Chạy dev: `go tool wails3 task dev`.

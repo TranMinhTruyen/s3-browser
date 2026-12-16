@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_FILE_NAME,
+  defaultFileName,
+  fileGroupOf,
   fileNameOf,
   isTabUnsaved,
   MAX_FILE_ENCODINGS,
@@ -22,8 +23,7 @@ const file = (dirty: boolean): SqlTabFile => ({
 });
 
 describe('sqlFile constants', () => {
-  it('exposes the agreed limits and default name', () => {
-    expect(DEFAULT_FILE_NAME).toBe('query.sql');
+  it('exposes the agreed limits', () => {
     expect(MAX_SQL_TABS).toBe(100);
     expect(MAX_LISTED_FILES).toBe(5);
   });
@@ -40,6 +40,32 @@ describe('sqlFile constants', () => {
       'windows-1252',
       'windows-1258',
     ]);
+  });
+});
+
+describe('fileGroupOf', () => {
+  it.each([
+    ['mongodb', 'mongodb'],
+    ['redis', 'redis'],
+    ['postgres', 'sql'],
+    ['mysql', 'sql'],
+    ['mariadb', 'sql'],
+    ['sqlserver', 'sql'],
+    ['sqlite', 'sql'],
+    [null, 'sql'],
+    [undefined, 'sql'],
+  ])('%j -> %s', (provider, expected) => {
+    expect(fileGroupOf(provider as never)).toBe(expected);
+  });
+});
+
+describe('defaultFileName', () => {
+  it.each([
+    ['sql', 'query.sql'],
+    ['mongodb', 'query.js'],
+    ['redis', 'query.redis'],
+  ] as const)('%s -> %s', (group, expected) => {
+    expect(defaultFileName(group)).toBe(expected);
   });
 });
 

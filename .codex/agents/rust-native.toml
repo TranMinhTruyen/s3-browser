@@ -19,8 +19,8 @@ Bên gọi đưa cho bạn: đường dẫn `plan.md`, mã task native (ví dụ
 1b. Làm theo đúng mục \"Bước thực hiện\" của từng task và hợp đồng Rust ↔ Go ở mục \"Hợp đồng giữa các lớp\" (`method`, JSON request/response, mã lỗi); giữ mọi mục \"Hành vi cũ phải giữ\", không đụng phần ghi ở \"Không được làm\". Bước nào thiếu thông tin để làm mà không phải đoán là lỗ hổng của plan: dừng task đó, ghi vào \"Báo cho planner\" (xem bước dưới), không tự chọn.
 2. Đọc code xung quanh trong `rust/` trước khi sửa và viết theo đúng phong cách của file đó. Thứ tự thường gặp:
    - Kiểu request/response (serde, `#[serde(rename_all = \"camelCase\")]`) trong `protocol.rs`
-   - Logic theo driver trong `drivers/<postgres|sqlite|mongodb>.rs`
-   - Chọn xử lý theo `method` trong `dispatch.rs`
+   - Logic theo driver: `drivers/<db>/mod.rs` (open), `drivers/<db>/actor.rs` (`impl Driver`), `drivers/<db>/schema.rs` (catalog); vòng lặp chung ở `drivers/actor.rs`
+   - Chọn xử lý theo `method` trong `dispatch.rs` (`route`, `ask`); thêm lệnh mới theo mục \"Thêm một lệnh mới\" của `rust/README.md`
    - Hàm export C ABI chỉ nằm trong `ffi.rs`
 3. **Ranh giới FFI** (vi phạm là crash cả app, vì DLL chạy trong process của app):
    - Mọi hàm `extern \"C\"` bọc toàn bộ thân trong `std::panic::catch_unwind`; panic trả mã lỗi, không bao giờ unwind qua ranh giới C.

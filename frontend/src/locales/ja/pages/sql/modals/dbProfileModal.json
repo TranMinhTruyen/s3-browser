@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "データベースプロファイルを作成",
-    "edit": "データベースプロファイルを編集"
+    "edit": "データベースプロファイルを編集",
+    "connect": "データベースに接続"
   },
   "form": {
     "label": {
@@ -12,17 +13,21 @@
       "port": "ポート",
       "database": "データベース",
       "username": "ユーザー名",
+      "usernameOptional": "ユーザー名（任意）",
       "password": "パスワード（任意）",
       "sslMode": "SSL モード",
       "filePath": "データベースファイルのパス",
       "readOnly": "読み取り専用で開く",
-      "caFile": "CA 証明書ファイル"
+      "caFile": "CA 証明書ファイル",
+      "savePassword": "パスワードを保存"
     },
     "description": {
       "readOnly": "変更は拒否されるため、ファイルは変更されません。",
       "disconnectToEdit": "ファイルパス、読み取り専用、データベースの種類を編集するには、接続を切断してください。",
       "keepPassword": "空のままにすると保存済みのパスワードを保持します。",
-      "database": "サインインに使用するデータベースで、接続時に開かれます。空のままにすると postgres を使用します。",
+      "database": "サインインに使用するデータベースで、接続時に開かれます。空のままにすると {{database}} を使用します。",
+      "databaseMongo": "接続時に開かれるデータベースです。空のままにすると admin を使用します。サインインには常に admin データベースが使用されます。",
+      "databaseRedis": "接続時に開かれるデータベース番号です（0～65535）。空のままにすると 0 を使用します。",
       "caFile": "空のままにすると Windows の証明書ストアを使用します。"
     },
     "sslMode": {
@@ -38,15 +43,22 @@
     },
     "button": {
       "create": "プロファイルを作成",
-      "edit": "プロファイルを更新"
+      "edit": "プロファイルを更新",
+      "testConnection": "接続テスト"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
-      "sqlite": "SQLite"
+      "mysql": "MySQL",
+      "mariadb": "MariaDB",
+      "sqlserver": "SQL Server",
+      "sqlite": "SQLite",
+      "mongodb": "MongoDB",
+      "redis": "Redis"
     }
   },
   "toast": {
     "created": "プロファイル {{name}} を作成しました",
-    "updated": "プロファイル {{name}} を更新しました"
+    "updated": "プロファイル {{name}} を更新しました",
+    "testSucceeded": "接続テストに成功しました。"
   }
 }

@@ -5,6 +5,45 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [1.1.0-beta.21] - 2026-12-16
+
+### Hinzugefügt
+
+- Profile für **MySQL**, **MariaDB** und **SQL Server** verbinden sich jetzt wirklich (Host, Port, Anmeldedatenbank, Benutzer, TLS mit optionaler CA-Datei). Baum, Tabellenstruktur und Daten kommen vom Server, und der Baum listet alle Datenbanken (Öffnen per Doppelklick oder **Datenbank öffnen**).
+- Profile für **MongoDB** und **Redis** lassen sich anlegen und verbinden (**Benutzername (optional)**). MongoDB zeigt seine Datenbanken mit **Sammlungen** und **Ansichten**, ein Doppelklick auf eine Sammlung öffnet ihren Tab **Daten**. Redis zeigt seine nummerierten Datenbanken (`db0`, `db1`...), und die Datenbankauswahl eines SQL-Tabs führt Befehle in der gewählten Datenbank aus; Redis-Schlüssel lassen sich noch nicht durchsuchen.
+- Die Schaltfläche Verbinden in der SQL-Kopfzeile öffnet **Mit Datenbank verbinden** mit **Passwort speichern** und **Verbindung testen**. Ein ohne Passwort gespeichertes Netzwerkprofil öffnet es per Doppelklick, damit Sie zuerst das Passwort eingeben können.
+- **Commit** im Tab **Daten** speichert Ihre Änderungen jetzt in SQLite, PostgreSQL, MySQL, MariaDB, SQL Server und MongoDB, pro Tabelle als ein Stapel. SQL-Datenbanken nutzen eine Transaktion und machen beim ersten Fehler alles rückgängig, die Meldung nennt die betroffene Zeile. Eine Bestätigung wird nur verlangt, wenn Zeilen gelöscht werden; bei einem schreibgeschützten SQLite-Profil ist Commit deaktiviert.
+- MongoDB-Dokumente im Tab **Daten** und in Abfrageergebnissen lassen sich als **Raster**, **Baum** oder **JSON** anzeigen (**Ansicht**). Im Tab **Daten** können Sie sie bearbeiten (im Baum mit **Feld hinzufügen** und **Feld löschen**) und mit **Commit** speichern; Zahlen behalten ihren Typ (Int32, Int64, Double), große Ganzzahlen bleiben exakt.
+- Zellen von Datums-, Zeit- und Datum-Zeit-Spalten zeigen beim Bearbeiten eine Schaltfläche „...“ (**Datum oder Uhrzeit wählen**), die Kalender und Uhr öffnet, auch für den MongoDB-Typ `Date`.
+- SQL-Tabs öffnen und speichern jetzt auch `.js`, `.mongodb`, `.redis` und `.txt`, mit den Filtern **Alle Abfragedateien**, **SQL-Dateien**, **MongoDB-Dateien** und **Redis-Dateien**. **Speichern unter** schlägt `query.js` für MongoDB, `query.redis` für Redis und sonst `query.sql` vor; das Ablegen von Dateien akzeptiert dieselben Endungen.
+- MongoDB-Abfrage-Tabs akzeptieren die mongosh-Syntax, etwa `db.users.find({ age: { $gt: 18 } }).sort({ age: -1 }).limit(10)`, mit den üblichen Sammlungsmethoden sowie `ObjectId`, `ISODate`, `NumberLong`. Mehrere Befehle laufen nacheinander, ein Syntaxfehler nennt Zeile und Spalte. Befehle, die ein ganzes Dokument unbemerkt ersetzen würden (`updateOne` oder `updateMany` ohne `$`-Operator), werden abgelehnt.
+- Die Autovervollständigung in Abfrage-Tabs nutzt die verbundene Datenbank: Tabellen und Spalten mit Typen in SQL, Sammlungen und Methoden in MongoDB, Befehle mit ihrer Syntax in Redis. **Neu laden** im Kontextmenü des Profils lädt sie neu.
+- **ERD anzeigen** im Kontextmenü eines Schemas öffnet ein Entity-Relationship-Diagramm in einem eigenen Fenster (PostgreSQL, MySQL, MariaDB, SQL Server, SQLite) mit Tabs, Suche, **Objektliste**, **Eigenschaften**, **Vergrößern**, **Verkleinern** und **Ansicht anpassen**. Unter 30 % Zoom werden Tabellen nur als Rahmen mit Kopfzeile gezeichnet, sodass auch Schemas mit Tausenden Tabellen flüssig bleiben.
+- Die ERD-Symbolleiste hat die Auswahlfelder **Profil**, **Datenbank** und **Schema**, die den geöffneten Tab auf ein anderes Diagramm umschalten, und eine Schaltfläche **+** für einen leeren Tab (**Neues Diagramm**). Gelistet werden nur im Hauptfenster verbundene Profile, und eine noch nicht geöffnete Datenbank wird für Sie geöffnet.
+- **Neuer Fremdschlüssel** im ERD-Fenster legt einen Fremdschlüssel direkt im Diagramm an: Klicken Sie auf die Spalte, die ihn enthält, dann auf die referenzierte Spalte, legen Sie **Name der Einschränkung**, **ON DELETE** und **ON UPDATE** fest, prüfen Sie die **SQL-Vorschau** und klicken Sie auf **Erstellen**. Für SQLite nicht verfügbar, und Spalten lassen sich nur ab 30 % Zoom wählen.
+
+### Geändert
+
+- Die Standardschrift ist jetzt **SF Pro (Inter)**: SF Pro, wenn installiert, sonst die mit der App gelieferte Schrift Inter (bisher Nunito). Eine bereits in den Einstellungen gewählte Schrift bleibt erhalten.
+- SQLite-Dateien werden im WAL-Modus geöffnet, sodass das Speichern in einem Tab nicht mehr auf ein noch ladendes Ergebnis in einem anderen Tab wartet. Solange die Datei geöffnet ist, hält SQLite daneben die Dateien `-wal` und `-shm`.
+
+### Behoben
+
+- SQLite: Ein Tab **Daten** hielt zwischen den Seiten eine Lesetransaktion offen, sodass ein Schreibzugriff aus einem anderen Tab oder Programm mit „database is locked“ scheitern konnte. Sie wird jetzt nach jeder Seite freigegeben.
+- Ein Objektbaum, der nicht geladen werden konnte, wurde bei jedem Tab-Wechsel neu geladen (und scheiterte erneut).
+- Ein SQLite-Fehler, der eine lange Anweisung zitiert, konnte sie mitten in einem Nicht-ASCII-Zeichen abschneiden.
+- **SQL ausführen** führt jetzt wie **Ctrl+E** den markierten Text aus; bisher wurde immer der gesamte Text ausgeführt, auch wenn ein Teil markiert war.
+- Beim Verbinden aus einem SQL-Tab (**Verbinden**, **SQL ausführen** oder **Ctrl+E**) mit einem Netzwerkprofil, das ohne Passwort gespeichert ist, öffnet sich jetzt **Mit Datenbank verbinden** und fragt danach, statt es ohne Passwort zu versuchen.
+- Die Schaltfläche **+** stoppt bei 100 SQL-Tabs und weist darauf hin. Bisher wurde oberhalb dieser Grenze kein Tab für den nächsten Start gespeichert.
+
+### Bekannte Probleme
+
+- Redis: Es werden nur Datenbanken und Befehle unterstützt; Schlüssel lassen sich nicht in einer Tabelle durchsuchen oder bearbeiten.
+- MongoDB-Server, die kein Replica Set sind, können einen **Commit** nicht zurückrollen: Schlägt eine Änderung fehl, sind die vorherigen bereits gespeichert, eine Warnung nennt ihre Anzahl, und die Daten werden neu geladen. Die fehlgeschlagene Änderung und alle danach werden verworfen, Sie müssen sie erneut eingeben.
+- Das ERD-Fenster gibt es nicht für MongoDB und Redis, und SQLite kann einer bestehenden Tabelle keinen Fremdschlüssel hinzufügen.
+- Die Autovervollständigung lässt PostgreSQL-Tabellen ohne Spalten aus.
+- Die neuen Übersetzungen (Vietnamesisch, Japanisch, vereinfachtes und traditionelles Chinesisch, Russisch, Deutsch) wurden noch nicht von Muttersprachlern geprüft.
+
 ## [1.1.0-beta.20] - 2026-12-02
 
 ### Hinzugefügt

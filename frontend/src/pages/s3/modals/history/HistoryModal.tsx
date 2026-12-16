@@ -150,7 +150,7 @@ export default createMantineModal<{}, false>(props => {
   const virtualizer = useVirtualizer({
     count: historyList.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => HISTORY_ROW_ESTIMATE * scale,
+    estimateSize: () => Math.round(HISTORY_ROW_ESTIMATE * scale),
     getItemKey: idx => historyList[idx].id,
     gap: LIST_ROW_GAP * scale,
     overscan: 5,

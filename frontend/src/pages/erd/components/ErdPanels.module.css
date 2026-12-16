@@ -1,0 +1,64 @@
+.list {
+  min-height: 0;
+  flex: 1;
+  padding: 0 0.5rem 0.5rem;
+  overflow-y: auto;
+}
+
+.row {
+  position: absolute;
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  padding: 0 0.5rem;
+  gap: 0.5rem;
+}
+
+/* Không đặt background ở đây: nền khi rê chuột và khi chọn thuộc về .ds-row. */
+.item {
+  border: 0;
+  font: inherit;
+  text-align: left;
+}
+
+.item:not(:hover, [data-selected]) {
+  background-color: transparent;
+}
+
+.item:not([data-selected]) {
+  color: inherit;
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: -2px;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--ds-muted);
+}
+
+.item[data-selected] .icon {
+  color: inherit;
+}
+
+.properties {
+  height: 100%;
+  box-sizing: border-box;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.column {
+  display: flex;
+  min-height: 1.75rem;
+  align-items: center;
+  border-bottom: 1px solid var(--ds-hairline);
+  gap: 0.5rem;
+}
+
+.column:last-child {
+  border-bottom: 0;
+}

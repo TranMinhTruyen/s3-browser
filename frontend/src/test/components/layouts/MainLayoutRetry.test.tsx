@@ -21,19 +21,24 @@ vi.mock('@/components/modals/lazyModals', () => ({
   showHistoryModal: vi.fn(),
   showSettingModal: vi.fn(),
 }));
+// Module thật đóng băng `Create.Events` khi tải nên không tải lại được sau resetModules.
+vi.mock('@wails/events', () => ({ DbOpenTable: 'db:open-table' }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
-vi.mock('@wailsio/runtime', () => ({
-  Window: {
-    IsMaximised: () => Promise.resolve(false),
-    Minimise: vi.fn(),
-    ToggleMaximise: vi.fn(),
-    Close: vi.fn(),
-  },
-  Events: {
-    On: () => () => {},
-    Types: { Common: { WindowMaximise: 'max', WindowUnMaximise: 'unmax', WindowRestore: 'restore' } },
-  },
-}));
+vi.mock('@wailsio/runtime', async () => {
+  const { wailsRuntimeMock } = await import('@/test/_helpers/wailsRuntimeMock');
+  return wailsRuntimeMock({
+    Window: {
+      IsMaximised: () => Promise.resolve(false),
+      Minimise: vi.fn(),
+      ToggleMaximise: vi.fn(),
+      Close: vi.fn(),
+    },
+    Events: {
+      On: () => () => {},
+      Types: { Common: { WindowMaximise: 'max', WindowUnMaximise: 'unmax', WindowRestore: 'restore' } },
+    },
+  });
+});
 
 // Bộ nhớ đệm workspace ở cấp module nên mỗi test cần tải MainLayout mới.
 const renderLayout = async (failures: number) => {

@@ -3,9 +3,9 @@
 mod common;
 
 use common::*;
+use s3b_db::context::Registry;
 use s3b_db::ffi::{s3b_call, s3b_cancel, s3b_free, s3b_init};
 use s3b_db::protocol::{DbError, error_response, ok_response};
-use s3b_db::registry::Registry;
 use serde_json::{Value, json};
 use std::{ptr, slice};
 

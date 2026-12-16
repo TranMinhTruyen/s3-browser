@@ -12,8 +12,8 @@ import (
 var (
 	themes = []string{"light", "dark", "auto"}
 	fonts  = []string{
-		"nunito", "system-ui", "segoe-ui", "arial", "roboto", "be-vietnam-pro", "verdana", "meiryo-ui",
-		"monospace", "jetbrains-mono",
+		"sf-pro", "nunito", "system-ui", "segoe-ui", "arial", "roboto", "be-vietnam-pro", "verdana",
+		"meiryo-ui", "monospace", "jetbrains-mono",
 	}
 	languages = []string{"en", "vi", "ja", "zh-CN", "zh-TW", "ru", "de"}
 	sizes     = []string{"small", "medium", "large"}
@@ -22,7 +22,7 @@ var (
 // defaultSettings là các giá trị ứng dụng dùng khi chưa lưu cài đặt và là phương án thay thế cho giá trị không xác
 // định.
 func defaultSettings() models.AppSettings {
-	return models.AppSettings{Theme: "light", Font: "nunito", Language: "en", Size: "medium", AutoUpdate: true}
+	return models.AppSettings{Theme: "light", Font: "sf-pro", Language: "en", Size: "medium", AutoUpdate: true}
 }
 
 // sanitize thay mỗi giá trị không xác định bằng giá trị mặc định để file cũ hoặc bị chỉnh sửa không làm lỗi khởi động.

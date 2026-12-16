@@ -7,7 +7,8 @@
     "export": "Экспорт",
     "delete": "Удалить",
     "openDatabase": "Открыть базу данных",
-    "closeDatabase": "Закрыть базу данных"
+    "closeDatabase": "Закрыть базу данных",
+    "viewErd": "Показать ERD"
   },
   "tooltip": {
     "connect": "Подключиться",
@@ -20,6 +21,7 @@
   },
   "tree": {
     "tables": "Таблицы",
+    "collections": "Коллекции",
     "views": "Представления",
     "indexes": "Индексы",
     "triggers": "Триггеры",
@@ -31,7 +33,12 @@
   },
   "dbType": {
     "postgresql": "PostgreSQL",
-    "sqlite": "SQLite"
+    "mysql": "MySQL",
+    "mariadb": "MariaDB",
+    "sqlserver": "SQL Server",
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "Для этой функции нужен серверный модуль базы данных, который пока недоступен.",

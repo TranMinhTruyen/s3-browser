@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "Tạo hồ sơ cơ sở dữ liệu",
-    "edit": "Chỉnh sửa hồ sơ cơ sở dữ liệu"
+    "edit": "Chỉnh sửa hồ sơ cơ sở dữ liệu",
+    "connect": "Kết nối tới cơ sở dữ liệu"
   },
   "form": {
     "label": {
@@ -12,17 +13,21 @@
       "port": "Cổng",
       "database": "Cơ sở dữ liệu",
       "username": "Tên người dùng",
+      "usernameOptional": "Tên người dùng (tùy chọn)",
       "password": "Mật khẩu (không bắt buộc)",
       "sslMode": "Chế độ SSL",
       "filePath": "Đường dẫn tệp cơ sở dữ liệu",
       "readOnly": "Mở ở chế độ chỉ đọc",
-      "caFile": "Tệp chứng chỉ CA"
+      "caFile": "Tệp chứng chỉ CA",
+      "savePassword": "Lưu mật khẩu"
     },
     "description": {
       "readOnly": "Mọi thay đổi bị từ chối nên tệp được giữ nguyên.",
       "disconnectToEdit": "Hãy ngắt kết nối để sửa đường dẫn tệp, chế độ chỉ đọc và loại cơ sở dữ liệu.",
       "keepPassword": "Để trống để giữ mật khẩu đã lưu.",
-      "database": "Cơ sở dữ liệu dùng để đăng nhập, được mở khi kết nối. Để trống để dùng postgres.",
+      "database": "Cơ sở dữ liệu dùng để đăng nhập, được mở khi kết nối. Để trống để dùng {{database}}.",
+      "databaseMongo": "Cơ sở dữ liệu được mở khi kết nối. Để trống để dùng admin. Đăng nhập luôn dùng cơ sở dữ liệu admin.",
+      "databaseRedis": "Số thứ tự cơ sở dữ liệu được mở khi kết nối (0–65535). Để trống để dùng 0.",
       "caFile": "Để trống để dùng kho chứng chỉ của Windows."
     },
     "sslMode": {
@@ -38,15 +43,22 @@
     },
     "button": {
       "create": "Tạo hồ sơ",
-      "edit": "Cập nhật hồ sơ"
+      "edit": "Cập nhật hồ sơ",
+      "testConnection": "Kiểm tra kết nối"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
-      "sqlite": "SQLite"
+      "mysql": "MySQL",
+      "mariadb": "MariaDB",
+      "sqlserver": "SQL Server",
+      "sqlite": "SQLite",
+      "mongodb": "MongoDB",
+      "redis": "Redis"
     }
   },
   "toast": {
     "created": "Đã tạo hồ sơ {{name}}",
-    "updated": "Đã cập nhật hồ sơ {{name}}"
+    "updated": "Đã cập nhật hồ sơ {{name}}",
+    "testSucceeded": "Kiểm tra kết nối thành công."
   }
 }

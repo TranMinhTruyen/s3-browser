@@ -166,9 +166,9 @@ describe('FileRow positioning', () => {
   });
 
   it.each([
-    ['small', '31.5px'],
+    ['small', '32px'],
     ['medium', '36px'],
-    ['large', '40.5px'],
+    ['large', '41px'],
   ] as const)('scales the fixed height at the %s size (%s) when rendered by VirtualRowList', (size, height) => {
     useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size } });
     renderWithProviders(
@@ -303,8 +303,8 @@ describe('VirtualRowList', () => {
   });
 
   it.each([
-    ['small', 31.5],
-    ['large', 40.5],
+    ['small', 32],
+    ['large', 41],
   ] as const)('scales the row size at the %s size', (size, estimate) => {
     useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, size } });
     renderWithProviders(<VirtualRowList rows={rows} height={200} renderRow={() => null} />);
@@ -320,7 +320,7 @@ describe('VirtualRowList', () => {
     await setSize('large');
 
     expect(virtual.measure).toHaveBeenCalledTimes(1);
-    expect(virtual.estimates.at(-1)).toBe(40.5);
+    expect(virtual.estimates.at(-1)).toBe(41);
   });
 
   it('gives the virtualizer a 36px row size and the scroll container', () => {
@@ -335,10 +335,12 @@ describe('VirtualRowList', () => {
 
 describe('rowsHeight', () => {
   it.each([
-    [0, 0],
-    [1, 36],
-    [5, 180],
-  ])('is %i rows -> %i px', (count, px) => {
-    expect(rowsHeight(count)).toBe(px);
+    [0, 1, 0],
+    [1, 1, 36],
+    [5, 1, 180],
+    [3, 0.875, 96],
+    [3, 1.125, 123],
+  ])('is %i rows at scale %f -> %i px', (count, scale, px) => {
+    expect(rowsHeight(count, scale)).toBe(px);
   });
 });

@@ -11,7 +11,7 @@ Alias: `@/` → `src`, `@components/`, `@common/`, `@wails/` → bindings.
 ## IPC
 
 - Mọi lời gọi backend đi qua `callIPC(binding, args, {scope, signal, showMessage, resolveAction, rejectAction})` trong `frontend/src/common/utils/ipcUtils.ts`.
-- `callIPC` trả về `body` hoặc `null`. Huỷ bằng `AbortController` signal.
+- `callIPC` trả về `body` hoặc `null`. Thao tác có thể huỷ thì truyền `signal` của `AbortController`.
 
 ## Store (zustand)
 
@@ -45,6 +45,19 @@ Alias: `@/` → `src`, `@components/`, `@common/`, `@wails/` → bindings.
 - **Console sạch**: code không được sinh warning hay error trong console của React (thiếu `key`, setState sau unmount, controlled/uncontrolled, DOM lồng sai, prop không hợp lệ truyền xuống DOM, i18next thiếu key, cảnh báo của Mantine...). Không để `console.log`/`console.warn`/`console.error` trong code production; lỗi cần báo cho người dùng thì đi qua `callIPC`/toast, cần ghi log thì đi qua backend.
 - Modal: footer đặt nút Huỷ (`color="red"`) bên **trái**, các nút hành động (Reset, Apply, Save, OK, Upload, ...) bên **phải**, dùng `<Group p="8px" justify="space-between" wrap="nowrap">` để không nhảy layout khi đổi ngôn ngữ/font. Phần thân modal có form/nội dung chính thì bọc trong `<Paper withBorder>` giống `UploadPickerModal`.
 
+## Thiết kế màn hình mới
+
+Màn hình và cửa sổ mới theo ngôn ngữ thiết kế trong `.claude/skills/design/SKILL.md`, qua CSS chung `frontend/src/common/theme/design.css`. Màn hình mẫu: `pages/erd/`.
+
+- Entry của cửa sổ import `design.css`. File này đổi biến Mantine (màu, bo góc, bóng) nên component dùng chung tự theo, không cần style riêng.
+- Màu, bo góc lấy từ token `--ds-*`; khung, thanh công cụ, nút, hàng danh sách dùng class `.ds-*` có sẵn. Không viết hex trong component. Thiếu token hoặc class dùng lại được thì thêm vào `design.css`.
+- Khác `SKILL.md` đó vì đây là app desktop: chữ thường 12/14/17px ở Small/Medium/Large, nút cao theo Mantine `sm`, đơn vị rem, font theo Settings, theme tối suy từ màu dark tile.
+- Cỡ chữ: dùng token Mantine (`size="xs"`, `"sm"`, `"md"`..., trong CSS là `var(--mantine-font-size-*)`), không viết `font-size` bằng rem. `design.css` đặt các token này theo bậc chữ của design (10, 12, 14, 17, 21, 28, 34px) cho từng cỡ giao diện; đây là ngoại lệ được dùng px. Khoảng cách và kích thước khung vẫn dùng rem.
+- Chỉ một màu nhấn (`--ds-accent`); không đổ bóng, không gradient; chữ đậm 400 hoặc 600.
+- Nút chính trong hộp thoại: `className="ds-pill" variant="filled"`. Nút Huỷ: `className="ds-pill" variant="outline"`, vẫn bên trái nhưng **không** `color="red"`. Nút trên thanh công cụ (`.ds-bar`): `ActionIcon` mặc định (variant `light`, icon cỡ mặc định, `Group gap="xs"`) như cửa sổ chính, kể cả hành động chính; nút bật một chế độ thì `variant="filled"` khi đang bật. Nút icon ở chỗ khác (thanh nổi, ô nhập, dải tab, nút đóng hộp thoại): `className="ds-quiet"`.
+- Thanh tiêu đề (`.ds-nav`) tạm dùng màu nền và màu nút của cửa sổ chính thay cho nav đen trong `SKILL.md`, tới khi cửa sổ chính chuyển sang design.
+- Cửa sổ chính (S3, SQL) chưa dùng `design.css`, giữ kiểu cũ cho tới branch chuyển đổi riêng. Không import `design.css` vào `App.tsx` hay `main.tsx` trước lúc đó.
+
 ## i18n
 
 - Không hard-code chuỗi UI.
@@ -54,6 +67,8 @@ Alias: `@/` → `src`, `@components/`, `@common/`, `@wails/` → bindings.
 - Thêm ngôn ngữ mới: thêm mã vào cả 2 danh sách trên, tạo thư mục locale + `resource.ts`, thêm loader `import()` động vào `RESOURCE_LOADERS` trong `locales/i18n.ts` (chỉ `en` import tĩnh, ngôn ngữ khác nạp qua `loadLanguage` trước khi `changeLanguage`); ngôn ngữ CJK cần fallback font riêng trong `getFontFamily`.
 
 ## Lệnh (chạy trong `frontend/`)
+
+Kiểm tra toàn bộ (tsc, oxlint, biome, knip, i18n, vitest, coverage) chạy bằng `s3b-check verify --only fe` ở gốc repo, xem mục "Chạy lệnh và đọc output" của `docs/conventions/testing.md`. Các lệnh dưới đây dùng cho format (`--write`) và khi lặp hẹp trên vài file.
 
 - Format/check: Windows `node_modules/.bin/biome.exe check <paths>`, macOS/Linux `node_modules/.bin/biome check <paths>`. Không dùng `npx biome` (resolve nhầm sang package `biome@0.3.3`). File luôn lưu LF (theo `.gitattributes` và `biome.json`).
 - Quy tắc format biome: (2 spaces, single quotes, semicolons, width 120, trailingCommas es5, arrowParens asNeeded, import groups).

@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { pageOptions } from './e2e/pageOptions';
 
 // Chạy kiểm thử E2E trên ứng dụng thật ở chế độ máy chủ Wails (backend Go + s3b_db.dll), chỉ chạy cục bộ:
 //   bun run e2e:build   build file exe máy chủ và DLL
@@ -17,8 +18,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { outputFolder: './e2e/.run/report', open: 'never' }]],
   use: {
     baseURL: `http://localhost:${port}`,
-    viewport: { width: 1280, height: 800 },
-    locale: 'en-US',
+    ...pageOptions,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

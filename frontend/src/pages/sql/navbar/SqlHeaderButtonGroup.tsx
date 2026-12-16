@@ -7,10 +7,14 @@ import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { notifyNoBackend } from '@/pages/sql/utils/sqlToast';
 
-/** Nhóm nút phía trên thanh điều hướng SQL; tạo mới và làm mới đã hoạt động, còn kết nối và nhập dữ liệu vẫn cần backend DB. */
+/** Nhóm nút phía trên thanh điều hướng SQL; kết nối, tạo mới và làm mới đã hoạt động, chỉ còn nhập profile chờ backend. */
 function SqlHeaderButtonGroup() {
   const { t } = useTranslation('sqlNavbar');
   const loadDbProfiles = useDbProfileStore(s => s.loadDbProfiles);
+
+  const onClickConnect = useCallback(() => {
+    void DbProfileModal.show({ mode: 'connect' });
+  }, []);
 
   const onClickCreateProfile = useCallback(() => {
     void DbProfileModal.show();
@@ -23,7 +27,7 @@ function SqlHeaderButtonGroup() {
   return (
     <Stack p="0.25rem">
       <Group gap="xs">
-        <ActionIcon onClick={notifyNoBackend} tooltip={t('tooltip.connect')}>
+        <ActionIcon onClick={onClickConnect} tooltip={t('tooltip.connect')}>
           <PlugZap />
         </ActionIcon>
 

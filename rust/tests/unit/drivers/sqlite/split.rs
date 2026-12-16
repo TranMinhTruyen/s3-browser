@@ -96,3 +96,27 @@ fn first_statement_caps_at_max_bytes() {
     let s = format!("'{}'; x", "a".repeat(MAX_ERROR_SQL + 10));
     assert_eq!(first_statement(s.as_bytes()).len(), MAX_ERROR_SQL);
 }
+
+/// Câu dài toàn ký tự nhiều byte: không cắt giữa ký tự, kết quả vẫn là UTF-8 hợp lệ và ≤ giới hạn.
+#[test]
+fn first_statement_cuts_on_utf8_boundary() {
+    for ch in ["é", "あ", "😀"] {
+        let s = ch.repeat(600);
+        let out = first_statement(s.as_bytes());
+        assert!(out.len() <= MAX_ERROR_SQL, "{ch}");
+        assert!(!out.is_empty(), "{ch}");
+        assert!(std::str::from_utf8(out).is_ok(), "{ch}");
+    }
+    // `é` 2 byte: 500 là ranh giới; "a" lệch 1 byte thì phải lùi 1
+    let s = format!("a{}", "é".repeat(300));
+    let out = first_statement(s.as_bytes());
+    assert_eq!(out.len(), 499);
+    assert!(std::str::from_utf8(out).is_ok());
+}
+
+/// `;` trước giới hạn thì cắt tại `;` dù sau đó có ký tự nhiều byte.
+#[test]
+fn first_statement_semicolon_before_limit_with_multibyte() {
+    let s = format!("é;{}", "é".repeat(600));
+    assert_eq!(first_statement(s.as_bytes()), "é;".as_bytes());
+}

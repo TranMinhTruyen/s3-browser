@@ -1201,10 +1201,12 @@ both! {
 
     // ---- phương thức chỉ SQLite có ----
 
-    fn schema_methods_are_invalid_request_for_mysql_and_mariadb(s: &Server) {
+    // R1 (sprint-21): schemaTree/tableInfo/tableRows nay được hỗ trợ; nội dung kiểm ở `mysql_schema.rs`.
+    // Ở đây chỉ giữ hợp đồng: thiếu `schema` vẫn là `invalidRequest`, và connection dùng tiếp được.
+    fn schema_methods_are_supported_and_malformed_params_are_invalid_request_for_mysql_and_mariadb(s: &Server) {
         let c = s.conn();
+        ok(&call("schemaTree", json!({"connId": c.id})));
         for (method, params) in [
-            ("schemaTree", json!({"connId": c.id})),
             ("tableInfo", json!({"connId": c.id, "table": "t"})),
             ("tableRows", json!({"connId": c.id, "table": "t"})),
         ] {

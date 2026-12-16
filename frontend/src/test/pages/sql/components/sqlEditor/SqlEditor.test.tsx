@@ -1,10 +1,11 @@
+import { CompletionContext, type CompletionSource } from '@codemirror/autocomplete';
 import { redo, undo } from '@codemirror/commands';
 import type { SQLNamespace } from '@codemirror/lang-sql';
-import { language } from '@codemirror/language';
+import { language, syntaxTree } from '@codemirror/language';
 import { Compartment } from '@codemirror/state';
 import { type EditorView, runScopeHandlers } from '@codemirror/view';
 import { act, createEvent, fireEvent, render } from '@testing-library/react';
-import { createRef } from 'react';
+import { type ComponentProps, createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type UiSizeKey } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
@@ -72,6 +73,24 @@ describe('SqlEditor', () => {
     expect(view.state.facet(language)).toBeTruthy();
     rerender('sqlite');
     expect(viewRef.current).toBe(view);
+  });
+
+  it.each([
+    ['mssql', 'select [a] from t', true],
+    ['mssql', 'select `a` from t', false],
+    ['mysql', 'select `a` from t', true],
+    ['mysql', 'select [a] from t', false],
+    ['mariadb', 'select `a` from t', true],
+    ['mariadb', 'select [a] from t', false],
+    [null, 'select [a] from t', false],
+  ] as const)('configures the %s dialect: %s quoted identifier = %s', (dialect, source, quoted) => {
+    const { viewRef } = mount(dialect);
+    const view = viewRef.current as EditorView;
+    view.dispatch({ changes: { from: 0, insert: source } });
+
+    const names: string[] = [];
+    syntaxTree(view.state).iterate({ enter: node => void names.push(node.name) });
+    expect(names.includes('QuotedIdentifier')).toBe(quoted);
   });
 
   describe('language reconfigure (D31d)', () => {
@@ -429,6 +448,138 @@ describe('SqlEditor', () => {
       unmount();
       expect(viewRef.current).toBeNull();
       expect(() => setSize('large')).not.toThrow();
+    });
+  });
+  describe('modes and completion sources', () => {
+    type Props = Partial<ComponentProps<typeof SqlEditor>>;
+    const mountMode = (props: Props) => {
+      const viewRef = createRef<EditorView | null>() as { current: EditorView | null };
+      const utils = render(<SqlEditor viewRef={viewRef} dialect={null} {...props} />);
+      const rerender = (next: Props) => utils.rerender(<SqlEditor viewRef={viewRef} dialect={null} {...next} />);
+      return { viewRef, rerender };
+    };
+    /** Gợi ý của mọi nguồn autocomplete mà ngôn ngữ hiện tại cung cấp tại cuối tài liệu. */
+    const completions = async (view: EditorView, doc: string, explicit = true) => {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: doc } });
+      const pos = doc.length;
+      const sources = view.state.languageDataAt<CompletionSource>('autocomplete', pos);
+      const results = await Promise.all(
+        sources.map(source => source(new CompletionContext(view.state, pos, explicit)))
+      );
+      return results.flatMap(result => result?.options ?? []);
+    };
+    const pgSchema: SQLNamespace = {
+      public: {
+        self: { label: 'public', type: 'namespace' },
+        children: {
+          orders: {
+            self: { label: 'orders', type: 'class' },
+            children: [{ label: 'total', type: 'property', detail: 'numeric' }],
+          },
+          'Order Items': {
+            self: { label: 'Order Items', type: 'class', apply: '"Order Items"' },
+            children: [],
+          },
+        },
+      },
+    };
+
+    it('defaults to the sql mode', () => {
+      const { viewRef } = mountMode({});
+      expect(viewRef.current?.state.facet(language)?.name).toBe('sql');
+    });
+
+    it('suggests the columns of a table through its alias, with the type as detail', async () => {
+      const { viewRef } = mountMode({ dialect: 'postgresql', schema: pgSchema, defaultSchema: 'public' });
+      const options = await completions(viewRef.current as EditorView, 'select * from orders o where o.');
+      expect(options).toEqual(expect.arrayContaining([expect.objectContaining({ label: 'total', detail: 'numeric' })]));
+    });
+
+    it('suggests tables of the default schema without a prefix and inserts a quoted name', async () => {
+      const { viewRef } = mountMode({ dialect: 'postgresql', schema: pgSchema, defaultSchema: 'public' });
+      const options = await completions(viewRef.current as EditorView, 'select * from Ord');
+      const item = options.find(o => o.label === 'Order Items');
+      expect(item?.apply).toBe('"Order Items"');
+      expect(options.map(o => o.label)).toContain('orders');
+    });
+
+    it('suggests the tables of a schema after `public.`', async () => {
+      const { viewRef } = mountMode({ dialect: 'postgresql', schema: pgSchema, defaultSchema: 'public' });
+      const options = await completions(viewRef.current as EditorView, 'select * from public.');
+      expect(options.map(o => o.label)).toEqual(expect.arrayContaining(['orders', 'Order Items']));
+    });
+
+    it('reconfigures once, without a new view, when only the default schema changes', () => {
+      const { viewRef, rerender } = mountMode({ dialect: 'postgresql', schema: pgSchema, defaultSchema: 'public' });
+      const view = viewRef.current as EditorView;
+      const reconfigure = vi.spyOn(Compartment.prototype, 'reconfigure');
+      rerender({ dialect: 'postgresql', schema: pgSchema, defaultSchema: 'main' });
+      expect(reconfigure).toHaveBeenCalledTimes(1);
+      expect(viewRef.current).toBe(view);
+      reconfigure.mockRestore();
+    });
+
+    it('reconfigures once when only the completion source changes', () => {
+      const first: CompletionSource = () => null;
+      const { viewRef, rerender } = mountMode({ mode: 'redis', completionSource: first });
+      const reconfigure = vi.spyOn(Compartment.prototype, 'reconfigure');
+      rerender({ mode: 'redis', completionSource: () => null });
+      expect(reconfigure).toHaveBeenCalledTimes(1);
+      rerender({ mode: 'redis', completionSource: first });
+      expect(reconfigure).toHaveBeenCalledTimes(2);
+      expect(viewRef.current).not.toBeNull();
+      reconfigure.mockRestore();
+    });
+
+    it('switches between modes on the same view and keeps the document', () => {
+      const { viewRef, rerender } = mountMode({ mode: 'sql' });
+      const view = viewRef.current as EditorView;
+      view.dispatch({ changes: { from: 0, insert: 'db.users.find()' } });
+
+      rerender({ mode: 'mongodb', completionSource: () => null });
+      expect(viewRef.current).toBe(view);
+      expect(view.state.facet(language)?.name).toBe('javascript');
+
+      rerender({ mode: 'redis', completionSource: () => null });
+      expect(view.state.facet(language)).toBeNull();
+
+      rerender({ mode: 'sql' });
+      expect(view.state.facet(language)?.name).toBe('sql');
+      expect(viewRef.current).toBe(view);
+      expect(view.state.doc.toString()).toBe('db.users.find()');
+    });
+
+    it('mongodb mode uses only the given source: no keyword, function or class from JavaScript', async () => {
+      const source: CompletionSource = context => ({
+        from: context.pos,
+        options: [
+          { label: 'users', type: 'class' },
+          { label: 'find', type: 'method' },
+        ],
+      });
+      const { viewRef } = mountMode({ mode: 'mongodb', completionSource: source });
+      const view = viewRef.current as EditorView;
+      expect(view.state.languageDataAt('autocomplete', 0)).toEqual([source]);
+      const options = await completions(view, 'db.');
+      expect(options.map(o => o.label)).toEqual(['users', 'find']);
+      expect(options.map(o => o.label)).not.toContain('function');
+    });
+
+    it('mongodb mode parses JavaScript and gives no SQL language', () => {
+      const { viewRef } = mountMode({ mode: 'mongodb', completionSource: () => null });
+      const view = viewRef.current as EditorView;
+      view.dispatch({ changes: { from: 0, insert: 'db.users.find({ a: 1 })' } });
+      const names: string[] = [];
+      syntaxTree(view.state).iterate({ enter: node => void names.push(node.name) });
+      expect(names).toContain('CallExpression');
+    });
+
+    it('redis mode has no language but offers the given source for every position', async () => {
+      const source: CompletionSource = context => ({ from: context.pos, options: [{ label: 'HSET' }] });
+      const { viewRef } = mountMode({ mode: 'redis', completionSource: source });
+      const view = viewRef.current as EditorView;
+      expect(view.state.facet(language)).toBeNull();
+      expect((await completions(view, 'HS')).map(o => o.label)).toEqual(['HSET']);
     });
   });
 });

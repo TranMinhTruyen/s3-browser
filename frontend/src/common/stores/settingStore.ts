@@ -28,6 +28,8 @@ interface SettingAction {
   resetDraft: () => void;
   /** Bỏ bản nháp và khôi phục các giá trị đang áp dụng. */
   revert: () => void;
+  /** Nhận thiết lập đang áp dụng từ cửa sổ khác (cửa sổ ERD): thay `applied` và `draft`, không lưu gì. */
+  sync: (values: AppSettingValues) => void;
   /** Đặt store về mặc định và loại bỏ các lượt tải đang chờ (dùng khi reset ứng dụng). */
   reset: () => boolean;
 }
@@ -135,6 +137,18 @@ export const useSettingStore = createAppStore<SettingState & SettingAction>((set
       set({ draft: applied }, undefined, `${SCOPE}/revert`);
       applySettings(applied);
       syncUpdater(draft, applied);
+    },
+
+    sync: values => {
+      set(
+        state => {
+          state.applied = values;
+          state.draft = values;
+        },
+        undefined,
+        `${SCOPE}/sync`
+      );
+      applySettings(values);
     },
 
     reset: () => {

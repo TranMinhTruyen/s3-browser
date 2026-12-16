@@ -11,7 +11,20 @@
 
 ## Chạy lệnh và đọc output
 
-Áp dụng cho mọi lệnh test, lint, type-check, build:
+**Kiểm tra toàn bộ dùng `s3b-check verify`** (ở gốc repo, exe `tools/s3b-check/target/release/s3b-check.exe`; chưa có thì `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). Một lệnh chạy song song build, lint, format, type-check, test, coverage và các kiểm tĩnh (i18n 7 ngôn ngữ, message code, `alias.go`, `catch_unwind`/`unwrap`, `*_test.go`, console), ghi log đầy đủ ra thư mục tạm và chỉ in bảng kết quả kèm dòng lỗi. Không chạy lại từng lệnh bằng tay khi tool đã chạy; mục FAIL thì mở đúng log tool chỉ ra.
+
+| Ai | Lệnh |
+| --- | --- |
+| `rust-native`, `rust-tester` | `verify --only rust` (thêm `--require-db` khi Docker test-env đang chạy) |
+| `go-backend` | `verify --only go --skip-tests` |
+| `react-frontend` | `verify --only fe --skip-tests` (sau `biome check --write` các file đã sửa) |
+| `react-tester` | `verify --only fe --include <file phạm vi>` (lần chạy toàn bộ để bắt hồi quy) |
+| `verifier` | `verify --include <file> [--require-db]` (mọi lớp có file đổi) |
+| `code-reviewer` | `review-pack` (diff, file mới, symbol bị đổi và nơi gọi, in bảng offset/limit để `Read` từng mục) |
+
+`--only rust,go,fe` chọn lớp (mặc định: lớp có file đổi); `--skip-tests` bỏ `cargo test` và `vitest`. Exit 0 đạt, 1 có FAIL, 2 lỗi dùng tool.
+
+Lệnh tay chỉ dùng khi **lặp hẹp** (một file test, một package, một test Rust) hoặc tool không có mục cần kiểm, theo quy tắc dưới:
 
 - **Không để output đầy đủ vào context**: ghi ra file tạm ngoài repo, rồi chỉ đọc tổng kết và dòng lỗi.
 
@@ -38,6 +51,17 @@
 - Evidence ở `sprints/sprint-NN/evidence/<branch-slug>/`: ảnh `<TC-ID>-NN.png`, log `<TC-ID>.console.log`, spec `evidence.spec.mts` chạy lại được (trong `frontend/`: `E2E_DIR=../sprints/sprint-NN/evidence/<branch-slug> node_modules/.bin/playwright test`). File nộp là Excel `sprints/sprint-NN/evidence/sprint-NN_evidence.xlsx`, sinh bằng `bun run --cwd docs evidence ../sprints/sprint-NN` (script `docs/scripts/evidence-xlsx.mjs`, thư viện `exceljs`) từ `testcases.md` và ảnh; không sửa Excel bằng tay. Kết quả chỉ `PASS`, `FAIL`, `BLOCKED`, `MANUAL`; chưa chạy thì không ghi PASS.
 - Ảnh và log không được lộ secret, access key, token hay endpoint thật (che ô secret trước khi chụp).
 - `testcases.md` và `evidence/` chỉ commit ở `SP-NN/sprint_docs`, như các file docs khác của sprint.
+
+## Verify Playwright (mỗi branch, bắt buộc)
+
+- **Mọi branch** của sprint có kịch bản verify chạy trên app thật ở server mode, kể cả branch ít chạm UI (khi đó viết case hồi quy luồng chính qua UI đi qua lớp đã đổi). Mỗi branch có **ít nhất 1 case `auto-ui`**.
+- `planner` liệt kê case ở mục "Verify Playwright" của `plan/<slug>.md` (B2). `e2e-writer` viết kịch bản từ bảng đó vào `sprints/sprint-NN/verify/<slug>/`, ngay trước bước verify của B4: selector lấy từ UI đã code xong, kết quả mong đợi lấy từ plan (không chép hành vi của code):
+  - `scenario.md`: case ID `VF-<MÃ BRANCH>-NN` (mã viết tắt của slug, ví dụ `mysql_mssql_connect` → `VF-MMC-01`). Mỗi case ghi: yêu cầu/task, điều kiện trước (service Docker nào), các bước, kết quả mong đợi đo được, cách chạy `auto-ui` | `manual` (kèm lý do, chỉ cho phần không làm được ở server mode như hộp thoại native, DPI WebView2). Cuối file có mục "Cách chạy" với đúng từng lệnh, và bảng kết quả (ID, Kết quả, Bằng chứng, Ghi chú) để verifier điền sau mỗi lần chạy, kèm ngày chạy và đường dẫn log; verifier chỉ đổi ba cột đó.
+  - `verify.spec.mts`: Playwright Test chạy được. Mỗi `test()` đặt tên bắt đầu bằng case ID. Chỉ import runtime qua `../../../../frontend/e2e/fixtures` (thư mục `sprints/` không có `node_modules`; `import type` từ `@playwright/test` thì được). Selector theo role, text qua `t()` với key i18n trong hợp đồng của plan, không dựa vào class CSS. Ảnh bước chính chụp bằng `annotatedShot(page, path, notes)` (`frontend/e2e/annotate.ts`, re-export qua `fixtures`): mỗi note là viền đỏ quanh `target` (Locator) cùng mũi tên và chữ tiếng Việt đánh số bước (ví dụ `1. Chọn ngôn ngữ, rồi nhấp "Apply"`). Lưu vào `verify/<slug>/out/<case-ID>-NN.png` (ảnh `out/*.png` được commit cùng kịch bản làm bằng chứng; phần còn lại của `out/` như report, trace, `results.json` nằm trong `.gitignore`). Không dùng `page.screenshot` trơn cho ảnh bước. **Một case được chụp nhiều ảnh**: một ảnh không chứa hết chỗ cần chụp (danh sách, Tree, bảng dài trong khung cuộn) thì tách thành nhiều ảnh `-01`, `-02`...; trước mỗi ảnh cuộn tới phần tử cần ghi chú (`scrollIntoViewIfNeeded()`) và kiểm `await expect(target).toBeInViewport({ ratio: 1 })`, vì `toBeVisible()` vẫn đạt khi phần tử bị khung cuộn che. Mỗi ảnh chỉ ghi chú phần tử thấy được trong ảnh đó, số bước đánh tiếp qua các ảnh; `scenario.md` liệt kê đủ tên ảnh. Ảnh chụp ở viewport **1920x1080** (`use.viewport` trong `frontend/playwright.config.ts`); spec không tự đổi viewport, trừ case cố ý kiểm khung hẹp (`page.setViewportSize`) thì đặt lại `{ width: 1920, height: 1080 }` ngay sau ảnh khung hẹp. Verifier thấy ảnh bước khác 1920x1080 ngoài case khung hẹp thì ghi "agent nên sửa: e2e-writer". Dùng `test.describe.configure({ mode: 'serial' })` khi các case dùng chung trạng thái.
+  - DB thật lấy từ `test-env` (profile compose `db`, cổng, user và mật khẩu test trong `test-env/db/db.env`, seed demo). Spec đọc biến môi trường, mặc định lấy giá trị test của repo; không ghi endpoint hay secret thật. Service không kết nối được thì `test.skip(<lý do>)`.
+- `verifier` chạy ở bước verify của B4, sau `s3b-check verify` (không có trong tool), **chỉ khi `s3b-check` và checklist không còn FAIL** (có FAIL thì ghi BỎ QUA, chạy ở lần verify sau khi đã sửa): bật Docker test-env nếu container cần còn tắt (`docker compose -f test-env/docker-compose.yml --profile <profile> up -d`, chờ healthy), rồi `bun run e2e:build` trong `frontend/`, rồi `E2E_DIR=../sprints/sprint-NN/verify/<slug> node_modules/.bin/playwright test`. Ghi ra file tạm ngoài repo và đọc theo mục "Chạy lệnh và đọc output". Chấm từng case: `ĐẠT`, `KHÔNG ĐẠT`, `BLOCKED` (môi trường, kèm lý do), `MANUAL`.
+- Case `KHÔNG ĐẠT` là lỗi của branch như dòng FAIL của verifier. Code đúng hợp đồng mà spec sai (selector, bước, giá trị mong đợi) thì ghi "agent nên sửa: e2e-writer", agent này chỉ sửa đúng case đó. `BLOCKED` báo người dùng, không tính là đạt.
+- `verify/` chỉ commit ở `SP-NN/sprint_docs`, như các file docs khác của sprint. `qa-tester` (test case, evidence Excel) vẫn chỉ chạy khi người dùng gọi và có thể dùng lại spec này.
 
 ## Test hồi quy
 

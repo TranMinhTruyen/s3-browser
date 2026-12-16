@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
 import DataGrid from '@/components/display/dataGrid/DataGrid';
-import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
+import type { GridEdit, GridPicker } from '@/components/display/dataGrid/useGridEdit';
 import { COPY, makeGridEdit, pick } from '@/test/_helpers/dataGrid';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -1020,6 +1020,99 @@ describe('DataGrid editable', () => {
       pick(cellAt(0, -1));
       fireEvent.click(await open(cellAt(0, 0)));
       expect(writeText).toHaveBeenLastCalledWith('n1\tn2\t');
+    });
+  });
+
+  describe('picker button in the editing cell', () => {
+    const onPick = vi.fn();
+    const makePicker = (canPick: (row: number, col: number) => boolean = (_r, c) => c === 1): GridPicker => ({
+      label: 'Choose date or time',
+      canPick,
+      onPick,
+    });
+    const pickBtn = () => document.querySelector<HTMLElement>('[data-pick-value]');
+    const edit = (row = 1, col = 1) => {
+      pick(cellAt(row, col));
+      key('F2');
+      return editor() as HTMLInputElement;
+    };
+
+    it('shows the button after the input of a pickable cell only, and styles the cell for it', () => {
+      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
+      const input = edit(1, 1);
+      expect(pickBtn()).not.toBeNull();
+      // Nút (có thể bọc tooltip) nằm sau input trong cùng ô.
+      expect(cellAt(1, 1).firstElementChild).toBe(input);
+      expect(cellAt(1, 1).lastElementChild?.contains(pickBtn())).toBe(true);
+      expect(cellAt(1, 1).className).toMatch(/cellPick/);
+    });
+
+    it('has no button and no extra class when the column cannot pick (RG-F23-03)', () => {
+      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
+      edit(1, 0);
+      expect(editor()).not.toBeNull();
+      expect(pickBtn()).toBeNull();
+      expect(cellAt(1, 0).className).not.toMatch(/cellPick/);
+      expect(cellAt(1, 0).children).toHaveLength(1);
+    });
+
+    it('has no button without a picker (RG-F23-02) and when the grid is not editable (RG-F23-01)', () => {
+      const { unmount } = renderGrid();
+      edit(1, 1);
+      expect(pickBtn()).toBeNull();
+      unmount();
+
+      renderWithProviders(<DataGrid columns={columns} rows={rows} nullText="NULL" copyLabels={COPY} />);
+      fireEvent.doubleClick(cellAt(1, 1));
+      expect(editor()).toBeNull();
+      expect(pickBtn()).toBeNull();
+    });
+
+    it('asks canPick for the edited cell (grid row, column)', () => {
+      const canPick = vi.fn(() => true);
+      renderGrid({ edit: makeEdit({ picker: makePicker(canPick) }) });
+      edit(2, 0);
+      expect(canPick).toHaveBeenCalledWith(2, 0);
+    });
+
+    it('mouse down on the button does not blur the editor nor select a cell', () => {
+      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
+      const input = edit(1, 1);
+      const notCancelled = fireEvent.mouseDown(pickBtn() as HTMLElement);
+      expect(notCancelled).toBe(false);
+      expect(input).toHaveFocus();
+      expect(editor()).toBe(input);
+      expect(onSetCell).not.toHaveBeenCalled();
+    });
+
+    it('click closes the editor without saving and calls onPick with the typed text', () => {
+      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
+      const input = edit(1, 1);
+      fireEvent.change(input, { target: { value: '2024-01-02' } });
+      fireEvent.click(pickBtn() as HTMLElement);
+      expect(onPick).toHaveBeenCalledExactlyOnceWith(1, 1, '2024-01-02');
+      expect(onSetCell).not.toHaveBeenCalled();
+      expect(editor()).toBeNull();
+      expect(root()).toHaveFocus();
+    });
+
+    it('keeps Enter, Escape and blur as before when the picker exists', () => {
+      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
+      let input = edit(1, 1);
+      fireEvent.change(input, { target: { value: 'Bobby' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSetCell).toHaveBeenLastCalledWith(1, 1, 'Bobby');
+
+      input = edit(1, 1);
+      fireEvent.change(input, { target: { value: 'Zed' } });
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(onSetCell).toHaveBeenCalledTimes(1);
+
+      input = edit(1, 1);
+      fireEvent.change(input, { target: { value: 'Bo' } });
+      fireEvent.blur(input);
+      expect(onSetCell).toHaveBeenLastCalledWith(1, 1, 'Bo');
+      expect(onPick).not.toHaveBeenCalled();
     });
   });
 

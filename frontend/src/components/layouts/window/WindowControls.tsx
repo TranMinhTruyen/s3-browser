@@ -46,7 +46,7 @@ function WindowControls() {
   const maximiseLabel = isMaximised ? t('window.restore') : t('window.maximise');
 
   return (
-    <Group gap="xs" wrap="nowrap">
+    <Group gap="xs" wrap="nowrap" data-maximised={isMaximised || undefined}>
       <ActionIcon tooltip={t('window.minimise')} {...tintedColor('yellow', 'ai')} onClick={onClickMinimise}>
         <Minus size="1rem" />
       </ActionIcon>

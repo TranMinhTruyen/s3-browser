@@ -234,7 +234,7 @@ function BucketListView(props: BucketListViewProps) {
   const virtualizer = useVirtualizer({
     count: bucketList.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => LIST_ROW_HEIGHT * scale,
+    estimateSize: () => Math.round(LIST_ROW_HEIGHT * scale),
     getItemKey: idx => bucketList[idx].name ?? idx,
     gap: LIST_ROW_GAP * scale,
     overscan: 5,

@@ -1,7 +1,8 @@
 {
   "title": {
     "create": "Create database profile",
-    "edit": "Edit database profile"
+    "edit": "Edit database profile",
+    "connect": "Connect to database"
   },
   "form": {
     "label": {
@@ -12,17 +13,21 @@
       "port": "Port",
       "database": "Database",
       "username": "Username",
+      "usernameOptional": "Username (optional)",
       "password": "Password (optional)",
       "sslMode": "SSL mode",
       "filePath": "Database file path",
       "readOnly": "Open read-only",
-      "caFile": "CA certificate file"
+      "caFile": "CA certificate file",
+      "savePassword": "Save password"
     },
     "description": {
       "readOnly": "Changes are rejected, so the file stays untouched.",
       "disconnectToEdit": "Disconnect to edit the file path, read-only mode and database type.",
       "keepPassword": "Leave empty to keep the saved password.",
-      "database": "Database used to sign in; it opens on Connect. Leave empty to use postgres.",
+      "database": "Database used to sign in; it opens on Connect. Leave empty to use {{database}}.",
+      "databaseMongo": "Database opened on Connect. Leave empty to use admin. Sign-in always uses the admin database.",
+      "databaseRedis": "Database number opened on Connect (0–65535). Leave empty to use 0.",
       "caFile": "Leave empty to use the Windows certificate store."
     },
     "sslMode": {
@@ -38,15 +43,22 @@
     },
     "button": {
       "create": "Create profile",
-      "edit": "Update profile"
+      "edit": "Update profile",
+      "testConnection": "Test connection"
     },
     "dbType": {
       "postgresql": "PostgreSQL",
-      "sqlite": "SQLite"
+      "mysql": "MySQL",
+      "mariadb": "MariaDB",
+      "sqlserver": "SQL Server",
+      "sqlite": "SQLite",
+      "mongodb": "MongoDB",
+      "redis": "Redis"
     }
   },
   "toast": {
     "created": "Created profile {{name}}",
-    "updated": "Updated profile {{name}}"
+    "updated": "Updated profile {{name}}",
+    "testSucceeded": "Connection test succeeded."
   }
 }

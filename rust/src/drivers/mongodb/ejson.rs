@@ -1,4 +1,4 @@
-//! Ghi một document BSON thô thành chuỗi Extended JSON (relaxed) gọn một dòng.
+//! Ghi một document BSON thô thành chuỗi Extended JSON (canonical) gọn một dòng.
 //!
 //! Vị trí trong luồng: `actor` nhận từng document dạng byte thô từ crate `mongodb` (một lát
 //! `RawDocument` trỏ thẳng vào buffer mạng, chưa giải mã) và gọi `document_to_string` để có chuỗi
@@ -6,14 +6,15 @@
 //! phần tử được đọc rồi ghi thẳng vào một `String` đã cấp sẵn dung lượng, nên mỗi document chỉ
 //! cấp phát đúng một lần (Q33 = A: gọn, không xuống dòng, không khoảng trắng thừa).
 //!
-//! Dạng ghi theo đặc tả "Extended JSON v2, relaxed" của MongoDB, giống `Bson::into_relaxed_extjson`
-//! của crate `bson` (dùng làm chuẩn trong test):
-//! - Số thường (int32, int64, double hữu hạn) là số JSON; double `NaN`/`±Infinity` là
-//!   `{"$numberDouble":"NaN"}`.
-//! - ObjectId `{"$oid":"…"}`, ngày `{"$date":"2024-01-02T03:04:05.678Z"}` (chỉ trong năm 1970–9999,
-//!   ngoài ra `{"$date":{"$numberLong":"<ms>"}}`), decimal128 `{"$numberDecimal":"…"}`, binary
-//!   `{"$binary":{"base64":"…","subType":"00"}}`, regex, timestamp, code, symbol, `undefined`,
-//!   `minKey`/`maxKey`, `dbPointer` theo cùng đặc tả.
+//! Dạng ghi theo đặc tả "Extended JSON v2, canonical" của MongoDB (Q33 = A), giống
+//! `Bson::into_canonical_extjson` của crate `bson` (chuẩn so sánh trong test; với double hữu hạn
+//! so giá trị số sau khi parse chuỗi). Lý do: FE cần phân biệt Int32/Int64/Double/Date để hiện cột
+//! kiểu và sửa không đổi kiểu, và Int64 > 2^53 không được mất chính xác khi qua JSON number.
+//! - int32 `{"$numberInt":"5"}`, int64 `{"$numberLong":"…"}`, double `{"$numberDouble":"1.5"}`
+//!   (kể cả `NaN`/`Infinity`/`-Infinity`).
+//! - ObjectId `{"$oid":"…"}`, ngày `{"$date":{"$numberLong":"<ms>"}}` (mọi năm), decimal128
+//!   `{"$numberDecimal":"…"}`, binary `{"$binary":{"base64":"…","subType":"00"}}`, regex,
+//!   timestamp, code, symbol, `undefined`, `minKey`/`maxKey`, `dbPointer` theo cùng đặc tả.
 //! - Chuỗi escape như `serde_json`: `"`, `\`, các ký tự điều khiển; ký tự Unicode giữ nguyên.
 //!
 //! Khác `bson`: double `NaN` âm vẫn ghi `"NaN"` (đặc tả không có `-NaN`); khoá trùng trong một
@@ -26,7 +27,6 @@
 //! - Đệ quy: document lồng nhau gọi lại chính hàm ghi; `depth` chặn lồng quá sâu để không tràn
 //!   stack (tràn stack làm sập cả process, `catch_unwind` không bắt được).
 
-use crate::drivers::datetime::civil_from_days;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use mongodb::bson::raw::{Error as BsonError, RawArray, RawBsonRef, RawDocument};
@@ -65,11 +65,11 @@ impl From<BsonError> for EjsonError {
     }
 }
 
-/// Document thành chuỗi Extended JSON gọn. Cấp sẵn dung lượng bằng cỡ BSON × ~1,3 vì JSON có
-/// tên khoá/dấu câu nhưng số nguyên 8 byte thường ngắn hơn trong chữ, nên hiếm khi phải nới.
+/// Document thành chuỗi Extended JSON canonical gọn. Cấp sẵn dung lượng bằng cỡ BSON × 2 vì mỗi
+/// số/ngày thêm ~15 ký tự bọc kiểu, nên document điển hình chỉ cấp phát một lần.
 pub fn document_to_string(doc: &RawDocument) -> Result<String, EjsonError> {
     let size = doc.as_bytes().len();
-    let mut out = String::with_capacity(size + size / 3);
+    let mut out = String::with_capacity(size * 2);
     write_document(&mut out, doc)?;
     Ok(out)
 }
@@ -125,8 +125,16 @@ fn value_at(out: &mut String, value: RawBsonRef<'_>, depth: usize) -> Result<(),
         RawBsonRef::Document(d) => document(out, d, depth + 1)?,
         RawBsonRef::Boolean(b) => out.push_str(if b { "true" } else { "false" }),
         RawBsonRef::Null => out.push_str("null"),
-        RawBsonRef::Int32(i) => out.push_str(itoa::Buffer::new().format(i)),
-        RawBsonRef::Int64(i) => out.push_str(itoa::Buffer::new().format(i)),
+        RawBsonRef::Int32(i) => {
+            out.push_str("{\"$numberInt\":\"");
+            out.push_str(itoa::Buffer::new().format(i));
+            out.push_str("\"}");
+        }
+        RawBsonRef::Int64(i) => {
+            out.push_str("{\"$numberLong\":\"");
+            out.push_str(itoa::Buffer::new().format(i));
+            out.push_str("\"}");
+        }
         RawBsonRef::ObjectId(oid) => {
             out.push_str("{\"$oid\":\"");
             push_hex(out, &oid.bytes());
@@ -193,8 +201,8 @@ fn value_at(out: &mut String, value: RawBsonRef<'_>, depth: usize) -> Result<(),
     Ok(())
 }
 
-/// Double: hữu hạn thì số JSON (cùng cách in với `serde_json`: `1.0`, `1e21`, `-0.0`);
-/// `NaN`/`Infinity` không có trong JSON nên dùng dạng `$numberDouble`.
+/// Double canonical: luôn `{"$numberDouble":"<số>"}`; số hữu hạn in bằng `ryu` (`1.5`, `2.0`,
+/// `-0.0`, `1e21`), `NaN`/`±Infinity` in chữ.
 fn double(out: &mut String, f: f64) {
     if f.is_nan() {
         out.push_str("{\"$numberDouble\":\"NaN\"}");
@@ -205,64 +213,18 @@ fn double(out: &mut String, f: f64) {
             "{\"$numberDouble\":\"Infinity\"}"
         });
     } else {
+        out.push_str("{\"$numberDouble\":\"");
         out.push_str(ryu::Buffer::new().format_finite(f));
+        out.push_str("\"}");
     }
 }
 
-/// Ngày (mili giây từ 1970-01-01 UTC). Trong năm 1970–9999 ghi ISO 8601 UTC; ngoài khoảng đó
-/// (trước 1970 hoặc sau năm 9999) ghi số mili giây, vì chuỗi ISO không biểu diễn được năm âm
-/// hay quá 4 chữ số.
+/// Ngày (mili giây từ 1970-01-01 UTC) dạng canonical: luôn `{"$date":{"$numberLong":"<ms>"}}`,
+/// mọi năm, để FE nhận đúng kiểu Date và không phải phân tích chuỗi ISO.
 fn date(out: &mut String, millis: i64) {
-    let days = millis.div_euclid(86_400_000);
-    let in_day = millis.rem_euclid(86_400_000);
-    let (year, month, day) = civil_from_days(days);
-    if millis < 0 || year > 9999 {
-        out.push_str("{\"$date\":{\"$numberLong\":\"");
-        out.push_str(itoa::Buffer::new().format(millis));
-        out.push_str("\"}}");
-        return;
-    }
-    out.push_str("{\"$date\":\"");
-    // `year` ở 1970..=9999 nên đổi sang `u32` luôn đúng; các phần của một ngày đều nhỏ hơn 2^31
-    // nên `as u32` bên dưới không cắt.
-    push_padded(out, u32::try_from(year).unwrap_or(0), 4);
-    out.push('-');
-    push_padded(out, month, 2);
-    out.push('-');
-    push_padded(out, day, 2);
-    out.push('T');
-    push_padded(out, (in_day / 3_600_000) as u32, 2);
-    out.push(':');
-    push_padded(out, (in_day / 60_000 % 60) as u32, 2);
-    out.push(':');
-    push_padded(out, (in_day / 1000 % 60) as u32, 2);
-    let ms = (in_day % 1000) as u32;
-    if ms != 0 {
-        // Phần lẻ bỏ số 0 thừa ở cuối (`.5`, `.12`, `.123`), giống `Rfc3339` của crate `time`
-        // mà `bson` dùng.
-        let frac = [ms / 100, ms / 10 % 10, ms % 10];
-        let len = if frac[2] != 0 {
-            3
-        } else if frac[1] != 0 {
-            2
-        } else {
-            1
-        };
-        out.push('.');
-        for d in &frac[..len] {
-            out.push(char::from(b'0' + *d as u8));
-        }
-    }
-    out.push_str("Z\"}");
-}
-
-/// Ghi `n` thành ít nhất `width` chữ số (đệm số 0 bên trái).
-fn push_padded(out: &mut String, n: u32, width: usize) {
-    let digits = itoa::Buffer::new().format(n).len();
-    for _ in digits..width {
-        out.push('0');
-    }
-    out.push_str(itoa::Buffer::new().format(n));
+    out.push_str("{\"$date\":{\"$numberLong\":\"");
+    out.push_str(itoa::Buffer::new().format(millis));
+    out.push_str("\"}}");
 }
 
 /// Byte thành chuỗi hex thường, hai ký tự mỗi byte.

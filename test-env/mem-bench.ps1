@@ -22,7 +22,7 @@
   Không chạy cùng lúc với S3Browser.exe khác. Không chạy dưới debugger.
 
   Build bản đo (go tool wails3 task windows:build EXTRA_TAGS=devtools OUT_DIR=build/bin/bench) và các bước chuẩn bị:
-  xem test-env/README.txt mục 11.
+  xem test-env/README.txt mục 10.
 
 .PARAMETER Exe
   Bản release (mặc định build/bin/S3Browser.exe).
@@ -60,6 +60,9 @@
 
 .PARAMETER NoCdp
   Chỉ chạy a-release (không cần bản đo, node, MinIO). Dùng cho CI.
+
+.PARAMETER SkipI1
+  Lượt a-release/a-nocdp chỉ lấy mẫu a@30s, bỏ i1@6m (khỏi chờ app đủ 6 phút). Dùng cho CI để mỗi lượt còn khoảng 35 giây.
 
 .PARAMETER OutDir
   Thư mục kết quả (mặc định test-env/mem/report/<ngày>_<giờ>/).
@@ -109,6 +112,7 @@ param(
     [string[]]$Scenario = @('all'),
     [int]$Runs = 3,
     [switch]$NoCdp,
+    [switch]$SkipI1,
     [string]$OutDir,
     [string]$S3Endpoint = $(if ($env:S3B_BENCH_ENDPOINT) { $env:S3B_BENCH_ENDPOINT } else { 'http://localhost:10010' }),
     [string]$S3AccessKey = $env:S3B_BENCH_ACCESS_KEY,
@@ -252,7 +256,7 @@ if ($PrepareData) {
     Write-Log "Tạo bucket $Bucket với 10.000 object trong container s3b-test-minio (bỏ qua nếu đã đủ)"
     # mc có sẵn trong image MinIO (healthcheck dùng `mc ready`); secret truyền qua env của container, không qua argv.
     # Script không được chứa dấu nháy kép: PowerShell 5.1 nuốt `"` trong đối số của lệnh native (docker exec ... sh -c).
-    # Vì vậy các biến sh không bọc nháy, nên secret test-env không được chứa dấu cách hay ký tự glob (README mục 11).
+    # Vì vậy các biến sh không bọc nháy, nên secret test-env không được chứa dấu cách hay ký tự glob (README mục 10).
     $script = @"
 set -e
 mc alias set b http://localhost:10000 `$S3B_BENCH_ACCESS_KEY `$S3B_BENCH_SECRET_KEY >/dev/null
@@ -556,7 +560,7 @@ function Get-FreePort {
 }
 
 function Start-App([string]$Path, [string]$Build, [int]$Run, [switch]$Cdp) {
-    if (-not (Test-Path $Path)) { throw "Không thấy $Path (build trước, xem test-env/README.txt mục 11)." }
+    if (-not (Test-Path $Path)) { throw "Không thấy $Path (build trước, xem test-env/README.txt mục 10)." }
     if (Get-Process -Name S3Browser -ErrorAction SilentlyContinue) { throw 'Đang có S3Browser.exe chạy; đóng nó trước khi đo.' }
     $appData = Join-Path $OutDir "appdata-$Build-$Run"
     New-Item -ItemType Directory -Force -Path $appData | Out-Null
@@ -708,7 +712,7 @@ function Invoke-IdleRun([string]$Path, [string]$Build, [int]$Run) {
     $app = Start-App $Path $Build $Run
     try {
         Wait-AppAge $app 30; Measure-Point $app 'a@30s'
-        Wait-AppAge $app 360; Measure-Point $app 'i1@6m'
+        if (-not $SkipI1) { Wait-AppAge $app 360; Measure-Point $app 'i1@6m' }
     } finally { Stop-App $app }
 }
 
@@ -1278,13 +1282,13 @@ try {
             if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Cần node trong PATH (và `bun install --cwd docs`) cho các bước UI.' }
             if (-not (Test-Path (Join-Path $docs 'node_modules\playwright'))) { throw 'Thiếu docs/node_modules/playwright: chạy `bun install --cwd docs`.' }
             $info = Get-BuildInfo $BenchExe
-            if ($info -match 'không đọc được') { $script:Notes.Add('Không đọc được tag build của bản đo (thiếu go trong PATH?): chưa kiểm được tag devtools; nếu cổng CDP không mở thì build lại theo README mục 11.') }
-            elseif ($info -notmatch 'devtools' -and (Test-Path $BenchExe)) { throw "Bản đo không có tag devtools ($info): cổng CDP không mở. Build lại theo test-env/README.txt mục 11." }
+            if ($info -match 'không đọc được') { $script:Notes.Add('Không đọc được tag build của bản đo (thiếu go trong PATH?): chưa kiểm được tag devtools; nếu cổng CDP không mở thì build lại theo README mục 10.') }
+            elseif ($info -notmatch 'devtools' -and (Test-Path $BenchExe)) { throw "Bản đo không có tag devtools ($info): cổng CDP không mở. Build lại theo test-env/README.txt mục 10." }
         }
         if ($NoCdp -and (Has 'g')) { throw '-NoCdp không dùng với kịch bản g (cần cổng CDP).' }
         if ($NoCdp -and -not $runMain) { throw '-NoCdp chỉ chạy được a-release: kịch bản g cần cổng CDP.' }
         # Ước lượng (giây): lượt idle 375, lượt nocdp chỉ lấy switch 30, lượt g 300, phiên chính theo kịch bản.
-        $estIdle = 375; $estMain = Get-MainSessionEstimate
+        $estIdle = $(if ($SkipI1) { 35 } else { 375 }); $estMain = Get-MainSessionEstimate
         $idleRelease = (Has 'a') -or $NoCdp
         $total = 0
         if ($idleRelease) { $total += $Runs * $estIdle }

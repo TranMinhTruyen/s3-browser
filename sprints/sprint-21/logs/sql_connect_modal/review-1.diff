@@ -1,0 +1,1747 @@
+diff --git a/frontend/playwright.config.ts b/frontend/playwright.config.ts
+index a3ccc81..e7b0e56 100644
+--- a/frontend/playwright.config.ts
++++ b/frontend/playwright.config.ts
+@@ -17,7 +17,7 @@ export default defineConfig({
+   reporter: [['list'], ['html', { outputFolder: './e2e/.run/report', open: 'never' }]],
+   use: {
+     baseURL: `http://localhost:${port}`,
+-    viewport: { width: 1280, height: 800 },
++    viewport: { width: 1920, height: 1080 },
+     locale: 'en-US',
+     trace: 'retain-on-failure',
+     screenshot: 'only-on-failure',
+diff --git a/frontend/src/locales/de/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/de/pages/sql/modals/dbProfileModal.json
+index d64b402..7428f4e 100644
+--- a/frontend/src/locales/de/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/de/pages/sql/modals/dbProfileModal.json
+@@ -1,7 +1,8 @@
+ {
+   "title": {
+     "create": "Datenbankprofil erstellen",
+-    "edit": "Datenbankprofil bearbeiten"
++    "edit": "Datenbankprofil bearbeiten",
++    "connect": "Mit Datenbank verbinden"
+   },
+   "form": {
+     "label": {
+@@ -17,7 +18,8 @@
+       "sslMode": "SSL-Modus",
+       "filePath": "Pfad der Datenbankdatei",
+       "readOnly": "Schreibgeschützt öffnen",
+-      "caFile": "CA-Zertifikatsdatei"
++      "caFile": "CA-Zertifikatsdatei",
++      "savePassword": "Passwort speichern"
+     },
+     "description": {
+       "readOnly": "Änderungen werden abgelehnt, die Datei bleibt unverändert.",
+@@ -41,7 +43,8 @@
+     },
+     "button": {
+       "create": "Profil erstellen",
+-      "edit": "Profil aktualisieren"
++      "edit": "Profil aktualisieren",
++      "testConnection": "Verbindung testen"
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
+@@ -55,6 +58,7 @@
+   },
+   "toast": {
+     "created": "Profil {{name}} erstellt",
+-    "updated": "Profil {{name}} aktualisiert"
++    "updated": "Profil {{name}} aktualisiert",
++    "testSucceeded": "Verbindungstest erfolgreich."
+   }
+ }
+diff --git a/frontend/src/locales/en/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/en/pages/sql/modals/dbProfileModal.json
+index ba7c2cd..31c0681 100644
+--- a/frontend/src/locales/en/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/en/pages/sql/modals/dbProfileModal.json
+@@ -1,7 +1,8 @@
+ {
+   "title": {
+     "create": "Create database profile",
+-    "edit": "Edit database profile"
++    "edit": "Edit database profile",
++    "connect": "Connect to database"
+   },
+   "form": {
+     "label": {
+@@ -17,7 +18,8 @@
+       "sslMode": "SSL mode",
+       "filePath": "Database file path",
+       "readOnly": "Open read-only",
+-      "caFile": "CA certificate file"
++      "caFile": "CA certificate file",
++      "savePassword": "Save password"
+     },
+     "description": {
+       "readOnly": "Changes are rejected, so the file stays untouched.",
+@@ -41,7 +43,8 @@
+     },
+     "button": {
+       "create": "Create profile",
+-      "edit": "Update profile"
++      "edit": "Update profile",
++      "testConnection": "Test connection"
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
+@@ -55,6 +58,7 @@
+   },
+   "toast": {
+     "created": "Created profile {{name}}",
+-    "updated": "Updated profile {{name}}"
++    "updated": "Updated profile {{name}}",
++    "testSucceeded": "Connection test succeeded."
+   }
+ }
+diff --git a/frontend/src/locales/ja/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/ja/pages/sql/modals/dbProfileModal.json
+index ff5c513..636f62f 100644
+--- a/frontend/src/locales/ja/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/ja/pages/sql/modals/dbProfileModal.json
+@@ -1,7 +1,8 @@
+ {
+   "title": {
+     "create": "データベースプロファイルを作成",
+-    "edit": "データベースプロファイルを編集"
++    "edit": "データベースプロファイルを編集",
++    "connect": "データベースに接続"
+   },
+   "form": {
+     "label": {
+@@ -17,7 +18,8 @@
+       "sslMode": "SSL モード",
+       "filePath": "データベースファイルのパス",
+       "readOnly": "読み取り専用で開く",
+-      "caFile": "CA 証明書ファイル"
++      "caFile": "CA 証明書ファイル",
++      "savePassword": "パスワードを保存"
+     },
+     "description": {
+       "readOnly": "変更は拒否されるため、ファイルは変更されません。",
+@@ -41,7 +43,8 @@
+     },
+     "button": {
+       "create": "プロファイルを作成",
+-      "edit": "プロファイルを更新"
++      "edit": "プロファイルを更新",
++      "testConnection": "接続テスト"
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
+@@ -55,6 +58,7 @@
+   },
+   "toast": {
+     "created": "プロファイル {{name}} を作成しました",
+-    "updated": "プロファイル {{name}} を更新しました"
++    "updated": "プロファイル {{name}} を更新しました",
++    "testSucceeded": "接続テストに成功しました。"
+   }
+ }
+diff --git a/frontend/src/locales/ru/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/ru/pages/sql/modals/dbProfileModal.json
+index 690cfbc..d4c50a2 100644
+--- a/frontend/src/locales/ru/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/ru/pages/sql/modals/dbProfileModal.json
+@@ -1,7 +1,8 @@
+ {
+   "title": {
+     "create": "Создание профиля базы данных",
+-    "edit": "Изменение профиля базы данных"
++    "edit": "Изменение профиля базы данных",
++    "connect": "Подключение к базе данных"
+   },
+   "form": {
+     "label": {
+@@ -17,7 +18,8 @@
+       "sslMode": "Режим SSL",
+       "filePath": "Путь к файлу базы данных",
+       "readOnly": "Открыть только для чтения",
+-      "caFile": "Файл сертификата CA"
++      "caFile": "Файл сертификата CA",
++      "savePassword": "Сохранить пароль"
+     },
+     "description": {
+       "readOnly": "Изменения отклоняются, поэтому файл остаётся нетронутым.",
+@@ -41,7 +43,8 @@
+     },
+     "button": {
+       "create": "Создать профиль",
+-      "edit": "Обновить профиль"
++      "edit": "Обновить профиль",
++      "testConnection": "Проверить подключение"
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
+@@ -55,6 +58,7 @@
+   },
+   "toast": {
+     "created": "Профиль {{name}} создан",
+-    "updated": "Профиль {{name}} обновлён"
++    "updated": "Профиль {{name}} обновлён",
++    "testSucceeded": "Проверка подключения прошла успешно."
+   }
+ }
+diff --git a/frontend/src/locales/vi/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/vi/pages/sql/modals/dbProfileModal.json
+index 394af14..48539d9 100644
+--- a/frontend/src/locales/vi/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/vi/pages/sql/modals/dbProfileModal.json
+@@ -1,7 +1,8 @@
+ {
+   "title": {
+     "create": "Tạo hồ sơ cơ sở dữ liệu",
+-    "edit": "Chỉnh sửa hồ sơ cơ sở dữ liệu"
++    "edit": "Chỉnh sửa hồ sơ cơ sở dữ liệu",
++    "connect": "Kết nối tới cơ sở dữ liệu"
+   },
+   "form": {
+     "label": {
+@@ -17,7 +18,8 @@
+       "sslMode": "Chế độ SSL",
+       "filePath": "Đường dẫn tệp cơ sở dữ liệu",
+       "readOnly": "Mở ở chế độ chỉ đọc",
+-      "caFile": "Tệp chứng chỉ CA"
++      "caFile": "Tệp chứng chỉ CA",
++      "savePassword": "Lưu mật khẩu"
+     },
+     "description": {
+       "readOnly": "Mọi thay đổi bị từ chối nên tệp được giữ nguyên.",
+@@ -41,7 +43,8 @@
+     },
+     "button": {
+       "create": "Tạo hồ sơ",
+-      "edit": "Cập nhật hồ sơ"
++      "edit": "Cập nhật hồ sơ",
++      "testConnection": "Kiểm tra kết nối"
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
+@@ -55,6 +58,7 @@
+   },
+   "toast": {
+     "created": "Đã tạo hồ sơ {{name}}",
+-    "updated": "Đã cập nhật hồ sơ {{name}}"
++    "updated": "Đã cập nhật hồ sơ {{name}}",
++    "testSucceeded": "Kiểm tra kết nối thành công."
+   }
+ }
+diff --git a/frontend/src/locales/zh-CN/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/zh-CN/pages/sql/modals/dbProfileModal.json
+index 37de776..5d17112 100644
+--- a/frontend/src/locales/zh-CN/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/zh-CN/pages/sql/modals/dbProfileModal.json
+@@ -1,7 +1,8 @@
+ {
+   "title": {
+     "create": "创建数据库配置文件",
+-    "edit": "编辑数据库配置文件"
++    "edit": "编辑数据库配置文件",
++    "connect": "连接到数据库"
+   },
+   "form": {
+     "label": {
+@@ -17,7 +18,8 @@
+       "sslMode": "SSL 模式",
+       "filePath": "数据库文件路径",
+       "readOnly": "以只读方式打开",
+-      "caFile": "CA 证书文件"
++      "caFile": "CA 证书文件",
++      "savePassword": "保存密码"
+     },
+     "description": {
+       "readOnly": "所有更改都会被拒绝，因此文件不会被修改。",
+@@ -41,7 +43,8 @@
+     },
+     "button": {
+       "create": "创建配置文件",
+-      "edit": "更新配置文件"
++      "edit": "更新配置文件",
++      "testConnection": "测试连接"
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
+@@ -55,6 +58,7 @@
+   },
+   "toast": {
+     "created": "已创建配置文件 {{name}}",
+-    "updated": "已更新配置文件 {{name}}"
++    "updated": "已更新配置文件 {{name}}",
++    "testSucceeded": "连接测试成功。"
+   }
+ }
+diff --git a/frontend/src/locales/zh-TW/pages/sql/modals/dbProfileModal.json b/frontend/src/locales/zh-TW/pages/sql/modals/dbProfileModal.json
+index 3f57b6a..7d7ba9d 100644
+--- a/frontend/src/locales/zh-TW/pages/sql/modals/dbProfileModal.json
++++ b/frontend/src/locales/zh-TW/pages/sql/modals/dbProfileModal.json
+@@ -1,7 +1,8 @@
+ {
+   "title": {
+     "create": "建立資料庫設定檔",
+-    "edit": "編輯資料庫設定檔"
++    "edit": "編輯資料庫設定檔",
++    "connect": "連線到資料庫"
+   },
+   "form": {
+     "label": {
+@@ -17,7 +18,8 @@
+       "sslMode": "SSL 模式",
+       "filePath": "資料庫檔案路徑",
+       "readOnly": "以唯讀方式開啟",
+-      "caFile": "CA 憑證檔案"
++      "caFile": "CA 憑證檔案",
++      "savePassword": "儲存密碼"
+     },
+     "description": {
+       "readOnly": "所有變更都會被拒絕，因此檔案不會被修改。",
+@@ -41,7 +43,8 @@
+     },
+     "button": {
+       "create": "建立設定檔",
+-      "edit": "更新設定檔"
++      "edit": "更新設定檔",
++      "testConnection": "測試連線"
+     },
+     "dbType": {
+       "postgresql": "PostgreSQL",
+@@ -55,6 +58,7 @@
+   },
+   "toast": {
+     "created": "已建立設定檔 {{name}}",
+-    "updated": "已更新設定檔 {{name}}"
++    "updated": "已更新設定檔 {{name}}",
++    "testSucceeded": "連線測試成功。"
+   }
+ }
+diff --git a/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx b/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
+index 8b0ae33..1cd4a09 100644
+--- a/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
++++ b/frontend/src/pages/sql/modals/dbProfile/DbProfileModal.tsx
+@@ -1,17 +1,19 @@
+ import { Divider, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+ import { schemaResolver, useForm } from '@mantine/form';
+ import { ChooseAuthFile } from '@wails/S3Browser/internal/handlers/buckethandler';
+-import { ChooseDbFile } from '@wails/S3Browser/internal/handlers/dbhandler';
++import { ChooseDbFile, TestDbConnection } from '@wails/S3Browser/internal/handlers/dbhandler';
+ import { FolderOpen } from 'lucide-react';
+ import { useCallback, useMemo, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { toast } from 'sonner';
++import { useUnmountSignal } from '@/common/hooks/useUnmountSignal';
+ import { callIPC } from '@/common/utils/ipcUtils';
+ import { createMantineModal } from '@/common/utils/modalUtils';
+ import { createUUID } from '@/common/utils/stringUtils';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import Button from '@/components/buttons/Button';
+ import CloseButton from '@/components/buttons/CloseButton';
++import CheckBoxInput from '@/components/inputs/CheckBoxInput';
+ import FieldInput from '@/components/inputs/FieldInput';
+ import SelectInput from '@/components/inputs/SelectInput';
+ import SwitchInput from '@/components/inputs/SwitchInput';
+@@ -25,6 +27,7 @@ import {
+   getDefaultDbProfileForm,
+   PROVIDERS,
+   SSL_MODES,
++  toConnectDbInput,
+   toDbProfileInput,
+   toFormValues,
+ } from '@/pages/sql/modals/dbProfile/dbProfileSchema';
+@@ -41,17 +44,25 @@ const DEFAULT_PORT_LIST: number[] = Object.values(DEFAULT_PORTS);
+ type DbProfileModalProps = {
+   /** Profile cần chỉnh sửa; nếu không có thì modal tạo profile mới. */
+   profile?: DbProfile;
++  /** `connect`: kết nối ngay; có `profile` thì chỉ nhập mật khẩu cho profile đã lưu. */
++  mode?: 'profile' | 'connect';
+ };
+ 
+ /**
+- * Modal tạo hoặc chỉnh sửa profile database (được backend lưu). Khi profile đang kết nối, khóa đường dẫn file,
++ * Modal profile database (được backend lưu) cho 4 trường hợp: tạo, sửa, connect mới (kết nối ngay, tùy chọn lưu
++ * profile và mật khẩu, có Test connection), connect profile đã lưu (khóa cấu hình, chỉ nhập mật khẩu). Khi profile đang kết nối, khóa đường dẫn file,
+  * tùy chọn chỉ đọc và loại DB. Lưu thất bại thì giữ modal mở; khi chỉnh sửa cần xác nhận trước. Trả về `false` khi đóng.
+  */
+ export default createMantineModal<DbProfileModalProps, false>(
+   props => {
+-    const { profile, mantine } = props;
++    const { profile, mode = 'profile', mantine } = props;
+     const { t } = useTranslation('dbProfileModal');
+     const saveDbProfile = useDbProfileStore(s => s.saveDbProfile);
++    const connectWithInput = useDbProfileStore(s => s.connectWithInput);
++    const getSignal = useUnmountSignal();
++    const isConnect = mode === 'connect';
++    // Connect profile đã lưu: cấu hình lấy từ profile, người dùng chỉ nhập mật khẩu.
++    const configLocked = isConnect && !!profile;
+     // Cờ trạng thái trực tiếp (prop `profile` chỉ là ảnh chụp): profile có thể kết nối hoặc ngắt kết nối khi modal đang mở.
+     const locked = useDbProfileStore(s => !!(profile && s.dbProfiles[profile.id]?.isConnected));
+ 
+@@ -100,7 +111,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+     const usernameKey = usernameOptional ? 'form.label.usernameOptional' : 'form.label.username';
+ 
+     // Khi chỉnh sửa, chỉ giữ mật khẩu đã lưu nếu provider không thay đổi.
+-    const showKeepPassword = !!profile?.hasSecret && provider === profile.provider;
++    const showKeepPassword = !isConnect && !!profile?.hasSecret && provider === profile.provider;
+ 
+     const sslOptions = useMemo(() => SSL_MODES.map(value => ({ value, label: t(`form.sslMode.${value}`) })), [t]);
+ 
+@@ -115,6 +126,31 @@ export default createMantineModal<DbProfileModalProps, false>(
+       [profile, saveDbProfile, t, mantine.handler]
+     );
+ 
++    const onSubmitConnect = useCallback(
++      async (values: DbProfileForm) => {
++        if (!(await connectWithInput(toConnectDbInput(values, profile?.id), getSignal()))) return;
++        toast.success(t('sqlNavbar:toast.connected', { name: values.name.trim() }));
++        mantine.handler.hide();
++      },
++      [profile, connectWithInput, getSignal, t, mantine.handler]
++    );
++
++    const onSubmitTestConnection = useCallback(
++      async (values: DbProfileForm) => {
++        const signal = getSignal();
++        const ok = await callIPC(TestDbConnection, [toConnectDbInput(values, profile?.id)], { signal });
++        if (!ok || signal?.aborted) return;
++        toast.success(t('toast.testSucceeded'));
++      },
++      [profile, getSignal, t]
++    );
++
++    // Cùng validate với Connect.
++    const onClickTestConnection = useCallback(
++      () => form.onSubmit(onSubmitTestConnection)(),
++      [form, onSubmitTestConnection]
++    );
++
+     const onClickChooseFile = useCallback(async () => {
+       const path = await callIPC(ChooseDbFile, []);
+       if (path) form.setFieldValue('filePath', path); // empty = dialog canceled
+@@ -128,7 +164,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+     return (
+       <Modal.Root {...mantine.props} centered size="lg">
+         <Modal.Overlay />
+-        <form onSubmit={form.onSubmit(onSubmitProfile)}>
++        <form onSubmit={form.onSubmit(isConnect ? onSubmitConnect : onSubmitProfile)}>
+           <Modal.Content>
+             <Modal.Header
+               pos="relative"
+@@ -140,7 +176,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                 order={4}
+                 style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
+               >
+-                {t(profile ? 'title.edit' : 'title.create')}
++                {t(isConnect ? 'title.connect' : profile ? 'title.edit' : 'title.create')}
+               </Title>
+               <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
+             </Modal.Header>
+@@ -160,7 +196,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                     data={providerOptions}
+                     label={t('form.label.dbType')}
+                     allowDeselect={false}
+-                    disabled={locked}
++                    disabled={locked || configLocked}
+                     key={form.key('provider')}
+                     {...form.getInputProps('provider')}
+                   />
+@@ -170,6 +206,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                     label={t('form.label.name')}
+                     placeholder={t('form.label.name')}
+                     withAsterisk
++                    disabled={configLocked}
+                     key={form.key('name')}
+                     {...form.getInputProps('name')}
+                   />
+@@ -178,6 +215,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                     type="color"
+                     label={t('form.label.color')}
+                     placeholder={t('form.label.color')}
++                    disabled={configLocked}
+                     key={form.key('color')}
+                     {...form.getInputProps('color')}
+                   />
+@@ -189,6 +227,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                         label={t('form.label.host')}
+                         placeholder={t('form.label.host')}
+                         withAsterisk
++                        disabled={configLocked}
+                         key={form.key('host')}
+                         {...form.getInputProps('host')}
+                       />
+@@ -201,6 +240,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                         hideControls
+                         allowDecimal={false}
+                         allowNegative={false}
++                        disabled={configLocked}
+                         key={form.key('port')}
+                         {...form.getInputProps('port')}
+                       />
+@@ -216,6 +256,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                               ? t('form.description.databaseRedis')
+                               : t('form.description.database', { database: DEFAULT_DATABASE[provider] })
+                         }
++                        disabled={configLocked}
+                         key={form.key('database')}
+                         {...form.getInputProps('database')}
+                       />
+@@ -225,6 +266,7 @@ export default createMantineModal<DbProfileModalProps, false>(
+                         label={t(usernameKey)}
+                         placeholder={t(usernameKey)}
+                         withAsterisk={!usernameOptional}
++                        disabled={configLocked}
+                         key={form.key('username')}
+                         {...form.getInputProps('username')}
+                       />
+@@ -238,10 +280,19 @@ export default createMantineModal<DbProfileModalProps, false>(
+                         {...form.getInputProps('password')}
+                       />
+ 
++                      {isConnect && (
++                        <CheckBoxInput
++                          label={t('form.label.savePassword')}
++                          key={form.key('savePassword')}
++                          {...form.getInputProps('savePassword', { type: 'checkbox' })}
++                        />
++                      )}
++
+                       <SelectInput
+                         label={t('form.label.sslMode')}
+                         data={sslOptions}
+                         allowDeselect={false}
++                        disabled={configLocked}
+                         key={form.key('sslMode')}
+                         {...form.getInputProps('sslMode')}
+                       />
+@@ -255,12 +306,14 @@ export default createMantineModal<DbProfileModalProps, false>(
+                           rightSection={
+                             <ActionIcon
+                               variant="subtle"
++                              disabled={configLocked}
+                               onClick={onClickChooseCaFile}
+                               tooltip={t('form.tooltip.chooseFile')}
+                             >
+                               <FolderOpen size="1rem" />
+                             </ActionIcon>
+                           }
++                          disabled={configLocked}
+                           key={form.key('caFile')}
+                           {...form.getInputProps('caFile')}
+                         />
+@@ -306,9 +359,20 @@ export default createMantineModal<DbProfileModalProps, false>(
+               <Button type="button" color="red" onClick={mantine.props.onClose} disabled={form.submitting}>
+                 {t('common:button.cancel')}
+               </Button>
+-              <Button type="submit" loading={form.submitting}>
+-                {t(profile ? 'form.button.edit' : 'form.button.create')}
+-              </Button>
++              {isConnect ? (
++                <Group gap="xs" wrap="nowrap" miw="0">
++                  <Button type="button" loading={form.submitting} onClick={onClickTestConnection}>
++                    {t('form.button.testConnection')}
++                  </Button>
++                  <Button type="submit" loading={form.submitting}>
++                    {t('common:button.connect')}
++                  </Button>
++                </Group>
++              ) : (
++                <Button type="submit" loading={form.submitting}>
++                  {t(profile ? 'form.button.edit' : 'form.button.create')}
++                </Button>
++              )}
+             </Group>
+           </Modal.Content>
+         </form>
+diff --git a/frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts b/frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts
+index 35b8d64..3899e33 100644
+--- a/frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts
++++ b/frontend/src/pages/sql/modals/dbProfile/dbProfileSchema.ts
+@@ -1,4 +1,4 @@
+-import type { DbProfileInput } from '@wails/S3Browser/models';
++import type { ConnectDbInput, DbProfileInput } from '@wails/S3Browser/models';
+ import z from 'zod';
+ import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
+ import type { DbProfile, Provider, SslMode } from '@/pages/sql/stores/dbProfileStore';
+@@ -44,6 +44,8 @@ export type DbProfileForm = {
+   caFile: string;
+   filePath: string;
+   readOnly: boolean;
++  /** Chỉ chế độ Connect: lưu mật khẩu cùng profile mới. */
++  savePassword: boolean;
+ };
+ 
+ const text = z.string().trim();
+@@ -68,6 +70,7 @@ export const createDbProfileSchema = (isNameTaken: (name: string) => boolean) =>
+       caFile: text,
+       filePath: text,
+       readOnly: z.boolean(),
++      savePassword: z.boolean(),
+     })
+     .superRefine((value, ctx) => {
+       const fail = (path: keyof DbProfileForm, message: string) =>
+@@ -109,6 +112,7 @@ export const getDefaultDbProfileForm = (name: string): DbProfileForm => ({
+   caFile: '',
+   filePath: '',
+   readOnly: false,
++  savePassword: false,
+ });
+ 
+ /** Giá trị form của profile đã lưu; mật khẩu không bao giờ được tải nên trường này luôn bắt đầu trống. */
+@@ -127,6 +131,7 @@ export const toFormValues = (profile: DbProfile): DbProfileForm => {
+     caFile: config.caFile ?? '',
+     filePath: config.filePath ?? '',
+     readOnly: config.readOnly ?? false,
++    savePassword: false,
+   };
+ };
+ 
+@@ -148,3 +153,9 @@ export const toDbProfileInput = (values: DbProfileForm, id?: string): DbProfileI
+         secret: values.password,
+       };
+ };
++
++/** Dữ liệu gửi `ConnectDbWithInput`/`TestDbConnection`; SQLite không có mật khẩu để lưu. */
++export const toConnectDbInput = (values: DbProfileForm, id?: string): ConnectDbInput => ({
++  profile: toDbProfileInput(values, id),
++  savePassword: values.provider !== 'sqlite' && values.savePassword,
++});
+diff --git a/frontend/src/pages/sql/navbar/DbProfiles.tsx b/frontend/src/pages/sql/navbar/DbProfiles.tsx
+index e1b3a44..8e905f1 100644
+--- a/frontend/src/pages/sql/navbar/DbProfiles.tsx
++++ b/frontend/src/pages/sql/navbar/DbProfiles.tsx
+@@ -90,6 +90,11 @@ function DbProfiles() {
+     async (key: string) => {
+       const profile = getDbProfileById(key);
+       if (!profile || profile.isConnected || useDbProfileStore.getState().busy[key]) return;
++      // Profile mạng chưa lưu mật khẩu: mở modal Connect điền sẵn (modal tự toast khi xong).
++      if (profile.provider !== 'sqlite' && !profile.hasSecret) {
++        void DbProfileModal.show({ profile, mode: 'connect' });
++        return;
++      }
+       if (await connectDbProfile(key)) toast.success(t('toast.connected', { name: profile.name }));
+     },
+     [getDbProfileById, connectDbProfile, t]
+diff --git a/frontend/src/pages/sql/navbar/SqlHeaderButtonGroup.tsx b/frontend/src/pages/sql/navbar/SqlHeaderButtonGroup.tsx
+index 96b5140..6d49a54 100644
+--- a/frontend/src/pages/sql/navbar/SqlHeaderButtonGroup.tsx
++++ b/frontend/src/pages/sql/navbar/SqlHeaderButtonGroup.tsx
+@@ -7,11 +7,15 @@ import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
+ import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+ import { notifyNoBackend } from '@/pages/sql/utils/sqlToast';
+ 
+-/** Nhóm nút phía trên thanh điều hướng SQL; tạo mới và làm mới đã hoạt động, còn kết nối và nhập dữ liệu vẫn cần backend DB. */
++/** Nhóm nút phía trên thanh điều hướng SQL; kết nối, tạo mới và làm mới đã hoạt động, chỉ còn nhập profile chờ backend. */
+ function SqlHeaderButtonGroup() {
+   const { t } = useTranslation('sqlNavbar');
+   const loadDbProfiles = useDbProfileStore(s => s.loadDbProfiles);
+ 
++  const onClickConnect = useCallback(() => {
++    void DbProfileModal.show({ mode: 'connect' });
++  }, []);
++
+   const onClickCreateProfile = useCallback(() => {
+     void DbProfileModal.show();
+   }, []);
+@@ -23,7 +27,7 @@ function SqlHeaderButtonGroup() {
+   return (
+     <Stack p="0.25rem">
+       <Group gap="xs">
+-        <ActionIcon onClick={notifyNoBackend} tooltip={t('tooltip.connect')}>
++        <ActionIcon onClick={onClickConnect} tooltip={t('tooltip.connect')}>
+           <PlugZap />
+         </ActionIcon>
+ 
+diff --git a/frontend/src/pages/sql/stores/dbProfileStore.ts b/frontend/src/pages/sql/stores/dbProfileStore.ts
+index 9e67617..f83681f 100644
+--- a/frontend/src/pages/sql/stores/dbProfileStore.ts
++++ b/frontend/src/pages/sql/stores/dbProfileStore.ts
+@@ -1,12 +1,13 @@
+ import {
+   ConnectDb,
++  ConnectDbWithInput,
+   CreateDbProfile,
+   DeleteDbProfileById,
+   DisconnectDb,
+   GetAllDbProfile,
+   UpdateDbProfileById,
+ } from '@wails/S3Browser/internal/handlers/dbhandler';
+-import type { DbProfileInput, DbProfileOutput } from '@wails/S3Browser/models';
++import type { ConnectDbInput, DbProfileInput, DbProfileOutput } from '@wails/S3Browser/models';
+ import { createAppStore } from '@/common/stores/createStore';
+ import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
+ 
+@@ -71,6 +72,11 @@ interface DbProfileAction {
+   setConnected: (key: string, connected: boolean) => void;
+   /** Kết nối profile ở backend. Trả về false nếu thất bại hoặc đang bận. */
+   connectDbProfile: (key: string) => Promise<boolean>;
++  /**
++   * Kết nối bằng thông tin nhập trong modal Connect; Go tạo profile mới hoặc dùng profile `input.profile.id`.
++   * Trả về false nếu thất bại, bị huỷ hoặc profile đang bận.
++   */
++  connectWithInput: (input: ConnectDbInput, signal?: AbortSignal) => Promise<boolean>;
+   /** Ngắt kết nối profile ở backend. Trả về false nếu thất bại hoặc đang bận. */
+   disconnectDbProfile: (key: string) => Promise<boolean>;
+   reset: () => void;
+@@ -200,6 +206,27 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
+         return true;
+       }),
+ 
++    connectWithInput: (input, signal) => {
++      const task = async () => {
++        const output = await callIPC(ConnectDbWithInput, [input], { signal });
++        if (signal?.aborted) {
++          // Huỷ tới sau bước tạo profile của Go thì profile đã nằm trong DB app.
++          void get().loadDbProfiles();
++          return false;
++        }
++        if (!output) return false;
++        set(
++          state => {
++            state.dbProfiles[output.id] = fromOutput(output, true);
++          },
++          undefined,
++          `${SCOPE}/connectWithInput`
++        );
++        return true;
++      };
++      return input.profile.id ? runExclusive(input.profile.id, task) : task();
++    },
++
+     disconnectDbProfile: key =>
+       runExclusive(key, async () => {
+         const profile = get().dbProfiles[key];
+diff --git a/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx b/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx
+index bb7dc4c..9f93249 100644
+--- a/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx
++++ b/frontend/src/test/pages/sql/modals/dbProfile/DbProfileModal.test.tsx
+@@ -1,7 +1,13 @@
+ import { act, screen, waitFor } from '@testing-library/react';
+ import userEvent from '@testing-library/user-event';
+ import { ChooseAuthFile } from '@wails/S3Browser/internal/handlers/buckethandler';
+-import { ChooseDbFile, CreateDbProfile, UpdateDbProfileById } from '@wails/S3Browser/internal/handlers/dbhandler';
++import {
++  ChooseDbFile,
++  ConnectDbWithInput,
++  CreateDbProfile,
++  TestDbConnection,
++  UpdateDbProfileById,
++} from '@wails/S3Browser/internal/handlers/dbhandler';
+ import { toast } from 'sonner';
+ import { beforeEach, describe, expect, it, vi } from 'vitest';
+ import { useModalStackStore } from '@/common/stores/modalStackStore';
+@@ -19,10 +25,12 @@ vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ ChooseAuthF
+ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
+   ChooseDbFile: vi.fn(),
+   ConnectDb: vi.fn(),
++  ConnectDbWithInput: vi.fn(),
+   CreateDbProfile: vi.fn(),
+   DeleteDbProfileById: vi.fn(),
+   DisconnectDb: vi.fn(),
+   GetAllDbProfile: vi.fn(),
++  TestDbConnection: vi.fn(),
+   UpdateDbProfileById: vi.fn(),
+ }));
+ 
+@@ -130,6 +138,8 @@ describe('DbProfileModal', () => {
+         'Cancel',
+         'Create profile',
+       ]);
++      expect(screen.queryByRole('checkbox', { name: 'Save password' })).not.toBeInTheDocument();
++      expect(screen.queryByRole('button', { name: 'Test connection' })).not.toBeInTheDocument();
+     });
+ 
+     it('saves a PostgreSQL profile through CreateDbProfile (password as secret), toasts, stores it and closes', async () => {
+@@ -919,6 +929,364 @@ describe('DbProfileModal', () => {
+     });
+   });
+ 
++  describe('connect (new connection)', () => {
++    const connectButton = () => screen.getByRole('button', { name: 'Connect' });
++    const testButton = () => screen.getByRole('button', { name: 'Test connection' });
++    const savePassword = () => screen.getByRole('checkbox', { name: 'Save password' });
++    const connectTitle = () => title('Connect to database');
++    const connected = (extra: Record<string, unknown> = {}) => pgOutput({ name: 'Prod DB', ...extra });
++
++    async function openAndFill() {
++      const handle = await open({ mode: 'connect' });
++      await handle.user.clear(nameInput());
++      await handle.user.click(nameInput());
++      await handle.user.paste('  Prod DB ');
++      await fillPostgres(handle.user);
++      await handle.user.click(field(/^Password/));
++      await handle.user.paste('pw');
++      return handle;
++    }
++
++    it('shows the connect title, an unticked Save password, Cancel left and Test connection + Connect right', async () => {
++      await open({ mode: 'connect' });
++
++      expect(connectTitle()).toBeInTheDocument();
++      expect(savePassword()).not.toBeChecked();
++      expect(screen.queryByRole('button', { name: 'Create profile' })).not.toBeInTheDocument();
++      expect(screen.queryByRole('button', { name: 'Update profile' })).not.toBeInTheDocument();
++      const footer = screen.getByRole('button', { name: 'Cancel' }).parentElement as HTMLElement;
++      expect(Array.from(footer.querySelectorAll('button')).map(b => b.textContent)).toEqual([
++        'Cancel',
++        'Test connection',
++        'Connect',
++      ]);
++      expect(connectButton()).toHaveAttribute('type', 'submit');
++      expect(testButton()).toHaveAttribute('type', 'button');
++      // 3 cỡ giao diện: nhóm nút bên phải không xuống dòng để khỏi tràn ngang modal.
++      const rightGroup = testButton().parentElement as HTMLElement;
++      expect(rightGroup.style.getPropertyValue('--group-wrap')).toBe('nowrap');
++      expect(footer.style.getPropertyValue('--group-wrap')).toBe('nowrap');
++    });
++
++    it('has no Save password box for SQLite and ignores it when switching back and forth', async () => {
++      const { user } = await open({ mode: 'connect' });
++      await pickType(user, 'SQLite');
++
++      await screen.findByLabelText(/^Database file path/);
++      expect(screen.queryByRole('checkbox', { name: 'Save password' })).not.toBeInTheDocument();
++      expect(testButton()).toBeInTheDocument();
++
++      await pickType(user, 'MySQL');
++
++      expect(await screen.findByRole('checkbox', { name: 'Save password' })).not.toBeChecked();
++    });
++
++    it('does not show the keep-password hint', async () => {
++      await open({ mode: 'connect' });
++      expect(screen.queryByText('Leave empty to keep the saved password.')).not.toBeInTheDocument();
++    });
++
++    it.each([
++      ['unticked', false],
++      ['ticked', true],
++    ])(
++      'Connect sends the form and Save password %s to ConnectDbWithInput, toasts, stores it and closes',
++      async (_n, tick) => {
++        callIPCMock.mockResolvedValue(connected({ hasSecret: tick }) as never);
++        const { user } = await openAndFill();
++        if (tick) await user.click(savePassword());
++
++        await user.click(connectButton());
++
++        await waitFor(() => expect(connectTitle()).not.toBeInTheDocument());
++        expect(callIPCMock).toHaveBeenCalledTimes(1);
++        expect(callIPCMock).toHaveBeenCalledWith(
++          ConnectDbWithInput,
++          [
++            {
++              profile: {
++                id: undefined,
++                name: 'Prod DB',
++                color: expect.any(String),
++                provider: 'postgres',
++                config: {
++                  host: 'db.local',
++                  port: 5432,
++                  database: 'app',
++                  username: 'me',
++                  sslMode: 'prefer',
++                  caFile: '',
++                },
++                secret: 'pw',
++              },
++              savePassword: tick,
++            },
++          ],
++          { signal: expect.any(AbortSignal) }
++        );
++        expect(toast.success).toHaveBeenCalledWith('Connected to Prod DB');
++        expect(useDbProfileStore.getState().dbProfiles['pg-new']).toMatchObject({
++          isConnected: true,
++          hasSecret: tick,
++        });
++        expect(confirmShowMock).not.toHaveBeenCalled();
++      }
++    );
++
++    it('Connect with SQLite sends savePassword=false and only the file path', async () => {
++      callIPCMock.mockResolvedValue(sqliteOutput({ name: 'File' }) as never);
++      const { user } = await open({ mode: 'connect' });
++      await pickType(user, 'SQLite');
++      await user.clear(nameInput());
++      await user.type(nameInput(), 'File');
++      await user.type(await screen.findByLabelText(/^Database file path/), 'C:/data/sample.db');
++
++      await user.click(connectButton());
++
++      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Connected to File'));
++      expect(callIPCMock).toHaveBeenCalledWith(
++        ConnectDbWithInput,
++        [
++          {
++            profile: {
++              id: undefined,
++              name: 'File',
++              color: expect.any(String),
++              provider: 'sqlite',
++              config: { filePath: 'C:/data/sample.db', readOnly: false },
++            },
++            savePassword: false,
++          },
++        ],
++        expect.anything()
++      );
++    });
++
++    it('keeps the modal open, with no toast, when the connection fails', async () => {
++      callIPCMock.mockResolvedValue(null);
++      const { user } = await openAndFill();
++
++      await user.click(connectButton());
++
++      await waitFor(() =>
++        expect(callIPCMock).toHaveBeenCalledWith(ConnectDbWithInput, expect.anything(), expect.anything())
++      );
++      await waitFor(() => expect(connectButton()).toBeEnabled());
++      expect(toast.success).not.toHaveBeenCalled();
++      expect(connectTitle()).toBeInTheDocument();
++      expect(saved()).toHaveLength(SEEDED);
++    });
++
++    it.each([
++      ['Connect', () => connectButton()],
++      ['Test connection', () => testButton()],
++    ])('%s rejects the name of another profile (V000013) without calling the backend', async (_n, button) => {
++      const { user } = await openAndFill();
++      await user.clear(nameInput());
++      await user.click(nameInput());
++      await user.paste(' local postgresql ');
++
++      await user.click(button());
++
++      expect(await screen.findByText(/already exists/)).toBeInTheDocument();
++      expect(callIPCMock).not.toHaveBeenCalled();
++      expect(toast.success).not.toHaveBeenCalled();
++    });
++
++    it.each([
++      ['Connect', () => connectButton()],
++      ['Test connection', () => testButton()],
++    ])('%s shows the required errors and does not call the backend when the form is empty', async (_n, button) => {
++      const { user } = await open({ mode: 'connect' });
++      await user.clear(nameInput());
++
++      await user.click(button());
++
++      expect(await screen.findAllByText(/is required/)).toHaveLength(3);
++      expect(callIPCMock).not.toHaveBeenCalled();
++    });
++
++    it('Test connection sends the same input to TestDbConnection, toasts and keeps the modal open', async () => {
++      callIPCMock.mockResolvedValue(true as never);
++      const { user } = await openAndFill();
++      await user.click(savePassword());
++
++      await user.click(testButton());
++
++      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Connection test succeeded.'));
++      expect(callIPCMock).toHaveBeenCalledTimes(1);
++      expect(callIPCMock).toHaveBeenCalledWith(
++        TestDbConnection,
++        [
++          expect.objectContaining({
++            profile: expect.objectContaining({ id: undefined, name: 'Prod DB', secret: 'pw', provider: 'postgres' }),
++            savePassword: true,
++          }),
++        ],
++        { signal: expect.any(AbortSignal) }
++      );
++      expect(connectTitle()).toBeInTheDocument();
++      expect(saved()).toHaveLength(SEEDED);
++      await waitFor(() => expect(testButton()).toBeEnabled());
++    });
++
++    it('Test connection failure shows no toast and keeps the modal open', async () => {
++      callIPCMock.mockResolvedValue(null);
++      const { user } = await openAndFill();
++
++      await user.click(testButton());
++
++      await waitFor(() =>
++        expect(callIPCMock).toHaveBeenCalledWith(TestDbConnection, expect.anything(), expect.anything())
++      );
++      await waitFor(() => expect(testButton()).toBeEnabled());
++      expect(toast.success).not.toHaveBeenCalled();
++      expect(connectTitle()).toBeInTheDocument();
++    });
++
++    it('Test connection finishing after the modal was closed aborts the call and shows no toast', async () => {
++      let release!: (value: unknown) => void;
++      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
++      const { user } = await openAndFill();
++
++      await user.click(testButton());
++      await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
++      const signal = (callIPCMock.mock.calls[0][2] as { signal: AbortSignal }).signal;
++      expect(signal.aborted).toBe(false);
++      await user.click(screen.getByRole('button', { name: 'Close' }));
++      await waitFor(() => expect(connectTitle()).not.toBeInTheDocument());
++      expect(signal.aborted).toBe(true);
++      await act(async () => release(true));
++
++      expect(toast.success).not.toHaveBeenCalled();
++    });
++
++    it('Connect finishing after the modal was closed does not toast', async () => {
++      let release!: (value: unknown) => void;
++      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
++      const { user } = await openAndFill();
++
++      await user.click(connectButton());
++      await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
++      await user.click(screen.getByRole('button', { name: 'Close' }));
++      await waitFor(() => expect(connectTitle()).not.toBeInTheDocument());
++      callIPCMock.mockResolvedValue(null);
++      await act(async () => release(connected()));
++
++      expect(toast.success).not.toHaveBeenCalled();
++      expect(useDbProfileStore.getState().dbProfiles['pg-new']?.isConnected).not.toBe(true);
++    });
++  });
++
++  describe('connect (saved profile without a password)', () => {
++    const profile = pgProfile('mock-pg-local', {
++      name: 'Local PostgreSQL',
++      config: {
++        host: 'localhost',
++        port: 5432,
++        database: 'postgres',
++        username: 'postgres',
++        sslMode: 'verify-ca',
++        caFile: 'C:/ca.pem',
++      },
++    });
++
++    it('locks every field except Password and Save password', async () => {
++      await open({ profile, mode: 'connect' });
++
++      expect(title('Connect to database')).toBeInTheDocument();
++      for (const input of [typeField(), nameInput(), field(/^Profile color/), field(/^Host/), field(/^Port/)]) {
++        expect(input).toBeDisabled();
++      }
++      for (const label of [/^Database(?! type)/, /^Username/, /^SSL mode/, /^CA certificate file/]) {
++        expect(field(label)).toBeDisabled();
++      }
++      expect(screen.getByRole('button', { name: 'Choose file' })).toBeDisabled();
++      expect(field(/^Password/)).toBeEnabled();
++      expect(screen.getByRole('checkbox', { name: 'Save password' })).toBeEnabled();
++      expect(screen.getByRole('checkbox', { name: 'Save password' })).not.toBeChecked();
++      expect(nameInput()).toHaveValue('Local PostgreSQL');
++      expect(field(/^Host/)).toHaveValue('localhost');
++    });
++
++    it('shows no keep-password hint even when the profile has a saved password', async () => {
++      await open({ profile: { ...profile, hasSecret: true }, mode: 'connect' });
++      expect(screen.queryByText('Leave empty to keep the saved password.')).not.toBeInTheDocument();
++    });
++
++    it('connects with the profile id, the typed password and Save password, then toasts and closes', async () => {
++      callIPCMock.mockResolvedValue(
++        pgOutput({ id: 'mock-pg-local', name: 'Local PostgreSQL', config: profile.config }) as never
++      );
++      const { user } = await open({ profile, mode: 'connect' });
++      await user.click(field(/^Password/));
++      await user.paste('pw');
++      await user.click(screen.getByRole('checkbox', { name: 'Save password' }));
++
++      await user.click(screen.getByRole('button', { name: 'Connect' }));
++
++      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Connected to Local PostgreSQL'));
++      expect(callIPCMock).toHaveBeenCalledWith(
++        ConnectDbWithInput,
++        [
++          {
++            profile: expect.objectContaining({
++              id: 'mock-pg-local',
++              name: 'Local PostgreSQL',
++              provider: 'postgres',
++              secret: 'pw',
++            }),
++            savePassword: true,
++          },
++        ],
++        expect.anything()
++      );
++      expect(useDbProfileStore.getState().dbProfiles['mock-pg-local']).toMatchObject({
++        isConnected: true,
++        hasSecret: true,
++      });
++      expect(saved()).toHaveLength(SEEDED);
++      await waitFor(() => expect(title('Connect to database')).not.toBeInTheDocument());
++    });
++
++    it('Test connection sends the profile id and typed password', async () => {
++      callIPCMock.mockResolvedValue(true as never);
++      const { user } = await open({ profile, mode: 'connect' });
++      await user.click(field(/^Password/));
++      await user.paste('pw');
++
++      await user.click(screen.getByRole('button', { name: 'Test connection' }));
++
++      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Connection test succeeded.'));
++      expect(callIPCMock).toHaveBeenCalledWith(
++        TestDbConnection,
++        [
++          {
++            profile: expect.objectContaining({ id: 'mock-pg-local', secret: 'pw' }),
++            savePassword: false,
++          },
++        ],
++        expect.anything()
++      );
++      expect(title('Connect to database')).toBeInTheDocument();
++    });
++
++    it('does not run a second connect for the same profile while one is in flight', async () => {
++      let release!: (value: unknown) => void;
++      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
++      useDbProfileStore.setState({ busy: { 'mock-pg-local': true } });
++      const { user } = await open({ profile, mode: 'connect' });
++
++      await user.click(screen.getByRole('button', { name: 'Connect' }));
++
++      await waitFor(() => expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled());
++      expect(callIPCMock).not.toHaveBeenCalled();
++      expect(toast.success).not.toHaveBeenCalled();
++      expect(title('Connect to database')).toBeInTheDocument();
++      release(null);
++    });
++  });
++
+   describe('dismiss', () => {
+     it('Cancel closes without saving and resolves false', async () => {
+       const { user, result } = await open();
+diff --git a/frontend/src/test/pages/sql/modals/dbProfile/dbProfileSchema.test.ts b/frontend/src/test/pages/sql/modals/dbProfile/dbProfileSchema.test.ts
+index 4369b6e..953d78f 100644
+--- a/frontend/src/test/pages/sql/modals/dbProfile/dbProfileSchema.test.ts
++++ b/frontend/src/test/pages/sql/modals/dbProfile/dbProfileSchema.test.ts
+@@ -8,6 +8,7 @@ import {
+   getDefaultDbProfileForm,
+   PROVIDERS,
+   SSL_MODES,
++  toConnectDbInput,
+   toDbProfileInput,
+   toFormValues,
+ } from '@/pages/sql/modals/dbProfile/dbProfileSchema';
+@@ -43,6 +44,7 @@ describe('getDefaultDbProfileForm', () => {
+       caFile: '',
+       filePath: '',
+       readOnly: false,
++      savePassword: false,
+     });
+   });
+ });
+@@ -203,6 +205,7 @@ describe('toFormValues', () => {
+       caFile: '',
+       filePath: '',
+       readOnly: false,
++      savePassword: false,
+     });
+   });
+ 
+@@ -365,3 +368,27 @@ describe('read-only flag', () => {
+     expect(errors(pg({ provider: 'sqlite', filePath: 'C:/a.db', readOnly: true }))).toEqual({});
+   });
+ });
++
++describe('toConnectDbInput', () => {
++  it.each([true, false])(
++    'carries savePassword=%s for a network profile and the profile input with the id',
++    savePassword => {
++      const values = pg({ password: 'pw', savePassword });
++      expect(toConnectDbInput(values, 'id9')).toEqual({ profile: toDbProfileInput(values, 'id9'), savePassword });
++      expect(toConnectDbInput(values, 'id9').profile.id).toBe('id9');
++    }
++  );
++
++  it('leaves the profile id undefined when connecting with new data', () => {
++    expect(toConnectDbInput(pg()).profile.id).toBeUndefined();
++  });
++
++  it('forces savePassword=false for SQLite even when the form has it ticked', () => {
++    const values = pg({ provider: 'sqlite', filePath: 'C:/a.db', savePassword: true });
++    expect(toConnectDbInput(values).savePassword).toBe(false);
++  });
++
++  it('does not add a savePassword field to the profile input (RG-F16-02)', () => {
++    expect('savePassword' in toDbProfileInput(pg({ savePassword: true }))).toBe(false);
++  });
++});
+diff --git a/frontend/src/test/pages/sql/navbar/DbProfiles.test.tsx b/frontend/src/test/pages/sql/navbar/DbProfiles.test.tsx
+index 1072856..e3d9c2b 100644
+--- a/frontend/src/test/pages/sql/navbar/DbProfiles.test.tsx
++++ b/frontend/src/test/pages/sql/navbar/DbProfiles.test.tsx
+@@ -68,8 +68,8 @@ const modalMock = vi.mocked(DbProfileModal.show);
+ const callIPCMock = vi.mocked(callIPC);
+ 
+ const PG_PROFILES = [
+-  pgProfile('mock-pg-local', { name: 'Local PostgreSQL' }),
+-  pgProfile('mock-pg-staging', { name: 'Staging PostgreSQL', color: '#d3f9d8' }),
++  pgProfile('mock-pg-local', { name: 'Local PostgreSQL', hasSecret: true }),
++  pgProfile('mock-pg-staging', { name: 'Staging PostgreSQL', color: '#d3f9d8', hasSecret: true }),
+ ];
+ 
+ const addSqlite = (extra: Partial<DbProfile> = {}) =>
+@@ -163,6 +163,62 @@ describe('DbProfiles', () => {
+       expect(toast.success).toHaveBeenCalledWith('Connected to Local PostgreSQL');
+     });
+ 
++    it('connects a SQLite profile without a saved password directly', async () => {
++      callIPCMock.mockResolvedValue(true as never);
++      addSqlite();
++      renderWithProviders(<DbProfiles />);
++      fireEvent.doubleClick(card('Local SQLite'));
++      await flush();
++      expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'sqlite-1' }]);
++      expect(modalMock).not.toHaveBeenCalled();
++      expect(toast.success).toHaveBeenCalledWith('Connected to Local SQLite');
++    });
++
++    it.each([
++      ['postgres', pgProfile('pg-nosecret', { name: 'No Secret PG' })],
++      ['mysql', pgProfile('my-nosecret', { name: 'No Secret MySQL', provider: 'mysql' })],
++    ])('opens the connect modal for a %s profile without a saved password', async (_p, noSecret) => {
++      useDbProfileStore.setState({ dbProfiles: toProfileMap(noSecret) });
++      renderWithProviders(<DbProfiles />);
++      fireEvent.doubleClick(card(noSecret.name));
++      await flush();
++      expect(modalMock).toHaveBeenCalledWith({ profile: noSecret, mode: 'connect' });
++      expect(callIPCMock).not.toHaveBeenCalled();
++      expect(toast.success).not.toHaveBeenCalled();
++    });
++
++    it('opens the connect modal from the Connect menu item for a profile without a saved password', async () => {
++      const noSecret = pgProfile('pg-nosecret', { name: 'No Secret PG' });
++      useDbProfileStore.setState({ dbProfiles: toProfileMap(noSecret) });
++      renderWithProviders(<DbProfiles />);
++      await clickMenuItem(userEvent.setup(), 'No Secret PG', 'Connect');
++      expect(modalMock).toHaveBeenCalledWith({ profile: noSecret, mode: 'connect' });
++      expect(callIPCMock).not.toHaveBeenCalled();
++      expect(toast.success).not.toHaveBeenCalled();
++    });
++
++    it('does not open the modal for a connected profile without a saved password', async () => {
++      useDbProfileStore.setState({
++        dbProfiles: toProfileMap(pgProfile('pg-c', { name: 'Conn PG', isConnected: true })),
++      });
++      renderWithProviders(<DbProfiles />);
++      fireEvent.doubleClick(card('Conn PG'));
++      await flush();
++      expect(modalMock).not.toHaveBeenCalled();
++    });
++
++    it('does not open the modal for a busy profile without a saved password', async () => {
++      useDbProfileStore.setState({
++        dbProfiles: toProfileMap(pgProfile('pg-b', { name: 'Busy PG' })),
++        busy: { 'pg-b': true },
++      });
++      renderWithProviders(<DbProfiles />);
++      fireEvent.doubleClick(card('Busy PG'));
++      await flush();
++      expect(modalMock).not.toHaveBeenCalled();
++      expect(callIPCMock).not.toHaveBeenCalled();
++    });
++
+     it('does nothing for an already connected profile', async () => {
+       useDbProfileStore.getState().setConnected('mock-pg-local', true);
+       renderWithProviders(<DbProfiles />);
+diff --git a/frontend/src/test/pages/sql/navbar/SqlHeaderButtonGroup.test.tsx b/frontend/src/test/pages/sql/navbar/SqlHeaderButtonGroup.test.tsx
+index aba3395..138c14a 100644
+--- a/frontend/src/test/pages/sql/navbar/SqlHeaderButtonGroup.test.tsx
++++ b/frontend/src/test/pages/sql/navbar/SqlHeaderButtonGroup.test.tsx
+@@ -37,10 +37,21 @@ describe('SqlHeaderButtonGroup', () => {
+     expect(toast.info).not.toHaveBeenCalled();
+   });
+ 
+-  it.each(['Connect', 'Import database profile'])('%s only tells that the backend is missing', async name => {
++  it('Connect opens the connect-mode modal without a toast', async () => {
+     renderWithProviders(<SqlHeaderButtonGroup />);
+ 
+-    await userEvent.click(screen.getByRole('button', { name }));
++    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
++
++    expect(DbProfileModal.show).toHaveBeenCalledTimes(1);
++    expect(DbProfileModal.show).toHaveBeenCalledWith({ mode: 'connect' });
++    expect(toast.info).not.toHaveBeenCalled();
++    expect(callIPC).not.toHaveBeenCalled();
++  });
++
++  it('Import database profile only tells that the backend is missing', async () => {
++    renderWithProviders(<SqlHeaderButtonGroup />);
++
++    await userEvent.click(screen.getByRole('button', { name: 'Import database profile' }));
+ 
+     expect(toast.info).toHaveBeenCalledWith(NO_BACKEND);
+     expect(DbProfileModal.show).not.toHaveBeenCalled();
+diff --git a/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts b/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts
+index d52a635..66a2fa4 100644
+--- a/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts
++++ b/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts
+@@ -1,5 +1,6 @@
+ import {
+   ConnectDb,
++  ConnectDbWithInput,
+   CreateDbProfile,
+   DeleteDbProfileById,
+   DisconnectDb,
+@@ -23,6 +24,7 @@ import { pgProfile, sqliteProfile } from '@/test/_helpers/dbProfiles';
+ vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
+ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
+   ConnectDb: vi.fn(),
++  ConnectDbWithInput: vi.fn(),
+   CreateDbProfile: vi.fn(),
+   DeleteDbProfileById: vi.fn(),
+   DisconnectDb: vi.fn(),
+@@ -406,6 +408,111 @@ describe('dbProfileStore', () => {
+     });
+   });
+ 
++  describe('connectWithInput', () => {
++    const input = (id = '', extra: Record<string, unknown> = {}) =>
++      ({
++        profile: { id, name: 'N', color: '#fff', provider: 'postgres', config: {}, ...extra },
++        savePassword: false,
++      }) as never;
++    const pgOutput = (id: string, hasSecret: boolean) => output(id, { provider: 'postgres', config: {}, hasSecret });
++
++    it('adds the new profile returned by Go as connected when the id is empty', async () => {
++      callIPCMock.mockResolvedValue(pgOutput('new-1', true) as never);
++      const arg = input();
++
++      expect(await store().connectWithInput(arg)).toBe(true);
++
++      expect(callIPCMock).toHaveBeenCalledWith(ConnectDbWithInput, [arg], { signal: undefined });
++      expect(store().dbProfiles['new-1']).toMatchObject({ id: 'new-1', isConnected: true, hasSecret: true });
++      expect(store().busy).toEqual({});
++    });
++
++    it('does not change the store when the backend returns null', async () => {
++      seed(profile('a'));
++      callIPCMock.mockResolvedValue(null);
++
++      expect(await store().connectWithInput(input())).toBe(false);
++
++      expect(Object.keys(store().dbProfiles)).toEqual(['a']);
++    });
++
++    it('updates an existing profile and sets hasSecret from the body', async () => {
++      seed(profile('a', { hasSecret: false }));
++      callIPCMock.mockResolvedValue(pgOutput('a', true) as never);
++
++      expect(await store().connectWithInput(input('a'))).toBe(true);
++
++      expect(store().dbProfiles.a).toMatchObject({ isConnected: true, hasSecret: true });
++    });
++
++    it('marks the profile busy while running and clears it afterwards', async () => {
++      seed(profile('a'));
++      let release!: (value: unknown) => void;
++      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
++
++      const pending = store().connectWithInput(input('a'));
++      expect(store().busy).toEqual({ a: true });
++      release(pgOutput('a', false));
++      await pending;
++
++      expect(store().busy).toEqual({});
++    });
++
++    it('returns false without calling the backend when the profile id is busy', async () => {
++      seed(profile('a'));
++      useDbProfileStore.setState({ busy: { a: true } });
++
++      expect(await store().connectWithInput(input('a'))).toBe(false);
++
++      expect(callIPCMock).not.toHaveBeenCalled();
++    });
++
++    it('does not take the busy lock when the id is empty', async () => {
++      useDbProfileStore.setState({ busy: { a: true } });
++      callIPCMock.mockResolvedValue(pgOutput('n', false) as never);
++
++      expect(await store().connectWithInput(input(''))).toBe(true);
++      expect(store().busy).toEqual({ a: true });
++    });
++
++    it('reloads the profiles and returns false when the signal is aborted, without touching the profile', async () => {
++      const controller = new AbortController();
++      callIPCMock.mockImplementation((async (fn: unknown) => {
++        if (fn === ConnectDbWithInput) {
++          controller.abort();
++          return pgOutput('late', false);
++        }
++        return { dbProfiles: [pgOutput('late', false)] };
++      }) as never);
++
++      expect(await store().connectWithInput(input(), controller.signal)).toBe(false);
++
++      expect(callIPCMock).toHaveBeenCalledWith(ConnectDbWithInput, expect.anything(), { signal: controller.signal });
++      await vi.waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(GetAllDbProfile, [], expect.anything()));
++      expect(store().dbProfiles.late?.isConnected).not.toBe(true);
++    });
++
++    it('clears the busy mark and rethrows when the IPC call throws', async () => {
++      seed(profile('a'));
++      callIPCMock.mockRejectedValue(new Error('boom'));
++      await expect(store().connectWithInput(input('a'))).rejects.toThrow('boom');
++      expect(store().busy).toEqual({});
++    });
++
++    it('blocks connectDbProfile of the same id while running', async () => {
++      seed(profile('a'));
++      let release!: (value: unknown) => void;
++      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
++      const pending = store().connectWithInput(input('a'));
++
++      expect(await store().connectDbProfile('a')).toBe(false);
++
++      release(pgOutput('a', false));
++      await pending;
++      expect(callIPCMock).toHaveBeenCalledTimes(1);
++    });
++  });
++
+   describe('disconnectDbProfile', () => {
+     it('marks the profile busy while disconnecting and clears it afterwards', async () => {
+       seed(sqlite('s1', { isConnected: true }));
+diff --git a/internal/handlers/db_handler.go b/internal/handlers/db_handler.go
+index cfa37fe..28405b1 100644
+--- a/internal/handlers/db_handler.go
++++ b/internal/handlers/db_handler.go
+@@ -50,6 +50,19 @@ func (h *DbHandler) ConnectDb(ctx context.Context, input models.DbProfileRefInpu
+ 	return h.db.ConnectDb(ctx, input)
+ }
+ 
++// ConnectDbWithInput kết nối bằng dữ liệu nhập trong modal Connect.
++func (h *DbHandler) ConnectDbWithInput(
++	ctx context.Context,
++	input models.ConnectDbInput,
++) models.Output[models.DbProfileOutput] {
++	return h.db.ConnectDbWithInput(ctx, input)
++}
++
++// TestDbConnection thử kết nối bằng dữ liệu nhập trong modal Connect.
++func (h *DbHandler) TestDbConnection(ctx context.Context, input models.ConnectDbInput) models.Output[bool] {
++	return h.db.TestDbConnection(ctx, input)
++}
++
+ // DisconnectDb đóng mọi kết nối của một hồ sơ.
+ func (h *DbHandler) DisconnectDb(input models.DbProfileRefInput) models.Output[bool] {
+ 	return h.db.DisconnectDb(input)
+diff --git a/internal/modules/db/module.go b/internal/modules/db/module.go
+index 7beab0d..a46a198 100644
+--- a/internal/modules/db/module.go
++++ b/internal/modules/db/module.go
+@@ -197,6 +197,21 @@ func (m *Module) ConnectDb(ctx context.Context, input models.DbProfileRefInput)
+ 	return m.connMng.connect(ctx, input.ProfileId)
+ }
+ 
++// ConnectDbWithInput kết nối bằng dữ liệu nhập trong modal Connect (kể cả mật khẩu không lưu). Id rỗng: kết nối được
++// thì tạo hồ sơ mới; Id có: kết nối hồ sơ đã lưu, mật khẩu nhập thay mật khẩu đã lưu. Mật khẩu chỉ được lưu khi
++// SavePassword. Hồ sơ đã kết nối thì không mở thêm.
++func (m *Module) ConnectDbWithInput(
++	ctx context.Context,
++	input models.ConnectDbInput,
++) models.Output[models.DbProfileOutput] {
++	return m.profileMng.connectInput(ctx, input)
++}
++
++// TestDbConnection thử kết nối bằng dữ liệu nhập trong modal Connect rồi đóng ngay; không lưu gì.
++func (m *Module) TestDbConnection(ctx context.Context, input models.ConnectDbInput) models.Output[bool] {
++	return m.profileMng.testInput(ctx, input)
++}
++
+ // DisconnectDb đóng kết nối chính, các database đang mở và mọi kết nối tab của hồ sơ.
+ func (m *Module) DisconnectDb(input models.DbProfileRefInput) models.Output[bool] {
+ 	return m.connMng.disconnect(input.ProfileId)
+diff --git a/internal/modules/db/submodule_conn_mng.go b/internal/modules/db/submodule_conn_mng.go
+index 0b6191e..7249f54 100644
+--- a/internal/modules/db/submodule_conn_mng.go
++++ b/internal/modules/db/submodule_conn_mng.go
+@@ -123,25 +123,34 @@ func (m *submoduleConnMng) profileParams(profile sqlc.DbProfile) (openParams, er
+ 	if err != nil {
+ 		return openParams{}, err
+ 	}
+-	switch profile.Provider {
++	p, err := m.configParams(profile.Provider, cfg)
++	if err != nil {
++		return openParams{}, err
++	}
++	if profile.Provider != providerSqlite && profile.Secret.Valid && profile.Secret.String != "" {
++		if p.Password, err = m.km.Decrypt(profile.Secret.String); err != nil {
++			return openParams{}, err
++		}
++	}
++	return p, nil
++}
++
++// configParams dựng tham số mở kết nối từ cấu hình, chưa có mật khẩu.
++func (m *submoduleConnMng) configParams(provider string, cfg models.DbProfileConfig) (openParams, error) {
++	switch provider {
+ 	case providerSqlite:
+ 		return openParams{Driver: providerSqlite, Path: cfg.FilePath, ReadOnly: cfg.ReadOnly}, nil
+ 	case providerPostgres, providerMysql, providerMariadb, providerSqlserver, providerMongodb, providerRedis:
+ 		p := openParams{
+-			Driver: profile.Provider, Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
++			Driver: provider, Host: cfg.Host, Port: cfg.Port, Database: cfg.Database, Username: cfg.Username,
+ 			Tls: &tlsParams{Mode: cfg.SslMode, CaFile: cfg.CaFile},
+ 		}
+ 		if p.Database == "" {
+-			p.Database = defaultDatabases[profile.Provider]
++			p.Database = defaultDatabases[provider]
+ 		}
+ 		if p.Tls.Mode == "" {
+ 			p.Tls.Mode = defaultSslMode
+ 		}
+-		if profile.Secret.Valid && profile.Secret.String != "" {
+-			if p.Password, err = m.km.Decrypt(profile.Secret.String); err != nil {
+-				return openParams{}, err
+-			}
+-		}
+ 		return p, nil
+ 	}
+ 	return openParams{}, errUnsupported
+@@ -221,6 +230,14 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
+ 		return failCall(ctx, output, err, metaTimeout, map[string]any{"path": p.Path})
+ 	}
+ 
++	m.attach(profileId, connId, p)
++
++	output.Body = true
++	return output
++}
++
++// attach giữ kết nối vừa mở làm kết nối chính của hồ sơ; hồ sơ đã có kết nối (raced) thì đóng kết nối vừa mở.
++func (m *submoduleConnMng) attach(profileId string, connId uint64, p openParams) {
+ 	m.mu.Lock()
+ 	_, raced := m.mains[profileId]
+ 	if !raced {
+@@ -234,9 +251,6 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
+ 	if raced {
+ 		m.closeConns(connId)
+ 	}
+-
+-	output.Body = true
+-	return output
+ }
+ 
+ // disconnect đóng kết nối chính và các kết nối tab của hồ sơ.
+diff --git a/internal/modules/db/submodule_profile_mng.go b/internal/modules/db/submodule_profile_mng.go
+index 9257e58..72e6977 100644
+--- a/internal/modules/db/submodule_profile_mng.go
++++ b/internal/modules/db/submodule_profile_mng.go
+@@ -5,6 +5,7 @@ import (
+ 	"S3Browser/internal/pkg/db/sqlc"
+ 	"S3Browser/internal/pkg/utils"
+ 	"S3Browser/models"
++	"context"
+ 	"database/sql"
+ 	"encoding/json"
+ 	"errors"
+@@ -55,6 +56,9 @@ var sslModes = map[string]struct{}{
+ // errInvalidConfig là nội dung chi tiết của DBE010 khi thiếu trường cấu hình hoặc trường không hợp lệ.
+ var errInvalidConfig = errors.New("invalid profile config")
+ 
++// errLoadProfile là lỗi không tải được hồ sơ đã lưu theo id.
++var errLoadProfile = errors.New("load db profile failed")
++
+ // submoduleProfileMng lưu hồ sơ cơ sở dữ liệu trong chế độ SQL; mật khẩu được mã hóa bằng key manager.
+ type submoduleProfileMng struct {
+ 	logger *slog.Logger
+@@ -288,6 +292,162 @@ func (m *submoduleProfileMng) delete(input models.DbProfileInput) models.Output[
+ 	return output
+ }
+ 
++// inputParams dựng tham số mở kết nối từ dữ liệu modal Connect. Id rỗng: dùng cấu hình và mật khẩu nhập; Id có: dùng
++// hồ sơ đã lưu, mật khẩu nhập (nếu có) thay mật khẩu đã lưu. Hồ sơ đã lưu được trả kèm.
++func (m *submoduleProfileMng) inputParams(
++	ctx context.Context,
++	in models.ConnectDbInput,
++) (openParams, *sqlc.DbProfile, error) {
++	if in.Profile.Id == "" {
++		cfg, err := validateConfig(in.Profile.Provider, in.Profile.Config)
++		if err != nil {
++			return openParams{}, nil, err
++		}
++		p, err := m.conns.configParams(in.Profile.Provider, cfg)
++		if err != nil {
++			return openParams{}, nil, err
++		}
++		if p.Driver != providerSqlite {
++			p.Password = in.Profile.Secret
++		}
++		return p, nil, nil
++	}
++
++	stored, err := m.q.SelectDbProfileById(ctx, in.Profile.Id)
++	if err != nil {
++		return openParams{}, nil, fmt.Errorf("%w: %w", errLoadProfile, err)
++	}
++	p, err := m.conns.profileParams(stored)
++	if err != nil {
++		return openParams{}, nil, err
++	}
++	if p.Driver != providerSqlite && in.Profile.Secret != "" {
++		p.Password = in.Profile.Secret
++	}
++	return p, &stored, nil
++}
++
++// paramsFail ghi log rồi ánh xạ lỗi dựng tham số mở kết nối thành thông báo. Không log tham số kết nối và mật khẩu.
++func paramsFail[T any](
++	ctx context.Context,
++	logger *slog.Logger,
++	output models.Output[T],
++	in models.ConnectDbInput,
++	err error,
++) models.Output[T] {
++	logCallFailure(ctx, logger, "prepare db connection failed", err,
++		"profileId", in.Profile.Id, "provider", in.Profile.Provider)
++	switch {
++	case isCallCanceled(ctx):
++		return output.ThrowError()
++	case errors.Is(err, errInvalidConfig):
++		return output.ThrowError(nameMessage(DBE010, in.Profile.Name, err.Error()))
++	case errors.Is(err, errUnsupported):
++		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE001, err.Error()))
++	}
++	return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE012, err.Error()))
++}
++
++// connectInput kết nối bằng dữ liệu modal Connect. Hồ sơ mới chỉ được tạo, hồ sơ cũ chỉ được cập nhật mật khẩu sau khi
++// mở kết nối thành công; hồ sơ đã kết nối thì trả về nguyên trạng.
++func (m *submoduleProfileMng) connectInput(
++	ctx context.Context,
++	in models.ConnectDbInput,
++) models.Output[models.DbProfileOutput] {
++	output := models.NewOutput[models.DbProfileOutput]()
++
++	ctx, cancel := withCallContext(ctx, m.app.Context(), metaTimeout)
++	defer cancel()
++
++	p, stored, err := m.inputParams(ctx, in)
++	if err != nil {
++		return paramsFail(ctx, m.logger, output, in, err)
++	}
++	if stored != nil {
++		if _, connected := m.conns.mainOf(stored.ID); connected {
++			return m.saved(output, *stored, stored.Name)
++		}
++	}
++
++	connId, err := m.conns.open(ctx, p)
++	if err != nil {
++		logCallFailure(ctx, m.logger, "open db failed", err, "profileId", in.Profile.Id)
++		return failCall(ctx, output, err, metaTimeout, map[string]any{"path": p.Path})
++	}
++	if isCallCanceled(ctx) { // modal đóng trong lúc mở
++		m.conns.closeConns(connId)
++		return output.ThrowError()
++	}
++
++	if stored == nil {
++		input := in.Profile
++		input.Secret = ""
++		if in.SavePassword {
++			input.Secret = in.Profile.Secret
++		}
++		created := m.create(input)
++		if !created.Result {
++			m.conns.closeConns(connId)
++			return created
++		}
++		m.conns.attach(created.Body.Id, connId, p)
++		return created
++	}
++
++	if in.SavePassword && in.Profile.Secret != "" && stored.Provider != providerSqlite {
++		row, err := m.savePassword(*stored, in.Profile.Secret)
++		if err != nil {
++			m.logger.Error("save db profile password failed", "profileId", stored.ID, "error", err)
++			m.conns.closeConns(connId)
++			return output.ThrowError(nameMessage(DBE010, stored.Name, err.Error()))
++		}
++		stored = &row
++	}
++	m.conns.attach(stored.ID, connId, p)
++	return m.saved(output, *stored, stored.Name)
++}
++
++// savePassword mã hóa rồi lưu mật khẩu mới của hồ sơ đã lưu, giữ nguyên các trường khác.
++func (m *submoduleProfileMng) savePassword(stored sqlc.DbProfile, password string) (sqlc.DbProfile, error) {
++	sealed, err := m.seal(password)
++	if err != nil {
++		return sqlc.DbProfile{}, err
++	}
++	return m.q.UpdateDbProfileById(m.app.Context(), sqlc.UpdateDbProfileByIdParams{
++		ID:       stored.ID,
++		Name:     stored.Name,
++		Color:    stored.Color,
++		Provider: stored.Provider,
++		Config:   stored.Config,
++		Secret:   sealed,
++	})
++}
++
++// testInput thử kết nối bằng dữ liệu modal Connect rồi đóng ngay; không ghi DB ứng dụng, không giữ kết nối.
++func (m *submoduleProfileMng) testInput(ctx context.Context, in models.ConnectDbInput) models.Output[bool] {
++	output := models.NewOutput[bool]()
++
++	ctx, cancel := withCallContext(ctx, m.app.Context(), metaTimeout)
++	defer cancel()
++
++	p, _, err := m.inputParams(ctx, in)
++	if err != nil {
++		return paramsFail(ctx, m.logger, output, in, err)
++	}
++	connId, err := m.conns.open(ctx, p)
++	if err != nil {
++		logCallFailure(ctx, m.logger, "test db connection failed", err, "profileId", in.Profile.Id)
++		return failCall(ctx, output, err, metaTimeout, map[string]any{"path": p.Path})
++	}
++	m.conns.closeConns(connId)
++	if isCallCanceled(ctx) {
++		return output.ThrowError()
++	}
++
++	output.Body = true
++	return output
++}
++
+ // chooseFile mở hộp thoại của hệ điều hành để chọn file SQLite rồi trả về đường dẫn. Hộp thoại chặn cho đến khi đóng,
+ // vì vậy không đặt timeout.
+ func (m *submoduleProfileMng) chooseFile() models.Output[string] {
+diff --git a/models/alias.go b/models/alias.go
+index 77982f7..72c4370 100644
+--- a/models/alias.go
++++ b/models/alias.go
+@@ -165,6 +165,8 @@ type (
+ 	DbProfileInput = db.DbProfileInput
+ 	// DbProfileRefInput tái xuất db.DbProfileRefInput.
+ 	DbProfileRefInput = db.DbProfileRefInput
++	// ConnectDbInput tái xuất db.ConnectDbInput.
++	ConnectDbInput = db.ConnectDbInput
+ 	// DbProfileOutput tái xuất db.DbProfileOutput.
+ 	DbProfileOutput = db.DbProfileOutput
+ 	// GetAllDbProfileOutput tái xuất db.GetAllDbProfileOutput.
+diff --git a/models/db/db_profile_input.go b/models/db/db_profile_input.go
+index 6c2916c..3aa1766 100644
+--- a/models/db/db_profile_input.go
++++ b/models/db/db_profile_input.go
+@@ -26,6 +26,15 @@ type DbProfileInput struct {
+ 	Secret   string          `json:"secret,omitempty"`
+ }
+ 
++// ConnectDbInput là dữ liệu của modal Connect trong chế độ SQL.
++type ConnectDbInput struct {
++	// Profile.Id rỗng: thông tin mới, tạo hồ sơ sau khi kết nối được.
++	// Profile.Id có: hồ sơ đã lưu, chỉ dùng Profile.Secret.
++	Profile DbProfileInput `json:"profile"`
++	// SavePassword lưu Profile.Secret (chỉ provider mạng, Secret khác rỗng). TestDbConnection bỏ qua.
++	SavePassword bool `json:"savePassword"`
++}
++
+ // DbProfileRefInput chỉ định một hồ sơ cơ sở dữ liệu đã lưu.
+ type DbProfileRefInput struct {
+ 	ProfileId string `json:"profileId"`

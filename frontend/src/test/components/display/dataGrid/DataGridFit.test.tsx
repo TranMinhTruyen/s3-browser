@@ -151,7 +151,7 @@ describe('DataGrid fit columns', () => {
     const { ref } = setup({ columns: ['v', 'w'], rows: [['a'.repeat(40), 'a'.repeat(70)]] });
     fit(ref);
     // 400 / 1.125 -> 356 + 17 = 373 ở cỡ trung bình, nhân 1.125 trên màn hình
-    expect(widthOf(0)).toBe('419.625px');
+    expect(widthOf(0)).toBe('420px');
     expect(widthOf(1)).toBe('675px'); // 700 >= (600 - 17) x 1.125: capped at 600
   });
 

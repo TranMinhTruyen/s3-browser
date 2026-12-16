@@ -7,7 +7,8 @@
     "export": "Export",
     "delete": "Delete",
     "openDatabase": "Open database",
-    "closeDatabase": "Close database"
+    "closeDatabase": "Close database",
+    "viewErd": "View ERD"
   },
   "tooltip": {
     "connect": "Connect",
@@ -20,6 +21,7 @@
   },
   "tree": {
     "tables": "Tables",
+    "collections": "Collections",
     "views": "Views",
     "indexes": "Indexes",
     "triggers": "Triggers",
@@ -31,7 +33,12 @@
   },
   "dbType": {
     "postgresql": "PostgreSQL",
-    "sqlite": "SQLite"
+    "mysql": "MySQL",
+    "mariadb": "MariaDB",
+    "sqlserver": "SQL Server",
+    "sqlite": "SQLite",
+    "mongodb": "MongoDB",
+    "redis": "Redis"
   },
   "toast": {
     "noBackend": "This feature needs the database backend, which is not available yet.",

@@ -14,13 +14,14 @@ S3 Browser là ứng dụng máy tính để duyệt và quản lý bucket, obje
 - tải file và thư mục lên (kéo thả hoặc qua hộp thoại), có cửa sổ tiến độ theo thời gian thực;
 - tải object xuống và xem lịch sử tải xuống;
 - xóa object và cả thư mục;
+- làm việc với cơ sở dữ liệu ở **chế độ SQL**: PostgreSQL, MySQL, MariaDB, SQL Server, SQLite, MongoDB và Redis (xem [Chế độ SQL](#11-chế-độ-sql));
 - cập nhật ứng dụng từ GitHub Releases.
 
 Giao diện có tiếng Anh, tiếng Việt, tiếng Nhật, tiếng Trung giản thể, tiếng Trung phồn thể, tiếng Nga và tiếng Đức.
 
 ![Cửa sổ chính](images/01-main-window.png)
 
-Cửa sổ gồm ba khu vực: **danh sách hồ sơ** bên trái, **các tab** bên phải (mỗi tab hiển thị bucket và object của một kết nối) và **thanh trên cùng** có nút **Cài đặt** và nút lịch sử tải xuống.
+Cửa sổ gồm ba khu vực: **danh sách hồ sơ** bên trái, **các tab** bên phải (mỗi tab hiển thị bucket và object của một kết nối) và **thanh trên cùng** có công tắc **Chế độ** (**S3** hoặc **SQL**, xem [Chế độ SQL](#11-chế-độ-sql)), nút **Cài đặt** và nút lịch sử tải xuống.
 
 > Đây là bản beta (0.0.1-beta.1). Hãy sao lưu dữ liệu quan trọng trước khi xóa object: thao tác xóa không thể hoàn tác.
 
@@ -57,7 +58,7 @@ Bấm nút **Tạo hồ sơ kết nối** (nút thứ hai phía trên danh sách
 
 Hai nút ở cuối cửa sổ:
 
-- **Kiểm tra kết nối** kiểm tra các giá trị mà không lưu gì. Bí mật đã lưu không bao giờ được hiển thị lại, nên hãy nhập lại khi kiểm tra. Thông báo màu xanh cho biết kết nối thành công; thông báo màu đỏ giải thích vấn đề (xem [Xử lý sự cố](#11-xử-lý-sự-cố)).
+- **Kiểm tra kết nối** kiểm tra các giá trị mà không lưu gì. Bí mật đã lưu không bao giờ được hiển thị lại, nên hãy nhập lại khi kiểm tra. Thông báo màu xanh cho biết kết nối thành công; thông báo màu đỏ giải thích vấn đề (xem [Xử lý sự cố](#12-xử-lý-sự-cố)).
 - **Tạo hồ sơ** lưu hồ sơ (khi mở cửa sổ từ một hồ sơ có sẵn, nút này là **Cập nhật hồ sơ**).
 
 > Không chia sẻ ảnh chụp có lộ secret key. Các trường khóa trong tài liệu này chỉ chứa giá trị mẫu.
@@ -343,7 +344,8 @@ Bấm nút **Cài đặt** (biểu tượng bánh răng) ở góc trên bên ph�
 ![Cài đặt](images/02-settings.png)
 
 - **Giao diện**: Sáng, Tối hoặc Theo hệ thống.
-- **Phông chữ**: Nunito, System UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace hoặc JetBrains Mono.
+- **Phông chữ**: SF Pro (Inter), Nunito, System UI, Segoe UI, Arial, Roboto, Be Vietnam Pro, Verdana, Meiryo UI, Monospace hoặc JetBrains Mono.
+- **Cỡ giao diện**: thanh trượt Nhỏ, Vừa hoặc Lớn (mặc định Vừa); đổi cỡ chữ và các thành phần của toàn bộ cửa sổ.
 - **Ngôn ngữ**: English, Tiếng Việt, 日本語, 简体中文, 繁體中文, Русский hoặc Deutsch. Toàn bộ giao diện, kể cả thông báo, đổi theo.
 - **Khởi động cùng Windows**: mở S3Browser khi đăng nhập Windows. Chỉ hiện ở bản cài đặt trên Windows (không có ở bản portable).
 - **Tự động kiểm tra và tải bản cập nhật** và **Nhận bản beta (thử nghiệm)**: xem [Cập nhật](#102-cập-nhật). Hai công tắc này có hiệu lực ngay khi bạn gạt, không cần **Áp dụng** hay **Lưu**; chỉ **Lưu** mới giữ chúng sau khi mở lại app.
@@ -353,7 +355,7 @@ Mọi thay đổi được xem trước ngay. Sau đó chọn:
 - **Lưu**: giữ cài đặt, kể cả sau khi mở lại app.
 - **Áp dụng**: giữ cài đặt đến khi đóng app, gồm cả hai công tắc cập nhật; hộp thoại vẫn mở. Áp dụng ghi tùy chọn Khởi động cùng Windows vào Windows ngay, và Hủy không hoàn tác được.
 - **Hủy**: bỏ các thay đổi kể từ lần Áp dụng hoặc Lưu gần nhất, gồm cả hai công tắc cập nhật. Hộp thoại đóng lại.
-- **Đặt lại mặc định**: đưa form về mặc định (Sáng, Nunito, English, **Khởi động cùng Windows** tắt). Hai công tắc cập nhật cũng được đặt lại ngay, như khi bạn gạt tay: **Tự động kiểm tra và tải bản cập nhật** bật và **Nhận bản beta (thử nghiệm)** tắt. Bấm **Lưu** để giữ mặc định; **Hủy** hoàn tác việc đặt lại.
+- **Đặt lại mặc định**: đưa form về mặc định (Sáng, SF Pro (Inter), Vừa, English, **Khởi động cùng Windows** tắt). Hai công tắc cập nhật cũng được đặt lại ngay, như khi bạn gạt tay: **Tự động kiểm tra và tải bản cập nhật** bật và **Nhận bản beta (thử nghiệm)** tắt. Bấm **Lưu** để giữ mặc định; **Hủy** hoàn tác việc đặt lại.
 
 Nếu bạn đóng cửa sổ bằng **X**, phím Esc hoặc nhấp ra ngoài khi còn thay đổi chưa lưu và chưa áp dụng, cảnh báo **Cài đặt chưa được lưu** xuất hiện ("Bạn có thay đổi cài đặt chưa được lưu hoặc áp dụng. Bạn muốn làm gì?"): **Quay lại** giữ cửa sổ mở cùng các thay đổi, **Bỏ thay đổi** hoàn tác chúng và đóng cửa sổ, **Lưu** lưu chúng (cửa sổ vẫn mở nếu lưu lỗi). Không có thay đổi thì cửa sổ đóng ngay.
 
@@ -378,7 +380,216 @@ Khi có bản mới, một thông báo ở phía trên cửa sổ đề xuất *
 
 Không thể chụp ảnh một lần cập nhật thật: các ảnh trên hiển thị thông báo với giá trị mẫu.
 
-## 11. Xử lý sự cố
+## 11. Chế độ SQL
+
+Chế độ SQL kết nối tới cơ sở dữ liệu để bạn duyệt, chạy truy vấn, sửa dữ liệu bảng và xem sơ đồ. Chế độ này hỗ trợ **PostgreSQL**, **MySQL**, **MariaDB**, **SQL Server**, **SQLite**, **MongoDB** và **Redis**. Chế độ S3 không bị ảnh hưởng.
+
+![Chế độ SQL](images/sql-workspace.png)
+
+Cửa sổ gồm **danh sách hồ sơ** kèm cây đối tượng bên trái và **các tab** bên phải: mỗi tab SQL có một thanh công cụ, một trình soạn thảo và bên dưới là kết quả.
+
+### 11.1 Chuyển giữa S3 và SQL
+
+Dùng công tắc **Chế độ** trên thanh trên cùng, cạnh tên ứng dụng: **S3** hoặc **SQL**. Ứng dụng luôn khởi động ở chế độ S3. Khi chuyển, chế độ còn lại giữ nguyên tab, kết nối và văn bản chưa lưu, nên bạn có thể quay lại bất cứ lúc nào.
+
+### 11.2 Tạo hồ sơ cơ sở dữ liệu
+
+Nhấn nút **Tạo hồ sơ cơ sở dữ liệu** (nút thứ hai phía trên danh sách hồ sơ). Cửa sổ **Tạo hồ sơ cơ sở dữ liệu** mở ra.
+
+![Tạo hồ sơ cơ sở dữ liệu](images/sql-profile-modal.png)
+
+Bắt đầu với **Loại cơ sở dữ liệu**; các trường khác thay đổi theo loại. Với mọi loại, **Tên hồ sơ** và **Màu hồ sơ** hoạt động như ở chế độ S3.
+
+| Loại cơ sở dữ liệu | Trường | Cổng mặc định | Khi để trống **Cơ sở dữ liệu** | Tên người dùng |
+| --- | --- | --- | --- | --- |
+| PostgreSQL | **Máy chủ**, **Cổng**, **Cơ sở dữ liệu**, **Tên người dùng**, **Mật khẩu (không bắt buộc)**, **Chế độ SSL** | 5432 | `postgres` | bắt buộc |
+| MySQL | như PostgreSQL | 3306 | `information_schema` | bắt buộc |
+| MariaDB | như PostgreSQL | 3306 | `information_schema` | bắt buộc |
+| SQL Server | như PostgreSQL | 1433 | `master` | bắt buộc |
+| MongoDB | như PostgreSQL | 27017 | `admin` | **Tên người dùng (tùy chọn)** |
+| Redis | như PostgreSQL | 6379 | `0` | **Tên người dùng (tùy chọn)** |
+| SQLite | **Đường dẫn tệp cơ sở dữ liệu** và **Mở ở chế độ chỉ đọc** | không có | không có | không có |
+
+- **Cơ sở dữ liệu** là cơ sở dữ liệu mà ứng dụng đăng nhập vào và mở khi bạn kết nối. Với MongoDB, việc đăng nhập luôn dùng cơ sở dữ liệu `admin`; **Cơ sở dữ liệu** là cơ sở dữ liệu được mở khi kết nối. Với Redis, đó là số thứ tự cơ sở dữ liệu, từ 0 đến 65535.
+- Đổi loại sẽ đổi cổng sang cổng mặc định của loại mới, trừ khi bạn đã gõ một cổng khác.
+- **Mật khẩu (không bắt buộc)**: mật khẩu bạn gõ được lưu (đã mã hóa) cùng hồ sơ. Để trống nếu muốn được hỏi mỗi lần kết nối. Khi chỉnh sửa hồ sơ đã lưu mật khẩu, để trống trường này để giữ mật khẩu cũ.
+- **Chế độ SSL** (không có với SQLite) mặc định là **Ưu tiên**:
+
+| Chế độ SSL | Ý nghĩa |
+| --- | --- |
+| Tắt | Không mã hóa. |
+| Cho phép | Thử không mã hóa trước, rồi mới mã hóa. |
+| Ưu tiên | Thử mã hóa trước, rồi mới không mã hóa. |
+| Bắt buộc | Chỉ kết nối có mã hóa; không kiểm tra chứng chỉ của máy chủ. |
+| Xác minh CA | Có mã hóa, và chứng chỉ phải do một tổ chức cấp chứng chỉ (CA) đáng tin cậy cấp. |
+| Xác minh đầy đủ | Như **Xác minh CA**, và chứng chỉ còn phải khớp với tên máy chủ. |
+
+- Với **Xác minh CA** hoặc **Xác minh đầy đủ**, trường **Tệp chứng chỉ CA** xuất hiện. Nhấn biểu tượng thư mục (**Chọn tệp**) và chọn chứng chỉ CA của bạn. Để trống để dùng kho chứng chỉ của Windows. MySQL, MariaDB, SQL Server và MongoDB cũng kiểm tra tên máy chủ với **Xác minh CA**.
+- **SQLite**: nhấn biểu tượng thư mục để chọn tệp cơ sở dữ liệu, hoặc gõ đường dẫn (ví dụ `C:\data\shop.db`). Bật **Mở ở chế độ chỉ đọc** để từ chối mọi thay đổi, giúp tệp được giữ nguyên. Bạn không đổi được đường dẫn tệp, chế độ chỉ đọc và loại cơ sở dữ liệu khi hồ sơ đang kết nối.
+
+Nhấn **Tạo hồ sơ**. Để đổi hồ sơ sau này, hãy ngắt kết nối, nhấp chuột phải vào hồ sơ và chọn **Chỉnh sửa** (nút khi đó là **Cập nhật hồ sơ**; bạn được yêu cầu xác nhận).
+
+**Kết nối mà không tạo hồ sơ trước.** Nút đầu tiên phía trên danh sách (**Kết nối**) mở cửa sổ **Kết nối tới cơ sở dữ liệu**. Cửa sổ có các trường như trên, thêm **Lưu mật khẩu** và **Kiểm tra kết nối**. **Kiểm tra kết nối** thử kết nối mà không lưu gì. **Kết nối** sẽ kết nối và đồng thời thêm hồ sơ vào danh sách; mật khẩu chỉ được lưu khi đã đánh dấu **Lưu mật khẩu**.
+
+### 11.3 Kết nối và duyệt
+
+- Nhấp đúp vào hồ sơ, hoặc nhấp chuột phải và chọn **Kết nối**. Hồ sơ cơ sở dữ liệu mạng được lưu không có mật khẩu sẽ mở cửa sổ **Kết nối tới cơ sở dữ liệu** để bạn gõ mật khẩu; hồ sơ SQLite không bao giờ hỏi mật khẩu. Hồ sơ đã kết nối có biểu tượng phích cắm màu xanh lá, hồ sơ chưa kết nối có biểu tượng màu đỏ.
+- Menu chuột phải của hồ sơ: **Kết nối** hoặc **Ngắt kết nối**, **Làm mới** (tải lại cây đối tượng và các gợi ý, chỉ với hồ sơ đã kết nối), **Chỉnh sửa** (chỉ với hồ sơ chưa kết nối) và **Xóa**. Nếu có bảng còn thay đổi chưa commit, bạn được hỏi trước khi ngắt kết nối hoặc xóa hồ sơ.
+- Mũi tên trên thẻ của hồ sơ đã kết nối hiện hoặc ẩn cây đối tượng của hồ sơ đó.
+- Ba nút phía trên danh sách là **Kết nối**, **Tạo hồ sơ cơ sở dữ liệu** và **Làm mới danh sách hồ sơ cơ sở dữ liệu** (nút bên cạnh, **Nhập hồ sơ cơ sở dữ liệu**, chưa dùng được).
+
+Cây đối tượng phụ thuộc vào loại cơ sở dữ liệu:
+
+| Cơ sở dữ liệu | Cây |
+| --- | --- |
+| PostgreSQL, SQL Server | các cơ sở dữ liệu, rồi các schema, mỗi schema có **Bảng**, **View**, **Chỉ mục** và **Trigger** |
+| MySQL, MariaDB | các cơ sở dữ liệu, mỗi cơ sở dữ liệu có **Bảng**, **View**, **Chỉ mục** và **Trigger** |
+| SQLite | schema `main` có **Bảng**, **View**, **Chỉ mục** và **Trigger** |
+| MongoDB | các cơ sở dữ liệu, mỗi cơ sở dữ liệu có **Collection** và **View** |
+| Redis | các cơ sở dữ liệu đánh số `db0`, `db1`... (theo số lượng máy chủ báo về) |
+
+Với loại có nhiều cơ sở dữ liệu, cây liệt kê mọi cơ sở dữ liệu của máy chủ. Cơ sở dữ liệu đăng nhập tự mở; các cơ sở dữ liệu còn lại có màu xám. Nhấp đúp vào cơ sở dữ liệu màu xám, hoặc nhấp chuột phải và chọn **Mở cơ sở dữ liệu**, để tải các đối tượng của nó. Nhấp chuột phải vào cơ sở dữ liệu đang mở và chọn **Đóng cơ sở dữ liệu** để đóng (nếu các bảng của nó còn thay đổi chưa commit, bạn được hỏi trước). Nhấp đúp vào bảng hoặc collection để mở dữ liệu (xem [Dữ liệu bảng](#118-dữ-liệu-bảng)). Không duyệt được key của Redis.
+
+### 11.4 Viết và chạy truy vấn
+
+Nhấn **+** (**Thêm tab**) để mở một tab SQL; chỉ mở được tối đa 100 tab SQL. Kéo tab để đổi vị trí. Các tab và nội dung của chúng được khôi phục ở lần khởi động ứng dụng sau.
+
+![Trình soạn thảo SQL](images/sql-editor.png)
+
+Thanh công cụ của tab gồm, từ trái sang: **Mở file SQL (Ctrl+O)**, **Lưu (Ctrl+S)** và **Thêm tuỳ chọn lưu**; ô chọn hồ sơ; với cơ sở dữ liệu mạng là ô chọn cơ sở dữ liệu (cơ sở dữ liệu mà tab làm việc; Redis hiện `db0`, `db1`...); **Kết nối**; **Chạy SQL**; và ở bên phải là encoding của file (xem [File query](#117-file-query)).
+
+1. Chọn hồ sơ ở ô đầu tiên. Nếu trước đó bạn nhấp vào một node của cây, tab lấy cơ sở dữ liệu của node đó. Nếu chưa đúng, chọn cơ sở dữ liệu ở ô thứ hai; cơ sở dữ liệu đó cũng được mở trên cây.
+2. Gõ truy vấn vào trình soạn thảo.
+3. Nhấn **Ctrl+E** hoặc nút **Chạy SQL** để chạy phần văn bản đang chọn; nếu không chọn gì thì chạy toàn bộ văn bản. Nếu hồ sơ chưa kết nối, nó được kết nối trước; với hồ sơ mạng đã lưu không có mật khẩu, cửa sổ **Kết nối tới cơ sở dữ liệu** mở ra để bạn gõ mật khẩu. **Huỷ thực thi** (nút hình vuông) dừng truy vấn đang chạy; một lệnh gọi kéo dài quá 5 phút sẽ bị dừng kèm thông báo hết thời gian.
+
+| Phím tắt | Tác dụng |
+| --- | --- |
+| Ctrl+E | Chạy phần đang chọn, hoặc toàn bộ văn bản |
+| Ctrl+Q | Định dạng phần đang chọn, hoặc toàn bộ văn bản (chỉ cơ sở dữ liệu SQL) |
+| Ctrl+F | Tìm và thay thế |
+| Ctrl+O, Ctrl+S, Ctrl+Shift+S | Mở, lưu, lưu thành |
+| Tab hoặc Enter | Chấp nhận gợi ý đang sáng |
+| Esc | Đóng danh sách gợi ý |
+
+- **Nhiều câu lệnh.** Các câu lệnh chạy lần lượt và dừng ở lỗi đầu tiên. Câu lệnh PostgreSQL, MySQL, MariaDB và SQLite kết thúc bằng `;` (MySQL và MariaDB hiểu `DELIMITER`). Các batch của SQL Server được tách bằng một dòng chỉ chứa `GO`. Câu lệnh làm thay đổi dữ liệu có hiệu lực ngay: tab truy vấn không có nút Commit.
+- **Kết quả.** Mỗi câu lệnh trả về dòng có một tab **Kết quả 1**, **Kết quả 2**... riêng, còn tab **Thông báo** liệt kê từng câu lệnh với số dòng trả về hoặc bị ảnh hưởng, thời gian hoặc lỗi. 10.000 dòng đầu được tải; các dòng tiếp theo được tải khi bạn cuộn, và **Lấy toàn bộ dữ liệu** tải tất cả. **Vừa dữ liệu** chỉnh độ rộng cột. Nhấp chuột phải vào vùng chọn để **Sao chép** hoặc **Sao chép kèm tên cột**.
+- **Gợi ý.** Khi bạn gõ, một danh sách đề xuất các tên lấy từ cơ sở dữ liệu của tab: schema và bảng, và sau `o.` trong `from orders o` là các cột của `orders` kèm kiểu. Với MongoDB, danh sách đề xuất collection, method và hàm giá trị; với Redis là các lệnh kèm cú pháp. Gợi ý được tải lại sau một câu lệnh làm đổi cấu trúc cơ sở dữ liệu.
+- **Định dạng** (**Ctrl+Q**) dùng phương ngữ của cơ sở dữ liệu; không có tác dụng với MongoDB và Redis. Nếu không định dạng được, một thông báo cho biết lý do.
+- **Tìm và thay thế.** **Ctrl+F** mở bảng ở góc trên bên phải của trình soạn thảo; một dòng đang chọn sẽ thành văn bản cần tìm. Nhấn **Enter** trong ô **Tìm** để sang kết quả kế tiếp; bộ đếm cho biết số thứ tự và tổng số kết quả. Tùy chọn: **Phân biệt chữ hoa chữ thường**, **Khớp toàn bộ từ**, **Dùng biểu thức chính quy**. Nút: **Tìm**, **Thay thế**, **Thay thế tất cả**. Nhấn **Esc** để đóng bảng.
+
+### 11.5 Lệnh MongoDB
+
+Trong tab của hồ sơ MongoDB bạn viết lệnh, không phải SQL. Một lệnh là một document JSON hoặc một lời gọi theo kiểu MongoDB shell (mongosh); cả hai dùng được trong cùng một tab. Có thể viết nhiều lệnh nối tiếp nhau, cách nhau bằng dấu cách, xuống dòng hoặc `;`; chúng chạy theo thứ tự. Lỗi cú pháp báo dòng và cột; các lệnh trước đó vẫn chạy. Mọi thứ khác ngoài document JSON hoặc lời gọi bắt đầu bằng `db.` (ví dụ `use` hay `show dbs`) đều bị từ chối.
+
+```
+db.orders.find({ status: "paid" }).sort({ total: -1 }).limit(10)
+{"find": "orders", "filter": {"status": "paid"}, "limit": 10}
+```
+
+Lời gọi có thể dùng khóa không có dấu nháy, nháy đơn hoặc nháy kép, dấu phẩy cuối, chú thích `//` và `/* */`, biểu thức chính quy như `/^a/i` và `new` trước hàm giá trị. Các lời gọi được hỗ trợ:
+
+| Lời gọi | Đối số |
+| --- | --- |
+| `db.<collection>.find(filter?, projection?)` | theo sau có thể là `.sort(doc)`, `.limit(n)`, `.skip(n)`, `.batchSize(n)` và `.projection(doc)`, mỗi cái tối đa một lần |
+| `findOne` | `filter?`, `projection?` |
+| `aggregate` | `pipeline`, `options?` |
+| `countDocuments` | `filter?` |
+| `estimatedDocumentCount` | không có |
+| `distinct` | `field`, `filter?` |
+| `insertOne` | `document` |
+| `insertMany` | `documents` (một mảng) |
+| `updateOne`, `updateMany` | `filter`, `update`, `options?` (`upsert`, `arrayFilters`, `collation`, `hint`); `update` phải dùng toán tử như `$set` (hoặc là một pipeline) |
+| `replaceOne` | `filter`, `replacement` (không có toán tử), `options?` |
+| `deleteOne`, `deleteMany` | `filter` |
+| `drop` | không có |
+| `db.getCollection("name")` | thay cho `db.name`; hữu ích với tên đặc biệt |
+| `db.runCommand(command)` | một document lệnh |
+| `db.getCollectionNames()` | không có |
+| `db.createCollection(name, options?)` | |
+| `db.dropDatabase()` | không có |
+
+Hàm giá trị: `ObjectId(hex?)`, `ISODate(text?)` hoặc `Date(text?)` (văn bản RFC 3339 hoặc `YYYY-MM-DD`), `NumberLong(n)`, `NumberInt(n)`, `NumberDecimal("n")`, `Double(n)` và `UUID("...")`. Các method khác bị từ chối kèm thông báo liệt kê những method được hỗ trợ.
+
+- **Số.** Trong lời gọi, số nguyên vừa 32 bit được lưu là Int32 như trong mongosh; mọi số khác là Double. Viết `NumberLong(...)` cho số nguyên 64 bit (đặt trong dấu nháy nếu vượt 9007199254740991). Trong lệnh JSON, số nguyên trơn là Int32 nếu vừa 32 bit, ngược lại là Int64, còn số có dấu thập phân là Double.
+- **Lệnh JSON** dùng Extended JSON cho giá trị đặc biệt, ví dụ `{"$oid": "..."}`, `{"$date": "..."}` hoặc `{"$numberLong": "5"}`. Thêm `"$db": "name"` vào lệnh để chạy trên cơ sở dữ liệu khác với cơ sở dữ liệu của tab.
+- **Kết quả.** Document được hiển thị dạng **Lưới**, **Cây** hoặc **JSON** (công tắc **Chế độ xem** ở góc dưới bên phải); trong kết quả truy vấn chúng chỉ để xem. Lệnh ghi hiển thị số document bị ảnh hưởng.
+
+### 11.6 Lệnh Redis
+
+Trong tab của hồ sơ Redis, viết mỗi lệnh một dòng như trong `redis-cli`: `GET key`, `HGETALL user:1`, `SET greeting "hello world"`. Các từ cách nhau bằng dấu cách; dùng `"..."` hoặc `'...'` quanh giá trị có dấu cách. Trong dấu nháy kép, `\n`, `\t`, `\"`, `\\` và `\xHH` được hiểu.
+
+- Tab chạy trên cơ sở dữ liệu chọn ở ô chọn cơ sở dữ liệu (`db0`, `db1`...). `SELECT n` trong trình soạn thảo đổi cơ sở dữ liệu cho các lệnh sau đó.
+- Phản hồi được hiển thị dạng bảng, mỗi lệnh một kết quả; tab **Thông báo** hiện các lỗi. Các lệnh chạy theo thứ tự và dừng ở lỗi đầu tiên.
+- Các lệnh không bao giờ kết thúc bị từ chối: `SUBSCRIBE`, `PSUBSCRIBE`, `SSUBSCRIBE`, `MONITOR`, `SYNC`, `PSYNC` và `CLIENT REPLY OFF` hoặc `SKIP`.
+- Gợi ý liệt kê các lệnh của máy chủ (Redis 7 trở lên; nếu không thì dùng danh sách có sẵn) kèm cú pháp.
+- Redis không có tab dữ liệu bảng và không có **Commit**: không duyệt hoặc sửa key trong bảng được.
+
+### 11.7 File query
+
+Một tab có thể gắn với một file, để bạn giữ truy vấn trên đĩa.
+
+- **Mở**: **Ctrl+O** hoặc nút thư mục mở hộp thoại Windows cho phép chọn nhiều file; mỗi file mở trong một tab riêng, còn file đã mở rồi thì chỉ được chọn lại. Các bộ lọc là **Tất cả file query**, **File SQL**, **File MongoDB** và **File Redis**. File phải có dung lượng tối đa 10 MB.
+- **Kéo thả**: thả file từ trình quản lý file lên cửa sổ SQL. File không phải file query bị bỏ qua, kèm thông báo.
+- **Lưu**: **Ctrl+S** hoặc nút đĩa lưu file của tab. Văn bản mới sẽ hỏi tên file trước. **Lưu thành** (**Ctrl+Shift+S**) nằm trong menu cạnh nút đĩa (**Thêm tuỳ chọn lưu**).
+- **Đuôi file**: hồ sơ SQL dùng `.sql`; MongoDB dùng `.js` và `.mongodb`; Redis dùng `.redis` và `.txt`. Thao tác thả và hộp thoại Mở nhận cả năm đuôi. **Lưu thành** đề xuất `query.sql`, `query.js` hoặc `query.redis` theo loại hồ sơ của tab, và tự thêm đuôi đó khi bạn gõ tên không có đuôi.
+- Tab gắn với file hiện tên file (trỏ chuột vào để xem đường dẫn đầy đủ), và dấu chấm sau tên nghĩa là có thay đổi chưa lưu. Khi đóng tab như vậy, một cửa sổ hỏi bạn **Lưu** hay **Không lưu**.
+- Nếu chương trình khác đã đổi file sau khi bạn mở, **Lưu** sẽ hỏi bạn **Ghi đè** hay **Lưu thành**. Nếu file đã bị xóa hoặc di chuyển, bạn có thể **Lưu vào cùng đường dẫn** hoặc **Lưu thành**. Khi khởi động lại ứng dụng, một thông báo liệt kê các file không còn tồn tại; tab của chúng giữ nội dung cuối cùng.
+
+**Encoding.** Ứng dụng tự nhận diện encoding của file khi mở; nút ở bên phải thanh công cụ hiển thị encoding đó (ví dụ `UTF-8`, hoặc `UTF-8 có BOM`). Nếu văn bản hiển thị sai, nhấn nút này và chọn **Mở lại với encoding** (UTF-8, UTF-16LE, UTF-16BE, Shift_JIS, EUC-JP, GBK, Big5, windows-1252 hoặc windows-1258); bạn được hỏi trước khi bỏ các thay đổi chưa lưu. **Lưu với encoding** lưu văn bản theo encoding bạn chọn. Nếu có ký tự không lưu được trong encoding đó, một thông báo đề nghị lưu thành file mới bằng UTF-8. Kiểu xuống dòng và BOM của file có sẵn được giữ nguyên; file mới dùng kiểu xuống dòng của Windows.
+
+### 11.8 Dữ liệu bảng
+
+Nhấp đúp vào bảng hoặc collection trong cây đối tượng. Một tab mở ra với các tab con: **Dữ liệu**, **Cột**, **Chỉ mục**, **Ràng buộc**, **Khóa ngoại** và **Mã nguồn** (collection MongoDB chỉ có **Dữ liệu**). Chỉ tab **Dữ liệu** sửa được.
+
+![Dữ liệu bảng](images/sql-table-data.png)
+
+Thanh công cụ của tab **Dữ liệu** có **Làm mới**, **Thêm dòng**, **Xoá dòng**, **Commit**, **Rollback** và **Vừa dữ liệu**, rồi đến các bộ đếm **Số dòng đã thay đổi** và **Số dòng đã tải**, và **Lấy toàn bộ dữ liệu**. 10.000 dòng đầu được tải ngay; các dòng tiếp theo được tải khi bạn cuộn.
+
+1. **Sửa một ô**: nhấp đúp vào ô, nhấn **F2**, hoặc cứ bắt đầu gõ. **Enter** giữ giá trị, **Esc** hủy, **Tab** giữ giá trị và sang ô kế tiếp. **Delete** làm rỗng các ô đang chọn; **Ctrl+0** (hoặc **Đặt NULL** trong menu chuột phải) đặt chúng thành NULL. Cột ngày và giờ hiện một nút (**Chọn ngày hoặc giờ**) khi bạn đang sửa ô; nút này mở lịch và đồng hồ.
+2. **Thêm dòng**: nhấn **Thêm dòng**; một dòng mới xuất hiện ở trên cùng. Điền dòng đó theo cách tương tự.
+3. **Xóa dòng**: nhấp vào số thứ tự ở đầu các dòng để chọn, rồi nhấn **Xoá dòng** (hoặc chọn trong menu chuột phải). Các dòng được đánh dấu, chưa bị loại bỏ; với dòng đã đánh dấu, nút chuyển thành **Bỏ xoá dòng**. Dòng mới chưa commit thì bị loại bỏ ngay.
+4. Ô đã sửa, dòng mới và dòng sẽ xóa được tô sáng, và **Số dòng đã thay đổi** đếm chúng. Chưa có gì được ghi.
+5. Nhấn **Commit** để ghi các thay đổi, hoặc **Rollback** để bỏ tất cả. Sau **Commit**, một thông báo cho biết **Đã ghi N thay đổi.** và lưới được tải lại. Nếu có dòng sẽ bị xóa, bạn được yêu cầu xác nhận trước.
+
+**Commit** hoạt động như sau:
+
+| Cơ sở dữ liệu | Cách hoạt động |
+| --- | --- |
+| SQLite, PostgreSQL, MySQL, MariaDB, SQL Server | Một transaction cho mỗi bảng: xóa, rồi sửa, rồi thêm. Nếu một thay đổi lỗi, không có gì được ghi, các thay đổi của bạn vẫn nằm trong lưới và thông báo nêu rõ dòng bị lỗi. |
+| MongoDB replica set hoặc cụm shard | Như trên, trong một transaction. |
+| MongoDB máy chủ đơn lẻ (standalone) | Máy chủ standalone không hoàn tác được: các thay đổi chạy lần lượt và dừng ở lỗi đầu tiên. Các thay đổi trước đó đã được lưu; một cảnh báo cho biết số lượng, và dữ liệu được tải lại. Thay đổi bị lỗi và các thay đổi sau nó bị bỏ, bạn phải nhập lại. |
+| Redis | Không có: không có dữ liệu bảng. |
+
+- Một dòng được tìm theo khóa chính; bảng không có khóa chính thì khớp dòng theo mọi giá trị, và thay đổi bị lỗi trừ khi đúng một dòng khớp. Document MongoDB được tìm theo `_id`.
+- **Commit** bị tắt khi còn đang tải dòng, và với hồ sơ SQLite mở ở chế độ chỉ đọc (trỏ chuột vào nút: "Profile ở chế độ chỉ đọc.").
+- **Làm mới** tải lại các dòng đầu; nếu còn thay đổi chưa commit, bạn được hỏi có bỏ chúng không. Đóng tab, ngắt kết nối hồ sơ hoặc đóng cơ sở dữ liệu của nó cũng hỏi như vậy.
+- Với MongoDB, các document hiển thị dạng **Lưới**, **Cây** hoặc **JSON** (công tắc **Chế độ xem**); ở **Cây** bạn còn có thể **Thêm trường** và **Xoá trường**.
+
+### 11.9 ERD
+
+Sơ đồ quan hệ thực thể (ERD) cho thấy các bảng của một schema và các khóa ngoại của chúng. Sơ đồ dùng được với PostgreSQL, MySQL, MariaDB, SQL Server và SQLite, không dùng được với MongoDB và Redis.
+
+Nhấp chuột phải vào một schema trong cây đối tượng (với SQLite là `main`) và chọn **Xem ERD**. Với MySQL và MariaDB, nhấp chuột phải vào cơ sở dữ liệu đang mở. Sơ đồ mở trong một cửa sổ riêng, nên bạn có thể đặt nó cạnh cửa sổ chính.
+
+![Cửa sổ ERD](images/sql-erd.png)
+
+- **Tab.** Mỗi sơ đồ là một tab tên **ERD** kèm tên schema; trỏ chuột vào để xem hồ sơ và cơ sở dữ liệu. Nhấn **+** (**Thêm tab**) để có một tab trống (**Sơ đồ mới**), rồi chọn hồ sơ, cơ sở dữ liệu và, với PostgreSQL và SQL Server, một schema. Các ô chọn trên thanh công cụ chuyển tab đang mở sang sơ đồ khác. Chỉ các hồ sơ đang kết nối ở cửa sổ chính mới có trong danh sách (không có MongoDB và Redis). Cơ sở dữ liệu chưa mở sẽ được mở giúp bạn.
+- **Sơ đồ.** Kéo nền để di chuyển, cuộn chuột để phóng to hoặc thu nhỏ, kéo một bảng để đặt vị trí. Các nút ở góc dưới bên trái là **Thu nhỏ**, **Phóng to** và **Vừa khung nhìn**. Một bản đồ nhỏ ở góc dưới bên phải cho thấy toàn bộ sơ đồ. Khi thu nhỏ dưới 30%, bảng chỉ còn khung và phần tiêu đề; hãy phóng to để đọc các cột.
+- **Hai bảng bên.** Bảng bên trái (**Danh sách đối tượng**) có ô tìm **Tìm bảng và khoá ngoại** và liệt kê **Bảng** và **Khoá ngoại**; nhấp vào một mục để chọn và đưa sơ đồ tới đó. Bảng bên phải (**Thuộc tính**) cho thấy schema, các cột, kiểu và khóa của bảng đang chọn, hoặc các cột, bảng và cột được tham chiếu, **ON DELETE** và **ON UPDATE** của một khóa ngoại. Dùng các nút **Danh sách đối tượng** và **Thuộc tính** trên thanh công cụ để ẩn hoặc hiện chúng.
+- **Làm mới** đọc lại schema và giữ nguyên vị trí các bảng.
+- Nhấp đúp vào một bảng để mở dữ liệu của nó ở cửa sổ chính.
+- **Mất kết nối.** Nếu kết nối bị đóng ở cửa sổ chính, sơ đồ vẫn hiển thị kèm thông báo "Kết nối đã đóng. Hãy mở lại cơ sở dữ liệu này ở cửa sổ chính để làm mới hoặc chỉnh sửa." **Làm mới**, **Khoá ngoại mới** và nhấp đúp không dùng được cho đến khi bạn kết nối lại.
+
+**Tạo khóa ngoại.**
+
+1. Nhấn nút **Khoá ngoại mới** (nút cuối cùng của thanh công cụ). Nút này không dùng được với SQLite vì SQLite không thể thêm khóa ngoại vào bảng đã có.
+2. Nhấp vào cột sẽ chứa khóa ngoại, rồi nhấp vào cột được tham chiếu. Một đường nối đi theo con trỏ. Chỉ chọn được cột khi phóng to từ 30% trở lên; thấp hơn, một thông báo nhắc bạn phóng to. **Esc** hủy lần nhấp đầu, và **Esc** lần thứ hai thoát khỏi chế độ này.
+3. Trong cửa sổ **Khoá ngoại mới**, kiểm tra **Tên ràng buộc** (đề xuất `fk_<bảng>_<cột>`), chọn **ON DELETE** và **ON UPDATE** (mặc định **NO ACTION**) và đọc **Xem trước SQL**.
+4. Nhấn **Tạo**. Sơ đồ được tải lại và hiện khóa ngoại mới. Nếu cơ sở dữ liệu nhận lệnh nhưng không tạo khóa (ví dụ engine của bảng không hỗ trợ khóa ngoại), một cảnh báo sẽ cho bạn biết.
+
+Tính năng này dùng được với PostgreSQL, MySQL, MariaDB và SQL Server, mỗi lần một cột trỏ tới một cột. Hai cột phải có kiểu tương thích; nếu không, cơ sở dữ liệu từ chối và thông báo hiện trong cửa sổ.
+
+## 12. Xử lý sự cố
 
 Thông báo hiện ở phía trên cửa sổ. Dưới đây là những thông báo bạn có thể gặp nhiều nhất.
 

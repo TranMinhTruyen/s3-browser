@@ -22,7 +22,39 @@ fn assert_matches_bson(d: Document) {
     let ours = render(&d);
     assert!(!ours.contains('\n') && !ours.contains('\r'), "{ours}");
     let parsed: Value = serde_json::from_str(&ours).unwrap_or_else(|e| panic!("{e}: {ours}"));
-    assert_eq!(parsed, Bson::Document(d).into_relaxed_extjson(), "{ours}");
+    assert_eq!(
+        normalize(parsed),
+        normalize(Bson::Document(d).into_canonical_extjson()),
+        "{ours}"
+    );
+}
+
+/// Double so theo bit sau khi parse vì `bson` và `ryu` in khác chữ/khác dạng (`1e21` /
+/// `1.0E21`, số trần / `$numberDouble`); mọi phần còn lại so nguyên văn.
+fn normalize(v: Value) -> Value {
+    match v {
+        Value::Object(mut m) => {
+            if let (1, Some(Value::String(t))) = (m.len(), m.get("$numberDouble")) {
+                let bits = t.parse::<f64>().unwrap().to_bits();
+                return Value::String(format!("double:{bits:x}"));
+            }
+            Value::Object(
+                m.iter_mut()
+                    .map(|(k, x)| (k.clone(), normalize(x.take())))
+                    .collect(),
+            )
+        }
+        Value::Array(a) => Value::Array(a.into_iter().map(normalize).collect()),
+        // `bson` canonical vẫn để double không nguyên dạng số JSON trần (ngoài đặc tả); mọi số
+        // nguyên đều đã bọc `$numberInt/$numberLong`, nên số trần chỉ có thể là double.
+        Value::Number(n) => Value::String(format!("double:{:x}", n.as_f64().unwrap().to_bits())),
+        other => other,
+    }
+}
+
+/// Số `$numberInt` bọc theo canonical.
+fn int(i: i32) -> String {
+    format!(r#"{{"$numberInt":"{i}"}}"#)
 }
 
 fn one_matches_bson(v: impl Into<Bson>) {
@@ -71,14 +103,22 @@ fn empty_document_and_empty_containers() {
 #[test]
 fn output_is_compact_without_spaces_or_newlines() {
     let s = render(&doc! { "a": 1, "b": [1, 2, { "c": "x y" }], "d": { "e": null } });
-    assert_eq!(s, r#"{"a":1,"b":[1,2,{"c":"x y"}],"d":{"e":null}}"#);
+    assert_eq!(
+        s,
+        format!(
+            r#"{{"a":{},"b":[{},{},{{"c":"x y"}}],"d":{{"e":null}}}}"#,
+            int(1),
+            int(1),
+            int(2)
+        )
+    );
 }
 
 #[test]
 fn keys_keep_document_order() {
     assert_eq!(
         render(&doc! { "z": 1, "a": 2, "m": 3 }),
-        r#"{"z":1,"a":2,"m":3}"#
+        format!(r#"{{"z":{},"a":{},"m":{}}}"#, int(1), int(2), int(3))
     );
 }
 
@@ -90,19 +130,32 @@ fn null_and_booleans() {
 }
 
 #[test]
-fn int32_and_int64_extremes_are_plain_numbers() {
+fn int32_and_int64_extremes_are_number_int_and_number_long() {
     for v in [0i32, 1, -1, i32::MAX, i32::MIN] {
-        assert_eq!(one(v), format!(r#"{{"v":{v}}}"#));
+        assert_eq!(one(v), format!(r#"{{"v":{{"$numberInt":"{v}"}}}}"#));
         one_matches_bson(v);
     }
     for v in [0i64, 3_000_000_000, -3_000_000_000, i64::MAX, i64::MIN] {
-        assert_eq!(one(v), format!(r#"{{"v":{v}}}"#));
+        assert_eq!(one(v), format!(r#"{{"v":{{"$numberLong":"{v}"}}}}"#));
         one_matches_bson(v);
     }
 }
 
+/// Hồi quy R10: Int64 lớn hơn 2^53 giữ nguyên từng chữ số, và Int32/Int64 cùng giá trị
+/// vẫn phân biệt được kiểu (JSON number trần làm mất cả hai).
 #[test]
-fn finite_doubles_use_shortest_round_trip_text() {
+fn int64_above_2_pow_53_keeps_every_digit_and_type() {
+    let big = 9_007_199_254_740_993i64; // 2^53 + 1, f64 không biểu diễn được
+    assert_eq!(one(big), r#"{"v":{"$numberLong":"9007199254740993"}}"#);
+    assert_eq!(one(-big), r#"{"v":{"$numberLong":"-9007199254740993"}}"#);
+    assert_ne!(one(5i32), one(5i64));
+    assert_eq!(one(5i32), r#"{"v":{"$numberInt":"5"}}"#);
+    assert_eq!(one(5i64), r#"{"v":{"$numberLong":"5"}}"#);
+    one_matches_bson(big);
+}
+
+#[test]
+fn finite_doubles_are_number_double_with_shortest_round_trip_text() {
     let cases = [
         (0.0, "0.0"),
         (-0.0, "-0.0"),
@@ -118,7 +171,11 @@ fn finite_doubles_use_shortest_round_trip_text() {
         (123_456_789.125, "123456789.125"),
     ];
     for (f, text) in cases {
-        assert_eq!(one(f), format!(r#"{{"v":{text}}}"#), "{f:?}");
+        assert_eq!(
+            one(f),
+            format!(r#"{{"v":{{"$numberDouble":"{text}"}}}}"#),
+            "{f:?}"
+        );
         // Đọc lại phải ra đúng từng bit (kể cả dấu của -0.0). Dùng `str::parse` thay vì
         // `serde_json` (mặc định của nó có thể lệch 1 ULP khi đọc số thực).
         assert_eq!(text.parse::<f64>().unwrap().to_bits(), f.to_bits(), "{f:?}");
@@ -127,7 +184,7 @@ fn finite_doubles_use_shortest_round_trip_text() {
     // Số cần 17 chữ số có nghĩa: chỉ kiểm chuỗi và đọc lại bằng `str::parse`, không so với
     // `bson` qua `serde_json::Value` vì `serde_json` mặc định đọc số thực có thể lệch 1 ULP.
     let f = 123_456_789.123_456_79_f64;
-    assert_eq!(one(f), r#"{"v":123456789.12345679}"#);
+    assert_eq!(one(f), r#"{"v":{"$numberDouble":"123456789.12345679"}}"#);
     assert_eq!(
         "123456789.12345679".parse::<f64>().unwrap().to_bits(),
         f.to_bits()
@@ -216,7 +273,14 @@ fn keys_are_escaped_and_may_be_empty_or_special() {
     d.insert("tiếng 😀", 5);
     assert_eq!(
         render(&d),
-        "{\"\":1,\"with \\\"quote\\\" and \\\\\":2,\"new\\nline\":3,\"$dollar.dot\":4,\"tiếng 😀\":5}"
+        format!(
+            "{{\"\":{},\"with \\\"quote\\\" and \\\\\":{},\"new\\nline\":{},\"$dollar.dot\":{},\"tiếng 😀\":{}}}",
+            int(1),
+            int(2),
+            int(3),
+            int(4),
+            int(5)
+        )
     );
     assert_matches_bson(d);
 }
@@ -237,34 +301,29 @@ fn object_id_is_lowercase_hex_oid() {
 }
 
 #[test]
-fn dates_in_1970_to_9999_are_iso_with_trimmed_fraction() {
-    let cases = [
-        (0i64, "1970-01-01T00:00:00Z"),
-        (5, "1970-01-01T00:00:00.005Z"),
-        (50, "1970-01-01T00:00:00.05Z"),
-        (120, "1970-01-01T00:00:00.12Z"),
-        (500, "1970-01-01T00:00:00.5Z"),
-        (999, "1970-01-01T00:00:00.999Z"),
-        (1000, "1970-01-01T00:00:01Z"),
-        (1234, "1970-01-01T00:00:01.234Z"),
-        (86_399_999, "1970-01-01T23:59:59.999Z"),
-        (86_400_000, "1970-01-02T00:00:00Z"),
-        (951_782_400_000, "2000-02-29T00:00:00Z"),
-        (1_704_164_645_678, "2024-01-02T03:04:05.678Z"),
-        (253_402_300_799_999, "9999-12-31T23:59:59.999Z"),
-    ];
-    for (ms, iso) in cases {
+fn dates_in_1970_to_9999_are_number_long_milliseconds() {
+    for ms in [
+        0i64,
+        5,
+        999,
+        1000,
+        86_400_000,
+        951_782_400_000,
+        1_704_164_645_678,
+        253_402_300_799_999, // 9999-12-31T23:59:59.999Z
+    ] {
         assert_eq!(
             one(DateTime::from_millis(ms)),
-            format!(r#"{{"v":{{"$date":"{iso}"}}}}"#),
+            format!(r#"{{"v":{{"$date":{{"$numberLong":"{ms}"}}}}}}"#),
             "{ms}"
         );
         one_matches_bson(DateTime::from_millis(ms));
     }
 }
 
+/// Hồi quy R10: ngày âm và năm > 9999 vẫn ghi ms (không còn nhánh ISO), giữ dấu và đủ chữ số.
 #[test]
-fn dates_outside_1970_to_9999_are_number_long_milliseconds() {
+fn dates_before_1970_and_after_9999_are_number_long_milliseconds() {
     for ms in [
         -1i64,
         -1000,
@@ -297,7 +356,7 @@ fn decimal128_is_number_decimal_string() {
         "123456789012345678901234567890123",
     ] {
         let d: Decimal128 = text.parse().unwrap();
-        let want = Bson::Decimal128(d).into_relaxed_extjson();
+        let want = Bson::Decimal128(d).into_canonical_extjson();
         assert_eq!(
             serde_json::from_str::<Value>(&one(d)).unwrap()["v"],
             want,
@@ -410,7 +469,10 @@ fn javascript_code_with_and_without_scope() {
     });
     assert_eq!(
         one(with_scope.clone()),
-        r#"{"v":{"$code":"x + y","$scope":{"x":1,"nested":{"s":"é"}}}}"#
+        format!(
+            r#"{{"v":{{"$code":"x + y","$scope":{{"x":{},"nested":{{"s":"é"}}}}}}}}"#,
+            int(1)
+        )
     );
     one_matches_bson(with_scope);
     one_matches_bson(Bson::JavaScriptCode("a".to_owned()));
@@ -475,7 +537,7 @@ fn db_pointer_from_raw_bytes() {
         serde_json::json!({"p": {"$dbPointer": {"$ref": "db.c", "$id": {"$oid": "507f1f77bcf86cd799439011"}}}})
     );
     // Và trùng chuẩn của `bson`.
-    let want = Bson::Document(raw.to_document().unwrap()).into_relaxed_extjson();
+    let want = Bson::Document(raw.to_document().unwrap()).into_canonical_extjson();
     assert_eq!(ours, want);
 }
 
@@ -486,7 +548,10 @@ fn duplicate_keys_are_written_in_wire_order() {
     raw.append("b", 2);
     raw.append("a", 3);
     let s = document_to_string(&raw).unwrap();
-    assert_eq!(s, r#"{"a":1,"b":2,"a":3}"#);
+    assert_eq!(
+        s,
+        format!(r#"{{"a":{},"b":{},"a":{}}}"#, int(1), int(2), int(3))
+    );
     // JSON hợp lệ (khoá trùng được parser chấp nhận, giá trị sau thắng).
     assert!(serde_json::from_str::<Value>(&s).is_ok());
 }
@@ -595,7 +660,8 @@ fn write_document_appends_to_the_buffer() {
     let mut out = String::from("prefix:");
     write_document(&mut out, &raw).unwrap();
     write_document(&mut out, &raw).unwrap();
-    assert_eq!(out, r#"prefix:{"a":1}{"a":1}"#);
+    let one_doc = format!(r#"{{"a":{}}}"#, int(1));
+    assert_eq!(out, format!("prefix:{one_doc}{one_doc}"));
 }
 
 #[test]

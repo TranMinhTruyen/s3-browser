@@ -1,0 +1,2460 @@
+diff --git a/frontend/knip.json b/frontend/knip.json
+index 16ed9eb..3dce18a 100644
+--- a/frontend/knip.json
++++ b/frontend/knip.json
+@@ -1,5 +1,6 @@
+ {
+   "$schema": "https://unpkg.com/knip@6/schema.json",
+   "project": ["src/**!", "!src/test/**"],
+-  "ignoreDependencies": ["@biomejs/biome", "oxlint", "stylelint", "stylelint-config-standard-scss"]
++  "ignoreDependencies": ["@biomejs/biome", "@xyflow/react", "oxlint", "stylelint", "stylelint-config-standard-scss"],
++  "ignoreBinaries": ["go"]
+ }
+diff --git a/frontend/package.json b/frontend/package.json
+index cffb9f5..c8bc3e8 100644
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -28,6 +28,7 @@
+     "@ebay/nice-modal-react": "^1.2.13",
+     "@lezer/highlight": "^1.2.5",
+     "@mantine/core": "^9.9.0",
++    "@mantine/dates": "^9.9.0",
+     "@mantine/form": "^9.9.0",
+     "@mantine/hooks": "^9.9.0",
+     "@tanstack/react-virtual": "^3.14.32",
+diff --git a/frontend/src/components/display/dataGrid/DataGrid.module.css b/frontend/src/components/display/dataGrid/DataGrid.module.css
+index 359f8b3..a5cd1ff 100644
+--- a/frontend/src/components/display/dataGrid/DataGrid.module.css
++++ b/frontend/src/components/display/dataGrid/DataGrid.module.css
+@@ -149,6 +149,18 @@
+   outline: none;
+ }
+ 
++.cellPick {
++  display: flex;
++  align-items: center;
++  gap: 0.25rem;
++  padding-inline-end: 0.125rem;
++}
++
++.cellPick > .editor {
++  flex: 1 1 auto;
++  width: auto;
++}
++
+ .cell:has(> .editor) {
+   background-color: var(--mantine-color-body);
+   outline: 2px solid var(--mantine-primary-color-filled);
+diff --git a/frontend/src/components/display/dataGrid/DataGrid.tsx b/frontend/src/components/display/dataGrid/DataGrid.tsx
+index 7f9f7a9..9cb4476 100644
+--- a/frontend/src/components/display/dataGrid/DataGrid.tsx
++++ b/frontend/src/components/display/dataGrid/DataGrid.tsx
+@@ -1,10 +1,16 @@
+ import { Menu } from '@mantine/core';
+ import { defaultRangeExtractor, type Range, useVirtualizer } from '@tanstack/react-virtual';
+-import { Ban, ClipboardList, Copy, RotateCcw, Trash2 } from 'lucide-react';
++import { Ban, ClipboardList, Copy, Ellipsis, RotateCcw, Trash2 } from 'lucide-react';
+ import { memo, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
++import ActionIcon from '@/components/buttons/ActionIcon';
+ import classes from '@/components/display/dataGrid/DataGrid.module.css';
+-import { type GridEdit, isAllDeletedLoaded, useGridEdit } from '@/components/display/dataGrid/useGridEdit';
++import {
++  type GridEdit,
++  isAllDeletedLoaded,
++  keepEditorFocus,
++  useGridEdit,
++} from '@/components/display/dataGrid/useGridEdit';
+ import { type Cell, useGridSelection } from '@/components/display/dataGrid/useGridSelection';
+ 
+ // Kích thước tính bằng px ở cỡ giao diện trung bình (= kích thước rem trong DataGrid.module.css nhân 16); được scale bằng `useUiScale`.
+@@ -154,7 +160,8 @@ function DataGrid(props: DataGridProps) {
+     selection,
+   });
+   const { sel, range, menuOpen, onChangeMenu } = selection;
+-  const { editing, editorRef, onKeyDownEditor, onInputEditor, onBlurEditor } = grid;
++  const { editing, editorRef, onKeyDownEditor, onInputEditor, onBlurEditor, pickable, onClickPicker } = grid;
++  const pickLabel = edit?.picker?.label ?? '';
+ 
+   // Bộ chọn nhận key trước; các phím còn lại (F2, ký tự nhập...) được chuyển cho editor.
+   const onKeyDownGrid = useCallback(
+@@ -349,7 +356,13 @@ function DataGrid(props: DataGridProps) {
+             const cellStyle = { left: col.start, width: col.size };
+             if (editing && editing.row === d && editing.col === col.index) {
+               return (
+-                <div key={col.key} data-col={col.index} data-editing className={classes.cell} style={cellStyle}>
++                <div
++                  key={col.key}
++                  data-col={col.index}
++                  data-editing
++                  className={join(classes.cell, pickable && classes.cellPick)}
++                  style={cellStyle}
++                >
+                   <input
+                     ref={editorRef}
+                     className={classes.editor}
+@@ -359,6 +372,18 @@ function DataGrid(props: DataGridProps) {
+                     onInput={onInputEditor}
+                     onBlur={onBlurEditor}
+                   />
++                  {pickable && (
++                    <ActionIcon
++                      size="xs"
++                      variant="subtle"
++                      tooltip={pickLabel}
++                      data-pick-value
++                      onMouseDown={keepEditorFocus}
++                      onClick={onClickPicker}
++                    >
++                      <Ellipsis size="0.875rem" />
++                    </ActionIcon>
++                  )}
+                 </div>
+               );
+             }
+@@ -402,6 +427,9 @@ function DataGrid(props: DataGridProps) {
+       onKeyDownEditor,
+       onInputEditor,
+       onBlurEditor,
++      pickable,
++      onClickPicker,
++      pickLabel,
+     ]
+   );
+ 
+diff --git a/frontend/src/components/display/dataGrid/useGridEdit.ts b/frontend/src/components/display/dataGrid/useGridEdit.ts
+index 3b025cc..5377cbc 100644
+--- a/frontend/src/components/display/dataGrid/useGridEdit.ts
++++ b/frontend/src/components/display/dataGrid/useGridEdit.ts
+@@ -23,6 +23,14 @@ type GridEditLabels = {
+   rowDeleted: string;
+ };
+ 
++/** Nút chọn giá trị trong ô đang sửa (ví dụ hộp chọn ngày giờ); `label` là tooltip đã dịch. */
++export type GridPicker = {
++  label: string;
++  canPick: (row: number, col: number) => boolean;
++  /** `text` là nội dung đang gõ; editor đã đóng không lưu, nơi gọi ghi giá trị chọn qua `onSetCell`. */
++  onPick: (row: number, col: number, text: string) => void;
++};
++
+ /**
+  * Bật chỉnh sửa trong `DataGrid`. Grid đánh số hàng: `newRows` trước, sau đó đến `rows`
+  * (hàng đã tải có chỉ số `i` tương ứng hàng grid `newRows.length + i`). Grid không tự sửa dữ liệu mà báo qua callback;
+@@ -42,6 +50,8 @@ export type GridEdit = {
+   onToggleDeleteRows: (rows: number[]) => void;
+   /** Các hàng grid được chọn, theo thứ tự tăng dần (hàng của ô đang hoạt động nếu không chọn nguyên hàng). Phải ổn định. */
+   onSelectionChange: (rows: number[]) => void;
++  /** Nút chọn giá trị trong ô đang sửa; không có thì ô chỉ có input. */
++  picker?: GridPicker;
+ };
+ 
+ type Args = {
+@@ -60,10 +70,20 @@ type Args = {
+ export const isAllDeletedLoaded = (gridRows: readonly number[], newCount: number, deleted: ReadonlySet<number>) =>
+   gridRows.length > 0 && gridRows.every(row => row >= newCount && deleted.has(row - newCount));
+ 
++/**
++ * Gắn vào `onMouseDown` của nút trong ô đang sửa: giữ focus ở input (blur lưu và đóng editor trước khi `click` tới)
++ * và chặn bộ chọn ô của lưới.
++ */
++export const keepEditorFocus = (e: MouseEvent) => {
++  e.preventDefault();
++  e.stopPropagation();
++};
++
+ /** Chỉnh sửa tại chỗ, thao tác điền giá trị (NULL, rỗng) và các mục chỉnh sửa trong menu ngữ cảnh của `DataGrid`. */
+ export function useGridEdit({ edit, count, columnCount, getValue, scrollRef, pinnedRef, selection }: Args) {
+   const [editing, setEditing] = useState<Editing | null>(null);
+   const editingRef = useRef<Editing | null>(null);
++  const inputRef = useRef<HTMLInputElement | null>(null);
+   // Enter/Esc/Tab đóng editor; xóa input đang focus cũng có thể phát blur nên chỉ xử lý sự kiện đầu tiên.
+   const closed = useRef(true);
+   // Người dùng đã nhập vào input (hoặc mở input bằng phím ký tự): lúc này nội dung rỗng là '' chứ không phải NULL.
+@@ -75,6 +95,7 @@ export function useGridEdit({ edit, count, columnCount, getValue, scrollRef, pin
+   const onSetCells = edit?.onSetCells;
+   const onToggleDeleteRows = edit?.onToggleDeleteRows;
+   const onSelectionChange = edit?.onSelectionChange;
++  const picker = edit?.picker;
+   const { selectedRows, setCursor, moveTo, clear, getTarget } = selection;
+   const cursor = selection.sel.cursor;
+ 
+@@ -214,13 +235,28 @@ export function useGridEdit({ edit, count, columnCount, getValue, scrollRef, pin
+ 
+   // Focus input và đặt caret ở cuối; giữ ổn định để chỉ chạy khi input mount.
+   const editorRef = useCallback((el: HTMLInputElement | null) => {
++    inputRef.current = el;
+     if (!el) return;
+     el.focus();
+     el.setSelectionRange(el.value.length, el.value.length);
+   }, []);
+ 
++  // Chỉ tính cho ô đang sửa.
++  const pickable = editing !== null && !!picker?.canPick(editing.row, editing.col);
++
++  /** Nút chọn: đóng editor không lưu (như Esc) rồi nhờ `picker` mở hộp chọn với chữ đang gõ. */
++  const onClickPicker = useCallback(() => {
++    const current = editingRef.current;
++    if (!current || !picker) return;
++    const text = inputRef.current?.value ?? current.start;
++    closeEdit(null, 0, true);
++    picker.onPick(current.row, current.col, text);
++  }, [picker, closeEdit]);
++
+   return {
+     editing,
++    pickable,
++    onClickPicker,
+     onKeyDownGrid,
+     onDoubleClickGrid,
+     onClickMenuNull,
+diff --git a/frontend/src/components/display/mongoView/MongoGrid.tsx b/frontend/src/components/display/mongoView/MongoGrid.tsx
+index abefbdf..5d8933c 100644
+--- a/frontend/src/components/display/mongoView/MongoGrid.tsx
++++ b/frontend/src/components/display/mongoView/MongoGrid.tsx
+@@ -1,11 +1,27 @@
+ import { Menu } from '@mantine/core';
+ import { type Range, useVirtualizer } from '@tanstack/react-virtual';
+-import { Ban, ChevronDown, ChevronRight, CircleMinus, ClipboardList, Copy, RotateCcw, Trash2 } from 'lucide-react';
++import {
++  Ban,
++  ChevronDown,
++  ChevronRight,
++  CircleMinus,
++  ClipboardList,
++  Copy,
++  Ellipsis,
++  RotateCcw,
++  Trash2,
++} from 'lucide-react';
+ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
++import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import gridClasses from '@/components/display/dataGrid/DataGrid.module.css';
+-import { type GridEdit, isAllDeletedLoaded, useGridEdit } from '@/components/display/dataGrid/useGridEdit';
++import {
++  type GridEdit,
++  isAllDeletedLoaded,
++  keepEditorFocus,
++  useGridEdit,
++} from '@/components/display/dataGrid/useGridEdit';
+ import { type Cell, cellOf, useGridSelection } from '@/components/display/dataGrid/useGridSelection';
+ import classes from '@/components/display/mongoView/MongoGrid.module.css';
+ import {
+@@ -17,6 +33,7 @@ import {
+ } from '@/components/display/mongoView/mongoValue';
+ import { withPinned } from '@/components/display/mongoView/pinnedRange';
+ import type { MongoColumn, MongoDocs } from '@/components/display/mongoView/useMongoDocs';
++import { showDateTimePickerModal } from '@/components/modals/lazyModals';
+ 
+ // Kích thước tính bằng px ở cỡ giao diện trung bình (= kích thước rem trong DataGrid.module.css nhân 16); được scale bằng `useUiScale`.
+ const ROW_HEIGHT = 32;
+@@ -182,9 +199,35 @@ function MongoGrid(props: MongoGridProps) {
+     },
+     [cols, docs]
+   );
++  /** Chỉ ô lá kiểu Date có nút chọn (Q62=B: không xét giá trị, ô Date hiện số ms vẫn mở hộp ở hiện tại). */
++  const isDateCell = useCallback(
++    (row: number, col: number) => {
++      const column = cols[col];
++      return !!column && docs.editTypeOf(row, column.path) === 'Date';
++    },
++    [cols, docs]
++  );
++  const onPickDate = useCallback(
++    (row: number, col: number, text: string) => {
++      const column = cols[col];
++      if (!column) return;
++      void showDateTimePickerModal({ target: MONGO_DATE_TARGET, text }).then(value => {
++        if (typeof value !== 'string') return;
++        const error = docs.apply([{ row, path: column.path }], value);
++        if (error) onEditError(error);
++      });
++    },
++    [cols, docs, onEditError]
++  );
+   const cellEdit = useMemo(
+-    (): GridEdit | undefined => edit && { ...edit, onSetCell, onSetCells },
+-    [edit, onSetCell, onSetCells]
++    (): GridEdit | undefined =>
++      edit && {
++        ...edit,
++        onSetCell,
++        onSetCells,
++        picker: edit.picker && { label: edit.picker.label, canPick: isDateCell, onPick: onPickDate },
++      },
++    [edit, onSetCell, onSetCells, isDateCell, onPickDate]
+   );
+ 
+   const grid = useGridEdit({
+@@ -197,7 +240,8 @@ function MongoGrid(props: MongoGridProps) {
+     selection,
+   });
+   const { sel, range, menuOpen, onChangeMenu, clear } = selection;
+-  const { editing, editorRef, onKeyDownEditor, onInputEditor, onBlurEditor } = grid;
++  const { editing, editorRef, onKeyDownEditor, onInputEditor, onBlurEditor, pickable, onClickPicker } = grid;
++  const pickLabel = cellEdit?.picker?.label ?? '';
+   const selectedRows = useMemo(() => new Set(selection.selectedRows), [selection.selectedRows]);
+ 
+   // Tập cột đổi: đo lại độ rộng và bỏ vùng chọn (chỉ số cột đã dịch chuyển).
+@@ -379,7 +423,7 @@ function MongoGrid(props: MongoGridProps) {
+                   data-col={vc.index}
+                   data-path={column.label}
+                   data-editing
+-                  className={gridClasses.cell}
++                  className={join(gridClasses.cell, pickable && gridClasses.cellPick)}
+                   style={cellStyle}
+                 >
+                   <input
+@@ -391,6 +435,18 @@ function MongoGrid(props: MongoGridProps) {
+                     onInput={onInputEditor}
+                     onBlur={onBlurEditor}
+                   />
++                  {pickable && (
++                    <ActionIcon
++                      size="xs"
++                      variant="subtle"
++                      tooltip={pickLabel}
++                      data-pick-value
++                      onMouseDown={keepEditorFocus}
++                      onClick={onClickPicker}
++                    >
++                      <Ellipsis size="0.875rem" />
++                    </ActionIcon>
++                  )}
+                 </div>
+               );
+             }
+@@ -468,6 +524,9 @@ function MongoGrid(props: MongoGridProps) {
+       onKeyDownEditor,
+       onInputEditor,
+       onBlurEditor,
++      pickable,
++      onClickPicker,
++      pickLabel,
+       onClickToggle,
+     ]
+   );
+diff --git a/frontend/src/components/display/mongoView/MongoTree.module.css b/frontend/src/components/display/mongoView/MongoTree.module.css
+index f58bb11..94ffaad 100644
+--- a/frontend/src/components/display/mongoView/MongoTree.module.css
++++ b/frontend/src/components/display/mongoView/MongoTree.module.css
+@@ -61,6 +61,9 @@
+ }
+ 
+ .valueEditing {
++  display: flex;
++  align-items: center;
++  gap: 0.25rem;
+   height: 1.5rem;
+   padding-inline: 0.25rem;
+   background-color: var(--mantine-color-body);
+@@ -68,6 +71,11 @@
+   outline-offset: -2px;
+ }
+ 
++.valueEditing > input {
++  flex: 1 1 auto;
++  min-width: 0;
++}
++
+ .type {
+   flex: 0 0 6rem;
+   font-size: var(--mantine-font-size-xs);
+diff --git a/frontend/src/components/display/mongoView/MongoTree.tsx b/frontend/src/components/display/mongoView/MongoTree.tsx
+index 1b482e1..a0e0241 100644
+--- a/frontend/src/components/display/mongoView/MongoTree.tsx
++++ b/frontend/src/components/display/mongoView/MongoTree.tsx
+@@ -1,5 +1,5 @@
+ import { type Range, useVirtualizer } from '@tanstack/react-virtual';
+-import { Check, ChevronRight, CircleMinus, Plus, X } from 'lucide-react';
++import { Check, ChevronRight, CircleMinus, Ellipsis, Plus, X } from 'lucide-react';
+ import {
+   type ChangeEvent,
+   type FocusEvent,
+@@ -13,9 +13,10 @@ import {
+   useState,
+ } from 'react';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
++import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import gridClasses from '@/components/display/dataGrid/DataGrid.module.css';
+-import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
++import { type GridEdit, keepEditorFocus } from '@/components/display/dataGrid/useGridEdit';
+ import classes from '@/components/display/mongoView/MongoTree.module.css';
+ import {
+   ADD_TYPES,
+@@ -31,6 +32,7 @@ import {
+ import { withPinned } from '@/components/display/mongoView/pinnedRange';
+ import type { MongoDocs } from '@/components/display/mongoView/useMongoDocs';
+ import SelectInput from '@/components/inputs/SelectInput';
++import { showDateTimePickerModal } from '@/components/modals/lazyModals';
+ 
+ const ROW_HEIGHT = 32;
+ /** Bắt đầu tải khi hàng cuối đang hiển thị còn cách cuối danh sách đã tải khoảng này. */
+@@ -209,10 +211,13 @@ type RowProps = {
+   removable: boolean;
+   editing: string | null;
+   deleteLabel: string;
++  /** Tooltip nút chọn ngày giờ; chỉ khác null ở node Date đang sửa. */
++  pickLabel: string | null;
+   onClickRow: (e: MouseEvent<HTMLDivElement>) => void;
+   onDoubleClickRow: (e: MouseEvent<HTMLDivElement>) => void;
+   onClickToggle: (e: MouseEvent<HTMLElement>) => void;
+   onClickRemove: (e: MouseEvent<HTMLButtonElement>) => void;
++  onClickPick: () => void;
+   editorRef: (el: HTMLInputElement | null) => void;
+   onKeyDownEditor: (e: KeyboardEvent<HTMLInputElement>) => void;
+   onInputEditor: () => void;
+@@ -222,7 +227,7 @@ type RowProps = {
+ /** Một node: mũi tên mở/đóng, khoá, giá trị (sửa tại chỗ khi `editing` không null), nút xoá field và cột kiểu. */
+ const MongoTreeRow = memo(function MongoTreeRow(props: RowProps) {
+   const { index, row, depth, start, pathText, keyText, text, typeName, isNull, container, open, selected } = props;
+-  const { state, edited, removable, editing, deleteLabel } = props;
++  const { state, edited, removable, editing, deleteLabel, pickLabel } = props;
+   const style = useMemo(
+     () => ({ transform: `translateY(${start}px)`, paddingLeft: `calc(${depth} * 1rem + 0.25rem)` }),
+     [start, depth]
+@@ -272,6 +277,19 @@ const MongoTreeRow = memo(function MongoTreeRow(props: RowProps) {
+             onClick={stopPropagation}
+             onDoubleClick={stopPropagation}
+           />
++          {pickLabel !== null && (
++            <ActionIcon
++              size="xs"
++              variant="subtle"
++              tooltip={pickLabel}
++              data-pick-value
++              onMouseDown={keepEditorFocus}
++              onDoubleClick={stopPropagation}
++              onClick={props.onClickPick}
++            >
++              <Ellipsis size="0.875rem" />
++            </ActionIcon>
++          )}
+         </span>
+       )}
+       {removable ? (
+@@ -380,7 +398,7 @@ function MongoTree(props: MongoTreeProps) {
+   itemsRef.current = items;
+ 
+   // Node đang sửa vẫn được render khi cuộn ra ngoài khung để không mất input.
+-  const [editing, setEditing] = useState<{ id: string; start: string } | null>(null);
++  const [editing, setEditing] = useState<{ id: string; start: string; pick: boolean } | null>(null);
+   const pinnedRef = useRef(-1);
+   pinnedRef.current = editing ? items.findIndex(item => item.id === editing.id) : -1;
+   const extractRange = useCallback((range: Range) => withPinned(range, pinnedRef.current), []);
+@@ -506,9 +524,13 @@ function MongoTree(props: MongoTreeProps) {
+       editingRef.current = { row: item.row, path: item.path, base };
+       touched.current = false;
+       closed.current = false;
+-      setEditing({ id: item.id, start: base ?? '' });
++      setEditing({
++        id: item.id,
++        start: base ?? '',
++        pick: edit?.picker !== undefined && docs.editTypeOf(item.row, item.path) === 'Date',
++      });
+     },
+-    [itemOf, docs, summary, onToggleNode]
++    [itemOf, docs, summary, onToggleNode, edit?.picker]
+   );
+ 
+   const onKeyDownEditor = useCallback(
+@@ -531,12 +553,27 @@ function MongoTree(props: MongoTreeProps) {
+     [finishEdit]
+   );
+   // Focus input và đặt caret ở cuối; ổn định để chỉ chạy khi input mount.
++  const inputRef = useRef<HTMLInputElement | null>(null);
+   const editorRef = useCallback((el: HTMLInputElement | null) => {
++    inputRef.current = el;
+     if (!el) return;
+     el.focus();
+     el.setSelectionRange(el.value.length, el.value.length);
+   }, []);
+ 
++  /** Nút "...": đóng editor không lưu (như Esc), mở hộp chọn với chữ đang gõ; OK ghi `$date` qua `docs.apply`. */
++  const onClickPick = useCallback(() => {
++    const current = editingRef.current;
++    if (!current) return;
++    const text = inputRef.current?.value ?? '';
++    finishEdit(null, false);
++    void showDateTimePickerModal({ target: MONGO_DATE_TARGET, text }).then(value => {
++      if (typeof value !== 'string') return;
++      const error = docs.apply([{ row: current.row, path: current.path }], value);
++      if (error) onEditError(error);
++    });
++  }, [finishEdit, docs, onEditError]);
++
+   const onCloseAdd = useCallback(() => setAddingId(null), []);
+ 
+   return (
+@@ -602,10 +639,12 @@ function MongoTree(props: MongoTreeProps) {
+               removable={!isRoot && docs.canRemoveField(item.row, item.path)}
+               editing={editing?.id === item.id ? editing.start : null}
+               deleteLabel={labels.deleteField}
++              pickLabel={editing?.id === item.id && editing.pick ? (edit?.picker?.label ?? null) : null}
+               onClickRow={onClickRow}
+               onDoubleClickRow={onDoubleClickRow}
+               onClickToggle={onClickToggle}
+               onClickRemove={onClickRemove}
++              onClickPick={onClickPick}
+               editorRef={editorRef}
+               onKeyDownEditor={onKeyDownEditor}
+               onInputEditor={onInputEditor}
+diff --git a/frontend/src/components/modals/lazyModals.ts b/frontend/src/components/modals/lazyModals.ts
+index ecb05d4..c5b48bd 100644
+--- a/frontend/src/components/modals/lazyModals.ts
++++ b/frontend/src/components/modals/lazyModals.ts
+@@ -57,6 +57,11 @@ export const showUploadLimitModal = async (
+   props: Parameters<typeof import('@/pages/s3/modals/upload/UploadLimitModal')['default']['show']>[0]
+ ) => (await loadModal(() => import('@/pages/s3/modals/upload/UploadLimitModal')))?.default.show(props);
+ 
++/** Trả chuỗi ngày giờ mới, `null` khi huỷ, `undefined` khi tải chunk lỗi (nơi gọi coi là huỷ). */
++export const showDateTimePickerModal = async (
++  props: Parameters<typeof import('@/components/modals/dateTimePicker/DateTimePickerModal')['default']['show']>[0]
++) => (await loadModal(() => import('@/components/modals/dateTimePicker/DateTimePickerModal')))?.default.show(props);
++
+ export const showMfaCodeModal = async (
+   props: Parameters<typeof import('@/pages/s3/modals/connect/MfaCodeModal')['default']['show']>[0]
+ ) => (await loadModal(() => import('@/pages/s3/modals/connect/MfaCodeModal')))?.default.show(props);
+diff --git a/frontend/src/locales/de/pages/sql/tableStructure.json b/frontend/src/locales/de/pages/sql/tableStructure.json
+index 236ceda..2ed3ed2 100644
+--- a/frontend/src/locales/de/pages/sql/tableStructure.json
++++ b/frontend/src/locales/de/pages/sql/tableStructure.json
+@@ -57,7 +57,17 @@
+     "copyWithHeaders": "Mit Spaltennamen kopieren",
+     "rowNew": "Neue Zeile",
+     "rowEdited": "Geänderte Zeile",
+-    "rowDeleted": "Zu löschende Zeile"
++    "rowDeleted": "Zu löschende Zeile",
++    "pickDateTime": "Datum oder Uhrzeit wählen"
++  },
++  "picker": {
++    "date": "Datum",
++    "time": "Uhrzeit",
++    "dateTime": "Datum und Uhrzeit",
++    "today": "Heute",
++    "hours": "Stunden",
++    "minutes": "Minuten",
++    "seconds": "Sekunden"
+   },
+   "mongo": {
+     "view": {
+diff --git a/frontend/src/locales/en/pages/sql/tableStructure.json b/frontend/src/locales/en/pages/sql/tableStructure.json
+index 31a04af..1122ab3 100644
+--- a/frontend/src/locales/en/pages/sql/tableStructure.json
++++ b/frontend/src/locales/en/pages/sql/tableStructure.json
+@@ -57,7 +57,17 @@
+     "copyWithHeaders": "Copy with column names",
+     "rowNew": "New row",
+     "rowEdited": "Edited row",
+-    "rowDeleted": "Row to delete"
++    "rowDeleted": "Row to delete",
++    "pickDateTime": "Choose date or time"
++  },
++  "picker": {
++    "date": "Date",
++    "time": "Time",
++    "dateTime": "Date and time",
++    "today": "Today",
++    "hours": "Hours",
++    "minutes": "Minutes",
++    "seconds": "Seconds"
+   },
+   "mongo": {
+     "view": {
+diff --git a/frontend/src/locales/ja/pages/sql/tableStructure.json b/frontend/src/locales/ja/pages/sql/tableStructure.json
+index e4b85e8..6f448ea 100644
+--- a/frontend/src/locales/ja/pages/sql/tableStructure.json
++++ b/frontend/src/locales/ja/pages/sql/tableStructure.json
+@@ -57,7 +57,17 @@
+     "copyWithHeaders": "列名付きでコピー",
+     "rowNew": "新しい行",
+     "rowEdited": "編集された行",
+-    "rowDeleted": "削除される行"
++    "rowDeleted": "削除される行",
++    "pickDateTime": "日付または時刻を選択"
++  },
++  "picker": {
++    "date": "日付",
++    "time": "時刻",
++    "dateTime": "日付と時刻",
++    "today": "今日",
++    "hours": "時",
++    "minutes": "分",
++    "seconds": "秒"
+   },
+   "mongo": {
+     "view": {
+diff --git a/frontend/src/locales/ru/pages/sql/tableStructure.json b/frontend/src/locales/ru/pages/sql/tableStructure.json
+index 67329d0..9c41e09 100644
+--- a/frontend/src/locales/ru/pages/sql/tableStructure.json
++++ b/frontend/src/locales/ru/pages/sql/tableStructure.json
+@@ -57,7 +57,17 @@
+     "copyWithHeaders": "Копировать с именами столбцов",
+     "rowNew": "Новая строка",
+     "rowEdited": "Изменённая строка",
+-    "rowDeleted": "Строка к удалению"
++    "rowDeleted": "Строка к удалению",
++    "pickDateTime": "Выбрать дату или время"
++  },
++  "picker": {
++    "date": "Дата",
++    "time": "Время",
++    "dateTime": "Дата и время",
++    "today": "Сегодня",
++    "hours": "Часы",
++    "minutes": "Минуты",
++    "seconds": "Секунды"
+   },
+   "mongo": {
+     "view": {
+diff --git a/frontend/src/locales/vi/pages/sql/tableStructure.json b/frontend/src/locales/vi/pages/sql/tableStructure.json
+index b1c3b3b..25e694e 100644
+--- a/frontend/src/locales/vi/pages/sql/tableStructure.json
++++ b/frontend/src/locales/vi/pages/sql/tableStructure.json
+@@ -57,7 +57,17 @@
+     "copyWithHeaders": "Sao chép kèm tên cột",
+     "rowNew": "Dòng mới",
+     "rowEdited": "Dòng đã sửa",
+-    "rowDeleted": "Dòng sẽ xoá"
++    "rowDeleted": "Dòng sẽ xoá",
++    "pickDateTime": "Chọn ngày hoặc giờ"
++  },
++  "picker": {
++    "date": "Ngày",
++    "time": "Giờ",
++    "dateTime": "Ngày và giờ",
++    "today": "Hôm nay",
++    "hours": "Giờ",
++    "minutes": "Phút",
++    "seconds": "Giây"
+   },
+   "mongo": {
+     "view": {
+diff --git a/frontend/src/locales/zh-CN/pages/sql/tableStructure.json b/frontend/src/locales/zh-CN/pages/sql/tableStructure.json
+index 5fad926..358ae74 100644
+--- a/frontend/src/locales/zh-CN/pages/sql/tableStructure.json
++++ b/frontend/src/locales/zh-CN/pages/sql/tableStructure.json
+@@ -57,7 +57,17 @@
+     "copyWithHeaders": "复制（含列名）",
+     "rowNew": "新行",
+     "rowEdited": "已编辑的行",
+-    "rowDeleted": "待删除的行"
++    "rowDeleted": "待删除的行",
++    "pickDateTime": "选择日期或时间"
++  },
++  "picker": {
++    "date": "日期",
++    "time": "时间",
++    "dateTime": "日期和时间",
++    "today": "今天",
++    "hours": "小时",
++    "minutes": "分钟",
++    "seconds": "秒"
+   },
+   "mongo": {
+     "view": {
+diff --git a/frontend/src/locales/zh-TW/pages/sql/tableStructure.json b/frontend/src/locales/zh-TW/pages/sql/tableStructure.json
+index 23d695f..c1bb5b5 100644
+--- a/frontend/src/locales/zh-TW/pages/sql/tableStructure.json
++++ b/frontend/src/locales/zh-TW/pages/sql/tableStructure.json
+@@ -57,7 +57,17 @@
+     "copyWithHeaders": "複製（含欄位名稱）",
+     "rowNew": "新列",
+     "rowEdited": "已編輯的列",
+-    "rowDeleted": "待刪除的列"
++    "rowDeleted": "待刪除的列",
++    "pickDateTime": "選擇日期或時間"
++  },
++  "picker": {
++    "date": "日期",
++    "time": "時間",
++    "dateTime": "日期和時間",
++    "today": "今天",
++    "hours": "小時",
++    "minutes": "分鐘",
++    "seconds": "秒"
+   },
+   "mongo": {
+     "view": {
+diff --git a/frontend/src/pages/sql/components/tableStructure/TableDataView.tsx b/frontend/src/pages/sql/components/tableStructure/TableDataView.tsx
+index 2652830..a60c7d4 100644
+--- a/frontend/src/pages/sql/components/tableStructure/TableDataView.tsx
++++ b/frontend/src/pages/sql/components/tableStructure/TableDataView.tsx
+@@ -2,12 +2,14 @@ import { Center, Group, Loader, Stack, Text, Tooltip } from '@mantine/core';
+ import { Check, ChevronsLeftRight, Plus, RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react';
+ import { type ChangeEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
++import { sqlDateTimeTarget } from '@/common/utils/dateTimeValue';
+ import Button from '@/components/buttons/Button';
+ import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
+-import { type GridEdit, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
++import { type GridEdit, type GridPicker, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
+ import MongoDocumentView from '@/components/display/mongoView/MongoDocumentView';
+ import CheckBoxInput from '@/components/inputs/CheckBoxInput';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
++import { showDateTimePickerModal } from '@/components/modals/lazyModals';
+ import { useTableEdits } from '@/pages/sql/hooks/useTableEdits';
+ import { useTableRows } from '@/pages/sql/hooks/useTableRows';
+ import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+@@ -30,9 +32,21 @@ type TableDataViewProps = {
+ function TableDataView({ tabId, profileId, database, schema, table }: TableDataViewProps) {
+   const { t, i18n } = useTranslation('tableStructure');
+   // Collection MongoDB: document hiện ở Grid/Tree/JSON, sửa dùng chung trạng thái chờ với bảng SQL.
+-  const isMongo = useDbProfileStore(s => s.dbProfiles[profileId]?.provider === 'mongodb');
+-  const { columns, rows, hasMore, loading, loadingMore, fetchAll, loadMore, setFetchAllRows, refresh, resetKey } =
+-    useTableRows(tabId, profileId, database, schema, table);
++  const provider = useDbProfileStore(s => s.dbProfiles[profileId]?.provider ?? '');
++  const isMongo = provider === 'mongodb';
++  const {
++    columns,
++    columnTypes,
++    rows,
++    hasMore,
++    loading,
++    loadingMore,
++    fetchAll,
++    loadMore,
++    setFetchAllRows,
++    refresh,
++    resetKey,
++  } = useTableRows(tabId, profileId, database, schema, table);
+   const { edits, changedCount, addRow, setCell, setCells, setCellValues, toggleDeleteRows, rollback, getChangeSet } =
+     useTableEdits(rows, columns, resetKey);
+   const readOnly = useDbProfileStore(s => s.dbProfiles[profileId]?.config.readOnly === true);
+@@ -63,6 +77,20 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
+     }),
+     [t]
+   );
++  // Nút chọn ngày giờ: cột nào có nút chỉ phụ thuộc kiểu cột (Q62=B), tính một lần theo cột. Mongo: không cột nào khớp.
++  const targets = useMemo(() => columnTypes.map(type => sqlDateTimeTarget(provider, type)), [provider, columnTypes]);
++  const canPick = useCallback((_row: number, col: number) => targets[col] != null, [targets]);
++  const onPick = useCallback(
++    (row: number, col: number, text: string) => {
++      const target = targets[col];
++      if (!target) return;
++      void showDateTimePickerModal({ target, text }).then(value => {
++        if (typeof value === 'string') setCell(row, col, value);
++      });
++    },
++    [targets, setCell]
++  );
++  const picker = useMemo((): GridPicker => ({ label: t('edit.pickDateTime'), canPick, onPick }), [t, canPick, onPick]);
+   const copyLabels = useMemo(() => ({ copy: t('edit.copy'), copyWithHeaders: t('edit.copyWithHeaders') }), [t]);
+   const edit = useMemo(
+     (): GridEdit => ({
+@@ -74,8 +102,9 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
+       onSetCells: setCells,
+       onToggleDeleteRows: toggleDeleteRows,
+       onSelectionChange: setSelectedRows,
++      picker,
+     }),
+-    [edits, labels, setCell, setCells, toggleDeleteRows]
++    [edits, labels, setCell, setCells, toggleDeleteRows, picker]
+   );
+ 
+   // Document Mongo nằm ở cột 0 của mỗi hàng.
+diff --git a/frontend/src/pages/sql/hooks/useTableRows.ts b/frontend/src/pages/sql/hooks/useTableRows.ts
+index ef931dd..e161f6f 100644
+--- a/frontend/src/pages/sql/hooks/useTableRows.ts
++++ b/frontend/src/pages/sql/hooks/useTableRows.ts
+@@ -3,9 +3,16 @@ import { toast } from 'sonner';
+ import i18n from '@/locales/i18n';
+ import { fetchTableRows, openTableRows, streamCursorRows } from '@/pages/sql/utils/dbObjectSource';
+ 
+-type RowsState = { columns: string[]; rows: (string | null)[][]; hasMore: boolean; loading: boolean };
++type RowsState = {
++  columns: string[];
++  /** Tên kiểu của từng cột (cùng thứ tự `columns`), dùng nhận diện cột ngày giờ. */
++  columnTypes: string[];
++  rows: (string | null)[][];
++  hasMore: boolean;
++  loading: boolean;
++};
+ 
+-const INITIAL_STATE: RowsState = { columns: [], rows: [], hasMore: false, loading: true };
++const INITIAL_STATE: RowsState = { columns: [], columnTypes: [], rows: [], hasMore: false, loading: true };
+ 
+ /**
+  * Các hàng của một bảng, được tải theo từng trang. State được lưu ở đây thay vì zustand store: bảng có thể có hơn
+@@ -42,6 +49,7 @@ export function useTableRows(tabId: string, profileId: string, database: string
+       cursorRef.current = page && !page.done ? page.cursorId : null;
+       setState({
+         columns: page?.columns ?? [],
++        columnTypes: page?.columnTypes ?? [],
+         rows: page?.rows ?? [],
+         hasMore: cursorRef.current !== null,
+         loading: false,
+diff --git a/frontend/src/pages/sql/utils/dbObjectSource.ts b/frontend/src/pages/sql/utils/dbObjectSource.ts
+index 4bc6178..e1c2cbb 100644
+--- a/frontend/src/pages/sql/utils/dbObjectSource.ts
++++ b/frontend/src/pages/sql/utils/dbObjectSource.ts
+@@ -311,14 +311,20 @@ export const streamCursorRows = (
+ };
+ 
+ /** Trang đầu của bảng; `cursorId` là null khi đã đọc hết dữ liệu. */
+-export type TableRows = RowPage & { columns: string[]; cursorId: number | null };
++export type TableRows = RowPage & { columns: string[]; columnTypes: string[]; cursorId: number | null };
+ 
+ /** Trang đầu các hàng của bảng, trên kết nối của tab `tabId`. */
+ export const openTableRows = async (tabId: string, ref: TableRef, signal: AbortSignal): Promise<TableRows | null> => {
+   const result = await callIPC(OpenTableRows, [{ ...toInput(ref), tabId }], { signal });
+   if (!result) return null;
+   const { columns, rows, done, cursorId } = result;
+-  return { columns: columns.map(column => column.name), rows, done, cursorId };
++  return {
++    columns: columns.map(column => column.name),
++    columnTypes: columns.map(column => column.type),
++    rows,
++    done,
++    cursorId,
++  };
+ };
+ 
+ /** Trang kế tiếp của con trỏ; `all` đọc toàn bộ số hàng còn lại trong một lần gọi. */
+diff --git a/frontend/src/test/components/display/dataGrid/DataGridEdit.test.tsx b/frontend/src/test/components/display/dataGrid/DataGridEdit.test.tsx
+index ecf9ead..083d4f6 100644
+--- a/frontend/src/test/components/display/dataGrid/DataGridEdit.test.tsx
++++ b/frontend/src/test/components/display/dataGrid/DataGridEdit.test.tsx
+@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
+ import { DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
+ import { useSettingStore } from '@/common/stores/settingStore';
+ import DataGrid from '@/components/display/dataGrid/DataGrid';
+-import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
++import type { GridEdit, GridPicker } from '@/components/display/dataGrid/useGridEdit';
+ import { COPY, makeGridEdit, pick } from '@/test/_helpers/dataGrid';
+ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+ 
+@@ -1023,6 +1023,99 @@ describe('DataGrid editable', () => {
+     });
+   });
+ 
++  describe('picker button in the editing cell', () => {
++    const onPick = vi.fn();
++    const makePicker = (canPick: (row: number, col: number) => boolean = (_r, c) => c === 1): GridPicker => ({
++      label: 'Choose date or time',
++      canPick,
++      onPick,
++    });
++    const pickBtn = () => document.querySelector<HTMLElement>('[data-pick-value]');
++    const edit = (row = 1, col = 1) => {
++      pick(cellAt(row, col));
++      key('F2');
++      return editor() as HTMLInputElement;
++    };
++
++    it('shows the button after the input of a pickable cell only, and styles the cell for it', () => {
++      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
++      const input = edit(1, 1);
++      expect(pickBtn()).not.toBeNull();
++      // Nút (có thể bọc tooltip) nằm sau input trong cùng ô.
++      expect(cellAt(1, 1).firstElementChild).toBe(input);
++      expect(cellAt(1, 1).lastElementChild?.contains(pickBtn())).toBe(true);
++      expect(cellAt(1, 1).className).toMatch(/cellPick/);
++    });
++
++    it('has no button and no extra class when the column cannot pick (RG-F23-03)', () => {
++      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
++      edit(1, 0);
++      expect(editor()).not.toBeNull();
++      expect(pickBtn()).toBeNull();
++      expect(cellAt(1, 0).className).not.toMatch(/cellPick/);
++      expect(cellAt(1, 0).children).toHaveLength(1);
++    });
++
++    it('has no button without a picker (RG-F23-02) and when the grid is not editable (RG-F23-01)', () => {
++      const { unmount } = renderGrid();
++      edit(1, 1);
++      expect(pickBtn()).toBeNull();
++      unmount();
++
++      renderWithProviders(<DataGrid columns={columns} rows={rows} nullText="NULL" copyLabels={COPY} />);
++      fireEvent.doubleClick(cellAt(1, 1));
++      expect(editor()).toBeNull();
++      expect(pickBtn()).toBeNull();
++    });
++
++    it('asks canPick for the edited cell (grid row, column)', () => {
++      const canPick = vi.fn(() => true);
++      renderGrid({ edit: makeEdit({ picker: makePicker(canPick) }) });
++      edit(2, 0);
++      expect(canPick).toHaveBeenCalledWith(2, 0);
++    });
++
++    it('mouse down on the button does not blur the editor nor select a cell', () => {
++      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
++      const input = edit(1, 1);
++      const notCancelled = fireEvent.mouseDown(pickBtn() as HTMLElement);
++      expect(notCancelled).toBe(false);
++      expect(input).toHaveFocus();
++      expect(editor()).toBe(input);
++      expect(onSetCell).not.toHaveBeenCalled();
++    });
++
++    it('click closes the editor without saving and calls onPick with the typed text', () => {
++      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
++      const input = edit(1, 1);
++      fireEvent.change(input, { target: { value: '2024-01-02' } });
++      fireEvent.click(pickBtn() as HTMLElement);
++      expect(onPick).toHaveBeenCalledExactlyOnceWith(1, 1, '2024-01-02');
++      expect(onSetCell).not.toHaveBeenCalled();
++      expect(editor()).toBeNull();
++      expect(root()).toHaveFocus();
++    });
++
++    it('keeps Enter, Escape and blur as before when the picker exists', () => {
++      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
++      let input = edit(1, 1);
++      fireEvent.change(input, { target: { value: 'Bobby' } });
++      fireEvent.keyDown(input, { key: 'Enter' });
++      expect(onSetCell).toHaveBeenLastCalledWith(1, 1, 'Bobby');
++
++      input = edit(1, 1);
++      fireEvent.change(input, { target: { value: 'Zed' } });
++      fireEvent.keyDown(input, { key: 'Escape' });
++      expect(onSetCell).toHaveBeenCalledTimes(1);
++
++      input = edit(1, 1);
++      fireEvent.change(input, { target: { value: 'Bo' } });
++      fireEvent.blur(input);
++      expect(onSetCell).toHaveBeenLastCalledWith(1, 1, 'Bo');
++      expect(onPick).not.toHaveBeenCalled();
++    });
++  });
++
+   it('keeps the selection callback stable between renders with the same rows', () => {
+     const { rerender } = renderGrid();
+     pick(cellAt(1, 1));
+diff --git a/frontend/src/test/components/display/dataGrid/useGridEdit.test.ts b/frontend/src/test/components/display/dataGrid/useGridEdit.test.ts
+index 4c7c3f9..b289269 100644
+--- a/frontend/src/test/components/display/dataGrid/useGridEdit.test.ts
++++ b/frontend/src/test/components/display/dataGrid/useGridEdit.test.ts
+@@ -1,5 +1,14 @@
+-import { describe, expect, it } from 'vitest';
+-import { isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
++import { act, renderHook } from '@testing-library/react';
++import type { MouseEvent as ReactMouseEvent } from 'react';
++import { describe, expect, it, vi } from 'vitest';
++import {
++  type GridEdit,
++  type GridPicker,
++  isAllDeletedLoaded,
++  keepEditorFocus,
++  useGridEdit,
++} from '@/components/display/dataGrid/useGridEdit';
++import { makeGridEdit } from '@/test/_helpers/dataGrid';
+ 
+ describe('isAllDeletedLoaded', () => {
+   it.each([
+@@ -23,3 +32,116 @@ describe('isAllDeletedLoaded', () => {
+     expect(isAllDeletedLoaded(rows, newCount, new Set(deleted))).toBe(expected);
+   });
+ });
++
++describe('keepEditorFocus', () => {
++  it('stops the mouse down from blurring the editor and from reaching the grid selection', () => {
++    const e = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
++    keepEditorFocus(e as unknown as ReactMouseEvent);
++    expect(e.preventDefault).toHaveBeenCalledTimes(1);
++    expect(e.stopPropagation).toHaveBeenCalledTimes(1);
++  });
++});
++
++describe('useGridEdit picker', () => {
++  const scrollEl = { focus: vi.fn() };
++  const setup = (edit: GridEdit | undefined) => {
++    const selection = {
++      selectedRows: [],
++      setCursor: vi.fn(),
++      moveTo: vi.fn(),
++      clear: vi.fn(),
++      getTarget: vi.fn(),
++      sel: { cursor: { row: 1, col: 2 } },
++    };
++    return renderHook(() =>
++      useGridEdit({
++        edit,
++        count: 3,
++        columnCount: 3,
++        getValue: () => 'abc',
++        scrollRef: { current: scrollEl as unknown as HTMLDivElement },
++        pinnedRef: { current: null },
++        selection: selection as never,
++      })
++    );
++  };
++  const makePicker = (canPick = true): GridPicker => ({
++    label: 'Pick',
++    canPick: vi.fn(() => canPick),
++    onPick: vi.fn(),
++  });
++  const f2 = (result: { current: ReturnType<typeof useGridEdit> }) => {
++    const el = {};
++    act(() =>
++      result.current.onKeyDownGrid({ key: 'F2', target: el, currentTarget: el, preventDefault: vi.fn() } as never)
++    );
++  };
++
++  it('is not pickable while no cell is being edited, and does not ask the picker', () => {
++    const picker = makePicker();
++    const { result } = setup(makeGridEdit({ picker }));
++    expect(result.current.pickable).toBe(false);
++    expect(picker.canPick).not.toHaveBeenCalled();
++  });
++
++  it('asks canPick with the edited cell only and follows its answer', () => {
++    const picker = makePicker(true);
++    const { result } = setup(makeGridEdit({ picker }));
++    f2(result);
++    expect(picker.canPick).toHaveBeenCalledWith(1, 2);
++    expect(result.current.pickable).toBe(true);
++  });
++
++  it('is not pickable when canPick says no, or when the edit has no picker', () => {
++    const no = setup(makeGridEdit({ picker: makePicker(false) }));
++    f2(no.result);
++    expect(no.result.current.editing).not.toBeNull();
++    expect(no.result.current.pickable).toBe(false);
++
++    const none = setup(makeGridEdit());
++    f2(none.result);
++    expect(none.result.current.editing).not.toBeNull();
++    expect(none.result.current.pickable).toBe(false);
++  });
++
++  it('onClickPicker closes the editor without saving and passes the typed text to onPick', () => {
++    const picker = makePicker();
++    const edit = makeGridEdit({ picker });
++    const { result } = setup(edit);
++    f2(result);
++    const input = document.createElement('input');
++    input.value = 'typed';
++    act(() => result.current.editorRef(input));
++
++    act(() => result.current.onClickPicker());
++
++    expect(picker.onPick).toHaveBeenCalledExactlyOnceWith(1, 2, 'typed');
++    expect(edit.onSetCell).not.toHaveBeenCalled();
++    expect(result.current.editing).toBeNull();
++    expect(scrollEl.focus).toHaveBeenCalled();
++  });
++
++  it('onClickPicker falls back to the text the editor opened with when the input is gone', () => {
++    const picker = makePicker();
++    const { result } = setup(makeGridEdit({ picker }));
++    f2(result);
++
++    act(() => result.current.onClickPicker());
++
++    expect(picker.onPick).toHaveBeenCalledExactlyOnceWith(1, 2, 'abc');
++  });
++
++  it('onClickPicker does nothing when no cell is being edited or there is no picker', () => {
++    const picker = makePicker();
++    const idle = setup(makeGridEdit({ picker }));
++    act(() => idle.result.current.onClickPicker());
++    expect(picker.onPick).not.toHaveBeenCalled();
++
++    const edit = makeGridEdit();
++    const none = setup(edit);
++    f2(none.result);
++    act(() => none.result.current.onClickPicker());
++    expect(none.result.current.editing).not.toBeNull();
++    expect(edit.onSetCell).not.toHaveBeenCalled();
++  });
++});
+diff --git a/frontend/src/test/components/display/mongoView/MongoGrid.test.tsx b/frontend/src/test/components/display/mongoView/MongoGrid.test.tsx
+index f4dd6ef..8fb0f96 100644
+--- a/frontend/src/test/components/display/mongoView/MongoGrid.test.tsx
++++ b/frontend/src/test/components/display/mongoView/MongoGrid.test.tsx
+@@ -1,10 +1,12 @@
+ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+ import { useCallback, useState } from 'react';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+-import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
++import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
++import type { GridEdit, GridPicker } from '@/components/display/dataGrid/useGridEdit';
+ import MongoGrid from '@/components/display/mongoView/MongoGrid';
+ import type { MongoEditError } from '@/components/display/mongoView/mongoValue';
+ import { useMongoDocs } from '@/components/display/mongoView/useMongoDocs';
++import { showDateTimePickerModal } from '@/components/modals/lazyModals';
+ import { COPY, makeGridEdit, pick } from '@/test/_helpers/dataGrid';
+ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+ 
+@@ -70,6 +72,8 @@ vi.mock('@tanstack/react-virtual', async () => {
+   };
+ });
+ 
++vi.mock('@/components/modals/lazyModals', () => ({ showDateTimePickerModal: vi.fn() }));
++
+ const oid = (n: number) => ({ $oid: `${'507f1f77bcf86cd79943901'}${n}` });
+ const int = (n: number) => ({ $numberInt: String(n) });
+ const raw = (o: unknown) => JSON.stringify(o);
+@@ -592,6 +596,150 @@ describe('MongoGrid', () => {
+     });
+   });
+ 
++  describe('date/time picker button (R11)', () => {
++    const pickerMock = vi.mocked(showDateTimePickerModal);
++    const ms = Date.UTC(2024, 0, 2, 3, 4, 5, 678);
++    const date = (value: number) => ({ $date: { $numberLong: String(value) } });
++    const DD = { _id: oid(0), name: 'Ann', qty: int(5), at: date(ms) };
++    const DATE_ROWS = [[raw(DD)]];
++    // Cột: 0 _id, 1 name, 2 qty, 3 at.
++    const picker = (): GridPicker => ({ label: 'Choose date or time', canPick: vi.fn(() => false), onPick: vi.fn() });
++    const pickBtn = () => document.querySelector<HTMLElement>('[data-pick-value]');
++    const render = (extra: HarnessProps = {}) => {
++      const edit = makeGridEdit({ picker: picker() });
++      const onEditError = vi.fn();
++      renderGrid({ rows: DATE_ROWS, edit, onEditError, ...extra });
++      return { edit, onEditError };
++    };
++
++    it('shows the button on a Date cell being edited only, not on String or Int cells (RG-F23-05)', () => {
++      render();
++      fireEvent.doubleClick(cellAt(0, 3));
++      expect(editor()).toHaveValue('2024-01-02T03:04:05.678Z');
++      expect(pickBtn()).not.toBeNull();
++      expect(cellAt(0, 3).className).toMatch(/cellPick/);
++      fireEvent.keyDown(editor() as HTMLInputElement, { key: 'Escape' });
++      for (const col of [1, 2]) {
++        fireEvent.doubleClick(cellAt(0, col));
++        expect(editor()).not.toBeNull();
++        expect(pickBtn()).toBeNull();
++        fireEvent.keyDown(editor() as HTMLInputElement, { key: 'Escape' });
++      }
++    });
++
++    it('shows no button when the edit has no picker, or the grid is not editable', () => {
++      renderGrid({ rows: DATE_ROWS, edit: makeGridEdit() });
++      fireEvent.doubleClick(cellAt(0, 3));
++      expect(editor()).not.toBeNull();
++      expect(pickBtn()).toBeNull();
++    });
++
++    it('opens no editor and no button on a Date cell when the grid has no edit, as in SQL results (RG-F23-08)', () => {
++      renderGrid({ rows: DATE_ROWS });
++      fireEvent.doubleClick(cellAt(0, 3));
++      expect(editor()).toBeNull();
++      expect(pickBtn()).toBeNull();
++    });
++
++    it('shows a button on a Date cell that holds a value outside the ISO range (Q62=B)', () => {
++      render({ rows: [[raw({ ...DD, at: date(Date.UTC(10000, 0, 1)) })]] });
++      fireEvent.doubleClick(cellAt(0, 3));
++      expect(pickBtn()).not.toBeNull();
++    });
++
++    it('opens the dialog with the millisecond digits for a Date outside the ISO range (Q62=B)', async () => {
++      const far = Date.UTC(10000, 0, 1);
++      pickerMock.mockResolvedValue(null);
++      render({ rows: [[raw({ ...DD, at: date(far) })]] });
++      fireEvent.doubleClick(cellAt(0, 3));
++      const text = (editor() as HTMLInputElement).value;
++      expect(text).toBe(String(far));
++      fireEvent.click(pickBtn() as HTMLElement);
++      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({ target: MONGO_DATE_TARGET, text });
++      await act(async () => {});
++    });
++
++    it('shows the button on a Null cell of a Date column; the dialog gets empty text and OK writes $date (Q62=B)', async () => {
++      pickerMock.mockResolvedValue('2024-01-09T03:04:05.000Z');
++      const { edit } = render({ rows: [[raw(DD)], [raw({ ...DD, _id: oid(1), at: null })]] });
++      fireEvent.doubleClick(cellAt(1, 3));
++      expect(editor()).toHaveValue('');
++      expect(pickBtn()).not.toBeNull();
++      fireEvent.click(pickBtn() as HTMLElement);
++
++      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({ target: MONGO_DATE_TARGET, text: '' });
++      await waitFor(() => expect(edit.onSetCell).toHaveBeenCalledTimes(1));
++      expect(lastSet(edit)).toEqual([1, 0, raw({ ...DD, _id: oid(1), at: date(Date.UTC(2024, 0, 9, 3, 4, 5)) })]);
++    });
++
++    it('mouse down on the button keeps the editor open', () => {
++      render();
++      fireEvent.doubleClick(cellAt(0, 3));
++      const input = editor() as HTMLInputElement;
++      expect(fireEvent.mouseDown(pickBtn() as HTMLElement)).toBe(false);
++      expect(input).toHaveFocus();
++      expect(editor()).toBe(input);
++    });
++
++    it('click opens the dialog with the typed text and writes the chosen date as $date', async () => {
++      pickerMock.mockResolvedValue('2024-01-09T03:04:05.678Z');
++      const { edit } = render();
++      fireEvent.doubleClick(cellAt(0, 3));
++      fireEvent.click(pickBtn() as HTMLElement);
++
++      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({
++        target: MONGO_DATE_TARGET,
++        text: '2024-01-02T03:04:05.678Z',
++      });
++      expect(editor()).toBeNull();
++      await waitFor(() => expect(edit.onSetCell).toHaveBeenCalledTimes(1));
++      expect(lastSet(edit)).toEqual([0, 0, raw({ ...DD, at: date(Date.UTC(2024, 0, 9, 3, 4, 5, 678)) })]);
++    });
++
++    it.each([
++      ['cancelled', null],
++      ['chunk failed to load', undefined],
++    ])('writes nothing when the dialog is %s', async (_n, value) => {
++      pickerMock.mockResolvedValue(value as never);
++      const { edit, onEditError } = render();
++      fireEvent.doubleClick(cellAt(0, 3));
++      fireEvent.click(pickBtn() as HTMLElement);
++      await waitFor(() => expect(pickerMock).toHaveBeenCalled());
++      await act(async () => {});
++      expect(edit.onSetCell).not.toHaveBeenCalled();
++      expect(onEditError).not.toHaveBeenCalled();
++    });
++
++    it('reports onEditError (kind value) when the chosen text is not a date', async () => {
++      pickerMock.mockResolvedValue('not-a-date');
++      const { edit, onEditError } = render();
++      fireEvent.doubleClick(cellAt(0, 3));
++      fireEvent.click(pickBtn() as HTMLElement);
++      await waitFor(() =>
++        expect(onEditError).toHaveBeenCalledWith({ kind: 'value', value: 'not-a-date', type: 'Date' })
++      );
++      expect(edit.onSetCell).not.toHaveBeenCalled();
++    });
++
++    it('typing an ISO date by hand still writes $date (RG-F23-05)', () => {
++      const { edit } = render();
++      fireEvent.doubleClick(cellAt(0, 3));
++      fireEvent.change(editor() as HTMLInputElement, { target: { value: '2025-05-06T07:08:09.000Z' } });
++      fireEvent.keyDown(editor() as HTMLInputElement, { key: 'Enter' });
++      expect(lastSet(edit)).toEqual([0, 0, raw({ ...DD, at: date(Date.UTC(2025, 4, 6, 7, 8, 9)) })]);
++      expect(pickerMock).not.toHaveBeenCalled();
++    });
++
++    it('hides the button when the edited column disappears from under the editor', () => {
++      const edit = makeGridEdit({ picker: picker() });
++      const { rerender } = renderGrid({ rows: DATE_ROWS, edit });
++      fireEvent.doubleClick(cellAt(0, 3));
++      expect(pickBtn()).not.toBeNull();
++      act(() => rerender(<Harness rows={[[raw({ _id: oid(0), name: 'Ann' })]]} edit={edit} />));
++      expect(pickBtn()).toBeNull();
++    });
++  });
++
+   describe('context menu with edit', () => {
+     const open = async (target: HTMLElement) => {
+       fireEvent.contextMenu(target, { clientX: 5, clientY: 5 });
+diff --git a/frontend/src/test/components/display/mongoView/MongoTree.test.tsx b/frontend/src/test/components/display/mongoView/MongoTree.test.tsx
+index c7f996c..d0a4ff6 100644
+--- a/frontend/src/test/components/display/mongoView/MongoTree.test.tsx
++++ b/frontend/src/test/components/display/mongoView/MongoTree.test.tsx
+@@ -1,10 +1,12 @@
+-import { fireEvent, screen } from '@testing-library/react';
++import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+ import { useCallback, useState } from 'react';
+ import { beforeEach, describe, expect, it, vi } from 'vitest';
+-import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
++import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
++import type { GridEdit, GridPicker } from '@/components/display/dataGrid/useGridEdit';
+ import MongoTree from '@/components/display/mongoView/MongoTree';
+ import type { MongoEditError } from '@/components/display/mongoView/mongoValue';
+ import { useMongoDocs } from '@/components/display/mongoView/useMongoDocs';
++import { showDateTimePickerModal } from '@/components/modals/lazyModals';
+ import { makeGridEdit } from '@/test/_helpers/dataGrid';
+ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+ 
+@@ -68,6 +70,8 @@ vi.mock('@tanstack/react-virtual', async () => {
+   };
+ });
+ 
++vi.mock('@/components/modals/lazyModals', () => ({ showDateTimePickerModal: vi.fn() }));
++
+ // Select của Mantine cần layout; thay bằng select gốc cùng giao diện onChange(value).
+ vi.mock('@/components/inputs/SelectInput', () => ({
+   default: (props: { 'aria-label': string; data: string[]; value: string; onChange: (v: string | null) => void }) => (
+@@ -481,6 +485,130 @@ describe('MongoTree', () => {
+     });
+   });
+ 
++  describe('date/time picker button (R11)', () => {
++    const pickerMock = vi.mocked(showDateTimePickerModal);
++    const ms = Date.UTC(2024, 0, 2, 3, 4, 5, 678);
++    const date = (value: number) => ({ $date: { $numberLong: String(value) } });
++    const DD = { _id: oid(0), name: 'Ann', at: date(ms) };
++    const DATE_ROWS = [[raw(DD)]];
++    const picker = (): GridPicker => ({ label: 'Choose date or time', canPick: vi.fn(() => false), onPick: vi.fn() });
++    const pickBtn = () => document.querySelector<HTMLElement>('[data-pick-value]');
++    const open = (path: string) => {
++      fireEvent.doubleClick(valueOf(node(path)));
++      return editor() as HTMLInputElement;
++    };
++    const render = (extra: HarnessProps = {}) => {
++      const edit = makeGridEdit({ picker: picker() });
++      const onEditError = vi.fn();
++      renderTree({ rows: DATE_ROWS, edit, onEditError, initial: ['L0|[]'], ...extra });
++      return { edit, onEditError };
++    };
++
++    it('shows the button inside the value editor of a Date node only (RG-F23-06)', () => {
++      render();
++      const input = open('at');
++      expect(input).toHaveValue('2024-01-02T03:04:05.678Z');
++      expect(pickBtn()).not.toBeNull();
++      expect(valueOf(node('at')).contains(pickBtn())).toBe(true);
++      fireEvent.keyDown(input, { key: 'Escape' });
++      expect(pickBtn()).toBeNull();
++      open('name');
++      expect(editor()).not.toBeNull();
++      expect(pickBtn()).toBeNull();
++    });
++
++    it('shows no button without a picker in edit', () => {
++      renderTree({ rows: DATE_ROWS, edit: makeGridEdit(), initial: ['L0|[]'] });
++      open('at');
++      expect(editor()).not.toBeNull();
++      expect(pickBtn()).toBeNull();
++    });
++
++    it('shows no button for a Date node when the tree is not editable', () => {
++      renderTree({ rows: DATE_ROWS, initial: ['L0|[]'] });
++      fireEvent.doubleClick(valueOf(node('at')));
++      expect(editor()).toBeNull();
++      expect(pickBtn()).toBeNull();
++    });
++
++    it('has no button in the add-field form, even with type Date (RG-F23-06)', () => {
++      render();
++      fireEvent.click(document.querySelector('[data-add-field][data-path=""]') as HTMLElement);
++      fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), { target: { value: 'Date' } });
++      expect(pickBtn()).toBeNull();
++    });
++
++    it('mouse down on the button keeps the editor; double click on it does not reopen or close the editor', () => {
++      render();
++      const input = open('at');
++      expect(fireEvent.mouseDown(pickBtn() as HTMLElement)).toBe(false);
++      fireEvent.doubleClick(pickBtn() as HTMLElement);
++      expect(editor()).toBe(input);
++      expect(input).toHaveFocus();
++    });
++
++    it('click closes the editor, opens the dialog with the typed text and writes the chosen date as $date', async () => {
++      pickerMock.mockResolvedValue('2024-01-09T10:04:05.678Z');
++      const { edit } = render();
++      const input = open('at');
++      fireEvent.change(input, { target: { value: '2024-01-02T03:04:05.678Z' } });
++      fireEvent.click(pickBtn() as HTMLElement);
++
++      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({
++        target: MONGO_DATE_TARGET,
++        text: '2024-01-02T03:04:05.678Z',
++      });
++      expect(editor()).toBeNull();
++      await waitFor(() => expect(edit.onSetCell).toHaveBeenCalledTimes(1));
++      expect(lastSet(edit)).toEqual([0, 0, raw({ ...DD, at: date(Date.UTC(2024, 0, 9, 10, 4, 5, 678)) })]);
++    });
++
++    it.each([
++      ['cancelled', null],
++      ['chunk failed to load', undefined],
++    ])('writes nothing when the dialog is %s', async (_n, value) => {
++      pickerMock.mockResolvedValue(value as never);
++      const { edit, onEditError } = render();
++      open('at');
++      fireEvent.click(pickBtn() as HTMLElement);
++      await waitFor(() => expect(pickerMock).toHaveBeenCalled());
++      await act(async () => {});
++      expect(edit.onSetCell).not.toHaveBeenCalled();
++      expect(onEditError).not.toHaveBeenCalled();
++    });
++
++    it('reports onEditError (kind value) when the chosen text is not a date', async () => {
++      pickerMock.mockResolvedValue('not-a-date');
++      const { edit, onEditError } = render();
++      open('at');
++      fireEvent.click(pickBtn() as HTMLElement);
++      await waitFor(() =>
++        expect(onEditError).toHaveBeenCalledWith({ kind: 'value', value: 'not-a-date', type: 'Date' })
++      );
++      expect(edit.onSetCell).not.toHaveBeenCalled();
++    });
++
++    it('keeps Enter, Escape and blur on a Date node as before (typing by hand writes $date)', () => {
++      const { edit } = render();
++      let input = open('at');
++      fireEvent.change(input, { target: { value: '2025-05-06T07:08:09.000Z' } });
++      fireEvent.keyDown(input, { key: 'Enter' });
++      expect(lastSet(edit)).toEqual([0, 0, raw({ ...DD, at: date(Date.UTC(2025, 4, 6, 7, 8, 9)) })]);
++
++      input = open('at');
++      fireEvent.change(input, { target: { value: '2026-01-01T00:00:00.000Z' } });
++      fireEvent.keyDown(input, { key: 'Escape' });
++      expect(edit.onSetCell).toHaveBeenCalledTimes(1);
++      expect(pickerMock).not.toHaveBeenCalled();
++    });
++
++    it('moves the button with the editor: only the node being edited shows it', () => {
++      render({ rows: [[raw(DD)], [raw({ ...DD, _id: oid(1) })]] });
++      open('at');
++      expect(document.querySelectorAll('[data-pick-value]')).toHaveLength(1);
++    });
++  });
++
+   describe('adding a field', () => {
+     const plus = (path: string, doc = 0) =>
+       document.querySelector<HTMLElement>(`[data-add-field][data-doc="${doc}"][data-path="${path}"]`) as HTMLElement;
+diff --git a/frontend/src/test/components/modals/lazyModals.test.ts b/frontend/src/test/components/modals/lazyModals.test.ts
+index eec1546..e591caf 100644
+--- a/frontend/src/test/components/modals/lazyModals.test.ts
++++ b/frontend/src/test/components/modals/lazyModals.test.ts
+@@ -8,6 +8,7 @@ type ModalKey =
+   | 'unsavedSetting'
+   | 'uploadPicker'
+   | 'uploadLimit'
++  | 'dateTimePicker'
+   | 'deleteResult'
+   | 'deleteConfirm'
+   | 'createBucket'
+@@ -32,6 +33,7 @@ for (const key of [
+   'unsavedSetting',
+   'uploadPicker',
+   'uploadLimit',
++  'dateTimePicker',
+   'deleteResult',
+   'deleteConfirm',
+   'createBucket',
+@@ -57,6 +59,7 @@ const CHUNKS: [string, ModalKey][] = [
+   ['components/modals/setting/UnsavedSettingModal', 'unsavedSetting'],
+   ['pages/s3/modals/upload/UploadPickerModal', 'uploadPicker'],
+   ['pages/s3/modals/upload/UploadLimitModal', 'uploadLimit'],
++  ['components/modals/dateTimePicker/DateTimePickerModal', 'dateTimePicker'],
+   ['pages/s3/modals/delete/DeleteConfirmModal', 'deleteConfirm'],
+   ['pages/s3/modals/delete/DeleteResultModal', 'deleteResult'],
+   ['pages/s3/modals/bucket/CreateBucketModal', 'createBucket'],
+@@ -69,6 +72,7 @@ const CHUNKS: [string, ModalKey][] = [
+ const PROPS = {
+   picker: { tabId: 't' } as never,
+   limit: { groups: [] } as never,
++  dateTime: { target: { kind: 'date', sep: ' ', tail: '', utc: false }, text: '2024-01-02' } as never,
+   confirm: { files: [{ key: 'a', size: 1 }] } as never,
+   result: { deleted: 1, failed: 0, failures: [] } as never,
+   create: { connectionId: 'c', withRegion: true, defaultRegion: 'eu-west-1' } as never,
+@@ -85,6 +89,7 @@ const wrappers: [ModalKey, (m: LazyModals) => Promise<unknown>][] = [
+   ['unsavedSetting', m => m.showUnsavedSettingModal()],
+   ['uploadPicker', m => m.showUploadPickerModal(PROPS.picker)],
+   ['uploadLimit', m => m.showUploadLimitModal(PROPS.limit)],
++  ['dateTimePicker', m => m.showDateTimePickerModal(PROPS.dateTime)],
+   ['deleteConfirm', m => m.showDeleteConfirmModal(PROPS.confirm)],
+   ['deleteResult', m => m.showDeleteResultModal(PROPS.result)],
+   ['createBucket', m => m.showCreateBucketModal(PROPS.create)],
+@@ -194,6 +199,7 @@ describe('lazyModals', () => {
+     await lazy.showConnectModal({ mode: 'manualconnect' });
+     await lazy.showUploadPickerModal(PROPS.picker);
+     await lazy.showUploadLimitModal(PROPS.limit);
++    await lazy.showDateTimePickerModal(PROPS.dateTime);
+     await lazy.showDeleteConfirmModal(PROPS.confirm);
+     await lazy.showDeleteResultModal(PROPS.result);
+     await lazy.showCreateBucketModal(PROPS.create);
+@@ -204,6 +210,7 @@ describe('lazyModals', () => {
+     expect(h.show.connect).toHaveBeenCalledWith({ mode: 'manualconnect' });
+     expect(h.show.uploadPicker).toHaveBeenCalledWith(PROPS.picker);
+     expect(h.show.uploadLimit).toHaveBeenCalledWith(PROPS.limit);
++    expect(h.show.dateTimePicker).toHaveBeenCalledWith(PROPS.dateTime);
+     expect(h.show.deleteConfirm).toHaveBeenCalledWith(PROPS.confirm);
+     expect(h.show.deleteResult).toHaveBeenCalledWith(PROPS.result);
+     expect(h.show.createBucket).toHaveBeenCalledWith(PROPS.create);
+diff --git a/frontend/src/test/pages/sql/components/tableStructure/TableDataView.test.tsx b/frontend/src/test/pages/sql/components/tableStructure/TableDataView.test.tsx
+index e50c7e4..b953310 100644
+--- a/frontend/src/test/pages/sql/components/tableStructure/TableDataView.test.tsx
++++ b/frontend/src/test/pages/sql/components/tableStructure/TableDataView.test.tsx
+@@ -1,9 +1,10 @@
+-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
++import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+ import userEvent from '@testing-library/user-event';
+ import { useImperativeHandle } from 'react';
+ import { beforeEach, describe, expect, it, vi } from 'vitest';
+ import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
++import { showDateTimePickerModal } from '@/components/modals/lazyModals';
+ import TableDataView from '@/pages/sql/components/tableStructure/TableDataView';
+ import { useTableRows } from '@/pages/sql/hooks/useTableRows';
+ import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+@@ -13,6 +14,7 @@ import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfil
+ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+ 
+ vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
++vi.mock('@/components/modals/lazyModals', () => ({ showDateTimePickerModal: vi.fn() }));
+ vi.mock('@/pages/sql/hooks/useTableRows', () => ({ useTableRows: vi.fn() }));
+ // Giữ toCommitInput thật để assert input gửi backend; chỉ giả lập lời gọi IPC.
+ vi.mock('@/pages/sql/utils/tableCommit', async importOriginal => ({
+@@ -77,6 +79,7 @@ const commitMock = vi.mocked(commitTableChanges);
+ const state = (extra: Partial<ReturnType<typeof useTableRows>> = {}) =>
+   useRowsMock.mockReturnValue({
+     columns: ['id', 'name'],
++    columnTypes: ['INTEGER', 'TEXT'],
+     rows: [['1', 'a']],
+     hasMore: true,
+     loading: false,
+@@ -633,6 +636,126 @@ describe('TableDataView', () => {
+     });
+   });
+ 
++  describe('date/time picker (R11)', () => {
++    const pickerMock = vi.mocked(showDateTimePickerModal);
++    const setProvider = (provider: 'sqlite' | 'postgres' | 'mongodb') =>
++      useDbProfileStore.setState({
++        dbProfiles: toProfileMap(
++          provider === 'sqlite' ? sqliteProfile('p1') : pgProfile('p1', { provider } as Record<string, unknown>)
++        ),
++      });
++    // Cột 0 INTEGER, cột 1 DATETIME.
++    const dateState = (types = ['INTEGER', 'DATETIME']) =>
++      state({ columnTypes: types, rows: [['1', '2024-01-02 03:04:05']] });
++
++    it('exposes a translated picker whose canPick depends on the column type only (not on the cell value)', () => {
++      setProvider('sqlite');
++      dateState();
++      state({
++        columnTypes: ['INTEGER', 'DATETIME'],
++        rows: [
++          ['1', 'not-a-date'],
++          ['2', null],
++        ],
++      });
++      renderView();
++      const { picker } = grid.edit;
++      expect(picker?.label).toBe('Choose date or time');
++      expect(picker?.canPick(0, 0)).toBe(false);
++      expect(picker?.canPick(0, 1)).toBe(true);
++      expect(picker?.canPick(1, 1)).toBe(true);
++      expect(picker?.canPick(0, 5)).toBe(false);
++    });
++
++    it.each([
++      ['sqlite', 'TEXT'],
++      ['sqlite', 'TIME'],
++      ['postgres', 'text'],
++    ] as const)('has no pickable column for %s %s', (provider, type) => {
++      setProvider(provider);
++      dateState(['INTEGER', type]);
++      renderView();
++      expect(grid.edit.picker?.canPick(0, 1)).toBe(false);
++    });
++
++    it('has no pickable column when the profile is unknown or MongoDB', () => {
++      dateState(['date', 'datetime']);
++      renderView();
++      expect(grid.edit.picker?.canPick(0, 1)).toBe(false);
++      cleanup();
++      setProvider('mongodb');
++      renderView();
++      expect(grid.edit.picker?.canPick(0, 1)).toBe(false);
++    });
++
++    it('onPick opens the dialog with the column target and the text, then writes the chosen value as a pending edit', async () => {
++      setProvider('postgres');
++      state({ columnTypes: ['int4', 'timestamptz'], rows: [['1', '2024-01-02 03:04:05+00']] });
++      pickerMock.mockResolvedValue('2024-01-09 03:04:05+00');
++      renderView();
++
++      act(() => grid.edit.picker?.onPick(0, 1, '2024-01-02 03:04:05+00'));
++
++      expect(pickerMock).toHaveBeenCalledExactlyOnceWith({
++        target: { kind: 'datetime', sep: ' ', tail: '+00', utc: true },
++        text: '2024-01-02 03:04:05+00',
++      });
++      await waitFor(() => expect(screen.getByText('Changed rows: 1')).toBeInTheDocument());
++      expect(grid.edit.edited.get(0)?.get(1)).toBe('2024-01-09 03:04:05+00');
++    });
++
++    it.each([
++      ['cancelled', null],
++      ['chunk failed to load', undefined],
++    ])('onPick changes nothing when the dialog is %s', async (_n, value) => {
++      setProvider('sqlite');
++      dateState();
++      pickerMock.mockResolvedValue(value as never);
++      renderView();
++
++      act(() => grid.edit.picker?.onPick(0, 1, 'x'));
++      await waitFor(() => expect(pickerMock).toHaveBeenCalled());
++      await act(async () => {});
++
++      expect(screen.getByText('Changed rows: 0')).toBeInTheDocument();
++    });
++
++    it('onPick does nothing for a column without a target', () => {
++      setProvider('sqlite');
++      dateState();
++      renderView();
++      grid.edit.picker?.onPick(0, 0, '1');
++      expect(pickerMock).not.toHaveBeenCalled();
++    });
++
++    it('Commit sends the value chosen in the dialog (RG-F23-07)', async () => {
++      setProvider('sqlite');
++      dateState();
++      pickerMock.mockResolvedValue('2024-01-09 03:04:05');
++      commitMock.mockResolvedValue({ ok: true, applied: 1 });
++      renderView();
++
++      act(() => grid.edit.picker?.onPick(0, 1, '2024-01-02 03:04:05'));
++      await waitFor(() => expect(screen.getByText('Changed rows: 1')).toBeInTheDocument());
++      fireEvent.click(screen.getByRole('button', { name: 'Commit' }));
++
++      await waitFor(() => expect(commitMock).toHaveBeenCalledTimes(1));
++      expect(commitMock.mock.calls[0][0]).toMatchObject({
++        columns: ['id', 'name'],
++        updates: [{ original: ['1', '2024-01-02 03:04:05'], changes: { name: '2024-01-09 03:04:05' } }],
++      });
++    });
++
++    it('keeps the picker stable between renders with the same columns', () => {
++      setProvider('sqlite');
++      dateState();
++      const { rerender } = renderView();
++      const first = grid.edit.picker;
++      rerender(<TableDataView tabId="t1" profileId="p1" database={null} schema="main" table="users" />);
++      expect(grid.edit.picker).toBe(first);
++    });
++  });
++
+   describe('profile provider', () => {
+     const useProfile = (provider: 'sqlite' | 'mongodb' | 'postgres') =>
+       useDbProfileStore.setState({
+diff --git a/frontend/src/test/pages/sql/components/tableStructure/TableStructureDetail.data.test.tsx b/frontend/src/test/pages/sql/components/tableStructure/TableStructureDetail.data.test.tsx
+index 9abeb45..442f6b3 100644
+--- a/frontend/src/test/pages/sql/components/tableStructure/TableStructureDetail.data.test.tsx
++++ b/frontend/src/test/pages/sql/components/tableStructure/TableStructureDetail.data.test.tsx
+@@ -40,7 +40,13 @@ beforeEach(() => {
+     foreignKeys: [],
+     ddl: '',
+   } as unknown as TableInfoOutput);
+-  openMock.mockResolvedValue({ columns: ['id'], rows: [['1'], ['2']], done: false, cursorId: 7 });
++  openMock.mockResolvedValue({
++    columns: ['id'],
++    columnTypes: ['INTEGER'],
++    rows: [['1'], ['2']],
++    done: false,
++    cursorId: 7,
++  });
+ });
+ 
+ describe('TableStructureDetail with the real Data view', () => {
+diff --git a/frontend/src/test/pages/sql/hooks/useTableRows.test.tsx b/frontend/src/test/pages/sql/hooks/useTableRows.test.tsx
+index 2602f52..e0368b2 100644
+--- a/frontend/src/test/pages/sql/hooks/useTableRows.test.tsx
++++ b/frontend/src/test/pages/sql/hooks/useTableRows.test.tsx
+@@ -15,7 +15,7 @@ const openMock = vi.mocked(openTableRows);
+ const fetchMock = vi.mocked(fetchTableRows);
+ const streamMock = vi.mocked(streamCursorRows);
+ 
+-const firstPage = { columns: ['id'], rows: [['1'], ['2']], done: false, cursorId: 5 };
++const firstPage = { columns: ['id'], columnTypes: ['INTEGER'], rows: [['1'], ['2']], done: false, cursorId: 5 };
+ const ref = { profileId: 'p1', database: null, schema: 'main', table: 'users' };
+ 
+ const mount = (table = 'users', database: string | null = null) =>
+@@ -52,11 +52,17 @@ afterEach(() => {
+ describe('useTableRows', () => {
+   it('starts loading, then holds the first page and says there is more', async () => {
+     const { result } = mount();
+-    expect(result.current).toMatchObject({ loading: true, rows: [], columns: [], hasMore: false });
++    expect(result.current).toMatchObject({ loading: true, rows: [], columns: [], columnTypes: [], hasMore: false });
+ 
+     await waitFor(() => expect(result.current.loading).toBe(false));
+ 
+-    expect(result.current).toMatchObject({ columns: ['id'], rows: [['1'], ['2']], hasMore: true, loadingMore: false });
++    expect(result.current).toMatchObject({
++      columns: ['id'],
++      columnTypes: ['INTEGER'],
++      rows: [['1'], ['2']],
++      hasMore: true,
++      loadingMore: false,
++    });
+     expect(openMock).toHaveBeenCalledWith('tab-1', ref, expect.any(AbortSignal));
+   });
+ 
+@@ -86,7 +92,7 @@ describe('useTableRows', () => {
+     const { result } = mount();
+     await waitFor(() => expect(result.current.loading).toBe(false));
+ 
+-    expect(result.current).toMatchObject({ columns: [], rows: [], hasMore: false });
++    expect(result.current).toMatchObject({ columns: [], columnTypes: [], rows: [], hasMore: false });
+     await act(() => result.current.loadMore());
+     expect(fetchMock).not.toHaveBeenCalled();
+   });
+@@ -100,6 +106,9 @@ describe('useTableRows', () => {
+ 
+     await act(() => result.current.loadMore());
+     expect(result.current.rows).toEqual([['1'], ['2'], ['3']]);
++    // Trang kế không đổi cột/kiểu cột (RG-F23-04).
++    expect(result.current.columns).toEqual(['id']);
++    expect(result.current.columnTypes).toEqual(['INTEGER']);
+     expect(result.current.hasMore).toBe(true);
+     expect(fetchMock).toHaveBeenLastCalledWith('tab-1', 5, expect.any(AbortSignal));
+ 
+@@ -222,7 +231,7 @@ describe('useTableRows', () => {
+     expect(result.current.loading).toBe(true);
+   });
+ 
+-  const otherPage = { columns: ['x'], rows: [['a']], done: false, cursorId: 9 };
++  const otherPage = { columns: ['x'], columnTypes: ['TEXT'], rows: [['a']], done: false, cursorId: 9 };
+ 
+   it.each([
+     ['table', { t: 'orders', d: null, p: 'p1' }],
+@@ -285,9 +294,10 @@ describe('useTableRows', () => {
+     openMock.mockReturnValueOnce(second.promise);
+ 
+     rerender({ t: 'orders', d: null });
+-    second.resolve({ columns: ['x'], rows: [['a']], done: true, cursorId: null });
++    second.resolve({ columns: ['x'], columnTypes: ['TEXT'], rows: [['a']], done: true, cursorId: null });
+ 
+     await waitFor(() => expect(result.current.columns).toEqual(['x']));
++    expect(result.current.columnTypes).toEqual(['TEXT']);
+     expect(result.current.rows).toEqual([['a']]);
+     expect(result.current.hasMore).toBe(false);
+     expect(openMock).toHaveBeenLastCalledWith('tab-1', { ...ref, table: 'orders' }, expect.any(AbortSignal));
+@@ -532,7 +542,7 @@ describe('useTableRows', () => {
+       expect(result.current.resetKey).toBe(key);
+       expect(openMock).toHaveBeenCalledTimes(2);
+ 
+-      second.resolve({ columns: ['id'], rows: [['9']], done: false, cursorId: 8 });
++      second.resolve({ columns: ['id'], columnTypes: ['INTEGER'], rows: [['9']], done: false, cursorId: 8 });
+       await waitFor(() => expect(result.current.loading).toBe(false));
+       expect(result.current.rows).toEqual([['9']]);
+       expect(result.current.hasMore).toBe(true);
+@@ -562,7 +572,13 @@ describe('useTableRows', () => {
+ 
+     it('after refresh the next page loads from the new cursor', async () => {
+       const { result } = await ready();
+-      openMock.mockResolvedValueOnce({ columns: ['id'], rows: [['7']], done: false, cursorId: 11 });
++      openMock.mockResolvedValueOnce({
++        columns: ['id'],
++        columnTypes: ['INTEGER'],
++        rows: [['7']],
++        done: false,
++        cursorId: 11,
++      });
+       act(() => result.current.refresh());
+       await waitFor(() => expect(result.current.loading).toBe(false));
+       fetchMock.mockResolvedValueOnce({ rows: [['8']], done: true });
+diff --git a/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts b/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts
+index 9ae2bef..ae1fa0c 100644
+--- a/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts
++++ b/frontend/src/test/pages/sql/utils/dbObjectSource.test.ts
+@@ -394,7 +394,7 @@ describe('loadTableInfo', () => {
+ });
+ 
+ describe('openTableRows', () => {
+-  it('calls OpenTableRows with the tab id and maps the column names', async () => {
++  it('calls OpenTableRows with the tab id and maps the column names and types', async () => {
+     callIPCMock.mockResolvedValue({
+       columns: [{ name: 'id', type: 'INTEGER' }],
+       rows: [['1']],
+@@ -404,6 +404,7 @@ describe('openTableRows', () => {
+ 
+     expect(await openTableRows('t1', ref, signal)).toEqual({
+       columns: ['id'],
++      columnTypes: ['INTEGER'],
+       rows: [['1']],
+       done: false,
+       cursorId: 7,
+diff --git a/frontend/src/common/utils/dateTimeValue.ts b/frontend/src/common/utils/dateTimeValue.ts
+new file mode 100644
+index 0000000..be3fb75
+--- /dev/null
++++ b/frontend/src/common/utils/dateTimeValue.ts
+@@ -0,0 +1,112 @@
++/** Đọc/ghi chuỗi ngày giờ của ô lưới cho hộp chọn ngày giờ (R11). Thuần: không phụ thuộc React/Mantine. */
++
++export type DateTimeKind = 'date' | 'time' | 'datetime';
++
++/**
++ * Kiểu của cột: `sep`/`tail` dùng khi ô NULL/rỗng/không đọc được; `utc` = "bây giờ" lấy theo UTC (kiểu có offset, Mongo).
++ */
++export type DateTimeTarget = { kind: DateTimeKind; sep: ' ' | 'T'; tail: string; utc: boolean };
++
++/** `date` `YYYY-MM-DD`, `time` `HH:mm:ss`; `tail` = phần lẻ giây + offset/`Z` giữ nguyên văn. */
++export type DateTimeParts = { date: string; time: string; sep: ' ' | 'T'; tail: string };
++
++const plain = (kind: DateTimeKind): DateTimeTarget => ({ kind, sep: ' ', tail: '', utc: false });
++const withOffset = (kind: DateTimeKind, tail: string): DateTimeTarget => ({ kind, sep: ' ', tail, utc: true });
++
++/** Kiểu SQL (theo tên kiểu từng driver) -> target; `null` khi không phải kiểu ngày giờ hỗ trợ. */
++export function sqlDateTimeTarget(provider: string, type: string): DateTimeTarget | null {
++  const name = type.trim().toLowerCase();
++  switch (provider) {
++    case 'postgres':
++      if (name === 'date') return plain('date');
++      if (name === 'time') return plain('time');
++      if (name === 'timetz') return withOffset('time', '+00');
++      if (name === 'timestamp') return plain('datetime');
++      if (name === 'timestamptz') return withOffset('datetime', '+00');
++      return null;
++    case 'mysql':
++    case 'mariadb':
++      if (name === 'date') return plain('date');
++      if (name === 'time') return plain('time');
++      return name === 'datetime' || name === 'timestamp' ? plain('datetime') : null;
++    case 'sqlserver':
++      if (name === 'date') return plain('date');
++      if (name === 'time') return plain('time');
++      if (name === 'datetimeoffset') return withOffset('datetime', ' +00:00');
++      return name === 'datetime' || name === 'smalldatetime' || name === 'datetime2' ? plain('datetime') : null;
++    case 'sqlite': {
++      // Kiểu khai báo tự do: bỏ phần độ dài/độ chính xác `(...)`; `time`, `text`, rỗng không hỗ trợ (Q59).
++      const base = name.split('(')[0].trim();
++      if (base === 'date') return plain('date');
++      return base === 'datetime' || base === 'timestamp' ? plain('datetime') : null;
++    }
++    default:
++      return null;
++  }
++}
++
++/** Mongo hiện và chọn Date theo UTC như ô (Q63=A), ghi lại có `Z`. */
++export const MONGO_DATE_TARGET: DateTimeTarget = { kind: 'datetime', sep: 'T', tail: '.000Z', utc: true };
++
++const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
++const TIME_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?(\.\d+)?([+-]\d{2}(?::?\d{2}){0,2})?$/;
++const DATETIME_RE =
++  /^(\d{4})-(\d{2})-(\d{2})(?:([ T])(\d{2}):(\d{2})(?::(\d{2}))?(\.\d+)?(Z| ?[+-]\d{2}(?::?\d{2}){0,2})?)?$/;
++
++/** Năm 1000–9999 và ngày tồn tại thật (không có 31/02). */
++const isValidDate = (y: string, m: string, d: string) => {
++  const year = Number(y);
++  if (year < 1000) return false;
++  const ms = Date.UTC(year, Number(m) - 1, Number(d));
++  const check = new Date(ms);
++  return check.getUTCFullYear() === year && check.getUTCMonth() === Number(m) - 1 && check.getUTCDate() === Number(d);
++};
++
++const isValidTime = (h: string, mi: string, s: string) => Number(h) <= 23 && Number(mi) <= 59 && Number(s) <= 59;
++
++/** Đọc chuỗi ô theo `kind`; `null` khi không đọc được (hộp xử lý như ô NULL). Không dùng `Date.parse` để không đổi múi giờ. */
++export function parseDateTime(text: string, kind: DateTimeKind): DateTimeParts | null {
++  if (kind === 'date') {
++    const m = DATE_RE.exec(text);
++    return m && isValidDate(m[1], m[2], m[3]) ? { date: text, time: '', sep: ' ', tail: '' } : null;
++  }
++  if (kind === 'time') {
++    const m = TIME_RE.exec(text);
++    const s = m?.[3] ?? '00';
++    if (!m || !isValidTime(m[1], m[2], s)) return null;
++    return { date: '', time: `${m[1]}:${m[2]}:${s}`, sep: ' ', tail: (m[4] ?? '') + (m[5] ?? '') };
++  }
++  const m = DATETIME_RE.exec(text);
++  if (!m || !isValidDate(m[1], m[2], m[3])) return null;
++  const date = `${m[1]}-${m[2]}-${m[3]}`;
++  // Không có phần giờ: giờ 00:00:00, sep/tail mặc định.
++  if (m[5] === undefined) return { date, time: '00:00:00', sep: ' ', tail: '' };
++  const s = m[7] ?? '00';
++  if (!isValidTime(m[5], m[6], s)) return null;
++  return { date, time: `${m[5]}:${m[6]}:${s}`, sep: m[4] as ' ' | 'T', tail: (m[8] ?? '') + (m[9] ?? '') };
++}
++
++export function formatDateTime(parts: DateTimeParts, kind: DateTimeKind): string {
++  if (kind === 'date') return parts.date;
++  if (kind === 'time') return parts.time + parts.tail;
++  return parts.date + parts.sep + parts.time + parts.tail;
++}
++
++const pad = (n: number, width = 2) => String(n).padStart(width, '0');
++
++/** Ngày/giờ của `now` (UTC khi `target.utc`, giờ máy khi không) cùng `sep`/`tail` mặc định của `target`. */
++export function nowParts(target: DateTimeTarget, now: Date = new Date()): DateTimeParts {
++  const u = target.utc;
++  const year = u ? now.getUTCFullYear() : now.getFullYear();
++  const month = (u ? now.getUTCMonth() : now.getMonth()) + 1;
++  const day = u ? now.getUTCDate() : now.getDate();
++  const h = u ? now.getUTCHours() : now.getHours();
++  const mi = u ? now.getUTCMinutes() : now.getMinutes();
++  const s = u ? now.getUTCSeconds() : now.getSeconds();
++  return {
++    date: `${pad(year, 4)}-${pad(month)}-${pad(day)}`,
++    time: `${pad(h)}:${pad(mi)}:${pad(s)}`,
++    sep: target.sep,
++    tail: target.tail,
++  };
++}
+diff --git a/frontend/src/components/modals/dateTimePicker/DateTimePickerModal.tsx b/frontend/src/components/modals/dateTimePicker/DateTimePickerModal.tsx
+new file mode 100644
+index 0000000..4c74a9a
+--- /dev/null
++++ b/frontend/src/components/modals/dateTimePicker/DateTimePickerModal.tsx
+@@ -0,0 +1,113 @@
++import '@mantine/dates/styles.css';
++import 'dayjs/locale/vi';
++import 'dayjs/locale/ja';
++import 'dayjs/locale/zh-cn';
++import 'dayjs/locale/zh-tw';
++import 'dayjs/locale/ru';
++import 'dayjs/locale/de';
++import { Divider, Group, Modal, Paper, Stack } from '@mantine/core';
++import { DatePicker, TimePicker } from '@mantine/dates';
++import { useCallback, useState } from 'react';
++import { useTranslation } from 'react-i18next';
++import { type DateTimeTarget, formatDateTime, nowParts, parseDateTime } from '@/common/utils/dateTimeValue';
++import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
++import Button from '@/components/buttons/Button';
++import CloseButton from '@/components/buttons/CloseButton';
++
++type DateTimePickerModalProps = ModalProps & {
++  target: DateTimeTarget;
++  /** Chuỗi hiện tại của ô; không đọc được (NULL, rỗng, chữ lạ) thì hộp mở ở thời điểm hiện tại. */
++  text: string;
++};
++
++/** Mã ngôn ngữ app -> mã locale dayjs đã nạp ở trên. */
++const dayjsLocale = (language: string) => language.toLowerCase();
++
++const TITLE_KEY = { date: 'picker.date', time: 'picker.time', datetime: 'picker.dateTime' } as const;
++
++/** Chọn ngày (lịch) và giờ HH:mm:ss; trả chuỗi mới giữ `sep`/phần lẻ giây/offset của giá trị cũ (Q61=A). */
++export default createMantineModal<DateTimePickerModalProps, string>(props => {
++  const { target, text, mantine, centered = true, size = 'auto', ...restProps } = props;
++  const { kind } = target;
++  const { t, i18n } = useTranslation('tableStructure');
++
++  const [parts] = useState(() => parseDateTime(text, kind) ?? nowParts(target));
++  const [date, setDate] = useState(parts.date);
++  const [time, setTime] = useState(parts.time);
++  const [month, setMonth] = useState(parts.date);
++
++  const { resolve, hide } = mantine.handler;
++
++  const onChangeDate = useCallback((value: string | null) => {
++    if (value !== null) setDate(value);
++  }, []);
++
++  const onClickToday = useCallback(() => {
++    const today = nowParts(target).date;
++    setDate(today);
++    setMonth(today);
++  }, [target]);
++
++  const onClickOk = useCallback(() => {
++    resolve(formatDateTime({ ...parts, date, time }, kind));
++    hide();
++  }, [resolve, hide, parts, date, time, kind]);
++
++  return (
++    <Modal.Root {...mantine.props} size={size} centered={centered} {...restProps}>
++      <Modal.Overlay />
++      <Modal.Content data-date-time-picker>
++        <Modal.Header p="0.5rem" mih="0">
++          <Modal.Title>{t(TITLE_KEY[kind])}</Modal.Title>
++          <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
++        </Modal.Header>
++
++        <Divider />
++
++        <Modal.Body p="0.5rem">
++          <Paper withBorder p="0.5rem">
++            <Stack gap="0.5rem">
++              {kind !== 'time' && (
++                <>
++                  <DatePicker
++                    value={date}
++                    onChange={onChangeDate}
++                    date={month}
++                    onDateChange={setMonth}
++                    locale={dayjsLocale(i18n.language)}
++                  />
++                  <Button size="xs" variant="light" onClick={onClickToday}>
++                    {t('picker.today')}
++                  </Button>
++                </>
++              )}
++              {kind !== 'date' && (
++                <TimePicker
++                  withSeconds
++                  withDropdown
++                  defaultValue={parts.time}
++                  onChange={setTime}
++                  hoursInputLabel={t('picker.hours')}
++                  minutesInputLabel={t('picker.minutes')}
++                  secondsInputLabel={t('picker.seconds')}
++                  popoverProps={{ zIndex: mantine.props.zIndex + 1 }}
++                />
++              )}
++            </Stack>
++          </Paper>
++        </Modal.Body>
++
++        <Divider />
++
++        <Group p="0.5rem" justify="space-between" wrap="nowrap">
++          <Button onClick={mantine.props.onClose} color="red">
++            {t('common:button.cancel')}
++          </Button>
++          <Button onClick={onClickOk} disabled={kind !== 'date' && time === ''}>
++            {t('common:button.OK')}
++          </Button>
++        </Group>
++      </Modal.Content>
++    </Modal.Root>
++  );
++});
+diff --git a/frontend/src/test/common/utils/dateTimeValue.test.ts b/frontend/src/test/common/utils/dateTimeValue.test.ts
+new file mode 100644
+index 0000000..17b068f
+--- /dev/null
++++ b/frontend/src/test/common/utils/dateTimeValue.test.ts
+@@ -0,0 +1,157 @@
++import { describe, expect, it } from 'vitest';
++import {
++  type DateTimeKind,
++  formatDateTime,
++  MONGO_DATE_TARGET,
++  nowParts,
++  parseDateTime,
++  sqlDateTimeTarget,
++} from '@/common/utils/dateTimeValue';
++
++const plain = (kind: DateTimeKind) => ({ kind, sep: ' ', tail: '', utc: false });
++const offset = (kind: DateTimeKind, tail: string) => ({ kind, sep: ' ', tail, utc: true });
++
++describe('sqlDateTimeTarget', () => {
++  it.each([
++    ['postgres', 'date', plain('date')],
++    ['postgres', 'time', plain('time')],
++    ['postgres', 'timetz', offset('time', '+00')],
++    ['postgres', 'timestamp', plain('datetime')],
++    ['postgres', 'timestamptz', offset('datetime', '+00')],
++    ['postgres', ' TimestampTZ ', offset('datetime', '+00')],
++    ['postgres', 'text', null],
++    ['mysql', 'date', plain('date')],
++    ['mysql', 'time', plain('time')],
++    ['mysql', 'datetime', plain('datetime')],
++    ['mysql', 'timestamp', plain('datetime')],
++    ['mysql', 'year', null],
++    ['mariadb', 'DATETIME', plain('datetime')],
++    ['mariadb', 'date', plain('date')],
++    ['sqlserver', 'date', plain('date')],
++    ['sqlserver', 'time', plain('time')],
++    ['sqlserver', 'datetimeoffset', offset('datetime', ' +00:00')],
++    ['sqlserver', 'datetime', plain('datetime')],
++    ['sqlserver', 'smalldatetime', plain('datetime')],
++    ['sqlserver', 'datetime2', plain('datetime')],
++    ['sqlserver', 'nvarchar', null],
++    ['sqlite', 'DATE', plain('date')],
++    ['sqlite', 'DATETIME', plain('datetime')],
++    ['sqlite', 'timestamp', plain('datetime')],
++    ['sqlite', 'DATETIME(6)', plain('datetime')],
++    ['sqlite', 'date (10)', plain('date')],
++    ['sqlite', 'time', null],
++    ['sqlite', 'text', null],
++    ['sqlite', '', null],
++    ['mongodb', 'date', null],
++    ['', 'date', null],
++  ] as const)('%s / "%s"', (provider, type, expected) => {
++    expect(sqlDateTimeTarget(provider, type)).toEqual(expected);
++  });
++});
++
++describe('MONGO_DATE_TARGET', () => {
++  it('is a UTC datetime written as ISO with Z', () => {
++    expect(MONGO_DATE_TARGET).toEqual({ kind: 'datetime', sep: 'T', tail: '.000Z', utc: true });
++  });
++});
++
++describe('parseDateTime', () => {
++  it.each([
++    ['date', '2024-01-02', { date: '2024-01-02', time: '', sep: ' ', tail: '' }],
++    ['time', '03:04:05', { date: '', time: '03:04:05', sep: ' ', tail: '' }],
++    ['time', '03:04', { date: '', time: '03:04:00', sep: ' ', tail: '' }],
++    ['time', '03:04:05.123456+07', { date: '', time: '03:04:05', sep: ' ', tail: '.123456+07' }],
++    ['time', '03:04:05-0530', { date: '', time: '03:04:05', sep: ' ', tail: '-0530' }],
++    ['time', '03:04:05.5', { date: '', time: '03:04:05', sep: ' ', tail: '.5' }],
++    ['datetime', '2024-01-02', { date: '2024-01-02', time: '00:00:00', sep: ' ', tail: '' }],
++    ['datetime', '2024-01-02 03:04:05', { date: '2024-01-02', time: '03:04:05', sep: ' ', tail: '' }],
++    ['datetime', '2024-01-02 03:04', { date: '2024-01-02', time: '03:04:00', sep: ' ', tail: '' }],
++    ['datetime', '2024-01-02 03:04:05.5', { date: '2024-01-02', time: '03:04:05', sep: ' ', tail: '.5' }],
++    ['datetime', '2024-01-02T03:04:05.678Z', { date: '2024-01-02', time: '03:04:05', sep: 'T', tail: '.678Z' }],
++    ['datetime', '2024-01-02 03:04:05 +00:00', { date: '2024-01-02', time: '03:04:05', sep: ' ', tail: ' +00:00' }],
++    ['datetime', '2024-01-02 03:04:05+07', { date: '2024-01-02', time: '03:04:05', sep: ' ', tail: '+07' }],
++    ['datetime', '2024-02-29 23:59:59', { date: '2024-02-29', time: '23:59:59', sep: ' ', tail: '' }],
++  ] as const)('%s reads "%s"', (kind, text, expected) => {
++    expect(parseDateTime(text, kind)).toEqual(expected);
++  });
++
++  it.each([
++    ['date', ''],
++    ['date', 'infinity'],
++    ['date', '0000-00-00'],
++    ['date', '0999-01-01'],
++    ['date', '2023-02-29'],
++    ['date', '2024-13-01'],
++    ['date', '2024-01-02 03:04:05'],
++    ['date', '2024-01-32'],
++    ['time', '-12:00:00'],
++    ['time', '838:59:59'],
++    ['time', '24:00:00'],
++    ['time', '03:60:00'],
++    ['time', '03:04:60'],
++    ['time', 'not-a-date'],
++    ['datetime', '1704164645'],
++    ['datetime', 'not-a-date'],
++    ['datetime', ''],
++    ['datetime', '2024-01-02 BC'],
++    ['datetime', '0000-00-00 00:00:00'],
++    ['datetime', '2024-02-31 03:04:05'],
++    ['datetime', '2024-01-02 24:04:05'],
++    ['datetime', '2024-01-02 03:60:05'],
++    ['datetime', '2024-01-02 03:04:60'],
++  ] as const)('%s rejects "%s"', (kind, text) => {
++    expect(parseDateTime(text, kind)).toBeNull();
++  });
++});
++
++describe('formatDateTime', () => {
++  const parts = { date: '2024-01-09', time: '03:04:05', sep: 'T', tail: '.5Z' } as const;
++
++  it.each([
++    ['date', '2024-01-09'],
++    ['time', '03:04:05.5Z'],
++    ['datetime', '2024-01-09T03:04:05.5Z'],
++  ] as const)('formats %s', (kind, expected) => {
++    expect(formatDateTime(parts, kind)).toBe(expected);
++  });
++
++  it('round-trips a parsed value unchanged', () => {
++    const text = '2024-01-02 03:04:05.5 +07:00';
++    expect(formatDateTime(parseDateTime(text, 'datetime')!, 'datetime')).toBe(text);
++  });
++});
++
++describe('nowParts', () => {
++  // 2024-01-02T03:04:05Z đặt bằng giờ máy để kết quả giờ máy xác định được ở mọi múi giờ.
++  const local = new Date(2024, 0, 2, 3, 4, 5);
++  const utc = new Date(Date.UTC(2024, 11, 31, 23, 59, 8));
++
++  it('uses local time with the target sep/tail when not utc', () => {
++    expect(nowParts({ kind: 'datetime', sep: ' ', tail: '', utc: false }, local)).toEqual({
++      date: '2024-01-02',
++      time: '03:04:05',
++      sep: ' ',
++      tail: '',
++    });
++  });
++
++  it('uses UTC time with the target sep/tail when utc', () => {
++    expect(nowParts(MONGO_DATE_TARGET, utc)).toEqual({
++      date: '2024-12-31',
++      time: '23:59:08',
++      sep: 'T',
++      tail: '.000Z',
++    });
++  });
++
++  it('pads the year to 4 digits', () => {
++    expect(nowParts(MONGO_DATE_TARGET, new Date(Date.UTC(1000, 0, 1))).date).toBe('1000-01-01');
++  });
++
++  it('defaults to the current time', () => {
++    const before = Date.now();
++    const { date } = nowParts({ kind: 'date', sep: ' ', tail: '', utc: true });
++    expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
++    expect(Date.parse(`${date}T00:00:00Z`)).toBeLessThanOrEqual(before + 86_400_000);
++  });
++});
+diff --git a/frontend/src/test/components/modals/dateTimePicker/DateTimePickerModal.nullChange.test.tsx b/frontend/src/test/components/modals/dateTimePicker/DateTimePickerModal.nullChange.test.tsx
+new file mode 100644
+index 0000000..73f9254
+--- /dev/null
++++ b/frontend/src/test/components/modals/dateTimePicker/DateTimePickerModal.nullChange.test.tsx
+@@ -0,0 +1,42 @@
++import { act, screen } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { useModalStackStore } from '@/common/stores/modalStackStore';
++import DateTimePickerModal from '@/components/modals/dateTimePicker/DateTimePickerModal';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++// DatePicker mặc định không phát `null` (allowDeselect tắt) nên giả lập thư viện phát `null` để kiểm tra hộp bỏ qua nó.
++vi.mock('@mantine/dates', async importOriginal => {
++  const actual = await importOriginal<typeof import('@mantine/dates')>();
++  return {
++    ...actual,
++    DatePicker: (props: { onChange: (value: string | null) => void }) => (
++      <button type="button" onClick={() => props.onChange(null)}>
++        emit-null
++      </button>
++    ),
++  };
++});
++
++describe('DateTimePickerModal ignores a null date change', () => {
++  beforeEach(() => {
++    useModalStackStore.getState().reset();
++  });
++
++  it('keeps the previous date when the calendar reports null', async () => {
++    renderWithProviders(<div />);
++    let result!: Promise<string | null>;
++    act(() => {
++      result = DateTimePickerModal.show({
++        target: { kind: 'datetime', sep: ' ', tail: '', utc: false },
++        text: '2024-01-02 03:04:05',
++      });
++    });
++    await act(async () => {});
++
++    await userEvent.click(screen.getByRole('button', { name: 'emit-null' }));
++    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++
++    await expect(result).resolves.toBe('2024-01-02 03:04:05');
++  });
++});
+diff --git a/frontend/src/test/components/modals/dateTimePicker/DateTimePickerModal.test.tsx b/frontend/src/test/components/modals/dateTimePicker/DateTimePickerModal.test.tsx
+new file mode 100644
+index 0000000..14ee866
+--- /dev/null
++++ b/frontend/src/test/components/modals/dateTimePicker/DateTimePickerModal.test.tsx
+@@ -0,0 +1,246 @@
++import { act, screen, waitFor } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { useModalStackStore } from '@/common/stores/modalStackStore';
++import { type DateTimeTarget, MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
++import DateTimePickerModal from '@/components/modals/dateTimePicker/DateTimePickerModal';
++import i18n from '@/locales/i18n';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++const flush = () => act(async () => {});
++
++const DATETIME: DateTimeTarget = { kind: 'datetime', sep: ' ', tail: '', utc: false };
++const DATE: DateTimeTarget = { kind: 'date', sep: ' ', tail: '', utc: false };
++const TIME: DateTimeTarget = { kind: 'time', sep: ' ', tail: '', utc: false };
++
++async function open(target: DateTimeTarget, text: string) {
++  renderWithProviders(<div />);
++  let result!: Promise<string | null>;
++  act(() => {
++    result = DateTimePickerModal.show({ target, text });
++  });
++  await flush();
++  // Bọc trong object: `await` một Promise trần sẽ chờ modal đóng.
++  return { result };
++}
++
++// Ngày của tháng đang hiện (lịch còn hiện vài ngày tháng kế nên khoá theo tên tháng).
++const dayButton = (day: number, month = 'January') =>
++  screen.getByRole('button', { name: new RegExp(`^${day} ${month}`) });
++
++describe('DateTimePickerModal', () => {
++  beforeEach(() => {
++    useModalStackStore.getState().reset();
++  });
++
++  afterEach(async () => {
++    vi.useRealTimers();
++    await i18n.changeLanguage('en');
++  });
++
++  it('opens on the month and time of the cell text, and keeps fraction/sep on OK after picking a day', async () => {
++    const { result } = await open(DATETIME, '2024-01-02 03:04:05.5');
++
++    expect(screen.getByText('Date and time')).toBeInTheDocument();
++    expect(screen.getByText('January 2024')).toBeInTheDocument();
++    expect(dayButton(2)).toHaveAttribute('data-selected');
++    expect(screen.getByRole('spinbutton', { name: 'Hours' })).toHaveValue('03');
++    expect(screen.getByRole('spinbutton', { name: 'Minutes' })).toHaveValue('04');
++    expect(screen.getByRole('spinbutton', { name: 'Seconds' })).toHaveValue('05');
++
++    await userEvent.click(dayButton(9));
++    expect(dayButton(9)).toHaveAttribute('data-selected');
++    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++
++    await expect(result).resolves.toBe('2024-01-09 03:04:05.5');
++    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
++  });
++
++  it('keeps the selected day when the same day is clicked again (null change ignored)', async () => {
++    const { result } = await open(DATETIME, '2024-01-02 03:04:05');
++
++    await userEvent.click(dayButton(2));
++    expect(dayButton(2)).toHaveAttribute('data-selected');
++    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++
++    await expect(result).resolves.toBe('2024-01-02 03:04:05');
++  });
++
++  it('writes the typed time', async () => {
++    const { result } = await open(DATETIME, '2024-01-02T03:04:05.678Z');
++
++    const hours = screen.getByRole('spinbutton', { name: 'Hours' });
++    await userEvent.clear(hours);
++    await userEvent.type(hours, '10');
++    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++
++    await expect(result).resolves.toBe('2024-01-02T10:04:05.678Z');
++  });
++
++  it('resolves null on Cancel', async () => {
++    const { result } = await open(DATETIME, '2024-01-02 03:04:05');
++
++    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
++
++    await expect(result).resolves.toBeNull();
++  });
++
++  it('resolves null on Esc', async () => {
++    const { result } = await open(DATETIME, '2024-01-02 03:04:05');
++
++    await userEvent.keyboard('{Escape}');
++
++    await expect(result).resolves.toBeNull();
++  });
++
++  describe('time fields are uncontrolled (Backspace in one field keeps the others)', () => {
++    const field = (name: string) => screen.getByRole('spinbutton', { name });
++
++    it('Backspace in Hours keeps Minutes and Seconds; typing new hours then OK writes the new time', async () => {
++      const { result } = await open(DATETIME, '2024-01-02 03:04:05');
++
++      await userEvent.click(field('Hours'));
++      await userEvent.keyboard('{Backspace}');
++      expect(field('Minutes')).toHaveValue('04');
++      expect(field('Seconds')).toHaveValue('05');
++      expect(screen.getByRole('button', { name: 'OK' })).toBeDisabled();
++
++      await userEvent.keyboard('10');
++      expect(field('Hours')).toHaveValue('10');
++      expect(screen.getByRole('button', { name: 'OK' })).toBeEnabled();
++      await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++
++      await expect(result).resolves.toBe('2024-01-02 10:04:05');
++    });
++
++    it('time kind: Backspace in Minutes keeps Hours and Seconds', async () => {
++      await open(TIME, '03:04:05');
++
++      await userEvent.click(field('Minutes'));
++      await userEvent.keyboard('{Backspace}');
++
++      expect(field('Hours')).toHaveValue('03');
++      expect(field('Seconds')).toHaveValue('05');
++      expect(screen.getByRole('button', { name: 'OK' })).toBeDisabled();
++    });
++
++    it('date kind has no time fields and OK stays enabled', async () => {
++      await open(DATE, '2024-01-02');
++
++      expect(screen.queryByRole('spinbutton', { name: 'Hours' })).not.toBeInTheDocument();
++      expect(screen.getByRole('button', { name: 'OK' })).toBeEnabled();
++    });
++
++    it('Today does not change the time fields', async () => {
++      const { result } = await open(DATETIME, '2020-03-15 08:09:10');
++
++      vi.useFakeTimers({ toFake: ['Date'] });
++      vi.setSystemTime(new Date(2026, 11, 10, 12, 0, 0));
++      await userEvent.click(screen.getByRole('button', { name: 'Today' }), { delay: null });
++      vi.useRealTimers();
++
++      expect(field('Hours')).toHaveValue('08');
++      expect(field('Minutes')).toHaveValue('09');
++      expect(field('Seconds')).toHaveValue('10');
++      await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++      await expect(result).resolves.toBe('2026-12-10 08:09:10');
++    });
++  });
++
++  it('resolves null when closed with the X button', async () => {
++    const { result } = await open(DATETIME, '2024-01-02 03:04:05');
++
++    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
++
++    await expect(result).resolves.toBeNull();
++  });
++
++  it('Today jumps the calendar to the current day and keeps the time', async () => {
++    const { result } = await open(DATETIME, '2020-03-15 08:09:10');
++    expect(screen.getByText('March 2020')).toBeInTheDocument();
++
++    vi.useFakeTimers({ toFake: ['Date'] });
++    vi.setSystemTime(new Date(2026, 11, 10, 12, 0, 0));
++    await userEvent.click(screen.getByRole('button', { name: 'Today' }), { delay: null });
++    vi.useRealTimers();
++
++    expect(screen.getByText('December 2026')).toBeInTheDocument();
++    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++    await expect(result).resolves.toBe('2026-12-10 08:09:10');
++  });
++
++  it.each([
++    ['NULL', ''],
++    ['unix number', '1704164645'],
++    ['free text', 'not-a-date'],
++  ])('opens at the current time and overwrites with the default sep/tail when the text is %s', async (_n, text) => {
++    vi.useFakeTimers({ toFake: ['Date'] });
++    vi.setSystemTime(new Date(Date.UTC(2025, 5, 7, 8, 9, 10)));
++    const { result } = await open(MONGO_DATE_TARGET, text);
++    vi.useRealTimers();
++
++    expect(screen.getByText('June 2025')).toBeInTheDocument();
++    expect(screen.getByRole('spinbutton', { name: 'Hours' })).toHaveValue('08');
++    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++
++    await expect(result).resolves.toBe('2025-06-07T08:09:10.000Z');
++  });
++
++  it('date kind: shows the calendar only and returns just the date', async () => {
++    const { result } = await open(DATE, '2024-01-02');
++
++    expect(screen.getByText('Date')).toBeInTheDocument();
++    expect(screen.queryByRole('spinbutton', { name: 'Hours' })).not.toBeInTheDocument();
++    await userEvent.click(dayButton(20));
++    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++
++    await expect(result).resolves.toBe('2024-01-20');
++  });
++
++  it('time kind: shows the time fields only and returns time with its tail', async () => {
++    const { result } = await open({ ...TIME, tail: '+00', utc: true }, '03:04:05+07');
++
++    expect(screen.getByText('Time')).toBeInTheDocument();
++    expect(screen.queryByRole('button', { name: 'Today' })).not.toBeInTheDocument();
++    expect(screen.queryByText(/January/)).not.toBeInTheDocument();
++    const minutes = screen.getByRole('spinbutton', { name: 'Minutes' });
++    await userEvent.clear(minutes);
++    await userEvent.type(minutes, '30');
++    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
++
++    await expect(result).resolves.toBe('03:30:05+07');
++  });
++
++  it('disables OK when the time is cleared', async () => {
++    await open(DATETIME, '2024-01-02 03:04:05');
++    const hours = screen.getByRole('spinbutton', { name: 'Hours' });
++    const minutes = screen.getByRole('spinbutton', { name: 'Minutes' });
++    const seconds = screen.getByRole('spinbutton', { name: 'Seconds' });
++    // TimePicker tự xử lý phím xoá: Backspace xoá từng ô.
++    for (const field of [hours, minutes, seconds]) {
++      await userEvent.click(field);
++      await userEvent.keyboard('{Backspace}{Backspace}');
++    }
++
++    expect(screen.getByRole('button', { name: 'OK' })).toBeDisabled();
++  });
++
++  it('places Cancel on the left and OK on the right of a non-wrapping footer', async () => {
++    await open(DATETIME, '2024-01-02 03:04:05');
++
++    const footer = screen.getByRole('button', { name: 'Cancel' }).parentElement as HTMLElement;
++    expect(footer.style.getPropertyValue('--group-wrap')).toBe('nowrap');
++    expect(Array.from(footer.querySelectorAll('button')).map(b => b.textContent)).toEqual(['Cancel', 'OK']);
++  });
++
++  it.each([
++    ['vi', 'Tháng 1'],
++    ['zh-CN', '一月'],
++    ['zh-TW', '一月'],
++  ])('shows month names in %s', async (language, month) => {
++    await i18n.changeLanguage(language);
++    await open(DATETIME, '2024-01-02 03:04:05');
++
++    expect(screen.getByText(new RegExp(month, 'i'))).toBeInTheDocument();
++  });
++});

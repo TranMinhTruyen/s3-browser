@@ -1,0 +1,703 @@
+diff --git a/frontend/src/locales/de/pages/sql/sqlTab.json b/frontend/src/locales/de/pages/sql/sqlTab.json
+index 149b92c..6fa0ec0 100644
+--- a/frontend/src/locales/de/pages/sql/sqlTab.json
++++ b/frontend/src/locales/de/pages/sql/sqlTab.json
+@@ -39,11 +39,17 @@
+     "formatAll": "SQL formatiert.",
+     "formatSelection": "Auswahl formatiert.",
+     "formatError": "SQL kann nicht formatiert werden: {{message}}",
+-    "skippedFiles": "{{count}} abgelegte Element(e) wurden übersprungen, da es keine .sql-Dateien sind.",
++    "skippedFiles": "{{count}} abgelegte Element(e) wurden übersprungen, da es keine Abfragedateien sind (.sql, .js, .mongodb, .redis, .txt).",
+     "tooManyTabs": "Es können höchstens {{max}} SQL-Tabs geöffnet sein. {{count}} Datei(en) wurden nicht geöffnet.",
+     "malformed": "{{name}} enthält Bytes, die in {{encoding}} ungültig sind. Wenn der Text falsch aussieht, öffnen Sie die Datei mit einer anderen Kodierung erneut.",
+     "filesMissing": "{{count}} Datei(en) existieren nicht mehr. Ihre Tabs behalten den letzten Inhalt: {{names}}"
+   },
++  "fileFilter": {
++    "all": "Alle Abfragedateien",
++    "sql": "SQL-Dateien",
++    "mongodb": "MongoDB-Dateien",
++    "redis": "Redis-Dateien"
++  },
+   "find": {
+     "title": "Suchen und ersetzen",
+     "find": "Suchen",
+diff --git a/frontend/src/locales/en/pages/sql/sqlTab.json b/frontend/src/locales/en/pages/sql/sqlTab.json
+index 535253b..8b550ab 100644
+--- a/frontend/src/locales/en/pages/sql/sqlTab.json
++++ b/frontend/src/locales/en/pages/sql/sqlTab.json
+@@ -39,11 +39,17 @@
+     "formatAll": "SQL formatted.",
+     "formatSelection": "Selection formatted.",
+     "formatError": "Cannot format SQL: {{message}}",
+-    "skippedFiles": "{{count}} dropped item(s) were skipped because they are not .sql files.",
++    "skippedFiles": "{{count}} dropped item(s) were skipped because they are not query files (.sql, .js, .mongodb, .redis, .txt).",
+     "tooManyTabs": "At most {{max}} SQL tabs can be open. {{count}} file(s) were not opened.",
+     "malformed": "{{name}} contains bytes that are not valid {{encoding}}. If the text looks wrong, use Reopen with encoding.",
+     "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}"
+   },
++  "fileFilter": {
++    "all": "All query files",
++    "sql": "SQL files",
++    "mongodb": "MongoDB files",
++    "redis": "Redis files"
++  },
+   "find": {
+     "title": "Find and replace",
+     "find": "Find",
+diff --git a/frontend/src/locales/ja/pages/sql/sqlTab.json b/frontend/src/locales/ja/pages/sql/sqlTab.json
+index 8c08182..58b0569 100644
+--- a/frontend/src/locales/ja/pages/sql/sqlTab.json
++++ b/frontend/src/locales/ja/pages/sql/sqlTab.json
+@@ -39,11 +39,17 @@
+     "formatAll": "SQLを整形しました。",
+     "formatSelection": "選択範囲を整形しました。",
+     "formatError": "SQLを整形できません: {{message}}",
+-    "skippedFiles": ".sql ファイルではないため、ドロップされた {{count}} 件をスキップしました。",
++    "skippedFiles": "クエリファイル (.sql, .js, .mongodb, .redis, .txt) ではないため、ドロップされた {{count}} 件をスキップしました。",
+     "tooManyTabs": "SQLタブは最大 {{max}} 個まで開けます。{{count}} 件のファイルは開かれませんでした。",
+     "malformed": "{{name}} に {{encoding}} として無効なバイトが含まれています。文字が正しく表示されない場合は、エンコードを指定して開き直してください。",
+     "filesMissing": "{{count}} 件のファイルが存在しません。タブには最後の内容が残ります: {{names}}"
+   },
++  "fileFilter": {
++    "all": "すべてのクエリファイル",
++    "sql": "SQL ファイル",
++    "mongodb": "MongoDB ファイル",
++    "redis": "Redis ファイル"
++  },
+   "find": {
+     "title": "検索と置換",
+     "find": "検索",
+diff --git a/frontend/src/locales/ru/pages/sql/sqlTab.json b/frontend/src/locales/ru/pages/sql/sqlTab.json
+index 95911db..33e1b60 100644
+--- a/frontend/src/locales/ru/pages/sql/sqlTab.json
++++ b/frontend/src/locales/ru/pages/sql/sqlTab.json
+@@ -39,11 +39,17 @@
+     "formatAll": "SQL отформатирован.",
+     "formatSelection": "Выделенный фрагмент отформатирован.",
+     "formatError": "Не удалось отформатировать SQL: {{message}}",
+-    "skippedFiles": "Пропущено перетащенных элементов: {{count}}, так как это не файлы .sql.",
++    "skippedFiles": "Пропущено перетащенных элементов: {{count}}, так как это не файлы запросов (.sql, .js, .mongodb, .redis, .txt).",
+     "tooManyTabs": "Можно открыть не более {{max}} вкладок SQL. Не открыто файлов: {{count}}.",
+     "malformed": "{{name}} содержит байты, недопустимые для {{encoding}}. Если текст выглядит неправильно, откройте файл снова с другой кодировкой.",
+     "filesMissing": "Файлов больше не существует: {{count}}. Их вкладки сохраняют последнее содержимое: {{names}}"
+   },
++  "fileFilter": {
++    "all": "Все файлы запросов",
++    "sql": "Файлы SQL",
++    "mongodb": "Файлы MongoDB",
++    "redis": "Файлы Redis"
++  },
+   "find": {
+     "title": "Найти и заменить",
+     "find": "Найти",
+diff --git a/frontend/src/locales/vi/pages/sql/sqlTab.json b/frontend/src/locales/vi/pages/sql/sqlTab.json
+index 23a2830..0ce4163 100644
+--- a/frontend/src/locales/vi/pages/sql/sqlTab.json
++++ b/frontend/src/locales/vi/pages/sql/sqlTab.json
+@@ -39,11 +39,17 @@
+     "formatAll": "Đã định dạng SQL.",
+     "formatSelection": "Đã định dạng phần đã chọn.",
+     "formatError": "Không thể định dạng SQL: {{message}}",
+-    "skippedFiles": "Đã bỏ qua {{count}} mục được thả vì không phải file .sql.",
++    "skippedFiles": "Đã bỏ qua {{count}} mục được thả vì không phải file query (.sql, .js, .mongodb, .redis, .txt).",
+     "tooManyTabs": "Chỉ mở được tối đa {{max}} tab SQL. {{count}} file chưa được mở.",
+     "malformed": "{{name}} chứa byte không hợp lệ theo {{encoding}}. Nếu chữ hiển thị sai, hãy dùng Mở lại với encoding.",
+     "filesMissing": "{{count}} file không còn tồn tại. Các tab của chúng giữ nội dung cuối cùng: {{names}}"
+   },
++  "fileFilter": {
++    "all": "Tất cả file query",
++    "sql": "File SQL",
++    "mongodb": "File MongoDB",
++    "redis": "File Redis"
++  },
+   "find": {
+     "title": "Tìm và thay thế",
+     "find": "Tìm",
+diff --git a/frontend/src/locales/zh-CN/pages/sql/sqlTab.json b/frontend/src/locales/zh-CN/pages/sql/sqlTab.json
+index 72fe016..4246775 100644
+--- a/frontend/src/locales/zh-CN/pages/sql/sqlTab.json
++++ b/frontend/src/locales/zh-CN/pages/sql/sqlTab.json
+@@ -39,11 +39,17 @@
+     "formatAll": "SQL 已格式化。",
+     "formatSelection": "所选内容已格式化。",
+     "formatError": "无法格式化 SQL：{{message}}",
+-    "skippedFiles": "已跳过 {{count}} 个拖入的项目，因为它们不是 .sql 文件。",
++    "skippedFiles": "已跳过 {{count}} 个拖入的项目，因为它们不是查询文件（.sql、.js、.mongodb、.redis、.txt）。",
+     "tooManyTabs": "最多只能打开 {{max}} 个 SQL 标签页。有 {{count}} 个文件未打开。",
+     "malformed": "{{name}} 包含不符合 {{encoding}} 的字节。如果文字显示异常，请使用“使用编码重新打开”。",
+     "filesMissing": "{{count}} 个文件已不存在。其标签页保留最后的内容：{{names}}"
+   },
++  "fileFilter": {
++    "all": "所有查询文件",
++    "sql": "SQL 文件",
++    "mongodb": "MongoDB 文件",
++    "redis": "Redis 文件"
++  },
+   "find": {
+     "title": "查找和替换",
+     "find": "查找",
+diff --git a/frontend/src/locales/zh-TW/pages/sql/sqlTab.json b/frontend/src/locales/zh-TW/pages/sql/sqlTab.json
+index ea68ff5..4e19ddf 100644
+--- a/frontend/src/locales/zh-TW/pages/sql/sqlTab.json
++++ b/frontend/src/locales/zh-TW/pages/sql/sqlTab.json
+@@ -39,11 +39,17 @@
+     "formatAll": "SQL 已格式化。",
+     "formatSelection": "所選內容已格式化。",
+     "formatError": "無法格式化 SQL：{{message}}",
+-    "skippedFiles": "已略過 {{count}} 個拖入的項目，因為它們不是 .sql 檔案。",
++    "skippedFiles": "已略過 {{count}} 個拖入的項目，因為它們不是查詢檔案（.sql、.js、.mongodb、.redis、.txt）。",
+     "tooManyTabs": "最多只能開啟 {{max}} 個 SQL 分頁。有 {{count}} 個檔案未開啟。",
+     "malformed": "{{name}} 包含不符合 {{encoding}} 的位元組。如果文字顯示異常，請使用「以編碼重新開啟」。",
+     "filesMissing": "{{count}} 個檔案已不存在。其分頁保留最後的內容：{{names}}"
+   },
++  "fileFilter": {
++    "all": "所有查詢檔案",
++    "sql": "SQL 檔案",
++    "mongodb": "MongoDB 檔案",
++    "redis": "Redis 檔案"
++  },
+   "find": {
+     "title": "尋找和取代",
+     "find": "尋找",
+diff --git a/frontend/src/pages/sql/SqlWorkspace.tsx b/frontend/src/pages/sql/SqlWorkspace.tsx
+index 88e4547..c923c81 100644
+--- a/frontend/src/pages/sql/SqlWorkspace.tsx
++++ b/frontend/src/pages/sql/SqlWorkspace.tsx
+@@ -41,7 +41,7 @@ function SqlWorkspace() {
+     };
+   }, [loadDbProfiles]);
+ 
+-  // Thả file .sql lên cửa sổ ở chế độ SQL: mở mỗi file trong một tab. Đăng ký sau khi workspace đã khôi phục.
++  // Thả file query lên cửa sổ ở chế độ SQL: mở mỗi file trong một tab. Đăng ký sau khi workspace đã khôi phục.
+   useEffect(() => {
+     if (!tabsReady) return;
+     return Events.On('db:sql-files-dropped', e => {
+diff --git a/frontend/src/pages/sql/stores/sqlTabStore.ts b/frontend/src/pages/sql/stores/sqlTabStore.ts
+index e640369..7051396 100644
+--- a/frontend/src/pages/sql/stores/sqlTabStore.ts
++++ b/frontend/src/pages/sql/stores/sqlTabStore.ts
+@@ -14,9 +14,11 @@ import { createUUID } from '@/common/utils/stringUtils';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+ import i18n from '@/locales/i18n';
+ import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
++import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+ import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
+ import {
+-  DEFAULT_FILE_NAME,
++  defaultFileName,
++  fileGroupOf,
+   fileNameOf,
+   isTabUnsaved,
+   MAX_FILE_ENCODINGS,
+@@ -36,7 +38,7 @@ type SqlTab = {
+   /** Database của tab (PostgreSQL); null là database đăng nhập, SQLite luôn null. */
+   database: string | null;
+   table?: TabTable;
+-  /** File `.sql` đang gắn với tab; không có là tab nháp. */
++  /** File query đang gắn với tab; không có là tab nháp. */
+   file?: SqlTabFile;
+ };
+ 
+@@ -186,8 +188,13 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
+       path = tab.file.path;
+       input = { path, content, encoding, bom, eol, expectedStamp: tab.file.stamp, force: false };
+     } else {
++      const group = fileGroupOf(useDbProfileStore.getState().getDbProfileById(tab.profileId)?.provider);
+       const chosen = await callIPC(ChooseSqlSavePath, [
+-        { fileName: tab.file ? fileNameOf(tab.file.path) : DEFAULT_FILE_NAME },
++        {
++          fileName: tab.file ? fileNameOf(tab.file.path) : defaultFileName(group),
++          group,
++          filterLabel: i18n.t(`sqlTab:fileFilter.${group}`),
++        },
+       ]);
+       if (!chosen) return false;
+       path = chosen;
+@@ -416,7 +423,14 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
+       if (dialogOpen) return;
+       dialogOpen = true;
+       try {
+-        const paths = await callIPC(ChooseSqlFiles, []);
++        const paths = await callIPC(ChooseSqlFiles, [
++          {
++            allLabel: i18n.t('sqlTab:fileFilter.all'),
++            sqlLabel: i18n.t('sqlTab:fileFilter.sql'),
++            mongoLabel: i18n.t('sqlTab:fileFilter.mongodb'),
++            redisLabel: i18n.t('sqlTab:fileFilter.redis'),
++          },
++        ]);
+         if (paths?.length) await get().openFiles(paths);
+       } finally {
+         dialogOpen = false;
+diff --git a/frontend/src/pages/sql/utils/sqlFile.ts b/frontend/src/pages/sql/utils/sqlFile.ts
+index 6e25be2..59b9c5b 100644
+--- a/frontend/src/pages/sql/utils/sqlFile.ts
++++ b/frontend/src/pages/sql/utils/sqlFile.ts
+@@ -1,4 +1,6 @@
+-/** File `.sql` đang gắn với một tab SQL. */
++import type { Provider } from '@/pages/sql/stores/dbProfileStore';
++
++/** File query đang gắn với một tab SQL. */
+ export type SqlTabFile = {
+   path: string;
+   encoding: string;
+@@ -10,8 +12,16 @@ export type SqlTabFile = {
+   dirty: boolean;
+ };
+ 
++/** Nhóm file query ở hộp thoại Open/Save as; khớp `groupOf` của Go submodule_sql_file_mng.go. */
++export type FileGroup = 'sql' | 'mongodb' | 'redis';
++
++/** Nhóm file theo provider của profile gắn với tab; chưa gắn profile hoặc SQL thì `sql`. */
++export const fileGroupOf = (provider: Provider | null | undefined): FileGroup =>
++  provider === 'mongodb' || provider === 'redis' ? provider : 'sql';
++
+ /** Tên mặc định ở hộp thoại lưu của tab nháp. */
+-export const DEFAULT_FILE_NAME = 'query.sql';
++export const defaultFileName = (group: FileGroup): string =>
++  group === 'mongodb' ? 'query.js' : group === 'redis' ? 'query.redis' : 'query.sql';
+ /** Số tab SQL tối đa, khớp `maxTabs` của Go submodule_tab_mng.go. */
+ export const MAX_SQL_TABS = 100;
+ /** Số tên file tối đa liệt kê trong toast file không còn tồn tại. */
+diff --git a/frontend/src/test/pages/sql/SqlWorkspaceFiles.test.tsx b/frontend/src/test/pages/sql/SqlWorkspaceFiles.test.tsx
+index 1450b89..dcc46a0 100644
+--- a/frontend/src/test/pages/sql/SqlWorkspaceFiles.test.tsx
++++ b/frontend/src/test/pages/sql/SqlWorkspaceFiles.test.tsx
+@@ -147,7 +147,9 @@ describe('SqlWorkspace file support', () => {
+       const handler = await registered();
+       act(() => handler({ data: { paths: [], skipped: 2 } }));
+ 
+-      expect(toast.warning).toHaveBeenCalledWith('2 dropped item(s) were skipped because they are not .sql files.');
++      expect(toast.warning).toHaveBeenCalledWith(
++        '2 dropped item(s) were skipped because they are not query files (.sql, .js, .mongodb, .redis, .txt).'
++      );
+       expect(openFiles).not.toHaveBeenCalled();
+     });
+ 
+diff --git a/frontend/src/test/pages/sql/stores/sqlTabStore.file.test.ts b/frontend/src/test/pages/sql/stores/sqlTabStore.file.test.ts
+index b5c88b2..e4eab55 100644
+--- a/frontend/src/test/pages/sql/stores/sqlTabStore.file.test.ts
++++ b/frontend/src/test/pages/sql/stores/sqlTabStore.file.test.ts
+@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
+ import { callIPC } from '@/common/utils/ipcUtils';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+ import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
++import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+ import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
+ import { setTableDirty } from '@/pages/sql/utils/dirtyTables';
+ import type { SqlTabFile } from '@/pages/sql/utils/sqlFile';
+@@ -96,6 +97,7 @@ describe('sqlTabStore file flow', () => {
+   beforeEach(() => {
+     callIPCMock.mockImplementation((async (fn: (...a: unknown[]) => unknown, args: unknown[]) => fn(...args)) as never);
+     store().reset();
++    useDbProfileStore.setState({ dbProfiles: {} });
+     setTableDirty('tbl', false);
+   });
+ 
+@@ -252,7 +254,12 @@ describe('sqlTabStore file flow', () => {
+ 
+       await store().openFilesDialog();
+ 
+-      expect(chooseFilesMock).toHaveBeenCalledWith();
++      expect(chooseFilesMock).toHaveBeenCalledWith({
++        allLabel: 'All query files',
++        sqlLabel: 'SQL files',
++        mongoLabel: 'MongoDB files',
++        redisLabel: 'Redis files',
++      });
+       expect(readMock).toHaveBeenCalledWith({ path: A });
+       expect(ids()).toHaveLength(2);
+     });
+@@ -351,7 +358,7 @@ describe('sqlTabStore file flow', () => {
+ 
+       await expect(store().saveTab(id, 'save')).resolves.toBe(true);
+ 
+-      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql' });
++      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql', group: 'sql', filterLabel: 'SQL files' });
+       expect(saveMock).toHaveBeenCalledWith({
+         path: 'C:\\out\\q.sql',
+         content: 'SELECT 1',
+@@ -370,6 +377,59 @@ describe('sqlTabStore file flow', () => {
+       });
+     });
+ 
++    it.each([
++      ['mongodb', 'query.js', 'MongoDB files'],
++      ['redis', 'query.redis', 'Redis files'],
++      ['postgres', 'query.sql', 'SQL files'],
++    ])('asks for a %s draft with name %s and filter %s', async (provider, fileName, filterLabel) => {
++      useDbProfileStore.setState({ dbProfiles: { p1: { provider } } as never });
++      useSqlTabStore.setState(s => {
++        s.tabList.d1 = { profileId: 'p1', database: null };
++        s.queryByTab.d1 = 'x';
++        s.activeTab = 'd1';
++      });
++      chooseSaveMock.mockResolvedValue(null as never);
++
++      await store().saveTab('d1', 'save');
++
++      expect(chooseSaveMock).toHaveBeenCalledWith({
++        fileName,
++        group: provider === 'postgres' ? 'sql' : provider,
++        filterLabel,
++      });
++    });
++
++    it('uses the sql group for a draft whose profile no longer exists', async () => {
++      useDbProfileStore.setState({ dbProfiles: {} });
++      useSqlTabStore.setState(s => {
++        s.tabList.d1 = { profileId: 'gone', database: null };
++        s.queryByTab.d1 = 'x';
++        s.activeTab = 'd1';
++      });
++      chooseSaveMock.mockResolvedValue(null as never);
++
++      await store().saveTab('d1', 'save');
++
++      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql', group: 'sql', filterLabel: 'SQL files' });
++    });
++
++    it('Save as on a file tab of a mongodb profile keeps its file name but uses the mongodb group', async () => {
++      useDbProfileStore.setState({ dbProfiles: { p1: { provider: 'mongodb' } } as never });
++      putFileTab('f1');
++      useSqlTabStore.setState(s => {
++        s.tabList.f1.profileId = 'p1';
++      });
++      chooseSaveMock.mockResolvedValue(null as never);
++
++      await store().saveTab('f1', 'saveAs');
++
++      expect(chooseSaveMock).toHaveBeenCalledWith({
++        fileName: 'a.sql',
++        group: 'mongodb',
++        filterLabel: 'MongoDB files',
++      });
++    });
++
+     it('Save as on a file tab suggests the current file name and forces the write', async () => {
+       const id = putFileTab('f1', { stamp: '1:1' });
+       chooseSaveMock.mockResolvedValue('C:\\other\\copy.sql' as never);
+@@ -377,7 +437,7 @@ describe('sqlTabStore file flow', () => {
+ 
+       await store().saveTab(id, 'saveAs');
+ 
+-      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql' });
++      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql', group: 'sql', filterLabel: 'SQL files' });
+       expect(saveMock).toHaveBeenCalledWith(expect.objectContaining({ path: 'C:\\other\\copy.sql', force: true }));
+       expect(saveMock.mock.calls[0][0]).not.toHaveProperty('expectedStamp');
+       expect(store().tabList[id].file?.path).toBe('C:\\other\\copy.sql');
+@@ -502,7 +562,7 @@ describe('sqlTabStore file flow', () => {
+ 
+         await expect(store().saveTab(id, 'save')).resolves.toBe(true);
+ 
+-        expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql' });
++        expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'a.sql', group: 'sql', filterLabel: 'SQL files' });
+         expect(saveMock.mock.calls[1][0]).toMatchObject({ path: B, force: true });
+         expect(store().tabList[id].file?.path).toBe(B);
+       });
+@@ -611,7 +671,7 @@ describe('sqlTabStore file flow', () => {
+ 
+       await expect(store().saveWithEncoding(id, 'GBK')).resolves.toBe(true);
+ 
+-      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql' });
++      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql', group: 'sql', filterLabel: 'SQL files' });
+       expect(saveMock).toHaveBeenCalledWith({
+         path: B,
+         content: 'select 1',
+@@ -1007,7 +1067,7 @@ describe('sqlTabStore file flow', () => {
+       store().closeTab(id);
+       await vi.waitFor(() => expect(ids()).not.toContain(id));
+ 
+-      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql' });
++      expect(chooseSaveMock).toHaveBeenCalledWith({ fileName: 'query.sql', group: 'sql', filterLabel: 'SQL files' });
+     });
+ 
+     it('primary keeps the tab when the save is cancelled or fails', async () => {
+diff --git a/frontend/src/test/pages/sql/utils/sqlFile.test.ts b/frontend/src/test/pages/sql/utils/sqlFile.test.ts
+index 15872dd..4fe031a 100644
+--- a/frontend/src/test/pages/sql/utils/sqlFile.test.ts
++++ b/frontend/src/test/pages/sql/utils/sqlFile.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, expect, it } from 'vitest';
+ import {
+-  DEFAULT_FILE_NAME,
++  defaultFileName,
++  fileGroupOf,
+   fileNameOf,
+   isTabUnsaved,
+   MAX_FILE_ENCODINGS,
+@@ -22,8 +23,7 @@ const file = (dirty: boolean): SqlTabFile => ({
+ });
+ 
+ describe('sqlFile constants', () => {
+-  it('exposes the agreed limits and default name', () => {
+-    expect(DEFAULT_FILE_NAME).toBe('query.sql');
++  it('exposes the agreed limits', () => {
+     expect(MAX_SQL_TABS).toBe(100);
+     expect(MAX_LISTED_FILES).toBe(5);
+   });
+@@ -43,6 +43,32 @@ describe('sqlFile constants', () => {
+   });
+ });
+ 
++describe('fileGroupOf', () => {
++  it.each([
++    ['mongodb', 'mongodb'],
++    ['redis', 'redis'],
++    ['postgres', 'sql'],
++    ['mysql', 'sql'],
++    ['mariadb', 'sql'],
++    ['sqlserver', 'sql'],
++    ['sqlite', 'sql'],
++    [null, 'sql'],
++    [undefined, 'sql'],
++  ])('%j -> %s', (provider, expected) => {
++    expect(fileGroupOf(provider as never)).toBe(expected);
++  });
++});
++
++describe('defaultFileName', () => {
++  it.each([
++    ['sql', 'query.sql'],
++    ['mongodb', 'query.js'],
++    ['redis', 'query.redis'],
++  ] as const)('%s -> %s', (group, expected) => {
++    expect(defaultFileName(group)).toBe(expected);
++  });
++});
++
+ describe('normalizePath', () => {
+   it.each([
+     ['C:/A/b.SQL', 'c:\\a\\b.sql'],
+diff --git a/internal/handlers/db_handler.go b/internal/handlers/db_handler.go
+index b3e46a7..9cc340b 100644
+--- a/internal/handlers/db_handler.go
++++ b/internal/handlers/db_handler.go
+@@ -136,12 +136,12 @@ func (h *DbHandler) CloseDbTab(input models.CloseDbTabInput) models.Output[bool]
+ 	return h.db.CloseDbTab(input)
+ }
+ 
+-// ChooseSqlFiles mở hộp thoại chọn các file .sql; Body nil nếu người dùng hủy.
+-func (h *DbHandler) ChooseSqlFiles() models.Output[[]string] {
+-	return h.db.ChooseSqlFiles()
++// ChooseSqlFiles mở hộp thoại chọn các file query; Body nil nếu người dùng hủy.
++func (h *DbHandler) ChooseSqlFiles(input models.ChooseSqlFilesInput) models.Output[[]string] {
++	return h.db.ChooseSqlFiles(input)
+ }
+ 
+-// ChooseSqlSavePath mở hộp thoại lưu file .sql; Body rỗng nếu người dùng hủy.
++// ChooseSqlSavePath mở hộp thoại lưu file query; Body rỗng nếu người dùng hủy.
+ func (h *DbHandler) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
+ 	return h.db.ChooseSqlSavePath(input)
+ }
+diff --git a/internal/modules/db/module.go b/internal/modules/db/module.go
+index a0dba4b..55dce90 100644
+--- a/internal/modules/db/module.go
++++ b/internal/modules/db/module.go
+@@ -148,12 +148,12 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
+ 	}
+ }
+ 
+-// ChooseSqlFiles mở hộp thoại chọn nhiều file .sql và trả về đường dẫn đã sắp theo tên; Body nil nếu người dùng hủy.
+-func (m *Module) ChooseSqlFiles() models.Output[[]string] {
+-	return m.sqlFileMng.chooseFiles()
++// ChooseSqlFiles mở hộp thoại chọn nhiều file query và trả về đường dẫn đã sắp theo tên; Body nil nếu người dùng hủy.
++func (m *Module) ChooseSqlFiles(input models.ChooseSqlFilesInput) models.Output[[]string] {
++	return m.sqlFileMng.chooseFiles(input)
+ }
+ 
+-// ChooseSqlSavePath mở hộp thoại lưu file .sql và trả về đường dẫn (thêm .sql nếu thiếu đuôi); Body rỗng nếu hủy.
++// ChooseSqlSavePath mở hộp thoại lưu file query và trả về đường dẫn (thêm đuôi của nhóm nếu thiếu); Body rỗng nếu hủy.
+ func (m *Module) ChooseSqlSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
+ 	return m.sqlFileMng.chooseSavePath(input)
+ }
+@@ -173,7 +173,7 @@ func (m *Module) StatSqlFiles(input models.StatSqlFilesInput) models.Output[mode
+ 	return m.sqlFileMng.statFiles(input)
+ }
+ 
+-// HandleSqlFilesDropped chuyển file .sql thả vào vùng data-drop-kind="sql" thành sự kiện EventSqlFilesDropped.
++// HandleSqlFilesDropped chuyển file query thả vào vùng data-drop-kind="sql" thành sự kiện EventSqlFilesDropped.
+ func (m *Module) HandleSqlFilesDropped(event *application.WindowEvent) {
+ 	m.sqlFileMng.handleFilesDropped(event)
+ }
+diff --git a/internal/modules/db/submodule_sql_file_mng.go b/internal/modules/db/submodule_sql_file_mng.go
+index f7aa71c..9a7e6a6 100644
+--- a/internal/modules/db/submodule_sql_file_mng.go
++++ b/internal/modules/db/submodule_sql_file_mng.go
+@@ -21,10 +21,57 @@ const (
+ 	codeFileTooLarge = "fileTooLarge"
+ )
+ 
+-// dropKindSql là data-drop-kind của vùng nhận file .sql ở chế độ SQL.
++// dropKindSql là data-drop-kind của vùng nhận file query ở chế độ SQL.
+ const dropKindSql = "sql"
+ 
+-// submoduleSqlFileMng mở, lưu file .sql qua s3b_file.dll và nhận file thả vào cửa sổ.
++// queryFileGroup là một nhóm file query: nhãn và mẫu của bộ lọc hộp thoại, đuôi tự thêm khi lưu.
++type queryFileGroup struct{ label, pattern, ext string }
++
++var queryFileGroups = map[string]queryFileGroup{
++	"sql":     {"SQL files", "*.sql", ".sql"},
++	"mongodb": {"MongoDB files", "*.js;*.mongodb", ".js"},
++	"redis":   {"Redis files", "*.redis;*.txt", ".redis"},
++}
++
++const (
++	allQueryLabel   = "All query files"
++	allQueryPattern = "*.sql;*.js;*.mongodb;*.redis;*.txt"
++)
++
++// queryExts là các đuôi được nhận khi mở và thả file.
++var queryExts = []string{".sql", ".js", ".mongodb", ".redis", ".txt"}
++
++// groupOf trả về nhóm theo tên; tên lạ hoặc rỗng thì dùng nhóm sql.
++func groupOf(name string) queryFileGroup {
++	if g, ok := queryFileGroups[name]; ok {
++		return g
++	}
++	return queryFileGroups["sql"]
++}
++
++// labelOr trả về label, rỗng thì dùng fallback.
++func labelOr(label, fallback string) string {
++	if label == "" {
++		return fallback
++	}
++	return label
++}
++
++// withDefaultExt thêm đuôi của nhóm khi path chưa có đuôi; đuôi nào đã có đều giữ nguyên.
++func withDefaultExt(path string, g queryFileGroup) string {
++	if path != "" && filepath.Ext(path) == "" {
++		return path + g.ext
++	}
++	return path
++}
++
++// isQueryFile báo path có đuôi file query, không phân biệt hoa thường.
++func isQueryFile(path string) bool {
++	ext := filepath.Ext(path)
++	return slices.ContainsFunc(queryExts, func(e string) bool { return strings.EqualFold(ext, e) })
++}
++
++// submoduleSqlFileMng mở, lưu file query qua s3b_file.dll và nhận file thả vào cửa sổ.
+ type submoduleSqlFileMng struct {
+ 	logger *slog.Logger
+ 	app    *application.App
+@@ -45,12 +92,17 @@ type sqlDropContext interface {
+ 	DroppedFiles() []string
+ }
+ 
+-// chooseFiles mở hộp thoại chọn nhiều file .sql; hộp thoại chặn cho đến khi đóng nên không đặt timeout.
+-func (m *submoduleSqlFileMng) chooseFiles() models.Output[[]string] {
++// chooseFiles mở hộp thoại chọn nhiều file query (bộ lọc mặc định là tất cả);
++// hộp thoại chặn cho đến khi đóng nên không đặt timeout.
++func (m *submoduleSqlFileMng) chooseFiles(input models.ChooseSqlFilesInput) models.Output[[]string] {
+ 	output := models.NewOutput[[]string]()
+ 
++	sql, mongo, redis := queryFileGroups["sql"], queryFileGroups["mongodb"], queryFileGroups["redis"]
+ 	dialog := m.app.Dialog.OpenFile().CanChooseFiles(true).CanChooseDirectories(false)
+-	dialog.AddFilter("SQL files", "*.sql")
++	dialog.AddFilter(labelOr(input.AllLabel, allQueryLabel), allQueryPattern)
++	dialog.AddFilter(labelOr(input.SqlLabel, sql.label), sql.pattern)
++	dialog.AddFilter(labelOr(input.MongoLabel, mongo.label), mongo.pattern)
++	dialog.AddFilter(labelOr(input.RedisLabel, redis.label), redis.pattern)
+ 	if window := m.app.Window.Current(); window != nil {
+ 		dialog.AttachToWindow(window)
+ 	}
+@@ -69,12 +121,13 @@ func (m *submoduleSqlFileMng) chooseFiles() models.Output[[]string] {
+ 	return output
+ }
+ 
+-// chooseSavePath mở hộp thoại lưu file .sql; Body rỗng nếu người dùng hủy.
++// chooseSavePath mở hộp thoại lưu file query theo nhóm; Body rỗng nếu người dùng hủy.
+ func (m *submoduleSqlFileMng) chooseSavePath(input models.ChooseSqlSavePathInput) models.Output[string] {
+ 	output := models.NewOutput[string]()
+ 
++	g := groupOf(input.Group)
+ 	dialog := m.app.Dialog.SaveFile().SetFilename(input.FileName)
+-	dialog.AddFilter("SQL files", "*.sql")
++	dialog.AddFilter(labelOr(input.FilterLabel, g.label), g.pattern)
+ 	if window := m.app.Window.Current(); window != nil {
+ 		dialog.AttachToWindow(window)
+ 	}
+@@ -87,11 +140,8 @@ func (m *submoduleSqlFileMng) chooseSavePath(input models.ChooseSqlSavePathInput
+ 		m.logger.Error("choose sql save path error", "error", err)
+ 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE013, err.Error()))
+ 	}
+-	if path != "" && filepath.Ext(path) == "" {
+-		path += ".sql"
+-	}
+ 
+-	output.Body = path
++	output.Body = withDefaultExt(path, g)
+ 	return output
+ }
+ 
+@@ -180,11 +230,11 @@ func sortPaths(paths []string) {
+ 	})
+ }
+ 
+-// buildSqlFilesDropped giữ các đường dẫn đuôi .sql và đếm phần còn lại; không đọc đĩa.
++// buildSqlFilesDropped giữ các đường dẫn file query và đếm phần còn lại; không đọc đĩa.
+ func buildSqlFilesDropped(dropped []string) models.SqlFilesDroppedOutput {
+ 	out := models.SqlFilesDroppedOutput{Paths: []string{}}
+ 	for _, p := range dropped {
+-		if strings.EqualFold(filepath.Ext(p), ".sql") {
++		if isQueryFile(p) {
+ 			out.Paths = append(out.Paths, p)
+ 		} else {
+ 			out.Skipped++
+diff --git a/models/alias.go b/models/alias.go
+index 475fe66..2e6ed24 100644
+--- a/models/alias.go
++++ b/models/alias.go
+@@ -199,6 +199,8 @@ type (
+ 	ExecuteSqlOutput = db.ExecuteSqlOutput
+ 	// FetchRowsOutput tái xuất db.FetchRowsOutput.
+ 	FetchRowsOutput = db.FetchRowsOutput
++	// ChooseSqlFilesInput tái xuất db.ChooseSqlFilesInput.
++	ChooseSqlFilesInput = db.ChooseSqlFilesInput
+ 	// ChooseSqlSavePathInput tái xuất db.ChooseSqlSavePathInput.
+ 	ChooseSqlSavePathInput = db.ChooseSqlSavePathInput
+ 	// ReadSqlFileInput tái xuất db.ReadSqlFileInput.
+diff --git a/models/db/sql_file_input.go b/models/db/sql_file_input.go
+index 5aab3b9..e5a7298 100644
+--- a/models/db/sql_file_input.go
++++ b/models/db/sql_file_input.go
+@@ -1,8 +1,18 @@
+ package db
+ 
+-// ChooseSqlSavePathInput là đầu vào của hộp thoại lưu file .sql.
++// ChooseSqlFilesInput là đầu vào của hộp thoại mở file query; nhãn bộ lọc do frontend dịch, rỗng thì dùng tiếng Anh.
++type ChooseSqlFilesInput struct {
++	AllLabel   string `json:"allLabel"`   // nhãn bộ lọc "tất cả file query"
++	SqlLabel   string `json:"sqlLabel"`   // nhãn bộ lọc SQL
++	MongoLabel string `json:"mongoLabel"` // nhãn bộ lọc MongoDB
++	RedisLabel string `json:"redisLabel"` // nhãn bộ lọc Redis
++}
++
++// ChooseSqlSavePathInput là đầu vào của hộp thoại lưu file query.
+ type ChooseSqlSavePathInput struct {
+-	FileName string `json:"fileName"` // tên file mặc định
++	FileName    string `json:"fileName"`    // tên file mặc định
++	Group       string `json:"group"`       // "sql" | "mongodb" | "redis"; khác thì coi là "sql"
++	FilterLabel string `json:"filterLabel"` // nhãn bộ lọc đã dịch, rỗng thì dùng nhãn mặc định của nhóm
+ }
+ 
+ // ReadSqlFileInput là đầu vào đọc một file .sql.
+diff --git a/models/db/sql_file_output.go b/models/db/sql_file_output.go
+index e97de64..9087205 100644
+--- a/models/db/sql_file_output.go
++++ b/models/db/sql_file_output.go
+@@ -40,8 +40,8 @@ type StatSqlFilesOutput struct {
+ 	Files []SqlFileStat `json:"files"`
+ }
+ 
+-// SqlFilesDroppedOutput là payload của sự kiện thả file .sql.
++// SqlFilesDroppedOutput là payload của sự kiện thả file query.
+ type SqlFilesDroppedOutput struct {
+ 	Paths   []string `json:"paths"`   // file .sql đã sắp theo tên
+-	Skipped int      `json:"skipped"` // số mục không phải .sql
++	Skipped int      `json:"skipped"` // số mục không phải file query
+ }
