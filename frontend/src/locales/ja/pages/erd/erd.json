@@ -38,6 +38,7 @@
       "sqliteUnsupported": "SQLite では既存のテーブルに外部キーを追加できません。",
       "pickSource": "外部キーを持たせる列をクリックしてください。Esc でキャンセル。",
       "pickTarget": "参照先の列をクリックしてください。Esc でキャンセル。",
+      "zoomIn": "列を表示するには拡大してください。Esc でキャンセル。",
       "constraintName": "制約名",
       "onDelete": "ON DELETE",
       "onUpdate": "ON UPDATE",

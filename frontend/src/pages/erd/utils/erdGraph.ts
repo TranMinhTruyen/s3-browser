@@ -1,5 +1,6 @@
 import type { SchemaMetadataOutput } from '@wails/S3Browser/models';
 import { type Edge, MarkerType } from '@xyflow/react';
+import { erdRowCenter } from '@/pages/erd/utils/erdLayout';
 
 type ErdColumn = { name: string; type: string; notNull: boolean; pk: boolean; fk: boolean };
 
@@ -21,8 +22,8 @@ export type ErdFk = {
 const erdTableId = (schema: string, table: string): string =>
   `${encodeURIComponent(schema)}/${encodeURIComponent(table)}`;
 
-/** Handle ẩn của mỗi cột: `:s` nguồn (khoá ngoại), `:t` đích (cột được tham chiếu). */
-export const erdHandleId = (column: string, kind: 's' | 't'): string => `${column}:${kind}`;
+/** `sourceOffset`, `targetOffset`: khoảng cách (px) từ mép trên của bảng tới giữa hàng cột. */
+export type ErdEdge = Edge<{ fkId: string; sourceOffset: number; targetOffset: number }>;
 
 /**
  * Đổi metadata của `schema` thành bảng và khoá ngoại (bỏ view). Khoá ngoại trỏ bảng không có trong kết quả
@@ -84,17 +85,23 @@ export function buildErdGraph(meta: SchemaMetadataOutput, schema: string): { tab
 }
 
 /** Một edge cho mỗi cặp cột (bỏ cặp không rõ cột đích, vd. SQLite trỏ bảng không tồn tại); nhãn (tên khoá ngoại) chỉ ở cặp đầu. */
-export function toEdges(fks: ErdFk[]): Edge[] {
+export function toEdges(tables: ErdTable[], fks: ErdFk[], rootPx: number): ErdEdge[] {
+  const byId = new Map(tables.map(t => [t.id, t]));
+  // Không thấy cột (metadata lệch) thì `findIndex` là -1: đường nối vào header của bảng.
+  const offset = (tableId: string, column: string) =>
+    erdRowCenter(byId.get(tableId)?.columns.findIndex(c => c.name === column) ?? 0, rootPx);
   return fks.flatMap(fk =>
     fk.columns.slice(0, fk.refColumns.length).map((column, i) => ({
       id: `${fk.id}:${i}`,
       source: fk.sourceId,
       target: fk.targetId,
-      sourceHandle: erdHandleId(column, 's'),
-      targetHandle: erdHandleId(fk.refColumns[i], 't'),
-      type: 'smoothstep',
+      type: 'fk',
       markerEnd: { type: MarkerType.ArrowClosed },
-      data: { fkId: fk.id },
+      data: {
+        fkId: fk.id,
+        sourceOffset: offset(fk.sourceId, column),
+        targetOffset: offset(fk.targetId, fk.refColumns[i]),
+      },
       ...(i === 0 ? { label: fk.name } : {}),
     }))
   );

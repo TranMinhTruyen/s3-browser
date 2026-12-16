@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ErdTableNode from '@/pages/erd/components/ErdTableNode';
@@ -6,6 +6,7 @@ import { FkPickerProvider, type useFkPickerContext } from '@/pages/erd/hooks/use
 import { useErdStore } from '@/pages/erd/stores/erdStore';
 import { erdColumn, GHOST, ORDERS, seedErdTab, USERS } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { flow } from '@/test/_helpers/xyflowMock';
 
 vi.mock('@xyflow/react', async () => (await import('@/test/_helpers/xyflowMock')).xyflowMock);
 
@@ -33,6 +34,7 @@ const node = (_container?: HTMLElement) => document.querySelector('[data-column]
 
 describe('ErdTableNode', () => {
   beforeEach(() => {
+    flow.reset();
     onPickColumn.mockReset();
     seedErdTab();
   });
@@ -75,16 +77,104 @@ describe('ErdTableNode', () => {
     expect(columnRow('d').textContent).toBe('dtext');
   });
 
-  it('declares a hidden, non connectable target and source handle for every column', () => {
+  it('declares exactly one hidden, non connectable target and source handle without ids', () => {
     renderNode(ORDERS);
 
-    const handles = Array.from(document.querySelectorAll<HTMLElement>('[data-handle]'));
+    const handles = Array.from(document.querySelectorAll<HTMLElement>('[data-handle], [data-type]'));
     expect(handles.map(h => `${h.dataset.handle}/${h.dataset.type}/${h.dataset.connectable}`)).toEqual([
-      'id:t/target/false',
-      'id:s/source/false',
-      'user_id:t/target/false',
-      'user_id:s/source/false',
+      'undefined/target/false',
+      'undefined/source/false',
     ]);
+  });
+
+  describe('zoom levels', () => {
+    it.each([1, 0.3])('draws the columns at zoom %s', zoom => {
+      flow.zoom = zoom;
+      const { container } = renderNode(ORDERS);
+
+      expect(container.querySelectorAll('[data-column]')).toHaveLength(2);
+      expect(document.querySelector('[data-compact]')).toBeNull();
+    });
+
+    it('draws only the header with data-compact below 0.3, still with both handles', () => {
+      flow.zoom = 0.29;
+      renderNode(ORDERS);
+
+      expect(screen.getByText('orders')).toBeInTheDocument();
+      expect(document.querySelectorAll('[data-column]')).toHaveLength(0);
+      expect(document.querySelector('[data-compact]')).toHaveAttribute('data-compact', 'true');
+      expect(document.querySelectorAll('[data-type]')).toHaveLength(2);
+    });
+  });
+
+  describe('tooltip of clipped cells', () => {
+    const clip = (el: HTMLElement, scrollWidth: number, clientWidth: number) => {
+      Object.defineProperty(el, 'scrollWidth', { configurable: true, value: scrollWidth });
+      Object.defineProperty(el, 'clientWidth', { configurable: true, value: clientWidth });
+    };
+    const cell = (column: string, index: number) => columnRow(column).children[index] as HTMLElement;
+
+    it.each([
+      ['name', 1, 'user_id'],
+      ['type', 2, 'int'],
+    ])(
+      'shows one tooltip with the full %s on hover of a clipped cell and hides it on leave',
+      async (_, index, text) => {
+        renderNode(ORDERS);
+        const el = cell('user_id', index);
+        clip(el, 200, 100);
+
+        fireEvent.mouseEnter(el);
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(text);
+        expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1);
+
+        fireEvent.mouseLeave(el);
+        await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+      }
+    );
+
+    it('drops an open tooltip when the zoom falls below 0.3', async () => {
+      renderNode(ORDERS);
+      const el = cell('user_id', 1);
+      clip(el, 200, 100);
+      fireEvent.mouseEnter(el);
+      await screen.findByRole('tooltip');
+
+      flow.zoom = 0.2;
+      act(() => {
+        seedErdTab({ selected: { kind: 'table', id: ORDERS.id } });
+      });
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+      expect(document.querySelectorAll('[data-column]')).toHaveLength(0);
+    });
+
+    it('shows the star of a NOT NULL name in the tooltip', async () => {
+      renderNode(ORDERS);
+      const el = cell('id', 1);
+      clip(el, 200, 100);
+
+      fireEvent.mouseEnter(el);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('id *');
+    });
+
+    it('does not show a tooltip for a cell that is not clipped', () => {
+      renderNode(ORDERS);
+      const el = cell('user_id', 1);
+      clip(el, 100, 100);
+
+      fireEvent.mouseEnter(el);
+
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    it('renders name and type as plain spans', () => {
+      renderNode(ORDERS);
+
+      expect(cell('user_id', 1).tagName).toBe('SPAN');
+      expect(cell('user_id', 2).tagName).toBe('SPAN');
+    });
   });
 
   it('marks the node selected only when it is the selection of the active tab', () => {

@@ -5,7 +5,6 @@ import { Events, Window } from '@wailsio/runtime';
 import {
   Background,
   BackgroundVariant,
-  type Edge,
   type FitViewOptions,
   MiniMap,
   type NodeHandle,
@@ -23,14 +22,16 @@ import { useUiScale } from '@/common/hooks/useUiScale';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import classes from '@/pages/erd/components/ErdCanvas.module.css';
 import ErdConnectLine from '@/pages/erd/components/ErdConnectLine';
+import ErdFkEdge from '@/pages/erd/components/ErdFkEdge';
 import ErdTableNode, { type ErdNode } from '@/pages/erd/components/ErdTableNode';
 import { useFkPickerContext } from '@/pages/erd/hooks/useFkPicker';
 import { type ErdTab, useErdStore } from '@/pages/erd/stores/erdStore';
-import { type ErdTable, erdHandleId, toEdges } from '@/pages/erd/utils/erdGraph';
-import { type ErdPositions, erdNodeSize, erdRowCenter, getRootPx } from '@/pages/erd/utils/erdLayout';
+import { type ErdEdge, toEdges } from '@/pages/erd/utils/erdGraph';
+import { DETAIL_MIN_ZOOM, type ErdPositions, erdNodeSize, getRootPx } from '@/pages/erd/utils/erdLayout';
 
 // Hằng ngoài component: React Flow yêu cầu tham chiếu ổn định.
 const NODE_TYPES = { table: ErdTableNode };
+const EDGE_TYPES = { fk: ErdFkEdge };
 // `includeHiddenNodes`: tính cả bảng ngoài khung nhìn, vốn chưa được vẽ (`onlyRenderVisibleElements`) nên chưa có số đo.
 const FIT_OPTIONS: FitViewOptions = { includeHiddenNodes: true, padding: '5%', maxZoom: 1 };
 const PRO_OPTIONS = { hideAttribution: true };
@@ -42,17 +43,13 @@ const MINIMAP_WIDTH = 176;
 const MINIMAP_HEIGHT = 120;
 
 /**
- * Vị trí handle khai báo sẵn cho từng cột: với `onlyRenderVisibleElements`, bảng ngoài khung nhìn không có DOM để đo
- * nhưng đường nối tới nó vẫn phải vẽ được.
+ * Mốc đường nối ở góc trên hai bên bảng, khai báo sẵn vì bảng ngoài khung nhìn (`onlyRenderVisibleElements`) không có DOM
+ * để đo. Chỉ một cặp mỗi bảng (`ErdFkEdge` cộng độ lệch tới hàng cột): mốc theo từng cột làm sơ đồ nghìn bảng rất chậm.
  */
-const buildHandles = (table: ErdTable, width: number, rootPx: number): NodeHandle[] =>
-  table.columns.flatMap((column, i): NodeHandle[] => {
-    const y = erdRowCenter(i, rootPx);
-    return [
-      { id: erdHandleId(column.name, 't'), type: 'target', position: Position.Left, x: 0, y, width: 1, height: 1 },
-      { id: erdHandleId(column.name, 's'), type: 'source', position: Position.Right, x: width, y, width: 1, height: 1 },
-    ];
-  });
+const buildHandles = (width: number): NodeHandle[] => [
+  { type: 'target', position: Position.Left, x: 0, y: -0.5, width: 1, height: 1 },
+  { type: 'source', position: Position.Right, x: width, y: -0.5, width: 1, height: 1 },
+];
 
 const buildNodes = ({ tables, positions, rootPx }: ErdTab): ErdNode[] =>
   tables.map(table => {
@@ -63,7 +60,9 @@ const buildNodes = ({ tables, positions, rootPx }: ErdTab): ErdNode[] =>
       position: positions[table.id] ?? { x: 0, y: 0 },
       width,
       height,
-      handles: buildHandles(table, width, rootPx),
+      // Có sẵn số đo thì bảng vào khung nhìn không làm cả sơ đồ render lại.
+      measured: { width, height },
+      handles: buildHandles(width),
       data: { table },
     };
   });
@@ -88,7 +87,9 @@ function ErdDiagram({ tabId }: { tabId: string }) {
   const { active, source } = useFkPickerContext();
   const select = useErdStore(s => s.select);
   const saveView = useErdStore(s => s.saveView);
+  const tables = useErdStore(s => s.tabs[tabId].tables);
   const fks = useErdStore(s => s.tabs[tabId].fks);
+  const rootPx = useErdStore(s => s.tabs[tabId].rootPx);
   const selectedId = useErdStore(s => s.tabs[tabId].selected?.id);
 
   // Chỉ đọc lúc mount: mỗi lượt nạp hoặc xếp lại đều mount lại sơ đồ (trạng thái `loading` ở giữa).
@@ -102,11 +103,11 @@ function ErdDiagram({ tabId }: { tabId: string }) {
   // Tên dài hơn khoảng cách giữa hai bảng nên chỉ hiện ở khoá ngoại đang chọn.
   const edges = useMemo(
     () =>
-      toEdges(fks).map((edge): Edge => {
+      toEdges(tables, fks, rootPx).map((edge): ErdEdge => {
         const selected = edge.data?.fkId === selectedId;
         return selected ? { ...edge, className: classes.edgeSelected, zIndex: 1 } : { ...edge, label: undefined };
       }),
-    [fks, selectedId]
+    [tables, fks, rootPx, selectedId]
   );
 
   // Chưa khởi tạo xong thì chưa có gì để lưu (StrictMode dọn effect ngay sau lần mount đầu).
@@ -131,7 +132,7 @@ function ErdDiagram({ tabId }: { tabId: string }) {
     [select, tabId]
   );
   const onClickEdge = useCallback(
-    (_: unknown, edge: Edge) => select(tabId, { kind: 'fk', id: edge.data?.fkId as string }),
+    (_: unknown, edge: ErdEdge) => select(tabId, { kind: 'fk', id: edge.data?.fkId as string }),
     [select, tabId]
   );
   const onClickPane = useCallback(() => select(tabId, null), [select, tabId]);
@@ -165,6 +166,7 @@ function ErdDiagram({ tabId }: { tabId: string }) {
       nodes={nodes}
       edges={edges}
       nodeTypes={NODE_TYPES}
+      edgeTypes={EDGE_TYPES}
       onNodesChange={onNodesChange}
       onInit={onInit}
       onNodeClick={onClickNode}
@@ -229,7 +231,10 @@ function ErdCanvas({ tabId }: { tabId: string }) {
     if (status === 'ready' && rootPx !== getRootPx()) void relayout(tabId);
   }, [status, rootPx, scale, relayout, tabId]);
 
-  const pickNotice = active ? t(source ? 'erd.fk.pickTarget' : 'erd.fk.pickSource') : '';
+  // Thu nhỏ thì bảng không vẽ cột nên chưa chọn được.
+  const isCompact = useViewportStore(s => s.transform[2] < DETAIL_MIN_ZOOM);
+  const pickHint = isCompact ? 'erd.fk.zoomIn' : source ? 'erd.fk.pickTarget' : 'erd.fk.pickSource';
+  const pickNotice = active ? t(pickHint) : '';
   const notice = connected ? pickNotice : t('erd.disconnected');
 
   return (

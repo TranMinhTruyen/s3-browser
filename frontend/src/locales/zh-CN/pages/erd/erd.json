@@ -38,6 +38,7 @@
       "sqliteUnsupported": "SQLite 无法向现有表添加外键。",
       "pickSource": "点击将包含外键的列。按 Esc 取消。",
       "pickTarget": "点击被引用的列。按 Esc 取消。",
+      "zoomIn": "放大以查看列。按 Esc 取消。",
       "constraintName": "约束名称",
       "onDelete": "ON DELETE",
       "onUpdate": "ON UPDATE",

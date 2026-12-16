@@ -1,6 +1,7 @@
 import type { SchemaMetadataOutput } from '@wails/S3Browser/models';
 import { describe, expect, it } from 'vitest';
-import { buildErdGraph, erdHandleId, toEdges } from '@/pages/erd/utils/erdGraph';
+import { buildErdGraph, toEdges } from '@/pages/erd/utils/erdGraph';
+import { erdRowCenter } from '@/pages/erd/utils/erdLayout';
 
 type Fk = { name: string; columns: string[]; refSchema: string; refTable: string; refColumns: string[] };
 const col = (name: string, extra: Record<string, unknown> = {}) => ({
@@ -50,7 +51,7 @@ describe('buildErdGraph', () => {
       ['log', true],
     ]);
     expect(fks).toHaveLength(4);
-    expect(toEdges(fks)).toHaveLength(5);
+    expect(toEdges(tables, fks, 16)).toHaveLength(5);
   });
 
   it('flags primary key, not null and foreign key columns', () => {
@@ -136,7 +137,7 @@ describe('buildErdGraph', () => {
 
     expect(tables.filter(t => !t.ghost)).toHaveLength(3);
     expect(tables.filter(t => t.ghost)).toHaveLength(1);
-    expect(toEdges(fks)).toHaveLength(4);
+    expect(toEdges(tables, fks, 16)).toHaveLength(4);
   });
 });
 
@@ -151,43 +152,69 @@ describe('toEdges', () => {
     refTable: 't',
     refColumns: ['x', 'y'],
   };
+  const cols = (...names: string[]) => names.map(name => ({ name, type: 'int', notNull: false, pk: false, fk: false }));
+  const tables = [
+    { id: 's', schema: 'public', table: 's', ghost: false, columns: cols('z', 'a', 'b') },
+    { id: 't', schema: 'public', table: 't', ghost: false, columns: cols('x', 'y') },
+  ];
 
-  it('creates an edge per column pair with handles, marker and the label only on the first pair', () => {
-    const edges = toEdges([fk]);
+  it('creates an edge per column pair with type fk, row offsets, marker and the label only on the first pair', () => {
+    const edges = toEdges(tables, [fk], 16);
 
     expect(edges).toHaveLength(2);
     expect(edges[0]).toMatchObject({
       id: 's#0:0',
       source: 's',
       target: 't',
-      sourceHandle: 'a:s',
-      targetHandle: 'x:t',
-      type: 'smoothstep',
+      type: 'fk',
       label: 'fk_name',
-      data: { fkId: 's#0' },
+      data: { fkId: 's#0', sourceOffset: erdRowCenter(1, 16), targetOffset: erdRowCenter(0, 16) },
     });
     expect(edges[0].markerEnd).toMatchObject({ type: 'arrowclosed' });
-    expect(edges[1]).toMatchObject({ id: 's#0:1', sourceHandle: 'b:s', targetHandle: 'y:t' });
+    expect(edges[1]).toMatchObject({
+      id: 's#0:1',
+      data: { fkId: 's#0', sourceOffset: erdRowCenter(2, 16), targetOffset: erdRowCenter(1, 16) },
+    });
     expect(edges[1]).not.toHaveProperty('label');
   });
 
+  it('no longer sets source or target handles', () => {
+    const [edge] = toEdges(tables, [fk], 16);
+
+    expect(edge).not.toHaveProperty('sourceHandle');
+    expect(edge).not.toHaveProperty('targetHandle');
+  });
+
+  it('scales the offsets with the root size', () => {
+    const [edge] = toEdges(tables, [fk], 20);
+
+    expect(edge.data).toMatchObject({ sourceOffset: erdRowCenter(1, 20), targetOffset: erdRowCenter(0, 20) });
+  });
+
+  it('falls back to the first row when the table is not in the list', () => {
+    const [edge] = toEdges([], [fk], 16);
+
+    expect(edge.data).toMatchObject({ sourceOffset: erdRowCenter(0, 16), targetOffset: erdRowCenter(0, 16) });
+  });
+
+  it('points a column missing from its table at the header row (index -1)', () => {
+    const [edge] = toEdges(tables, [{ ...fk, columns: ['nope'], refColumns: ['ghost'] }], 16);
+
+    expect(edge.data).toMatchObject({ sourceOffset: erdRowCenter(-1, 16), targetOffset: erdRowCenter(-1, 16) });
+  });
+
   it('returns no edge for a foreign key without referenced columns (SQLite pointing at a missing table)', () => {
-    expect(toEdges([{ ...fk, columns: ['a'], refColumns: [] }])).toEqual([]);
+    expect(toEdges(tables, [{ ...fk, columns: ['a'], refColumns: [] }], 16)).toEqual([]);
   });
 
   it('drops only the column pairs that have no referenced column', () => {
-    const edges = toEdges([{ ...fk, refColumns: ['x'] }]);
+    const edges = toEdges(tables, [{ ...fk, refColumns: ['x'] }], 16);
 
     expect(edges).toHaveLength(1);
-    expect(edges[0]).toMatchObject({ id: 's#0:0', sourceHandle: 'a:s', targetHandle: 'x:t', label: 'fk_name' });
+    expect(edges[0]).toMatchObject({ id: 's#0:0', label: 'fk_name' });
   });
 
   it('returns no edge for no foreign key', () => {
-    expect(toEdges([])).toEqual([]);
-  });
-
-  it('builds handle ids per kind', () => {
-    expect(erdHandleId('c', 's')).toBe('c:s');
-    expect(erdHandleId('c', 't')).toBe('c:t');
+    expect(toEdges(tables, [], 16)).toEqual([]);
   });
 });

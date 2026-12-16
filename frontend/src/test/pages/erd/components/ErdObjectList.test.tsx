@@ -180,7 +180,7 @@ describe('ErdObjectList', () => {
 
       expect(select).toHaveBeenCalledWith(tabId, { kind: 'table', id: ORDERS.id });
       const [x, y] = center(ORDERS, { x: 300, y: 40 });
-      expect(flow.api.setCenter).toHaveBeenCalledWith(x, y, { zoom: 1.7, duration: 300 });
+      expect(flow.api.setCenter).toHaveBeenCalledWith(x, y, { zoom: 1.7, duration: 300, interpolate: 'linear' });
     });
 
     it('selects a foreign key and centers on its source table', async () => {
@@ -202,6 +202,7 @@ describe('ErdObjectList', () => {
       expect(flow.api.setCenter).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), {
         zoom: 1.7,
         duration: 0,
+        interpolate: 'linear',
       });
     });
 

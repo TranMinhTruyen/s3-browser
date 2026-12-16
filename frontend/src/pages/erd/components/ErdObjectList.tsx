@@ -92,6 +92,8 @@ function ErdObjectList({ tabId }: { tabId: string }) {
       void setCenter(node.position.x + width / 2, node.position.y + height / 2, {
         zoom: getZoom(),
         duration: reducedMotion ? 0 : 300,
+        // Mặc định ('smooth') thu nhỏ giữa đường nên phải vẽ hàng trăm bảng, giật ở sơ đồ lớn.
+        interpolate: 'linear',
       });
     },
     [rows, tables, select, tabId, getNode, getZoom, setCenter, reducedMotion]

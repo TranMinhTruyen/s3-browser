@@ -38,6 +38,7 @@
       "sqliteUnsupported": "SQLite 無法為既有資料表新增外部索引鍵。",
       "pickSource": "按一下將存放外部索引鍵的資料行。按 Esc 取消。",
       "pickTarget": "按一下被參考的資料行。按 Esc 取消。",
+      "zoomIn": "放大以檢視資料行。按 Esc 取消。",
       "constraintName": "條件約束名稱",
       "onDelete": "ON DELETE",
       "onUpdate": "ON UPDATE",

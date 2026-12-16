@@ -149,6 +149,38 @@ describe('ErdCanvas', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Click the column it references. Esc to cancel.');
     });
 
+    it.each([
+      ['no source yet', null],
+      ['the source already chosen', { tableId: ORDERS.id, column: 'user_id' }],
+    ])('asks to zoom in below 0.3 while picking, with %s', (_, source) => {
+      flow.zoom = 0.29;
+      renderCanvas({ active: true, source });
+
+      expect(screen.getByRole('status')).toHaveTextContent('Zoom in to see the columns. Esc to cancel.');
+    });
+
+    it('keeps the normal picker instructions at zoom 0.3', () => {
+      flow.zoom = 0.3;
+      renderCanvas({ active: true });
+
+      expect(screen.getByRole('status')).toHaveTextContent('Click the column that will hold the foreign key');
+    });
+
+    it('shows no notice below 0.3 when not picking', () => {
+      flow.zoom = 0.2;
+      renderCanvas();
+
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('still prefers the disconnected strip below 0.3 while picking', () => {
+      flow.zoom = 0.2;
+      seedErdTab({ connected: false });
+      renderCanvas({ active: true });
+
+      expect(screen.getByRole('status')).toHaveTextContent('The connection is closed');
+    });
+
     it('shows the picker strip also when there is no diagram yet', () => {
       seedErdTab({ status: 'loading' });
       renderCanvas({ active: true });
@@ -190,7 +222,7 @@ describe('ErdCanvas', () => {
       expect(props().nodesDraggable).toBe(false);
     });
 
-    it('builds a node per table at its stored position with sizes and handles declared for every column', () => {
+    it('builds a node per table at its stored position with sizes, measured size and one target and one source handle', () => {
       renderCanvas();
 
       const orders = diagramNode(ORDERS.id);
@@ -203,10 +235,11 @@ describe('ErdCanvas', () => {
         height,
         data: { table: ORDERS },
       });
-      expect(orders.handles).toHaveLength(4);
-      expect(orders.handles[0]).toMatchObject({ id: 'id:t', type: 'target', x: 0, y: erdRowCenter(0, 16) });
-      expect(orders.handles[1]).toMatchObject({ id: 'id:s', type: 'source', x: width, y: erdRowCenter(0, 16) });
-      expect(orders.handles[3]).toMatchObject({ id: 'user_id:s', y: erdRowCenter(1, 16) });
+      expect(orders.measured).toEqual({ width, height });
+      expect(orders.handles).toEqual([
+        { type: 'target', position: 'left', x: 0, y: -0.5, width: 1, height: 1 },
+        { type: 'source', position: 'right', x: width, y: -0.5, width: 1, height: 1 },
+      ]);
     });
 
     it('uses the root size stored with the tab and falls back to the origin for a table without position', () => {
@@ -227,6 +260,17 @@ describe('ErdCanvas', () => {
   });
 
   describe('edges', () => {
+    it('passes the fk edge type and edges carrying row offsets', () => {
+      renderCanvas();
+
+      expect(props().edgeTypes).toHaveProperty('fk');
+      expect(props().edges[0]).toMatchObject({
+        type: 'fk',
+        data: { fkId: FK_USER.id, sourceOffset: erdRowCenter(1, 16), targetOffset: erdRowCenter(0, 16) },
+      });
+      expect(props().edges[0]).not.toHaveProperty('sourceHandle');
+    });
+
     it('shows the foreign key name only on the selected edge, and highlights it', () => {
       seedErdTab({ selected: { kind: 'fk', id: FK_USER.id } });
       renderCanvas();

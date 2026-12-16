@@ -38,6 +38,7 @@
       "sqliteUnsupported": "SQLite không thể thêm khoá ngoại vào bảng đã có.",
       "pickSource": "Nhấp vào cột sẽ chứa khoá ngoại. Nhấn Esc để huỷ.",
       "pickTarget": "Nhấp vào cột được tham chiếu. Nhấn Esc để huỷ.",
+      "zoomIn": "Phóng to để thấy các cột. Nhấn Esc để huỷ.",
       "constraintName": "Tên ràng buộc",
       "onDelete": "ON DELETE",
       "onUpdate": "ON UPDATE",

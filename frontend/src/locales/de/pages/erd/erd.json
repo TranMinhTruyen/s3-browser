@@ -38,6 +38,7 @@
       "sqliteUnsupported": "SQLite kann einer bestehenden Tabelle keinen Fremdschlüssel hinzufügen.",
       "pickSource": "Klicken Sie auf die Spalte, die den Fremdschlüssel enthalten soll. Esc zum Abbrechen.",
       "pickTarget": "Klicken Sie auf die referenzierte Spalte. Esc zum Abbrechen.",
+      "zoomIn": "Zoomen Sie hinein, um die Spalten zu sehen. Esc zum Abbrechen.",
       "constraintName": "Name der Einschränkung",
       "onDelete": "ON DELETE",
       "onUpdate": "ON UPDATE",

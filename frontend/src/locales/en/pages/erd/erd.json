@@ -38,6 +38,7 @@
       "sqliteUnsupported": "SQLite cannot add a foreign key to an existing table.",
       "pickSource": "Click the column that will hold the foreign key. Esc to cancel.",
       "pickTarget": "Click the column it references. Esc to cancel.",
+      "zoomIn": "Zoom in to see the columns. Esc to cancel.",
       "constraintName": "Constraint name",
       "onDelete": "ON DELETE",
       "onUpdate": "ON UPDATE",

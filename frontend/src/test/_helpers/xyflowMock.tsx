@@ -62,6 +62,9 @@ export const xyflowMock = {
   Handle: (props: AnyProps) => (
     <span data-handle={props.id} data-type={props.type} data-connectable={String(props.isConnectable)} />
   ),
+  SmoothStepEdge: (props: AnyProps) => (
+    <div data-testid="smooth-edge" data-source-y={props.sourceY} data-target-y={props.targetY} data-id={props.id} />
+  ),
   useReactFlow: () => flow.api,
   useViewportStore: (selector: (state: AnyProps) => unknown) => selector({ transform: [0, 0, flow.zoom] }),
 };

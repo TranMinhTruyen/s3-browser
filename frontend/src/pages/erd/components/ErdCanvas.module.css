@@ -42,6 +42,7 @@
 /* Viền vẽ bằng outline để không cộng vào kích thước node mà ELK đã tính; 1.5px để còn rõ khi thu nhỏ sơ đồ. */
 .node {
   width: 16rem;
+  height: 100%;
   overflow: hidden;
   border-radius: var(--ds-radius-sm);
   outline: 1.5px solid var(--ds-muted);
@@ -57,6 +58,17 @@
 .node[data-selected] {
   outline: 3px solid var(--ds-focus);
   outline-offset: -3px;
+}
+
+/* Sơ đồ thu nhỏ: viền co theo tỉ lệ nên phải dày hơn mới còn thấy. */
+.node[data-compact] {
+  outline-width: 5px;
+  outline-offset: -5px;
+}
+
+.node[data-compact][data-selected] {
+  outline-width: 14px;
+  outline-offset: -14px;
 }
 
 .nodeHeader {
@@ -107,8 +119,32 @@
   color: var(--ds-ink);
 }
 
-/* Chỉ làm mốc cho đường nối, không hiện và không bắt chuột. */
-.handle {
+.name,
+.type {
+  overflow: hidden;
+  font-size: var(--mantine-font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  min-width: 0;
+  flex: 1;
+}
+
+.name[data-primary] {
+  font-weight: 600;
+}
+
+.type {
+  max-width: 6rem;
+  color: var(--ds-muted);
+  text-align: right;
+}
+
+/* Mốc cho đường nối ở góc trên của bảng, không hiện và không bắt chuột. */
+.node .handle {
+  top: 0;
   width: 1px;
   min-width: 0;
   height: 1px;

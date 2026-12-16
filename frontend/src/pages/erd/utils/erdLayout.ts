@@ -9,6 +9,9 @@ const NODE_WIDTH_REM = 16;
 const NODE_HEADER_REM = 2;
 const NODE_ROW_REM = 1.5;
 
+/** Thu nhỏ dưới mức này thì chữ cột dưới 4px, không đọc được, nên bảng chỉ vẽ khung và header để sơ đồ nghìn bảng vẫn mượt. */
+export const DETAIL_MIN_ZOOM = 0.3;
+
 let elk: InstanceType<typeof ELK> | null = null;
 
 /** Cỡ phông gốc hiện tại (px): 14/16/18 theo thiết lập cỡ giao diện. */
