@@ -31,7 +31,7 @@ Alias: `@/` → `src`, `@components/`, `@common/`, `@wails/` → bindings.
 - ActionIcon: luôn dùng wrapper `components/buttons/ActionIcon` (không import thẳng `ActionIcon` từ `@mantine/core`), bắt buộc truyền prop `tooltip` (chuỗi đã dịch); wrapper tự bọc `Tooltip` và đặt `aria-label`, không bọc thêm `Tooltip` bên ngoài. Nút luôn nằm trong một span `inline-flex`: margin props (`m`, `ml`, `mr`...) và `style` áp lên span, các prop khác (kể cả `className`, `ref`) áp lên nút; tooltip tự tắt khi `aria-expanded` (ví dụ nút là `Menu.Target` đang mở).
 - Component mới luôn đặt trong folder con của `components/` (`buttons`, `inputs`, `modals`, `layouts`, `display`...), không để file thẳng trong `components/`. Component chỉ hiển thị (chữ, icon) vào `display/`. Không có folder phù hợp thì hỏi người dùng.
 - Chữ một dòng có thể bị cắt: dùng `components/display/TruncatedText` (ellipsis, tooltip khi bị cắt, `label`/`alwaysTip` khi tooltip cần nội dung khác) thay cho `Text truncate`.
-- Màu: dùng biến theme `var(--mantine-color-*)` và `light-dark(<light>, <dark>)` để hỗ trợ cả light/dark theme; không hard-code hex/rgb/tên màu (ngoại lệ: màu lưu như dữ liệu, ví dụ màu profile do user chọn; prop `color="red"` của nút Huỷ trong footer modal). Component variant `light` (Badge, Button...) truyền màu gốc `var(--mantine-color-<c>-6)`; biến `-light-color` chỉ dùng cho chữ/viền.
+- Màu: dùng biến theme `var(--mantine-color-*)` và `light-dark(<light>, <dark>)` để hỗ trợ cả light/dark theme; không hard-code hex/rgb/tên màu (ngoại lệ: màu lưu như dữ liệu, ví dụ màu profile do user chọn). Component variant `light` (Badge, Button...) truyền màu gốc `var(--mantine-color-<c>-6)`; biến `-light-color` chỉ dùng cho chữ/viền.
 - **Kích thước viết bằng rem** để mọi thứ co giãn theo cỡ giao diện (Settings: small/medium/large = font-size `<html>` 14/16/18px). Quy đổi theo 16px (`8px` → `0.5rem`, `4px` → `0.25rem`).
   - Prop Mantine (`p`, `gap`, `w`, `h`, `miw`, `size`...): chuỗi rem như `p="0.5rem"`, không viết `"8px"` hay số. Dùng token (`xs`, `sm`, `md`...) chỉ khi đúng bằng giá trị cần (spacing: xs 10px, sm 12px, md 16px, lg 20px, xl 32px).
   - CSS module và `style={{}}`: rem.
@@ -43,20 +43,20 @@ Alias: `@/` → `src`, `@components/`, `@common/`, `@wails/` → bindings.
     - Không ép chiều cao/rộng cố định bằng px cho khung chứa chữ; dùng rem hoặc để co theo nội dung.
   - Báo cáo của agent code ghi rõ đã kiểm cả 3 cỡ thế nào: xem trên app hoặc đo bằng Playwright với root 14/16/18px. Chưa xem tay thì ghi là chưa xem tay.
 - **Console sạch**: code không được sinh warning hay error trong console của React (thiếu `key`, setState sau unmount, controlled/uncontrolled, DOM lồng sai, prop không hợp lệ truyền xuống DOM, i18next thiếu key, cảnh báo của Mantine...). Không để `console.log`/`console.warn`/`console.error` trong code production; lỗi cần báo cho người dùng thì đi qua `callIPC`/toast, cần ghi log thì đi qua backend.
-- Modal: footer đặt nút Huỷ (`color="red"`) bên **trái**, các nút hành động (Reset, Apply, Save, OK, Upload, ...) bên **phải**, dùng `<Group p="8px" justify="space-between" wrap="nowrap">` để không nhảy layout khi đổi ngôn ngữ/font. Phần thân modal có form/nội dung chính thì bọc trong `<Paper withBorder>` giống `UploadPickerModal`.
+- Modal: header dùng component chung trong `components/modals` (icon và tiêu đề cùng một hàng, căn giữa, tiêu đề dài thì cắt có tooltip), không tự định vị tiêu đề trong từng modal. Footer đặt nút Huỷ bên **trái**, các nút hành động (Reset, Apply, Save, OK, Upload, ...) bên **phải**, dùng `<Group p="0.5rem" justify="space-between" wrap="nowrap">` để không nhảy layout khi đổi ngôn ngữ/font. Phần thân modal có form/nội dung chính thì bọc trong `<Paper withBorder>` giống `UploadPickerModal`.
 
-## Thiết kế màn hình mới
+## Thiết kế giao diện
 
-Màn hình và cửa sổ mới theo ngôn ngữ thiết kế trong `.claude/skills/design/SKILL.md`, qua CSS chung `frontend/src/common/theme/design.css`. Màn hình mẫu: `pages/erd/`.
+Mọi cửa sổ (S3, SQL, Settings, ERD) theo ngôn ngữ thiết kế trong `.claude/skills/design/SKILL.md`, qua CSS chung `frontend/src/common/theme/design.css`. Màn hình mẫu: `pages/erd/`.
 
-- Entry của cửa sổ import `design.css`. File này đổi biến Mantine (màu, bo góc, bóng) nên component dùng chung tự theo, không cần style riêng.
+- `design.css` import một lần ở `main.tsx`, dùng cho mọi cửa sổ; component không tự import. File này đổi biến Mantine (màu, bo góc, bóng) nên component dùng chung tự theo, không cần style riêng.
 - Màu, bo góc lấy từ token `--ds-*`; khung, thanh công cụ, nút, hàng danh sách dùng class `.ds-*` có sẵn. Không viết hex trong component. Thiếu token hoặc class dùng lại được thì thêm vào `design.css`.
 - Khác `SKILL.md` đó vì đây là app desktop: chữ thường 12/14/17px ở Small/Medium/Large, nút cao theo Mantine `sm`, đơn vị rem, font theo Settings, theme tối suy từ màu dark tile.
 - Cỡ chữ: dùng token Mantine (`size="xs"`, `"sm"`, `"md"`..., trong CSS là `var(--mantine-font-size-*)`), không viết `font-size` bằng rem. `design.css` đặt các token này theo bậc chữ của design (10, 12, 14, 17, 21, 28, 34px) cho từng cỡ giao diện; đây là ngoại lệ được dùng px. Khoảng cách và kích thước khung vẫn dùng rem.
 - Chỉ một màu nhấn (`--ds-accent`); không đổ bóng, không gradient; chữ đậm 400 hoặc 600.
-- Nút chính trong hộp thoại: `className="ds-pill" variant="filled"`. Nút Huỷ: `className="ds-pill" variant="outline"`, vẫn bên trái nhưng **không** `color="red"`. Nút trên thanh công cụ (`.ds-bar`): `ActionIcon` mặc định (variant `light`, icon cỡ mặc định, `Group gap="xs"`) như cửa sổ chính, kể cả hành động chính; nút bật một chế độ thì `variant="filled"` khi đang bật. Nút icon ở chỗ khác (thanh nổi, ô nhập, dải tab, nút đóng hộp thoại): `className="ds-quiet"`.
-- Thanh tiêu đề (`.ds-nav`) tạm dùng màu nền và màu nút của cửa sổ chính thay cho nav đen trong `SKILL.md`, tới khi cửa sổ chính chuyển sang design.
-- Cửa sổ chính (S3, SQL) chưa dùng `design.css`, giữ kiểu cũ cho tới branch chuyển đổi riêng. Không import `design.css` vào `App.tsx` hay `main.tsx` trước lúc đó.
+- Nút chính trong hộp thoại: `className="ds-pill" variant="filled"`; thao tác phá huỷ (xoá...) thêm `color="red"`. Nút Huỷ: `className="ds-pill" variant="outline"`, bên trái, **không** `color="red"`. Nút trên thanh công cụ (`.ds-bar`): `ActionIcon` mặc định (variant `light`, icon cỡ mặc định, `Group gap="xs"`), kể cả hành động chính; nút xoá giữ màu đỏ; nút bật một chế độ thì `variant="filled"` khi đang bật. Nút icon ở chỗ khác (thanh nổi, ô nhập, dải tab, nút đóng hộp thoại): `className="ds-quiet"`.
+- Thanh tiêu đề (`.ds-nav`) của mọi cửa sổ: nền đen, chữ và nút trung tính như `global-nav` trong `SKILL.md`, ở cả theme sáng và tối.
+- Màu mang nghĩa trạng thái (đã kết nối, lỗi, cảnh báo, hàng thêm/sửa/xoá) dùng biến Mantine `green`/`red`/`yellow`; không dùng màu ngoài màu nhấn để trang trí.
 
 ## i18n
 

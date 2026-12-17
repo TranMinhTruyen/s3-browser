@@ -544,18 +544,19 @@ fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred() {
     };
     let c = pg.conn();
     let m = marker("peek");
-    // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 3 s ở server. Huỷ lúc đó phải ra
-    // `cancelled` ngay, không được hoãn lỗi huỷ để trả trang 1.
+    // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 30 s ở server. Huỷ lúc đó phải ra
+    // `cancelled` ngay (< 15 s, kéo xa hai mốc để máy chậm không lẫn với chờ hết `pg_sleep`), không
+    // được hoãn lỗi huỷ để trả trang 1.
     // Lưu ý (T3): test chỉ kiểm hồi quy kết quả cuối (`cancelled`, nhanh, connection còn dùng được),
     // KHÔNG khoá nhánh `e.code != CANCELLED` của B1: lỗi huỷ khó tới đúng lúc `is_full()` một cách
     // tất định (race). Ở Postgres lần chờ đi qua `Fail::Cancelled` (`select biased`) nên huỷ ra
     // `cancelled` dù lỗi có được phân loại hoãn hay không.
     for sql in [
         format!(
-            "select x, case when x = 2 then pg_sleep(3) end, '{m}' from generate_series(1,2) x; select 1"
+            "select x, case when x = 2 then pg_sleep(30) end, '{m}' from generate_series(1,2) x; select 1"
         ),
         format!(
-            "select x, case when x = 2 then (select 1 from pg_sleep(3)) end, '{m}' from generate_series(1,2) x; select 1"
+            "select x, case when x = 2 then (select 1 from pg_sleep(30)) end, '{m}' from generate_series(1,2) x; select 1"
         ),
     ] {
         let monitor = pg.conn();
@@ -575,7 +576,7 @@ fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred() {
         cancel(id);
         let r = t.join().unwrap();
         assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        assert!(t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
         assert_eq!(
             c.first("select 1"),
             "1",
@@ -799,7 +800,8 @@ fn copy_in_a_script_stops_the_script_there() {
 // ---- huỷ ----
 
 /// Huỷ `sql` (chứa `marker`) khi nó đã chạy ở server: phải ra `cancelled` nhanh và connection
-/// `c` dùng tiếp được.
+/// `c` dùng tiếp được. Câu ngủ 60 s, giới hạn 30 s (kéo xa hai mốc để máy chậm không lẫn với
+/// "huỷ bị mất, lệnh kế chờ hết `pg_sleep`"; huỷ cần connection mới, driver chặn trên 5 s).
 fn assert_cancelled_quickly_and_usable(pg: &Server, c: &Conn, sql: &str, marker: &str) {
     let monitor = pg.conn();
     let id = next_id();
@@ -809,15 +811,15 @@ fn assert_cancelled_quickly_and_usable(pg: &Server, c: &Conn, sql: &str, marker:
     cancel(id);
     let r = t.join().unwrap();
     assert_eq!(err_code(&r), "cancelled", "{r}");
-    assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
-    // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo tới khi câu xong (~30s): phải bấm giờ cả bước này.
+    assert!(t0.elapsed() < Duration::from_secs(30), "{:?}", t0.elapsed());
+    // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo tới khi câu xong (~60s): phải bấm giờ cả bước này.
     assert_eq!(
         c.first("select 1"),
         "1",
         "connection phải dùng được sau khi huỷ"
     );
     assert!(
-        t0.elapsed() < Duration::from_secs(5),
+        t0.elapsed() < Duration::from_secs(30),
         "lệnh sau huỷ bị treo: {:?}",
         t0.elapsed()
     );
@@ -831,7 +833,7 @@ fn cancel_a_running_binary_query_returns_cancelled() {
     let c = pg.conn();
     let m = marker("cb");
     // Cột int4 + text: đọc nhị phân.
-    let sql = format!("select 1 as x, '{m}' as m from pg_sleep(30)");
+    let sql = format!("select 1 as x, '{m}' as m from pg_sleep(60)");
     assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
 }
 
@@ -843,7 +845,7 @@ fn cancel_a_running_simple_query_returns_cancelled() {
     let c = pg.conn();
     let m = marker("cs");
     // Cột `void` và `money` ngoài danh sách: chạy bằng simple query.
-    let sql = format!("select pg_sleep(30), 1::money, '{m}'");
+    let sql = format!("select pg_sleep(60), 1::money, '{m}'");
     assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
 }
 
@@ -854,7 +856,7 @@ fn cancel_in_a_script_stops_the_whole_request() {
     };
     let c = pg.conn();
     let m = marker("cscript");
-    let sql = format!("select 1; select 1 as x, '{m}' as m from pg_sleep(30); select 3");
+    let sql = format!("select 1; select 1 as x, '{m}' as m from pg_sleep(60); select 3");
     assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
 }
 
@@ -866,7 +868,7 @@ fn cancel_repeatedly_never_leaves_the_connection_broken() {
     let c = pg.conn();
     for i in 0..8 {
         let m = marker(&format!("loop{i}"));
-        let sql = format!("select 1 as x, '{m}' as m from pg_sleep(30)");
+        let sql = format!("select 1 as x, '{m}' as m from pg_sleep(60)");
         assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
     }
     // Lần huỷ nào cũng không để sót yêu cầu huỷ làm hỏng câu sau.
@@ -913,7 +915,7 @@ fn cancel_inside_a_transaction_aborts_it_but_rollback_recovers() {
     let m = marker("ctx");
     let monitor = pg.conn();
     let id = next_id();
-    let t = c.exec_in_thread(id, &format!("select 1 as x, '{m}' as m from pg_sleep(30)"));
+    let t = c.exec_in_thread(id, &format!("select 1 as x, '{m}' as m from pg_sleep(60)"));
     wait_until_active(&monitor, &m);
     let t0 = Instant::now();
     cancel(id);
@@ -922,9 +924,9 @@ fn cancel_inside_a_transaction_aborts_it_but_rollback_recovers() {
     let r = c.exec("rollback");
     assert_eq!(st(&r, 0)["kind"], "affected", "{r}");
     assert_eq!(c.first("select 1"), "1");
-    // Huỷ bị mất thì `rollback` treo tới khi câu 30s xong.
+    // Huỷ bị mất thì `rollback` treo tới khi câu 60s xong (giới hạn 30 s).
     assert!(
-        t0.elapsed() < Duration::from_secs(5),
+        t0.elapsed() < Duration::from_secs(30),
         "lệnh sau huỷ bị treo: {:?}",
         t0.elapsed()
     );
@@ -945,16 +947,19 @@ fn abandoning_a_read_cursor_cancels_it_without_a_canceling_statement_error() {
         return;
     };
     let c = pg.conn();
-    // 100.000 dòng x 10 ms = hơn 16 phút nếu phải đọc hết: chỉ nhanh khi câu bị huỷ phía server.
+    // 100.000 dòng x 10 ms = hơn 16 phút nếu phải đọc hết: chỉ nhanh khi câu bị huỷ phía server
+    // (giới hạn 30 s, xa cả hai phía nên không phụ thuộc tốc độ máy).
     for i in 0..3 {
         let r = c.exec_page(&slow_rows(100_000), 10, MAX_BYTES);
         assert_eq!(st(&r, 0)["done"], false, "{r}");
         let t0 = Instant::now();
         let r = c.exec(&format!("select {i}"));
         assert_eq!(first_cell(&r), i.to_string(), "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+        assert!(t0.elapsed() < Duration::from_secs(30), "{:?}", t0.elapsed());
     }
 }
+
+const BIG_STREAM: &str = "select generate_series(1,200000000) as x";
 
 #[test]
 fn abandoning_a_big_cursor_gives_no_canceling_statement_error() {
@@ -962,12 +967,16 @@ fn abandoning_a_big_cursor_gives_no_canceling_statement_error() {
         return;
     };
     let c = pg.conn();
-    let r = c.exec_page("select * from generate_series(1,5000000) x", 10, MAX_BYTES);
+    // 200 triệu dòng trả dần (set-returning function trong select list, không ghi file tạm): đọc
+    // bỏ hết mất rất lâu (đo 632 s với 500 triệu dòng; với 200 triệu là ước lượng cỡ 250 s), nên
+    // chỉ nhanh khi câu bị huỷ phía server. Giới hạn 20 s nằm giữa (lệnh kế ~0,3 s lúc rảnh, ~12 s
+    // lúc máy rất bận) nên không phụ thuộc máy.
+    let r = c.exec_page(BIG_STREAM, 10, MAX_BYTES);
     assert_eq!(st(&r, 0)["done"], false);
     let t0 = Instant::now();
     let r = c.exec("select 7");
     assert_eq!(first_cell(&r), "7", "{r}");
-    assert!(t0.elapsed() < Duration::from_secs(10), "{:?}", t0.elapsed());
+    assert!(t0.elapsed() < Duration::from_secs(20), "{:?}", t0.elapsed());
     // Không còn lỗi "canceling statement due to user request" nằm chờ ở câu sau.
     for i in 0..5 {
         let r = c.exec_page("select * from generate_series(1,2000000) x", 10, MAX_BYTES);
@@ -1237,16 +1246,60 @@ fn many_connections_can_run_concurrently() {
 }
 
 // ---- host dạng tên (`localhost`): không chờ ~2 s của `::1` ----
+//
+// Các test này canh lỗi `::1` làm `open`/huỷ chậm thêm ~2 s trên Windows. Giới hạn tuyệt đối không
+// đúng khi máy bận (mở connection tới Docker cũng chậm theo), nên so với số đo cùng lúc, cùng máy:
+// `localhost` phải không chậm hơn `127.0.0.1` quá `EXTRA`. Mỗi bên lấy lần NHANH NHẤT trong
+// `TRIES` lần, đo xen kẽ: lỗi `::1` làm chậm mọi lần (min vẫn cao hơn ~2 s), còn nghẽn nhất thời thì
+// ít nhất một lần thoát.
 
-/// Mở connection tới `localhost` với TLS `mode`; trả connection và thời gian `open`.
-fn open_localhost(pg: &Server, mode: &str) -> (Conn, Duration) {
+const TRIES: usize = 3;
+const EXTRA: Duration = Duration::from_millis(1200);
+
+/// Thời gian `open` tới `host` với TLS `mode` (và `over` ghi đè); `Ok` kèm connection, `Err` kèm response lỗi.
+fn timed_open(pg: &Server, mode: &str, host: &str, over: Value) -> (Result<Conn, Value>, Duration) {
+    let mut over = over;
+    over["host"] = json!(host);
     let t0 = Instant::now();
-    let r = call("open", pg.params_with(mode, json!({"host": "localhost"})));
+    let r = call("open", pg.params_with(mode, over));
     let took = t0.elapsed();
-    let c = Conn {
-        id: ok(&r)["connId"].as_u64().unwrap(),
+    let conn = match ok_connection(&r) {
+        Some(id) => Ok(Conn { id }),
+        None => Err(r),
     };
-    (c, took)
+    (conn, took)
+}
+
+fn ok_connection(r: &Value) -> Option<u64> {
+    if r["ok"] != true {
+        return None;
+    }
+    r["result"]["connId"].as_u64()
+}
+
+/// Mở connection tới `localhost` với TLS `mode` (giữ connection, đo một lần).
+fn open_localhost(pg: &Server, mode: &str) -> Conn {
+    timed_open(pg, mode, "localhost", json!({}))
+        .0
+        .expect("open localhost")
+}
+
+/// `TRIES` lần xen kẽ `127.0.0.1` / `localhost`; trả (nhanh nhất ip, nhanh nhất localhost).
+fn best_open_times(pg: &Server, mode: &str, over: &Value, expect_ok: bool) -> (Duration, Duration) {
+    let (mut ip, mut lh) = (Duration::MAX, Duration::MAX);
+    for _ in 0..TRIES {
+        for (host, best) in [("127.0.0.1", &mut ip), ("localhost", &mut lh)] {
+            let (r, took) = timed_open(pg, mode, host, over.clone());
+            match (&r, expect_ok) {
+                (Ok(c), true) => assert_eq!(c.first("select 1"), "1", "{mode} {host}"),
+                (Err(e), false) => assert_eq!(err_code(e), "openFailed", "{mode} {host}: {e}"),
+                (Ok(_), false) => panic!("{mode} {host}: open phải lỗi"),
+                (Err(e), true) => panic!("{mode} {host}: {e}"),
+            }
+            *best = (*best).min(took);
+        }
+    }
+    (ip, lh)
 }
 
 #[test]
@@ -1255,9 +1308,11 @@ fn open_localhost_is_fast_in_disable_and_prefer() {
         return;
     };
     for mode in ["disable", "prefer"] {
-        let (c, took) = open_localhost(&pg, mode);
-        assert!(took < Duration::from_millis(1500), "{mode}: {took:?}");
-        assert_eq!(c.first("select 1"), "1", "{mode}");
+        let (ip, lh) = best_open_times(&pg, mode, &json!({}), true);
+        assert!(
+            lh < ip + EXTRA,
+            "{mode}: localhost {lh:?}, 127.0.0.1 {ip:?}"
+        );
     }
 }
 
@@ -1268,16 +1323,35 @@ fn open_localhost_with_wrong_password_fails_fast_in_disable_and_prefer() {
     };
     let wrong = pg.wrong_password();
     for mode in ["disable", "prefer"] {
-        let t0 = Instant::now();
-        let r = call(
-            "open",
-            pg.params_with(mode, json!({"host": "localhost", "password": wrong})),
+        let over = json!({"password": wrong});
+        let (ip, lh) = best_open_times(&pg, mode, &over, false);
+        assert!(
+            lh < ip + EXTRA,
+            "{mode}: localhost {lh:?}, 127.0.0.1 {ip:?}"
         );
-        let took = t0.elapsed();
-        assert_eq!(err_code(&r), "openFailed", "{mode}: {r}");
-        assert!(took < Duration::from_millis(1500), "{mode}: {took:?}");
-        assert!(!r.to_string().contains(&wrong), "{mode}: {r}");
+        let (r, _) = timed_open(&pg, mode, "localhost", over);
+        assert!(!r.err().unwrap().to_string().contains(&wrong), "{mode}");
     }
+}
+
+/// Huỷ một câu `pg_sleep(60)` trên `c`; trả thời gian từ lúc huỷ tới khi lệnh kế chạy xong.
+fn cancel_cycle(monitor: &Conn, c: &Conn, mode: &str) -> Duration {
+    let m = marker("cl");
+    let id = next_id();
+    let t = c.exec_in_thread(id, &format!("select '{m}' as m from pg_sleep(60)"));
+    wait_until_active(monitor, &m);
+    let t0 = Instant::now();
+    cancel(id);
+    let r = t.join().unwrap();
+    assert_eq!(err_code(&r), "cancelled", "{mode}: {r}");
+    assert_eq!(c.first("select 1"), "1", "{mode}");
+    let took = t0.elapsed();
+    // Huỷ bị mất thì lệnh kế chờ hết `pg_sleep(60)`.
+    assert!(
+        took < Duration::from_secs(30),
+        "{mode}: lệnh sau huỷ bị treo {took:?}"
+    );
+    took
 }
 
 #[test]
@@ -1286,21 +1360,18 @@ fn cancel_on_a_localhost_connection_leaves_the_next_command_fast() {
         return;
     };
     let monitor = pg.conn();
+    // Mỗi mode đo xen kẽ `127.0.0.1` (không dính `::1`) và `localhost` trong cùng vòng lặp.
     for mode in ["disable", "verify-full"] {
-        let (c, _) = open_localhost(&pg, mode);
-        let m = marker("cl");
-        let id = next_id();
-        let t = c.exec_in_thread(id, &format!("select '{m}' as m from pg_sleep(30)"));
-        wait_until_active(&monitor, &m);
-        let t0 = Instant::now();
-        cancel(id);
-        let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{mode}: {r}");
-        assert_eq!(c.first("select 1"), "1", "{mode}");
+        let (mut ip, mut lh) = (Duration::MAX, Duration::MAX);
+        for _ in 0..TRIES {
+            let c = pg.conn();
+            ip = ip.min(cancel_cycle(&monitor, &c, "127.0.0.1"));
+            let c = open_localhost(&pg, mode);
+            lh = lh.min(cancel_cycle(&monitor, &c, mode));
+        }
         assert!(
-            t0.elapsed() < Duration::from_millis(1500),
-            "{mode}: {:?}",
-            t0.elapsed()
+            lh < ip + EXTRA,
+            "{mode}: localhost {lh:?}, 127.0.0.1 {ip:?}"
         );
     }
 }

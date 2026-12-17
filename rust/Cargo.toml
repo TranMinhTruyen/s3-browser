@@ -19,7 +19,7 @@ base64 = "0.22.1"
 fallible-iterator = "0.2"
 futures-util = { version = "0.3.34", default-features = false }
 itoa = "1.0.19"
-libsqlite3-sys = "*"
+libsqlite3-sys = "0.40"
 mimalloc = { version = "0.1.52", default-features = false }
 mongodb = { version = "3.10.1", default-features = false, features = [
   "compat-3-0-0",

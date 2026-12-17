@@ -615,9 +615,28 @@ mssql! {
 
     // ---- bỏ cursor ----
 
-    /// Plan: bỏ cursor 100.000 dòng thì lệnh kế không treo (< 1 giây). Server đọc bỏ kịp thì chạy
-    /// luôn; không kịp thì connection bị thay và lệnh kế báo reset, chạy lại mới ra kết quả.
+    /// Plan: bỏ cursor 100.000 dòng thì lệnh kế không treo. Server đọc bỏ kịp thì chạy luôn;
+    /// không kịp thì connection bị thay và lệnh kế báo reset, chạy lại mới ra kết quả.
+    /// Giới hạn không cố định 1 giây (máy tải thì sai): lấy theo số đo ngay trong test, trên cùng
+    /// máy và tải, là `max(1 s, 4 x (t_conn + t_full))` với `t_conn` = tạo connection thứ hai và
+    /// `t_full` = đọc hết cùng truy vấn trên connection đó (chi phí tối đa của việc bỏ cursor).
+    /// Giới hạn này lớn hơn thời gian đọc bỏ hết nên test chỉ canh treo và kết quả đúng; lỗi "đọc
+    /// bỏ hết thay vì bỏ connection" do `abandoning_an_endless_cursor_replaces_the_connection` canh.
     fn abandoning_a_big_cursor_makes_the_next_command_fast(s: &Server) {
+        let t = Instant::now();
+        let probe = s.conn();
+        let t_conn = t.elapsed();
+        let t = Instant::now();
+        let r = probe.exec_page(&series_ms(100_000), 1000, MAX_BYTES);
+        let mut done = st(&r, 0)["done"] == true;
+        let cursor = st(&r, 0)["cursorId"].as_u64();
+        while !done {
+            let f = probe.fetch_page(cursor.expect("cursorId"), 5000, MAX_BYTES);
+            done = ok(&f)["done"] == true;
+        }
+        let t_full = t.elapsed();
+        let limit = Duration::from_secs(1).max(4 * (t_conn + t_full));
+
         let c = s.conn();
         let r = c.exec_page(&series_ms(100_000), 10, MAX_BYTES);
         assert_eq!(st(&r, 0)["done"], false);
@@ -627,7 +646,7 @@ mssql! {
             r = c.exec("SELECT 5");
         }
         assert_eq!(first_cell(&r), "5");
-        assert!(t0.elapsed() < Duration::from_secs(1), "{:?}", t0.elapsed());
+        assert!(t0.elapsed() < limit, "{:?} >= {limit:?}", t0.elapsed());
     }
 
     /// Cursor vô tận (không bao giờ đọc hết): vẫn không treo, nhưng session cũ bị bỏ (đóng TCP,

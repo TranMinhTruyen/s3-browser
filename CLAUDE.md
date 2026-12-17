@@ -19,6 +19,7 @@ Viết lượng code tối thiểu đủ giải quyết vấn đề.
 - Không option/cấu hình không ai yêu cầu,
 - Không xử lý lỗi cho tình huống không thể xảy ra.
 - Nếu bạn viết 200 dòng trong khi chỉ cần 50 dòng là đủ, hãy viết lại.
+- Với những tính năng chưa quen thuộc, đừng vội viết code từ đầu. Hãy tìm kiếm các dự án mã nguồn mở trên GitHub, so sánh những cách triển khai khác nhau rồi mới bắt đầu thực hiện.
 
 Tự hỏi: kỹ sư cấp cao có thấy cách này quá phức tạp không? Có thì viết lại. Thứ tự ưu tiên: đúng đắn → hiệu năng → đơn giản, dễ hiểu → nhất quán.
 
@@ -49,17 +50,17 @@ Tự hỏi: kỹ sư cấp cao có thấy cách này quá phức tạp không? C
 
 **Đọc file của lớp mình trước khi làm**, không đọc file lớp khác nếu task không chạm tới.
 
-| File | Nội dung | Ai đọc |
-| --- | --- | --- |
-| `process.md` | Quy trình B1–B7, luồng branch, version beta/stable, cập nhật graph, gọi agent ngoài sprint | `orchestrator`, `planner`, `git-flow`; session chính khi chạy sprint |
-| `logs.md` | `checkpoint.md`, `progress.md`, log agent trong sprint, mẫu "Báo cho planner" | mọi agent trong sprint (trừ `investigator`, `planner`) |
-| `go.md` | Go: chọn Go/Rust, phân lớp, Output/message, model, context/event, xác thực, DB, lệnh | `go-backend`, `go-tester`; `planner`, `code-reviewer`, `verifier` khi chạm Go |
-| `rust.md` | Rust `s3b_db.dll`, `s3b_file.dll`: cấu trúc, hợp đồng FFI, driver, lệnh | `rust-native`, `rust-tester`; `go-backend` khi sửa `modules/db`; `planner`, `code-reviewer`, `verifier` khi chạm Rust |
-| `frontend.md` | React: stack, IPC, store, component, rem/3 cỡ, i18n, lệnh | `react-frontend`, `react-tester`; `planner`, `code-reviewer`, `verifier` khi chạm FE |
-| `testing.md` | Coverage, test hồi quy, test Go tạm, vitest, verify Playwright, QA/evidence | mọi tester, `verifier`, `code-reviewer`; `e2e-writer` chỉ mục Verify Playwright |
-| `planning.md` | Chuẩn task, test hồi quy, chia branch, nhóm chạy, tự kiểm plan | `planner` (Pha 2) |
-| `review.md` | Checklist review theo lớp | `code-reviewer` |
-| `release.md` | B5–B7: báo cáo, quy tắc ghi memory, DONE, beta, stable | `orchestrator` |
+| File          | Nội dung                                                                                   | Ai đọc                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `process.md`  | Quy trình B1–B7, luồng branch, version beta/stable, cập nhật graph, gọi agent ngoài sprint | `orchestrator`, `planner`, `git-flow`; session chính khi chạy sprint                                                  |
+| `logs.md`     | `checkpoint.md`, `progress.md`, log agent trong sprint, mẫu "Báo cho planner"              | mọi agent trong sprint (trừ `investigator`, `planner`)                                                                |
+| `go.md`       | Go: chọn Go/Rust, phân lớp, Output/message, model, context/event, xác thực, DB, lệnh       | `go-backend`, `go-tester`; `planner`, `code-reviewer`, `verifier` khi chạm Go                                         |
+| `rust.md`     | Rust `s3b_db.dll`, `s3b_file.dll`: cấu trúc, hợp đồng FFI, driver, lệnh                    | `rust-native`, `rust-tester`; `go-backend` khi sửa `modules/db`; `planner`, `code-reviewer`, `verifier` khi chạm Rust |
+| `frontend.md` | React: stack, IPC, store, component, rem/3 cỡ, i18n, lệnh                                  | `react-frontend`, `react-tester`; `planner`, `code-reviewer`, `verifier` khi chạm FE                                  |
+| `testing.md`  | Coverage, test hồi quy, test Go tạm, vitest, verify Playwright, QA/evidence                | mọi tester, `verifier`, `code-reviewer`; `e2e-writer` chỉ mục Verify Playwright                                       |
+| `planning.md` | Chuẩn task, test hồi quy, chia branch, nhóm chạy, tự kiểm plan                             | `planner` (Pha 2)                                                                                                     |
+| `review.md`   | Checklist review theo lớp                                                                  | `code-reviewer`                                                                                                       |
+| `release.md`  | B5–B7: báo cáo, quy tắc ghi memory, DONE, beta, stable                                     | `orchestrator`                                                                                                        |
 
 ## 6. Skill (`.claude/skills/<name>/SKILL.md`)
 
