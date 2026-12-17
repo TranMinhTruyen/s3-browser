@@ -1,6 +1,6 @@
 ---
 version: alpha
-name: Apple-design-analysis
+name: design
 description: Giao diện ưu tiên ảnh chụp, biến trang tiếp thị thành phòng trưng bày bảo tàng. Các tile sản phẩm tràn viền xen kẽ nền sáng và nền tối, đi cùng tiêu đề SF Pro Display có letter-spacing âm và một màu tương tác duy nhất là Action Blue (#0066cc). Phần khung UI lùi lại để sản phẩm tự lên tiếng — không gradient trang trí, không bóng trên khung UI, chỉ một drop-shadow đặc trưng dưới ảnh sản phẩm đặt trên bề mặt.
 
 colors:
