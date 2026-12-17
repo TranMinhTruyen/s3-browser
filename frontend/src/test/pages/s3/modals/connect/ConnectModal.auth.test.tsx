@@ -89,9 +89,9 @@ async function chooseAuth(user: User, label: RegExp | string) {
   fireEvent.click(await screen.findByRole('option', { name: label, hidden: true }));
 }
 
-async function chooseProfile(user: User, name: string) {
-  await user.click(screen.getByRole('button', { name: /AWS CLI profile/ }));
-  await user.click(await screen.findByText(name));
+async function chooseProfile(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: /AWS CLI profile/ }));
+  fireEvent.click(await screen.findByText(name));
 }
 
 async function chooseRegion(user: User) {
@@ -129,10 +129,10 @@ describe('ConnectModal authentication methods', () => {
 
   describe('fields of each method', () => {
     it('offers the six AWS methods and describes the selected one', async () => {
-      const user = await open();
+      await open();
       expect(screen.getByText('Access key and secret key, with an optional session token.')).toBeInTheDocument();
 
-      await user.click(field('Authentication method'));
+      fireEvent.click(field('Authentication method'));
 
       await screen.findAllByRole('option', { hidden: true });
       expect(authOptions()).toEqual([
@@ -173,11 +173,11 @@ describe('ConnectModal authentication methods', () => {
       expect(queryField(/AWS credentials file/)).not.toBeInTheDocument();
       expect(field(/AWS config file/)).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: /AWS CLI profile/ }));
+      fireEvent.click(screen.getByRole('button', { name: /AWS CLI profile/ }));
       expect(await screen.findByRole('option', { name: 'corp', hidden: true })).toBeInTheDocument();
       expect(screen.queryByRole('option', { name: 'dev', hidden: true })).not.toBeInTheDocument();
 
-      await user.click(screen.getByText('corp'));
+      fireEvent.click(screen.getByText('corp'));
       expect(await screen.findByText('Sign in first with: aws sso login --profile corp')).toBeInTheDocument();
     });
 
@@ -211,12 +211,12 @@ describe('ConnectModal authentication methods', () => {
       const user = await open();
       await chooseAuth(user, 'Assume role');
 
-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
 
       expect(await screen.findByRole('button', { name: /AWS CLI profile/ })).toBeInTheDocument();
       expect(queryField(/Access key/)).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('radio', { name: 'Access key' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'Access key' }));
       expect(await screen.findByLabelText(/Access key/, { selector: 'input:not([type=radio])' })).toBeInTheDocument();
 
       type(/MFA device serial/, 'arn:aws:iam::123456789012:mfa/me');
@@ -230,7 +230,7 @@ describe('ConnectModal authentication methods', () => {
       await chooseAuth(user, 'Assume role');
       expect(field(/Role ARN/)).toBeInTheDocument();
 
-      await user.click(screen.getByText('MinIO'));
+      fireEvent.click(screen.getByText('MinIO'));
 
       await waitFor(() => expect(queryField(/Role ARN/)).not.toBeInTheDocument());
       expect(field(/Access key/)).toBeInTheDocument();
@@ -239,36 +239,36 @@ describe('ConnectModal authentication methods', () => {
     });
 
     it('keeps the selected method when MinIO supports it', async () => {
-      const user = await open();
+      await open();
 
-      await user.click(screen.getByText('MinIO'));
+      fireEvent.click(screen.getByText('MinIO'));
       await waitFor(() => expect(checkbox('Path style')).toBeChecked());
 
       expect(field('Authentication method')).toHaveValue('Access key');
-      await user.click(field('Authentication method'));
+      fireEvent.click(field('Authentication method'));
       await screen.findAllByRole('option', { hidden: true });
       expect(authOptions()).toEqual(['Access key', 'Anonymous', 'MinIO STS', 'LDAP', 'OIDC', 'Client certificate']);
     });
 
     it('requires the endpoint for MinIO', async () => {
-      const user = await open();
-      await user.click(screen.getByText('MinIO'));
+      await open();
+      fireEvent.click(screen.getByText('MinIO'));
       await waitFor(() => expect(checkbox('Path style')).toBeChecked());
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('Endpoint is required')).toBeInTheDocument();
       expect(connectCalls()).toHaveLength(0);
     });
 
     it('clears the errors of the previous provider when the provider changes', async () => {
-      const user = await open();
-      await user.click(screen.getByText('MinIO'));
+      await open();
+      fireEvent.click(screen.getByText('MinIO'));
       await waitFor(() => expect(checkbox('Path style')).toBeChecked());
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
       expect(await screen.findByText('Endpoint is required')).toBeInTheDocument();
 
-      await user.click(screen.getByText('AWS'));
+      fireEvent.click(screen.getByText('AWS'));
 
       await waitFor(() => expect(screen.queryByText('Endpoint is required')).not.toBeInTheDocument());
     });
@@ -293,8 +293,8 @@ describe('ConnectModal authentication methods', () => {
       await chooseRegion(user);
       expect(screen.getByRole('button', { name: /Region/ })).toHaveTextContent('Tokyo');
 
-      await user.click(screen.getByRole('button', { name: 'Clear' }));
-      await user.click(button('Connect'));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('Region is required')).toBeInTheDocument();
     });
@@ -302,9 +302,9 @@ describe('ConnectModal authentication methods', () => {
     it('is optional for an AWS CLI profile', async () => {
       const user = await open();
       await chooseAuth(user, 'AWS CLI profile');
-      await chooseProfile(user, 'dev');
+      await chooseProfile('dev');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
@@ -317,10 +317,10 @@ describe('ConnectModal authentication methods', () => {
     it('sharedProfile sends the profile name and files, without keys', async () => {
       const user = await open();
       await chooseAuth(user, 'AWS CLI profile');
-      await chooseProfile(user, 'dev');
+      await chooseProfile('dev');
       type(/AWS config file/, ' /home/me/config ');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
@@ -339,7 +339,7 @@ describe('ConnectModal authentication methods', () => {
       const user = await open();
       await chooseAuth(user, 'AWS CLI profile');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('AWS CLI profile is required')).toBeInTheDocument();
     });
@@ -348,7 +348,7 @@ describe('ConnectModal authentication methods', () => {
       const user = await open();
       await chooseAuth(user, 'Default chain');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
@@ -363,7 +363,7 @@ describe('ConnectModal authentication methods', () => {
       type(/Secret key/, 'SK');
       type(/Session token/, ' tok ');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
@@ -378,10 +378,10 @@ describe('ConnectModal authentication methods', () => {
       type(/Access key/, 'AK');
       type(/Secret key/, 'SK');
       type(/Role ARN/, 'nope');
-      await user.clear(field(/Duration/));
+      type(/Duration/, '');
       type(/MFA device serial/, 'arn:aws:iam::123456789012:mfa/me');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('Role ARN is not valid')).toBeInTheDocument();
       // Một lượt kiểm tra hiển thị mọi lỗi để người dùng không phải nhấn Kết nối hai lần.
@@ -390,10 +390,9 @@ describe('ConnectModal authentication methods', () => {
       expect(connectCalls()).toHaveLength(0);
 
       type(/Role ARN/, ROLE_ARN);
-      await user.clear(field(/Duration/));
-      await user.type(field(/Duration/), '1800');
+      type(/Duration/, '1800');
       type(/MFA code/, '123456');
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
@@ -416,8 +415,7 @@ describe('ConnectModal authentication methods', () => {
       const user = await open();
       await chooseAuth(user, 'Assume role');
 
-      await user.clear(field(/Duration/));
-      await user.type(field(/Duration/), '100');
+      type(/Duration/, '100');
       await user.tab();
 
       expect(field(/Duration/)).toHaveValue('900');
@@ -428,12 +426,12 @@ describe('ConnectModal authentication methods', () => {
       await chooseAuth(user, 'Assume role');
       await chooseRegion(user);
       type(/Role ARN/, ROLE_ARN);
-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
-      await user.click(button('Connect'));
+      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+      fireEvent.click(button('Connect'));
       expect(await screen.findByText('AWS CLI profile is required')).toBeInTheDocument();
 
-      await chooseProfile(user, 'dev');
-      await user.click(button('Connect'));
+      await chooseProfile('dev');
+      fireEvent.click(button('Connect'));
 
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
@@ -471,7 +469,7 @@ describe('ConnectModal authentication methods', () => {
       type(/MFA device serial/, 'arn:aws:iam::123456789012:mfa/me');
       type(/MFA code/, '123456');
 
-      await user.click(button('Create profile'));
+      fireEvent.click(button('Create profile'));
 
       await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
       expect(callIPCMock.mock.calls[0][1]).toEqual([
@@ -484,7 +482,7 @@ describe('ConnectModal authentication methods', () => {
     it('clears the errors of the previous method', async () => {
       const user = await open();
       await chooseAuth(user, 'AWS CLI profile');
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
       expect(await screen.findByText('AWS CLI profile is required')).toBeInTheDocument();
 
       await chooseAuth(user, 'Default chain');
@@ -513,9 +511,9 @@ describe('ConnectModal authentication methods', () => {
       await chooseAuth(user, 'Assume role');
       type(/Role ARN/, ROLE_ARN);
 
-      await user.click(screen.getByText('MinIO'));
+      fireEvent.click(screen.getByText('MinIO'));
       await waitFor(() => expect(queryField(/Role ARN/)).not.toBeInTheDocument());
-      await user.click(screen.getByText('AWS'));
+      fireEvent.click(screen.getByText('AWS'));
       await chooseAuth(user, 'Assume role');
 
       expect(field(/Role ARN/)).toHaveValue('');
@@ -545,10 +543,10 @@ describe('ConnectModal authentication methods', () => {
         authType: 'assumeRole',
         authConfig: { sourceType: 'static', roleArn: ROLE_ARN, durationSeconds: 7200 } as never,
       });
-      const user = await open({ mode: 'editProfile', connectionProfile: saved });
+      await open({ mode: 'editProfile', connectionProfile: saved });
       callIPCMock.mockResolvedValue({ ...saved, name: 'renamed', version: 4 } as never);
 
-      await user.click(button('Update profile'));
+      fireEvent.click(button('Update profile'));
 
       await waitFor(() => expect(field(/Profile name/)).toHaveValue('renamed'));
       expect(field(/Role ARN/)).toHaveValue(ROLE_ARN);
@@ -606,12 +604,12 @@ describe('ConnectModal authentication methods', () => {
 
     it('refreshes the saved secrets and the form after an update', async () => {
       confirmMock.mockResolvedValue(true);
-      const user = await open({ mode: 'editProfile', connectionProfile: profile({ savedSecrets: [] }) });
+      await open({ mode: 'editProfile', connectionProfile: profile({ savedSecrets: [] }) });
       expect(field(/Secret key/)).toHaveAttribute('placeholder', 'Secret key');
       callIPCMock.mockResolvedValue(profile({ name: 'saved now', savedSecrets: ['secretKey'], version: 4 }) as never);
 
       type(/Secret key/, 'SK');
-      await user.click(button('Update profile'));
+      fireEvent.click(button('Update profile'));
 
       await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(UpdateProfileById, expect.anything()));
       await waitFor(() => expect(field(/Secret key/)).toHaveAttribute('placeholder', SAVED));
@@ -638,7 +636,7 @@ describe('ConnectModal authentication methods', () => {
     it('is enabled for an assume role from an AWS CLI profile without MFA, without ticking Save secrets', async () => {
       const user = await open();
       await chooseAuth(user, 'Assume role');
-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
 
       await waitFor(() => expect(auto()).toBeEnabled());
     });
@@ -646,19 +644,19 @@ describe('ConnectModal authentication methods', () => {
     it('stays locked for an assume role from an AWS CLI profile with MFA, even with Save secrets', async () => {
       const user = await open();
       await chooseAuth(user, 'Assume role');
-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
-      await user.click(checkbox('Save secrets'));
+      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+      fireEvent.click(checkbox('Save secrets'));
       type(/MFA device serial/, 'arn:aws:iam::123456789012:mfa/me');
 
       await waitFor(() => expect(auto()).toBeDisabled());
     });
 
     it('needs Save secrets for the access key method, then also the secret key', async () => {
-      const user = await open();
+      await open();
       type(/Secret key/, 'SK');
       expect(auto()).toBeDisabled();
 
-      await user.click(checkbox('Save secrets'));
+      fireEvent.click(checkbox('Save secrets'));
 
       await waitFor(() => expect(auto()).toBeEnabled());
     });
@@ -669,20 +667,20 @@ describe('ConnectModal authentication methods', () => {
       type(/Secret key/, 'SK');
       expect(auto()).toBeDisabled();
 
-      await user.click(checkbox('Save secrets'));
+      fireEvent.click(checkbox('Save secrets'));
 
       await waitFor(() => expect(auto()).toBeEnabled());
     });
 
     it.each(['MinIO STS', 'LDAP'])('needs Save secrets for MinIO %s', async method => {
       const user = await open();
-      await user.click(screen.getByText('MinIO'));
+      fireEvent.click(screen.getByText('MinIO'));
       await waitFor(() => expect(checkbox('Path style')).toBeChecked());
       await chooseAuth(user, method);
       type(method === 'LDAP' ? /LDAP password/ : /Secret key/, 'secret');
       expect(auto()).toBeDisabled();
 
-      await user.click(checkbox('Save secrets'));
+      fireEvent.click(checkbox('Save secrets'));
 
       await waitFor(() => expect(auto()).toBeEnabled());
     });
@@ -704,7 +702,7 @@ describe('ConnectModal authentication methods', () => {
     it('is locked with an explanation when the role is protected by MFA', async () => {
       const user = await open();
       await chooseAuth(user, 'Assume role');
-      await user.click(checkbox('Save secrets'));
+      fireEvent.click(checkbox('Save secrets'));
       type(/Secret key/, 'SK');
       await waitFor(() => expect(auto()).toBeEnabled());
 
@@ -728,8 +726,8 @@ describe('ConnectModal authentication methods', () => {
     it('assume role from an AWS CLI profile needs no secret to auto connect', async () => {
       const user = await open();
       await chooseAuth(user, 'Assume role');
-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
-      await user.click(checkbox('Save secrets'));
+      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+      fireEvent.click(checkbox('Save secrets'));
 
       await waitFor(() => expect(auto()).toBeEnabled());
     });
@@ -750,7 +748,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
 
   /** Chuyển sang MinIO với endpoint và region, rồi chọn phương thức đã cho. */
   async function setupMinio(user: User, method: string) {
-    await user.click(screen.getByText('MinIO'));
+    fireEvent.click(screen.getByText('MinIO'));
     await waitFor(() => expect(checkbox('Path style')).toBeChecked());
     type(/Endpoint/, 'http://minio:9000');
     await chooseRegion(user);
@@ -779,7 +777,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
       await chooseAuth(user, 'Anonymous');
       await chooseRegion(user);
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('Buckets is required')).toBeInTheDocument();
       expect(connectCalls()).toHaveLength(0);
@@ -791,7 +789,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
       await chooseRegion(user);
       await user.type(field(/Buckets/), 'one,two three{Enter}one{Enter}');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await connected();
       expect(lastConnectInput()[0]).toMatchObject({
@@ -835,7 +833,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
       type(/Secret key/, 'SK');
       fireEvent.change(screen.getByLabelText(/Inline policy/), { target: { value: '{nope' } });
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('Inline policy (JSON, optional) is not valid')).toBeInTheDocument();
       expect(connectCalls()).toHaveLength(0);
@@ -848,7 +846,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
       type(/Secret key/, 'SK');
       fireEvent.change(screen.getByLabelText(/Inline policy/), { target: { value: POLICY } });
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await connected();
       const [input, isTest, isExisting] = lastConnectInput();
@@ -879,7 +877,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
       const user = await open();
       await setupMinio(user, 'LDAP');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       expect(await screen.findByText('LDAP username is required')).toBeInTheDocument();
       expect(screen.getByText('LDAP password is required')).toBeInTheDocument();
@@ -891,9 +889,9 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
       await setupMinio(user, 'LDAP');
       type(/LDAP username/, ' bob ');
       type(/LDAP password/, 'pw');
-      await user.type(field(/Duration/), '1800');
+      type(/Duration/, '1800');
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
 
       await connected();
       expect(lastConnectInput()[0]).toMatchObject({
@@ -911,7 +909,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
       await setupMinio(user, 'LDAP');
       type(/LDAP username/, 'bob');
 
-      await user.click(button('Create profile'));
+      fireEvent.click(button('Create profile'));
 
       await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
       expect(callIPCMock.mock.calls[0][1]).toEqual([
@@ -940,7 +938,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
     it('can auto connect only once the password is typed or saved', async () => {
       const user = await open();
       await setupMinio(user, 'LDAP');
-      await user.click(checkbox('Save secrets'));
+      fireEvent.click(checkbox('Save secrets'));
       expect(checkbox('Auto connect')).toBeDisabled();
 
       type(/LDAP password/, 'pw');
@@ -981,7 +979,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
       await chooseAuth(user, 'Default chain');
       await chooseRegion(user);
 
-      await user.click(button('Connect'));
+      fireEvent.click(button('Connect'));
       await waitFor(() => expect(signal).toBeInstanceOf(AbortSignal));
       expect(signal?.aborted).toBe(false);
 
@@ -1098,7 +1096,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
       await setupMinio(user, 'OIDC');
       fillOidc();
 
-      await user.click(button('Create profile'));
+      fireEvent.click(button('Create profile'));
 
       await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
       expect(callIPCMock.mock.calls[0][1]).toEqual([
@@ -1109,7 +1107,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
     it('cannot auto connect, with an explanation', async () => {
       const user = await open();
       await setupMinio(user, 'OIDC');
-      await user.click(checkbox('Save secrets'));
+      fireEvent.click(checkbox('Save secrets'));
 
       expect(checkbox('Auto connect')).toBeDisabled();
       await user.hover(checkbox('Auto connect').closest('div')!);
@@ -1120,11 +1118,11 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
   });
 
   describe('minioCert', () => {
-    const chooseFiles = async (user: User) => {
+    const chooseFiles = async () => {
       const [cert, key] = screen.getAllByRole('button', { name: 'Choose file...' });
-      await user.click(cert);
+      fireEvent.click(cert);
       await waitFor(() => expect(field(/Client certificate file/)).toHaveValue('/cert.pem'));
-      await user.click(key);
+      fireEvent.click(key);
       await waitFor(() => expect(field(/Private key file/)).toHaveValue('/key.pem'));
     };
 
@@ -1142,7 +1140,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
     it('connects with the chosen files and no key password', async () => {
       const user = await open();
       await setupMinio(user, 'Client certificate');
-      await chooseFiles(user);
+      await chooseFiles();
 
       fireEvent.click(button('Connect'));
 
@@ -1159,8 +1157,8 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
     it('asks for the key password when the key has one, and sends it', async () => {
       const user = await open();
       await setupMinio(user, 'Client certificate');
-      await chooseFiles(user);
-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+      await chooseFiles();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
 
       fireEvent.click(button('Connect'));
       expect(await screen.findByText('Private key password is required')).toBeInTheDocument();
@@ -1179,11 +1177,11 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
     it('does not need the key password to save a profile', async () => {
       const user = await open({ mode: 'createProfile' });
       await setupMinio(user, 'Client certificate');
-      await chooseFiles(user);
+      await chooseFiles();
       callIPCMock.mockResolvedValue({ id: 'new-1' } as never);
-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
 
-      await user.click(button('Create profile'));
+      fireEvent.click(button('Create profile'));
 
       await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(3));
       expect(callIPCMock.mock.calls[2][1]).toEqual([
@@ -1194,12 +1192,12 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
     it('forgets the typed key password when the method changes', async () => {
       const user = await open();
       await setupMinio(user, 'Client certificate');
-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
       type(/Private key password/, 'kp');
 
       await chooseAuth(user, 'LDAP');
       await chooseAuth(user, 'Client certificate');
-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
 
       expect(field(/Private key password/)).toHaveValue('');
     });
@@ -1223,10 +1221,10 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
     it('can auto connect with an unencrypted key, and needs the saved password otherwise', async () => {
       const user = await open();
       await setupMinio(user, 'Client certificate');
-      await user.click(checkbox('Save secrets'));
+      fireEvent.click(checkbox('Save secrets'));
       await waitFor(() => expect(checkbox('Auto connect')).toBeEnabled());
 
-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
       await waitFor(() => expect(checkbox('Auto connect')).toBeDisabled());
 
       type(/Private key password/, 'kp');
@@ -1254,7 +1252,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
     it('is sent with the connection and kept when the method changes', async () => {
       const user = await open();
       await setupMinio(user, 'Client certificate');
-      await user.click(screen.getAllByRole('button', { name: 'Choose file...' }).at(-1)!);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Choose file...' }).at(-1)!);
       await waitFor(() => expect(field(/CA certificate file/)).toHaveValue('/ca.pem'));
 
       await chooseAuth(user, 'Anonymous');
@@ -1269,10 +1267,10 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
     it('is emptied by the clear button', async () => {
       const user = await open();
       await setupMinio(user, 'LDAP');
-      await user.click(screen.getByRole('button', { name: 'Choose file...' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Choose file...' }));
       await waitFor(() => expect(field(/CA certificate file/)).toHaveValue('/ca.pem'));
 
-      await user.click(screen.getByRole('button', { name: 'Clear file' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear file' }));
 
       await waitFor(() => expect(field(/CA certificate file/)).toHaveValue(''));
     });

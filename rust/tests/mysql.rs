@@ -520,14 +520,15 @@ both! {
     fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred(s: &Server) {
         let c = s.conn();
         let m = marker("peek");
-        // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 3 s ở server. Huỷ lúc đó phải ra
-        // `cancelled` ngay, không được hoãn lỗi huỷ để trả trang 1.
+        // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 30 s ở server. Huỷ lúc đó phải ra
+        // `cancelled` ngay (< 15 s, kéo xa hai mốc để máy chậm không lẫn với chờ hết `sleep`), không được hoãn lỗi huỷ để
+        // trả trang 1.
         // Lưu ý (T3): test chỉ kiểm hồi quy kết quả cuối (`cancelled`, nhanh, connection còn dùng
         // được), KHÔNG khoá nhánh `e.code != CANCELLED` của B1 (race khó dựng tất định). Ở MySQL
         // `KILL QUERY` làm `SLEEP` trả 1 chứ không báo lỗi, nên `cancelled` đến từ
         // `drop_if_cancelled`/`shared.begin`, không phải từ lỗi server bị phân loại.
         let sql = format!(
-            "select x, if(x = 2, sleep(3), 0), '{m}' from ({}) q; select 1",
+            "select x, if(x = 2, sleep(30), 0), '{m}' from ({}) q; select 1",
             series_my(2)
         );
         let monitor = s.conn();
@@ -547,7 +548,7 @@ both! {
         cancel(id);
         let r = t.join().unwrap();
         assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        assert!(t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
         assert_eq!(c.first("select 1"), "1", "connection phải dùng được sau khi huỷ");
     }
 

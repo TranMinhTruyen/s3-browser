@@ -1,5 +1,6 @@
 import { history } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
+import 'sql-formatter'; // Nạp ở bước import của file (không bị tính vào thời gian test, không chịu hookTimeout): lần import đầu bundle lớn từng mất 7,4 s khi máy bận.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dbTypeToDialect, formatEditorSql } from '@/pages/sql/utils/sqlFormat';
 import { createView } from '@/test/_helpers/codemirror';

@@ -1,5 +1,5 @@
 import { MantineProvider } from '@mantine/core';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import WarningIcon from '@/components/display/WarningIcon';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
@@ -32,7 +32,6 @@ describe('WarningIcon', () => {
     const icon = screen.getByLabelText('Careful');
     fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
     fireEvent.mouseEnter(icon);
-    await act(async () => {});
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Careful');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Careful');
   });
 });

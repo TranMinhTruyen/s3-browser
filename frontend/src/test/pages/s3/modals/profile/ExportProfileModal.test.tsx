@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ExportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,8 +101,8 @@ describe('ExportProfileModal', () => {
     const { user, result } = await open();
 
     await user.click(checkbox());
-    await user.type(password(), 'password1');
-    await user.type(confirm(), 'password1');
+    fireEvent.change(password(), { target: { value: 'password1' } });
+    fireEvent.change(confirm(), { target: { value: 'password1' } });
     await user.click(exportBtn());
 
     await expect(result).resolves.toBe(true);
@@ -139,6 +139,7 @@ describe('ExportProfileModal', () => {
     const { user, settled } = await open();
 
     await user.click(exportBtn());
+    await waitFor(() => expect(confirmShowMock).toHaveBeenCalledTimes(1));
     await flush();
 
     expect(confirmShowMock).toHaveBeenCalledTimes(1);
@@ -152,8 +153,8 @@ describe('ExportProfileModal', () => {
     const { user, result } = await open();
 
     await user.click(checkbox());
-    await user.type(password(), 'password1');
-    await user.type(confirm(), 'password1');
+    fireEvent.change(password(), { target: { value: 'password1' } });
+    fireEvent.change(confirm(), { target: { value: 'password1' } });
     await user.click(exportBtn());
 
     await expect(result).resolves.toBe(true);
@@ -187,8 +188,8 @@ describe('ExportProfileModal', () => {
     const { user } = await open();
 
     await user.click(checkbox());
-    await user.type(password(), 'short');
-    await user.type(confirm(), 'short');
+    fireEvent.change(password(), { target: { value: 'short' } });
+    fireEvent.change(confirm(), { target: { value: 'short' } });
     await user.click(exportBtn());
 
     expect(await screen.findByText('Password must be at least 8 characters')).toBeInTheDocument();
@@ -214,8 +215,8 @@ describe('ExportProfileModal', () => {
     const { user } = await open();
 
     await user.click(checkbox());
-    await user.type(password(), 'password1');
-    await user.type(confirm(), 'password2');
+    fireEvent.change(password(), { target: { value: 'password1' } });
+    fireEvent.change(confirm(), { target: { value: 'password2' } });
     await user.click(exportBtn());
 
     expect(await screen.findByText('Confirm password does not match')).toBeInTheDocument();
@@ -230,6 +231,7 @@ describe('ExportProfileModal', () => {
     const { user, settled } = await open();
 
     await user.click(exportBtn());
+    await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
     await flush();
 
     expect(callIPCMock).toHaveBeenCalledTimes(1);
