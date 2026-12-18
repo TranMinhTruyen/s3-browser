@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { type DateTimeTarget, formatDateTime, nowParts, parseDateTime } from '@/common/utils/dateTimeValue';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 
 type DateTimePickerModalProps = ModalProps & {
   target: DateTimeTarget;
@@ -57,10 +57,7 @@ export default createMantineModal<DateTimePickerModalProps, string>(props => {
     <Modal.Root {...mantine.props} size={size} centered={centered} {...restProps}>
       <Modal.Overlay />
       <Modal.Content data-date-time-picker>
-        <Modal.Header p="0.5rem" mih="0">
-          <Modal.Title>{t(TITLE_KEY[kind])}</Modal.Title>
-          <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-        </Modal.Header>
+        <ModalHeader title={t(TITLE_KEY[kind])} onClose={mantine.props.onClose} />
 
         <Divider />
 
@@ -76,7 +73,7 @@ export default createMantineModal<DateTimePickerModalProps, string>(props => {
                     onDateChange={setMonth}
                     locale={dayjsLocale(i18n.language)}
                   />
-                  <Button size="xs" variant="light" onClick={onClickToday}>
+                  <Button size="xs" className="ds-pill" variant="outline" onClick={onClickToday}>
                     {t('picker.today')}
                   </Button>
                 </>
@@ -100,10 +97,10 @@ export default createMantineModal<DateTimePickerModalProps, string>(props => {
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button onClick={mantine.props.onClose} color="red">
+          <Button className="ds-pill" variant="outline" onClick={mantine.props.onClose}>
             {t('common:button.cancel')}
           </Button>
-          <Button onClick={onClickOk} disabled={kind !== 'date' && time === ''}>
+          <Button className="ds-pill" variant="filled" onClick={onClickOk} disabled={kind !== 'date' && time === ''}>
             {t('common:button.OK')}
           </Button>
         </Group>

@@ -11,7 +11,7 @@ const LIST_MAX_HEIGHT = '20rem';
 const ROW_ESTIMATE_HEIGHT = 56;
 const ROW_GAP = '0.5rem';
 // Dùng cùng đường viền với các thẻ trong danh sách đối tượng.
-const CARD_BORDER_COLOR = 'light-dark(var(--mantine-color-black), var(--mantine-color-dark-2))';
+const CARD_BORDER_COLOR = 'var(--ds-line)';
 
 export type DeleteKeyRow = {
   key: string;
@@ -93,11 +93,7 @@ const DeleteKeyList = memo(function DeleteKeyList(props: DeleteKeyListProps) {
                     {name}
                   </TruncatedText>
                   {row.error !== undefined && (
-                    <Text
-                      size="sm"
-                      c="light-dark(var(--mantine-color-red-7), var(--mantine-color-red-4))"
-                      style={wrapStyle}
-                    >
+                    <Text size="sm" c="var(--ds-danger)" style={wrapStyle}>
                       {row.error}
                     </Text>
                   )}

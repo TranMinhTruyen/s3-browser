@@ -82,6 +82,10 @@ describe('DeleteBucketModal', () => {
   });
 
   it('shows a loader and checks the bucket with its parameters and a signal', async () => {
+    let resolveInfo!: (value: Info) => void;
+    next.info = new Promise<Info>(resolve => {
+      resolveInfo = resolve;
+    });
     await open(false);
 
     expect(screen.getByRole('heading', { name: 'Delete bucket' })).toBeInTheDocument();
@@ -92,8 +96,8 @@ describe('DeleteBucketModal', () => {
       { signal: expect.any(AbortSignal) }
     );
     expect(deleteBtn()).toBeDisabled();
-    await flush();
-    expect(nameField()).toBeEnabled();
+    await act(async () => resolveInfo(info()));
+    expect(await screen.findByLabelText('Type my-bucket to confirm')).toBeEnabled();
   });
 
   it('puts Cancel on the left and Delete on the right', async () => {
@@ -101,6 +105,7 @@ describe('DeleteBucketModal', () => {
 
     const footer = screen.getByRole('button', { name: 'Cancel' }).parentElement as HTMLElement;
     expect(Array.from(footer.querySelectorAll('button')).map(b => b.textContent)).toEqual(['Cancel', 'Delete']);
+    expect(deleteBtn().style.getPropertyValue('--button-bg')).toBe('var(--mantine-color-red-filled)');
   });
 
   it('only enables Delete once the exact bucket name is typed', async () => {

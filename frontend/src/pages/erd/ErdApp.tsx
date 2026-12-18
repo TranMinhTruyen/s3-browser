@@ -1,4 +1,3 @@
-import '@/common/theme/design.css';
 import { Box, Center, Group, Image, Stack, Text } from '@mantine/core';
 import { Window } from '@wailsio/runtime';
 import { type MouseEvent, useCallback } from 'react';

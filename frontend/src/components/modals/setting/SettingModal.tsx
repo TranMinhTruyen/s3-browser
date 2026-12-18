@@ -1,4 +1,4 @@
-import { Divider, Group, Modal, Paper, Stack, Title } from '@mantine/core';
+import { Divider, Group, Modal, Paper, Stack } from '@mantine/core';
 import { type ChangeEvent, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -16,16 +16,14 @@ import {
 } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
 import { useUpdateStore } from '@/common/stores/updateStore';
-import { tintedColor } from '@/common/theme/tintedColor';
 import { createMantineModal } from '@/common/utils/modalUtils';
 import { isSettingDirty } from '@/common/utils/settingUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import SelectInput from '@/components/inputs/SelectInput';
 import SliderInput from '@/components/inputs/SliderInput';
 import SwitchInput from '@/components/inputs/SwitchInput';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 import { showUnsavedSettingModal } from '@/components/modals/lazyModals';
-import { INFO_BG_COLOR } from '@/components/modals/modalColors';
 import UpdateSection from '@/components/modals/setting/UpdateSection';
 
 /** Trả về true khi đã lưu thiết lập, false/null khi đóng modal. */
@@ -169,17 +167,7 @@ export default createMantineModal<{}, boolean>(props => {
     >
       <Modal.Overlay />
       <Modal.Content>
-        <Modal.Header
-          pos="relative"
-          p="0.5rem"
-          mih="0"
-          style={{ justifyContent: 'flex-end', backgroundColor: INFO_BG_COLOR }}
-        >
-          <Group gap="xs" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-            <Title order={4}>{t('title')}</Title>
-          </Group>
-          <CloseButton tooltip={t('common:button.close')} disabled={busy} onClick={onCloseModal} />
-        </Modal.Header>
+        <ModalHeader title={t('title')} closeDisabled={busy} onClose={onCloseModal} />
 
         <Divider />
 
@@ -255,17 +243,17 @@ export default createMantineModal<{}, boolean>(props => {
 
         {/* Cancel on the left, actions on the right; nowrap keeps the layout stable when text width changes. */}
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button color="red" onClick={onClickCancel} disabled={busy}>
+          <Button className="ds-pill" variant="outline" onClick={onClickCancel} disabled={busy}>
             {t('button.cancel')}
           </Button>
           <Group gap="xs" wrap="nowrap">
-            <Button {...tintedColor('gray', 'button')} onClick={onClickReset} disabled={busy}>
+            <Button className="ds-pill" variant="outline" onClick={onClickReset} disabled={busy}>
               {t('button.reset')}
             </Button>
-            <Button {...tintedColor('teal', 'button')} onClick={onClickApply} disabled={busy}>
+            <Button className="ds-pill" variant="outline" onClick={onClickApply} disabled={busy}>
               {t('button.apply')}
             </Button>
-            <Button onClick={onClickSave} loading={saving} disabled={applying}>
+            <Button className="ds-pill" variant="filled" onClick={onClickSave} loading={saving} disabled={applying}>
               {t('button.save')}
             </Button>
           </Group>

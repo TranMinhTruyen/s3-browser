@@ -1,12 +1,12 @@
-import { Accordion, Badge, Divider, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { Accordion, Badge, Divider, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { Info } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
-import { INFO_BG_COLOR, INFO_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
+import { INFO_COLOR } from '@/components/modals/modalColors';
 import DeleteKeyList, { DeleteKeyRow } from '@/pages/s3/modals/delete/DeleteKeyList';
 
 type DeleteResultModalProps = ModalProps & {
@@ -40,20 +40,7 @@ export default createMantineModal<DeleteResultModalProps, void>(props => {
     <Modal.Root {...mantine.props} size={size} centered={centered} {...restProps}>
       <Modal.Overlay />
       <Modal.Content>
-        <Modal.Header
-          pos="relative"
-          p="0.5rem"
-          mih="0"
-          style={{ justifyContent: 'flex-end', backgroundColor: INFO_BG_COLOR }}
-        >
-          <Group gap="xs" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-            <Info color={INFO_COLOR} />
-            <Title order={4} style={{ color: INFO_COLOR }}>
-              {t('title')}
-            </Title>
-          </Group>
-          <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-        </Modal.Header>
+        <ModalHeader title={t('title')} icon={<Info color={INFO_COLOR} />} onClose={mantine.props.onClose} />
 
         <Divider />
 
@@ -61,14 +48,10 @@ export default createMantineModal<DeleteResultModalProps, void>(props => {
           <Paper withBorder p="0.5rem">
             <Stack gap="0.5rem">
               <Group gap="0.5rem">
-                <Badge variant="light" color="var(--mantine-color-green-6)" size="lg">
+                <Badge variant="light" color="green" size="lg">
                   {formatStringJson(t('deletedCount'), { count: deleted })}
                 </Badge>
-                <Badge
-                  variant="light"
-                  color={failed > 0 ? 'var(--mantine-color-red-6)' : 'var(--mantine-color-gray-6)'}
-                  size="lg"
-                >
+                <Badge variant="light" color={failed > 0 ? 'red' : 'gray'} size="lg">
                   {formatStringJson(t('failedCount'), { count: failed })}
                 </Badge>
               </Group>
@@ -110,7 +93,9 @@ export default createMantineModal<DeleteResultModalProps, void>(props => {
         <Divider />
 
         <Group p="0.5rem" justify="flex-end" wrap="nowrap">
-          <Button onClick={onClickOk}>{t('common:button.OK')}</Button>
+          <Button className="ds-pill" variant="filled" onClick={onClickOk}>
+            {t('common:button.OK')}
+          </Button>
         </Group>
       </Modal.Content>
     </Modal.Root>

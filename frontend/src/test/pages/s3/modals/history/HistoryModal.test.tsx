@@ -76,6 +76,11 @@ function open() {
   return view;
 }
 
+const closeFooterButton = () =>
+  screen.getAllByRole('button', { name: 'Close' }).find(button => button.textContent === 'Close')!;
+const closeHeaderButton = () =>
+  screen.getAllByRole('button', { name: 'Close' }).find(button => button.textContent === '')!;
+
 describe('HistoryModal', () => {
   beforeEach(() => {
     useModalStackStore.getState().reset();
@@ -86,7 +91,9 @@ describe('HistoryModal', () => {
   });
 
   afterEach(() => {
-    useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS } });
+    act(() => {
+      useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS } });
+    });
   });
 
   it('requests the first page and renders every column of the items', async () => {
@@ -266,7 +273,7 @@ describe('HistoryModal', () => {
     expect(callIPCMock).toHaveBeenCalledTimes(1);
   });
 
-  it('closes the modal after Cancel', async () => {
+  it('closes the modal with the Close button', async () => {
     callIPCMock.mockResolvedValueOnce(pageOf([]));
     renderWithProviders(<div />);
     act(() => {
@@ -274,23 +281,23 @@ describe('HistoryModal', () => {
     });
     await flush();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(closeFooterButton());
 
     await waitFor(() => expect(screen.queryByText('Download history')).not.toBeInTheDocument());
   });
 
-  it('puts the Cancel button alone on the left of a non-wrapping footer', async () => {
+  it('puts the Close button alone on the left of a non-wrapping footer', async () => {
     callIPCMock.mockResolvedValueOnce(pageOf([]));
     open();
     await flush();
 
-    const footer = screen.getByRole('button', { name: 'Cancel' }).parentElement as HTMLElement;
+    const footer = closeFooterButton().parentElement as HTMLElement;
     expect(footer.style.getPropertyValue('--group-wrap')).toBe('nowrap');
     expect(footer.style.getPropertyValue('--group-justify')).toBe('space-between');
     expect(footer.querySelectorAll('button')).toHaveLength(1);
   });
 
-  it('resolves false from the Cancel button', async () => {
+  it('resolves false from the Close button', async () => {
     callIPCMock.mockResolvedValueOnce(pageOf([]));
     renderWithProviders(<div />);
     let result!: Promise<false | null>;
@@ -299,8 +306,8 @@ describe('HistoryModal', () => {
     });
     await flush();
 
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(2);
+    await userEvent.click(closeFooterButton());
 
     await expect(result).resolves.toBe(false);
   });
@@ -314,7 +321,7 @@ describe('HistoryModal', () => {
     });
     await flush();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await userEvent.click(closeHeaderButton());
 
     await expect(result).resolves.toBeNull();
   });

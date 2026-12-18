@@ -1,0 +1,53 @@
+# verifier — SP-22/design_base — vòng 1 — 2026-12-18
+- Trạng thái: FAIL — VF-DSB-01 dùng selector không duy nhất; checklist và s3b-check đạt.
+- Phản hồi log: logs/design_base/010-e2e-writer.md
+
+## Kết quả verify
+
+- Phạm vi: 188 file (rust 0, go 0, fe 60); lớp chạy: fe; coverage: 33 file.
+- Thời gian: 232s (các làn chạy song song).
+
+| Kiểm tra | Kết quả | Thời gian | Ghi chú |
+|---|---|---:|---|
+| FFI an toàn (catch_unwind, không unwrap) | BỎ QUA (không đổi Rust) | | |
+| Go (vet, build, lint, alias, message code) | BỎ QUA (không đổi Go) | | |
+| i18n đủ 7 ngôn ngữ (key + placeholder) | BỎ QUA (không đổi file locale) | | |
+| File FE đổi có test | PASS | | |
+| Không console.* trong code production | PASS | | |
+| tsc | PASS | 3s | |
+| oxlint | PASS | 0s | |
+| biome | PASS | 0s | |
+| knip | PASS | 7s | |
+| vitest | PASS | 232s | Test Files 242 passed (242) · Tests 5638 passed (5638) |
+| console sạch khi chạy test | PASS | | |
+| FE coverage Branches/Lines ≥ 95% | PASS | | 33 file đạt |
+
+Kết luận tool: ĐẠT (exit 0).
+
+| Kiểm tra | Kết quả | Ghi chú |
+|---|---|---|
+| bindings mới nhất | BỎ QUA | Không đổi Go; không cần chạy Part B. |
+| Kịch bản RG của plan (đủ, PASS) | PASS | Log 006 ghi PASS cho RG-F1-01, RG-F2-01..04, RG-F3-01, RG-F4-01..05 và RG-F5-01..03. |
+| Checklist verifier của plan | PASS | Coverage include 33/33 file; `design.css` chỉ được import bởi `main.tsx` (test chỉ mock module); knip PASS. |
+| Verify Playwright (`verify/design_base/`) | FAIL | ĐẠT 0, KHÔNG ĐẠT 1, BLOCKED 5, MANUAL 2. |
+| Bảng kết quả `scenario.md` | ĐÃ CẬP NHẬT | 8 dòng case và dòng ngày/log; giữ thứ tự và các case MANUAL. |
+
+### Verify Playwright
+
+- `bun run e2e:build`: exit 0.
+- Playwright: exit 1; Chromium khởi chạy được; 1 failed, 4 did not run. Docker profiles `s3` và `db` đã healthy; không có biến môi trường `E2E_S3_*`.
+
+| Case | Kết quả | Ghi chú (bước lỗi, mong đợi/thực tế, ảnh/trace, agent nên sửa) |
+|---|---|---|
+| VF-DSB-01 | KHÔNG ĐẠT | Bước hover nút đóng cửa sổ; mong đợi selector trỏ một nút. Thực tế `getByRole('button', { name: 'Close', exact: true })` khớp nút đóng cửa sổ và nút đóng toast. Ảnh `verify/design_base/out/results/VF-DSB-01-failure.png`, trace `verify/design_base/out/results/VF-DSB-01-trace.zip`; selector cần scope trong banner, agent nên sửa: e2e-writer. |
+| VF-DSB-02 | MANUAL | Cần so sánh hai cửa sổ Wails native; không chạy bằng server mode. |
+| VF-DSB-03 | BLOCKED | Không chạy vì suite tuần tự dừng sau VF-DSB-01 KHÔNG ĐẠT; chờ e2e-writer sửa rồi chạy lại. |
+| VF-DSB-04 | BLOCKED | Không chạy vì suite tuần tự dừng sau VF-DSB-01 KHÔNG ĐẠT; chờ e2e-writer sửa rồi chạy lại. |
+| VF-DSB-05 | BLOCKED | Không chạy vì suite dừng sau VF-DSB-01; đồng thời thiếu `E2E_S3_*` để tạo fixture MinIO. |
+| VF-DSB-06 | BLOCKED | Không chạy vì suite dừng sau VF-DSB-01; đồng thời thiếu `E2E_S3_*` để tạo fixture MinIO. |
+| VF-DSB-07 | MANUAL | Cần hộp thoại OS, thả file thật và cửa sổ ERD Wails native; không giả chạy. |
+| VF-DSB-08 | BLOCKED | `test-env` không có profile AssumeRole MFA sắp hết hạn theo điều kiện plan. |
+
+### Lỗi
+
+- [verify.spec.mts:261](sprints/sprint-22/verify/design_base/verify.spec.mts#L261): `Error: locator.hover: Error: strict mode violation: getByRole('button', { name: 'Close', exact: true }) resolved to 2 elements`; actual gồm nút đóng cửa sổ và nút đóng toast. Agent nên sửa: e2e-writer.

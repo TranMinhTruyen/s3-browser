@@ -48,6 +48,7 @@ function SearchInput(props: SearchInputProps) {
     <Group gap="xs" wrap="nowrap">
       <FieldInput
         type="search"
+        radius="xl"
         value={text}
         placeholder={placeholder}
         disabled={disabled}
@@ -55,7 +56,7 @@ function SearchInput(props: SearchInputProps) {
         onKeyDown={onKeyDownText}
         rightSection={
           text && !disabled ? (
-            <ActionIcon size="sm" variant="subtle" onClick={onClickClear} tooltip={clearLabel}>
+            <ActionIcon size="sm" className="ds-quiet" onClick={onClickClear} tooltip={clearLabel}>
               <X />
             </ActionIcon>
           ) : null

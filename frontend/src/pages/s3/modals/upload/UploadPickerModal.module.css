@@ -13,15 +13,15 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  color: var(--mantine-color-indigo-light-color);
+  color: var(--ds-accent);
   background-color: color-mix(in srgb, var(--mantine-color-body) 85%, transparent);
   pointer-events: none;
 }
 
 .dropZone:global(.file-drop-target-active) .dropArea {
-  outline: 2px dashed var(--mantine-color-indigo-light-color);
+  outline: 2px dashed var(--ds-accent);
   outline-offset: -2px;
-  background-image: linear-gradient(var(--mantine-color-indigo-light), var(--mantine-color-indigo-light));
+  background-color: var(--ds-fill);
 }
 
 .dropZone:global(.file-drop-target-active) .dropOverlay {

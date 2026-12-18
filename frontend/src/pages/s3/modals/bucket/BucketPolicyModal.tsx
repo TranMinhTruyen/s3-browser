@@ -1,4 +1,4 @@
-import { Center, Divider, Group, Loader, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { Center, Divider, Group, Loader, Modal, Paper, Stack, Text } from '@mantine/core';
 import { GetBucketPolicy, PutBucketPolicy } from '@wails/S3Browser/internal/handlers/buckethandler';
 import { BucketPolicyOutput } from '@wails/S3Browser/models/bucket';
 import { ShieldCheck } from 'lucide-react';
@@ -7,9 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { callIPC } from '@/common/utils/ipcUtils';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import TruncatedText from '@/components/display/TruncatedText';
-import { INFO_BG_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 import BucketPolicyInput from '@/pages/s3/components/BucketPolicyInput';
 import { type PolicyMode, validatePolicy } from '@/pages/s3/utils/bucketUtils';
 
@@ -82,21 +81,7 @@ export default createMantineModal<BucketPolicyModalProps, boolean>(
       <Modal.Root {...mantine.props} size={size} centered={centered} {...rest}>
         <Modal.Overlay />
         <Modal.Content>
-          <Modal.Header
-            pos="relative"
-            p="0.5rem"
-            mih="0"
-            style={{ justifyContent: 'flex-end', backgroundColor: INFO_BG_COLOR }}
-          >
-            <Group
-              gap="xs"
-              style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
-            >
-              <ShieldCheck />
-              <Title order={4}>{t('title')}</Title>
-            </Group>
-            <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-          </Modal.Header>
+          <ModalHeader title={t('title')} icon={<ShieldCheck />} onClose={mantine.props.onClose} />
 
           <Divider />
 
@@ -114,13 +99,9 @@ export default createMantineModal<BucketPolicyModalProps, boolean>(
                     </Text>
                     <TruncatedText fw={500}>{bucket}</TruncatedText>
                   </div>
-                  {current === null ? <Text c="var(--mantine-color-red-filled)">{t('warning.loadError')}</Text> : null}
-                  {current?.editDenied ? (
-                    <Text c="var(--mantine-color-orange-filled)">{t('warning.editDenied')}</Text>
-                  ) : null}
-                  {current?.publicBlocked ? (
-                    <Text c="var(--mantine-color-orange-filled)">{t('warning.publicBlocked')}</Text>
-                  ) : null}
+                  {current === null ? <Text c="var(--ds-danger)">{t('warning.loadError')}</Text> : null}
+                  {current?.editDenied ? <Text c="var(--ds-warning)">{t('warning.editDenied')}</Text> : null}
+                  {current?.publicBlocked ? <Text c="var(--ds-warning)">{t('warning.publicBlocked')}</Text> : null}
                   <BucketPolicyInput
                     mode={mode}
                     policy={policy}
@@ -136,10 +117,10 @@ export default createMantineModal<BucketPolicyModalProps, boolean>(
           <Divider />
 
           <Group p="0.5rem" justify="space-between" wrap="nowrap">
-            <Button onClick={onClickCancel} color="red">
+            <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
               {t('common:button.cancel')}
             </Button>
-            <Button onClick={onClickSave} disabled={!canSave}>
+            <Button className="ds-pill" variant="filled" onClick={onClickSave} disabled={!canSave}>
               {t('save')}
             </Button>
           </Group>

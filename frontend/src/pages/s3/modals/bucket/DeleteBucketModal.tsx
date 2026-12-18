@@ -1,4 +1,4 @@
-import { Center, Divider, Group, Loader, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { Center, Divider, Group, Loader, Modal, Paper, Stack, Text } from '@mantine/core';
 import { DeleteBucket, GetBucketDeleteInfo } from '@wails/S3Browser/internal/handlers/buckethandler';
 import { DeleteBucketInfoOutput, DeleteBucketOutput } from '@wails/S3Browser/models/bucket';
 import { Output } from '@wails/S3Browser/models/common';
@@ -8,10 +8,9 @@ import { useTranslation } from 'react-i18next';
 import { callIPC } from '@/common/utils/ipcUtils';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import FieldInput from '@/components/inputs/FieldInput';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 import { showDeleteResultModal } from '@/components/modals/lazyModals';
-import { WARNING_BG_COLOR } from '@/components/modals/modalColors';
 
 type DeleteBucketModalProps = ModalProps & {
   connectionId: string;
@@ -19,8 +18,8 @@ type DeleteBucketModalProps = ModalProps & {
   bucket: string;
 };
 
-const WARNING_TEXT_COLOR = 'var(--mantine-color-orange-filled)';
-const ERROR_TEXT_COLOR = 'var(--mantine-color-red-filled)';
+const WARNING_TEXT_COLOR = 'var(--ds-warning)';
+const ERROR_TEXT_COLOR = 'var(--ds-danger)';
 
 /**
  * Yêu cầu người dùng nhập tên bucket trước khi xóa, kèm cảnh báo dựa trên nội dung bucket.
@@ -95,18 +94,7 @@ export default createMantineModal<DeleteBucketModalProps, DeleteBucketOutput | n
     >
       <Modal.Overlay />
       <Modal.Content>
-        <Modal.Header
-          pos="relative"
-          p="0.5rem"
-          mih="0"
-          style={{ justifyContent: 'flex-end', backgroundColor: WARNING_BG_COLOR }}
-        >
-          <Group gap="xs" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-            <Trash2 />
-            <Title order={4}>{t('title')}</Title>
-          </Group>
-          {deleting ? null : <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />}
-        </Modal.Header>
+        <ModalHeader title={t('title')} icon={<Trash2 />} hideClose={deleting} onClose={mantine.props.onClose} />
 
         <Divider />
 
@@ -151,11 +139,18 @@ export default createMantineModal<DeleteBucketModalProps, DeleteBucketOutput | n
 
         <Group p="0.5rem" justify={deleting ? 'flex-end' : 'space-between'} wrap="nowrap">
           {deleting ? null : (
-            <Button onClick={onClickCancel} color="red">
+            <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
               {t('common:button.cancel')}
             </Button>
           )}
-          <Button onClick={onClickDelete} disabled={!canDelete} loading={deleting}>
+          <Button
+            className="ds-pill"
+            variant="filled"
+            color="red"
+            onClick={onClickDelete}
+            disabled={!canDelete}
+            loading={deleting}
+          >
             {t('delete')}
           </Button>
         </Group>

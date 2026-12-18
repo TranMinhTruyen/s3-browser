@@ -79,7 +79,7 @@ export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
       {largeText && (
         <Text
           size="sm"
-          c={largeOver ? 'var(--mantine-color-red-filled)' : 'dimmed'}
+          c={largeOver ? 'var(--ds-danger)' : 'dimmed'}
           fw={largeOver ? 600 : undefined}
           style={{ flexShrink: 0 }}
         >
@@ -89,7 +89,7 @@ export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
       {countText && (
         <Text
           size="sm"
-          c={countOver ? 'var(--mantine-color-red-filled)' : 'dimmed'}
+          c={countOver ? 'var(--ds-danger)' : 'dimmed'}
           fw={countOver ? 600 : undefined}
           style={{ flexShrink: 0 }}
         >

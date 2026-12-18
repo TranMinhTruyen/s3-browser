@@ -1,28 +1,27 @@
 /* Giao diện dùng chung cho danh sách select (Combobox, BucketPicker) ở theme sáng và tối. */
 .dropdown {
-  background-color: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
-  border: 1px solid light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
-  box-shadow: var(--mantine-shadow-md);
+  background-color: var(--ds-surface);
+  border: 1px solid var(--ds-hairline);
 }
 
 .search {
   background-color: transparent;
-  border-bottom: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+  border-bottom: 1px solid var(--ds-hairline);
 }
 
 /* Lựa chọn đang được rê chuột / tô sáng bằng bàn phím. */
 .option[data-combobox-selected] {
-  background-color: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+  background-color: var(--ds-fill);
   color: inherit;
 }
 
 /* Lựa chọn đã chọn: phủ màu chính để phân biệt với trạng thái rê chuột. */
 .option[data-combobox-active] {
-  background-color: var(--mantine-primary-color-light);
+  background-color: color-mix(in srgb, var(--ds-accent) 12%, transparent);
   font-weight: 600;
 }
 
 /* Lựa chọn đã chọn đồng thời đang được rê chuột. */
 .option[data-combobox-active][data-combobox-selected] {
-  background-color: var(--mantine-primary-color-light-hover);
+  background-color: color-mix(in srgb, var(--ds-accent) 18%, transparent);
 }

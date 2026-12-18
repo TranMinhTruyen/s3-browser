@@ -1,0 +1,6 @@
+interface:
+  display_name: "Tạo sprint"
+  short_description: "Tạo sprint kế tiếp từ mẫu requirement"
+  default_prompt: "Tạo sprint mới bằng $new-sprint với tên tôi cung cấp."
+policy:
+  allow_implicit_invocation: false

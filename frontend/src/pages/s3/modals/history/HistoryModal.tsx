@@ -1,4 +1,4 @@
-import { Anchor, Box, Card, Center, Divider, Group, Loader, Modal, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Box, Card, Center, Divider, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { GetDownloadHistory, OpenDownloadDest } from '@wails/S3Browser/internal/handlers/buckethandler';
 import { DownloadHistoryItem } from '@wails/S3Browser/models';
@@ -11,9 +11,8 @@ import { callIPC } from '@/common/utils/ipcUtils';
 import { createMantineModal } from '@/common/utils/modalUtils';
 import { formatFileSize } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import TruncatedText from '@/components/display/TruncatedText';
-import { INFO_BG_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 import { MODAL_CHROME_HEIGHT } from '@/components/modals/modalLayout';
 
 const PAGE_SIZE = 10;
@@ -175,17 +174,7 @@ export default createMantineModal<{}, false>(props => {
     <Modal.Root {...mantine.props} centered {...restProps} size="80%">
       <Modal.Overlay />
       <Modal.Content>
-        <Modal.Header
-          pos="relative"
-          p="0.5rem"
-          mih="0"
-          style={{ justifyContent: 'flex-end', backgroundColor: INFO_BG_COLOR }}
-        >
-          <Group gap="xs" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-            <Title order={4}>{t('title')}</Title>
-          </Group>
-          <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-        </Modal.Header>
+        <ModalHeader title={t('title')} onClose={mantine.props.onClose} />
 
         <Divider />
 
@@ -219,8 +208,8 @@ export default createMantineModal<{}, false>(props => {
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button onClick={onClickCancel} color="red">
-            {t('common:button.cancel')}
+          <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
+            {t('common:button.close')}
           </Button>
         </Group>
       </Modal.Content>

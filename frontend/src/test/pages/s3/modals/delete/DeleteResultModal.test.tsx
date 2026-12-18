@@ -44,18 +44,22 @@ describe('DeleteResultModal', () => {
   it('colours the failed badge red only when something failed', async () => {
     await open({ deleted: 1, failed: 1, failures: [] });
     const red = screen.getByText('Failed: 1').closest('.mantine-Badge-root') as HTMLElement;
-    expect(red.getAttribute('style')).toContain('--mantine-color-red-6');
-    expect(screen.getByText('Succeeded: 1').closest('.mantine-Badge-root')?.getAttribute('style')).toContain(
-      '--mantine-color-green-6'
-    );
+    const green = screen.getByText('Succeeded: 1').closest('.mantine-Badge-root') as HTMLElement;
+    expect(red).toHaveAttribute('data-variant', 'light');
+    expect(red.style.getPropertyValue('--badge-bg')).toBe('var(--mantine-color-red-light)');
+    expect(red.style.getPropertyValue('--badge-color')).toBe('var(--mantine-color-red-light-color)');
+    expect(green).toHaveAttribute('data-variant', 'light');
+    expect(green.style.getPropertyValue('--badge-bg')).toBe('var(--mantine-color-green-light)');
+    expect(green.style.getPropertyValue('--badge-color')).toBe('var(--mantine-color-green-light-color)');
   });
 
   it('greys the failed badge when nothing failed', async () => {
     await open({ deleted: 1, failed: 0, failures: [] });
 
     const grey = screen.getByText('Failed: 0').closest('.mantine-Badge-root') as HTMLElement;
-    expect(grey.getAttribute('style')).toContain('--mantine-color-gray-6');
-    expect(grey.getAttribute('style')).not.toContain('--mantine-color-red-6');
+    expect(grey).toHaveAttribute('data-variant', 'light');
+    expect(grey.style.getPropertyValue('--badge-bg')).toBe('var(--mantine-color-gray-light)');
+    expect(grey.style.getPropertyValue('--badge-color')).toBe('var(--mantine-color-gray-light-color)');
   });
 
   it('lists the failures with their reason, open by default', async () => {

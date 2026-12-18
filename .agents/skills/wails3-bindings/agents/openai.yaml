@@ -1,0 +1,6 @@
+interface:
+  display_name: "Wails v3 bindings"
+  short_description: "Sinh bindings TypeScript và kiểm tra frontend"
+  default_prompt: "Dùng $wails3-bindings để kiểm tra bindings hiện tại theo Phần B."
+policy:
+  allow_implicit_invocation: true

@@ -9,10 +9,10 @@ import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 import { createMantineModal, type ModalProps } from '@/common/utils/modalUtils';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import TruncatedText from '@/components/display/TruncatedText';
 import FieldInput from '@/components/inputs/FieldInput';
 import SelectInput from '@/components/inputs/SelectInput';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 import i18n from '@/locales/i18n';
 import { DEFAULT_FK_ACTION, defaultFkName, fkActions } from '@/pages/erd/utils/foreignKey';
 
@@ -150,10 +150,7 @@ export default createMantineModal<CreateForeignKeyModalProps, CreateForeignKeyRe
     <Modal.Root {...mantine.props} onClose={onCloseModal} size={size} centered={centered} {...rest}>
       <Modal.Overlay />
       <Modal.Content radius="lg">
-        <Modal.Header px="1rem" py="0.5rem" mih="0">
-          <Modal.Title className="ds-title">{t('erd.fk.new')}</Modal.Title>
-          <CloseButton className="ds-quiet" tooltip={t('common:button.close')} onClick={onCloseModal} />
-        </Modal.Header>
+        <ModalHeader title={t('erd.fk.new')} onClose={onCloseModal} />
         <Divider />
 
         <Modal.Body p="1rem">
@@ -215,7 +212,7 @@ export default createMantineModal<CreateForeignKeyModalProps, CreateForeignKeyRe
         </Modal.Body>
 
         <Divider />
-        <Group px="1rem" py="0.625rem" justify="space-between" wrap="nowrap">
+        <Group p="0.5rem" justify="space-between" wrap="nowrap">
           <Button className="ds-pill" variant="outline" onClick={onCloseModal}>
             {t('common:button.cancel')}
           </Button>

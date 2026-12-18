@@ -184,7 +184,7 @@ function AuthOidcFields({ form }: Pick<AuthFieldsProps, 'form'>) {
           </Text>
 
           {session.status === 'waiting' ? (
-            <Button key="oidc-cancel" color="red" onClick={onClickCancelOidc}>
+            <Button key="oidc-cancel" className="ds-pill" variant="outline" onClick={onClickCancelOidc}>
               {t('form.button.oidcCancel')}
             </Button>
           ) : (

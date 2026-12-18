@@ -176,7 +176,7 @@ function TabScroller({ ref, children }: TabScrollerProps) {
             whileTap={{ scale: 0.9 }}
             style={{ flexShrink: 0, alignSelf: 'center' }}
           >
-            <ActionIcon variant="subtle" onClick={onClickScrollLeft} tooltip={t('tab.scrollLeft')}>
+            <ActionIcon className="ds-quiet" onClick={onClickScrollLeft} tooltip={t('tab.scrollLeft')}>
               <ChevronLeft />
             </ActionIcon>
           </m.div>
@@ -201,7 +201,7 @@ function TabScroller({ ref, children }: TabScrollerProps) {
             whileTap={{ scale: 0.9 }}
             style={{ flexShrink: 0, alignSelf: 'center' }}
           >
-            <ActionIcon variant="subtle" onClick={onClickScrollRight} tooltip={t('tab.scrollRight')}>
+            <ActionIcon className="ds-quiet" onClick={onClickScrollRight} tooltip={t('tab.scrollRight')}>
               <ChevronRight />
             </ActionIcon>
           </m.div>

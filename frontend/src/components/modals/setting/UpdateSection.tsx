@@ -4,7 +4,6 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useUpdateStore } from '@/common/stores/updateStore';
-import { tintedColor } from '@/common/theme/tintedColor';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
 import UpdateProgress from '@/components/display/UpdateProgress';
@@ -58,7 +57,7 @@ function UpdateSection() {
           {state === 'available' ? <Button onClick={download}>{t('download')}</Button> : null}
           {state === 'ready' ? <Button onClick={install}>{t('install')}</Button> : null}
           {releaseUrl ? (
-            <Button {...tintedColor('gray', 'button')} onClick={onClickViewRelease}>
+            <Button className="ds-pill" variant="outline" onClick={onClickViewRelease}>
               {t('viewRelease')}
             </Button>
           ) : null}

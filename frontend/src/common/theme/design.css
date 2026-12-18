@@ -20,12 +20,28 @@
   --ds-radius-sm: 0.5rem;
   --ds-radius-lg: 1.125rem;
   --ds-radius-pill: 624.9375rem;
+
+  /* Thanh tiêu đề: đen và trung tính ở cả hai theme, như global-nav của design. */
+  --ds-nav: #000;
+  --ds-nav-ink: #fff;
+  --ds-nav-muted: #a1a1a6;
+  --ds-nav-active: #333336;
+  --ds-nav-hover: #1d1d1f;
+
+  /*
+   * Px chẵn ở cả 3 cỡ giao diện, nếu không logo, tab và nút bị làm tròn lệch nhau 0.5px.
+   * Cộng 1px ở trên và bên phải: Windows vẽ viền cửa sổ 1px đè lên mép nội dung, trừ khi cửa sổ phóng to.
+   */
+  --ds-window-border: 1px;
+  --ds-nav-height: calc(round(nearest, 2.75rem, 2px) + var(--ds-window-border));
+}
+
+/* WindowControls đặt thuộc tính này lên <html> khi cửa sổ phóng to. */
+:root[data-window-maximised] {
+  --ds-window-border: 0px;
 }
 
 :root[data-mantine-color-scheme="light"] {
-  /* Tạm giống thanh tiêu đề của cửa sổ chính (blue-1 và blue-9 gốc của Mantine) tới khi cửa sổ chính theo design. */
-  --ds-nav: #d0ebff;
-  --ds-nav-active: #fff;
   --ds-page: #f5f5f7;
   --ds-surface: #fff;
   --ds-chrome: #f5f5f7;
@@ -36,13 +52,13 @@
   --ds-grid: #ebebee;
   --ds-grid-major: #dcdce0;
   --ds-ink: #1d1d1f;
-  --ds-muted: #6e6e73;
+  --ds-muted: #66666b;
   --ds-accent: #06c;
+  --ds-danger: #c92a2a;
+  --ds-warning: #b84a00;
 }
 
 :root[data-mantine-color-scheme="dark"] {
-  --ds-nav: #1864ab;
-  --ds-nav-active: rgb(0 0 0 / 35%);
   --ds-page: #1d1d1f;
   --ds-surface: #272729;
   --ds-chrome: #252527;
@@ -55,6 +71,8 @@
   --ds-ink: #fff;
   --ds-muted: #a1a1a6;
   --ds-accent: #2997ff;
+  --ds-danger: #ff6b6b;
+  --ds-warning: #ffa94d;
 }
 
 /* ---------- 2. Gắn Mantine vào token ---------- */
@@ -146,20 +164,34 @@
   --mantine-color-default-hover: var(--ds-fill);
   --mantine-color-blue-filled: var(--ds-accent-fill);
   --mantine-color-blue-filled-hover: var(--mantine-color-blue-7);
-  --mantine-color-blue-light: color-mix(in srgb, var(--ds-accent) 12%, transparent);
-  --mantine-color-blue-light-hover: color-mix(in srgb, var(--ds-accent) 18%, transparent);
+  --mantine-color-blue-light: color-mix(in srgb, var(--ds-accent) 8%, transparent);
+  --mantine-color-blue-light-hover: color-mix(in srgb, var(--ds-accent) 14%, transparent);
   --mantine-color-blue-light-color: var(--ds-accent);
   --mantine-color-blue-outline: var(--ds-accent);
   --mantine-color-blue-outline-hover: color-mix(in srgb, var(--ds-accent) 8%, transparent);
 }
 
-/* Mặc định là red-8, quá tối trên nền gần đen. */
+/* Chữ trắng trên nền nút đỏ và chữ lỗi phải đạt tương phản 4,5:1: red-6 gốc của theme sáng chỉ được 3,3:1. */
+:root:root[data-mantine-color-scheme="light"] {
+  --mantine-color-red-filled: #e03131;
+  --mantine-color-red-filled-hover: #c92a2a;
+  --mantine-color-green-light-color: #1f7a33;
+  --mantine-color-error: var(--ds-danger);
+}
+
+/* Mặc định là red-8, quá tối trên nền gần đen. Chữ nút "light" sáng hơn màu nhấn vì nền nút cũng sáng lên. */
 :root:root[data-mantine-color-scheme="dark"] {
-  --mantine-color-error: var(--mantine-color-red-5);
+  --mantine-color-error: var(--ds-danger);
+  --mantine-color-blue-light-color: #5eb1ff;
 }
 
 .mantine-focus-auto:focus-visible {
   outline-color: var(--ds-focus);
+}
+
+/* Cuối tuần trong lịch: red-6 gốc của Mantine không đủ tương phản. */
+[data-weekend]:not([data-selected], [data-in-range]) {
+  color: var(--ds-danger);
 }
 
 /* Phản hồi khi nhấn của mọi nút. */
@@ -177,25 +209,35 @@
 
 /* stylelint-disable selector-class-pattern -- tên class tĩnh của Mantine */
 
-/* Thanh tiêu đề cửa sổ; màu nút theo component như ở cửa sổ chính. */
+/* Thanh tiêu đề cửa sổ: nền đen, nút trung tính. */
 .ds-nav {
-  /*
-   * Px chẵn ở cả 3 cỡ giao diện, nếu không logo, tab và nút bị làm tròn lệch nhau 0.5px.
-   * Cộng 1px ở trên và bên phải: Windows vẽ viền cửa sổ 1px đè lên mép nội dung, trừ khi cửa sổ phóng to.
-   * Mép phải hở bằng khoảng hở trên và dưới nút cửa sổ.
-   */
-  --ds-window-border: 1px;
-
-  height: calc(round(nearest, 2.75rem, 2px) + var(--ds-window-border));
+  /* Mép phải hở bằng khoảng hở trên và dưới nút cửa sổ. */
+  height: var(--ds-nav-height);
   flex-shrink: 0;
   padding: var(--ds-window-border) calc(round(nearest, 0.3125rem, 1px) + var(--ds-window-border)) 0
     round(nearest, 0.75rem, 1px);
   background-color: var(--ds-nav);
-  color: var(--ds-ink);
+  color: var(--ds-nav-ink);
 }
 
-.ds-nav:has([data-maximised]) {
-  --ds-window-border: 0px;
+.ds-nav .ds-quiet.ds-quiet {
+  color: var(--ds-nav-ink);
+}
+
+.ds-nav .ds-quiet.ds-quiet:hover:not(:disabled, [data-disabled]) {
+  background-color: var(--ds-nav-hover);
+}
+
+.ds-nav .ds-quiet.ds-quiet:is(:disabled, [data-disabled]) {
+  color: var(--ds-nav-muted);
+}
+
+.ds-nav .ds-quiet.ds-quiet[aria-pressed="true"] {
+  background-color: var(--ds-nav-active);
+}
+
+.ds-nav .mantine-focus-auto:focus-visible {
+  outline-color: var(--mantine-color-blue-4);
 }
 
 /* Px nguyên ở cả 3 cỡ để các nút cửa sổ cách đều nhau. */

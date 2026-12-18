@@ -73,7 +73,13 @@ describe('App', () => {
 
       expect(toaster.props?.style).toEqual({ '--width': '22.25rem' });
       expect(toaster.props?.toastOptions).toEqual({
-        style: { fontSize: 'var(--mantine-font-size-sm)', padding: '1rem' },
+        style: {
+          fontSize: 'var(--mantine-font-size-sm)',
+          padding: '1rem',
+          borderRadius: 'var(--mantine-radius-md)',
+          border: '1px solid var(--ds-hairline)',
+          boxShadow: 'none',
+        },
       });
     });
   });

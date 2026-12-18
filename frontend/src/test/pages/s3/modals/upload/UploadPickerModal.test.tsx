@@ -406,7 +406,7 @@ describe('UploadPickerModal', () => {
       await user.click(screen.getByRole('checkbox', { name: 'l2.bin' }));
 
       expect(counter().style.fontWeight).toBe('600');
-      expect(counter().style.color).toContain('red');
+      expect(counter().style.color).toBe('var(--ds-danger)');
     });
 
     it('turns the file counter red and bold only once it is over the limit', async () => {
@@ -419,7 +419,7 @@ describe('UploadPickerModal', () => {
       await user.click(screen.getByRole('checkbox', { name: 'c.txt' }));
 
       expect(counter().style.fontWeight).toBe('600');
-      expect(counter().style.color).toContain('red');
+      expect(counter().style.color).toBe('var(--ds-danger)');
     });
 
     it('shows the root label for files dropped outside any folder', async () => {

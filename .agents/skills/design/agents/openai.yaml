@@ -1,0 +1,6 @@
+interface:
+  display_name: "Thiết kế trang sản phẩm"
+  short_description: "Thiết kế trang sản phẩm ưu tiên hình ảnh"
+  default_prompt: "Dùng $design để thiết kế trang giới thiệu sản phẩm."
+policy:
+  allow_implicit_invocation: true

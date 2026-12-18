@@ -1,4 +1,4 @@
-import { Divider, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { Divider, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { schemaResolver, useForm } from '@mantine/form';
 import { ChooseAuthFile } from '@wails/S3Browser/internal/handlers/buckethandler';
 import { ChooseDbFile, TestDbConnection } from '@wails/S3Browser/internal/handlers/dbhandler';
@@ -12,13 +12,12 @@ import { createMantineModal } from '@/common/utils/modalUtils';
 import { createUUID } from '@/common/utils/stringUtils';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import FieldInput from '@/components/inputs/FieldInput';
 import SelectInput from '@/components/inputs/SelectInput';
 import SwitchInput from '@/components/inputs/SwitchInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
-import { INFO_BG_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 import { MODAL_CHROME_HEIGHT } from '@/components/modals/modalLayout';
 import {
   CA_FILE_MODES,
@@ -169,20 +168,10 @@ export default createMantineModal<DbProfileModalProps, boolean>(
         <Modal.Overlay />
         <form onSubmit={form.onSubmit(isConnect ? onSubmitConnect : onSubmitProfile)}>
           <Modal.Content>
-            <Modal.Header
-              pos="relative"
-              p="0.5rem"
-              mih="0"
-              style={{ justifyContent: 'flex-end', backgroundColor: INFO_BG_COLOR }}
-            >
-              <Title
-                order={4}
-                style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
-              >
-                {t(isConnect ? 'title.connect' : profile ? 'title.edit' : 'title.create')}
-              </Title>
-              <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-            </Modal.Header>
+            <ModalHeader
+              title={t(isConnect ? 'title.connect' : profile ? 'title.edit' : 'title.create')}
+              onClose={mantine.props.onClose}
+            />
 
             <Divider />
 
@@ -366,20 +355,32 @@ export default createMantineModal<DbProfileModalProps, boolean>(
             <Divider />
 
             <Group p="0.5rem" justify="space-between" wrap="nowrap">
-              <Button type="button" color="red" onClick={mantine.props.onClose} disabled={form.submitting}>
+              <Button
+                type="button"
+                className="ds-pill"
+                variant="outline"
+                onClick={mantine.props.onClose}
+                disabled={form.submitting}
+              >
                 {t('common:button.cancel')}
               </Button>
               {isConnect ? (
                 <Group gap="xs" wrap="nowrap" miw="0">
-                  <Button type="button" loading={form.submitting} onClick={onClickTestConnection}>
+                  <Button
+                    type="button"
+                    className="ds-pill"
+                    variant="outline"
+                    loading={form.submitting}
+                    onClick={onClickTestConnection}
+                  >
                     {t('form.button.testConnection')}
                   </Button>
-                  <Button type="submit" loading={form.submitting}>
+                  <Button type="submit" className="ds-pill" variant="filled" loading={form.submitting}>
                     {t('common:button.connect')}
                   </Button>
                 </Group>
               ) : (
-                <Button type="submit" loading={form.submitting}>
+                <Button type="submit" className="ds-pill" variant="filled" loading={form.submitting}>
                   {t(profile ? 'form.button.edit' : 'form.button.create')}
                 </Button>
               )}

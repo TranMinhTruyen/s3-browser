@@ -1,0 +1,25 @@
+/*
+ * Ba cột: hai cột bên bằng nhau (giữ tiêu đề ngắn ở chính giữa), cột giữa co được để tiêu đề dài bị cắt
+ * thay vì đè lên nút đóng.
+ */
+.header {
+  display: grid;
+  grid-template-columns: minmax(2.25rem, 1fr) minmax(0, auto) minmax(2.25rem, 1fr);
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.close {
+  display: flex;
+  justify-content: flex-end;
+}

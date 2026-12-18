@@ -1,5 +1,5 @@
 //! s3b-check: công cụ cho agent của S3Browser.
-//! - `verify`: chạy song song build/lint/test/coverage và các kiểm tra tĩnh của verifier, in một bảng.
+//! - `verify`: chạy song song build/lint/test/coverage (FE theo dòng đã đổi) và các kiểm tra tĩnh của verifier, in một bảng.
 //! - `review-pack`: gom diff, symbol bị đổi, nơi gọi và convention cần đọc thành một file cho code-reviewer.
 //!
 //! Output đầy đủ của từng lệnh ghi ra thư mục tạm; stdout chỉ in phần agent cần đọc.
@@ -16,9 +16,9 @@ const USAGE: &str = "\
 Cách dùng (chạy ở bất kỳ đâu trong repo):
   s3b-check verify [--only rust,go,fe] [--include <file>[,<file>]] [--require-db] [--skip-tests]
       --only        chỉ chạy các lớp này (mặc định: lớp có file đổi)
-      --include     thêm file FE vào --coverage.include (ngoài file production đã đổi)
+      --include     thêm file FE vào --coverage.include (ngoài file production đã đổi; file không đổi tính cả file)
       --require-db  đặt S3B_REQUIRE_DB=1 cho cargo test (khi Docker test-env đang chạy)
-      --skip-tests  bỏ cargo test và vitest (agent code tự kiểm build/lint/type nhanh)
+      --skip-tests  bỏ cargo test, go test và vitest (agent code tự kiểm build/lint/type nhanh)
   s3b-check review-pack [--context <n>] [--max-callers <n>]
       --context     số dòng ngữ cảnh quanh hunk (mặc định 30)
       --max-callers số dòng nơi gọi tối đa mỗi symbol (mặc định 12)

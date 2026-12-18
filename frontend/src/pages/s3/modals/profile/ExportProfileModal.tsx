@@ -1,4 +1,4 @@
-import { Divider, Group, Modal, Paper, Stack, Title } from '@mantine/core';
+import { Divider, Group, Modal, Paper, Stack } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { ExportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
 import { FileDown } from 'lucide-react';
@@ -8,11 +8,10 @@ import { useUnmountSignal } from '@/common/hooks/useUnmountSignal';
 import { callIPC } from '@/common/utils/ipcUtils';
 import { createMantineModal } from '@/common/utils/modalUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import FieldInput from '@/components/inputs/FieldInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
-import { INFO_BG_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 import type { ConnectionProfile } from '@/pages/s3/stores/profileStore';
 
 type ExportProfileModalProps = {
@@ -101,23 +100,12 @@ export default createMantineModal<ExportProfileModalProps, boolean>(
         <Modal.Overlay />
         <form onSubmit={onSubmitForm}>
           <Modal.Content>
-            <Modal.Header
-              pos="relative"
-              p="0.5rem"
-              mih="0"
-              style={{ justifyContent: 'flex-end', backgroundColor: INFO_BG_COLOR }}
-            >
-              <Group
-                gap="xs"
-                style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
-              >
-                <FileDown />
-                <Title order={4}>{t('title')}</Title>
-              </Group>
-              {form.submitting ? null : (
-                <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-              )}
-            </Modal.Header>
+            <ModalHeader
+              title={t('title')}
+              icon={<FileDown />}
+              hideClose={form.submitting}
+              onClose={mantine.props.onClose}
+            />
 
             <Divider />
 
@@ -156,10 +144,16 @@ export default createMantineModal<ExportProfileModalProps, boolean>(
             <Divider />
 
             <Group p="0.5rem" justify="space-between" wrap="nowrap">
-              <Button type="button" color="red" onClick={onClickCancel} disabled={form.submitting}>
+              <Button
+                type="button"
+                className="ds-pill"
+                variant="outline"
+                onClick={onClickCancel}
+                disabled={form.submitting}
+              >
                 {t('common:button.cancel')}
               </Button>
-              <Button type="submit" loading={form.submitting}>
+              <Button type="submit" className="ds-pill" variant="filled" loading={form.submitting}>
                 {t('button.export')}
               </Button>
             </Group>

@@ -15,11 +15,11 @@
   height: round(nearest, 2rem, 2px);
   padding: 0 0.375rem 0 0.75rem;
   border-radius: var(--ds-radius-sm);
-  color: var(--ds-ink);
+  color: var(--ds-nav-ink);
 }
 
 .tabs .tab:hover {
-  background-color: color-mix(in srgb, var(--ds-nav-active) 50%, transparent);
+  background-color: var(--ds-nav-hover);
 }
 
 .tabs .tab[data-active] {
@@ -48,7 +48,7 @@
 }
 
 .close.close:hover {
-  background-color: color-mix(in srgb, var(--ds-ink) 12%, transparent);
+  background-color: color-mix(in srgb, var(--ds-nav-ink) 16%, transparent);
 }
 
 /* Chữ trong ô chọn bằng cỡ chữ của ô nhập (Text mặc định cỡ md). */

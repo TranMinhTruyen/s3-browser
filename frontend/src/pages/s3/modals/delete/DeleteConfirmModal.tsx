@@ -1,4 +1,4 @@
-import { Divider, Group, Modal, Paper, Text, Title } from '@mantine/core';
+import { Divider, Group, Modal, Paper, Text } from '@mantine/core';
 import { DroppedFile } from '@wails/S3Browser/models/bucket';
 import { Folder, TriangleAlert } from 'lucide-react';
 import { ChangeEvent, useCallback, useMemo, useState } from 'react';
@@ -6,10 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import TruncatedText from '@/components/display/TruncatedText';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
-import { WARNING_BG_COLOR, WARNING_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
+import { WARNING_COLOR } from '@/components/modals/modalColors';
 import { FileRow, UploadRow, VirtualRowList } from '@/pages/s3/modals/upload/UploadFileList';
 
 type DeleteFile = { key: string; size: number };
@@ -90,26 +90,17 @@ export default createMantineModal<DeleteConfirmModalProps, string[] | null>(prop
     <Modal.Root {...mantine.props} size={size} centered={centered} {...restProps}>
       <Modal.Overlay />
       <Modal.Content>
-        <Modal.Header
-          pos="relative"
-          p="0.5rem"
-          mih="0"
-          style={{ justifyContent: 'flex-end', backgroundColor: WARNING_BG_COLOR }}
-        >
-          <Group gap="xs" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-            <TriangleAlert color={WARNING_COLOR} />
-            <Title order={4} style={{ color: WARNING_COLOR }}>
-              {t('title')}
-            </Title>
-          </Group>
-          <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-        </Modal.Header>
+        <ModalHeader
+          title={t('title')}
+          icon={<TriangleAlert color={WARNING_COLOR} />}
+          onClose={mantine.props.onClose}
+        />
 
         <Divider />
 
         <Modal.Body p="0.5rem">
           <Paper withBorder style={{ overflow: 'hidden' }}>
-            <Text p="0.5rem" size="sm" ta="center" c="var(--mantine-color-red-filled)">
+            <Text p="0.5rem" size="sm" ta="center" c="var(--ds-danger)">
               {t('warning')}
             </Text>
             <Divider />
@@ -135,10 +126,10 @@ export default createMantineModal<DeleteConfirmModalProps, string[] | null>(prop
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button onClick={onClickCancel} color="red">
+          <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
             {t('common:button.cancel')}
           </Button>
-          <Button onClick={onClickDelete} color="red" disabled={count === 0}>
+          <Button className="ds-pill" variant="filled" color="red" onClick={onClickDelete} disabled={count === 0}>
             {t('delete')} ({count})
           </Button>
         </Group>

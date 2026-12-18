@@ -1,4 +1,4 @@
-import { Accordion, Box, Divider, Group, Modal, Stack, Text, Title } from '@mantine/core';
+import { Accordion, Box, Divider, Group, Modal, Stack, Text } from '@mantine/core';
 import { DroppedFile, DroppedGroup } from '@wails/S3Browser/models/bucket';
 import { TriangleAlert } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
@@ -7,8 +7,8 @@ import { useUiScale } from '@/common/hooks/useUiScale';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import { formatFileSize, formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
-import { WARNING_BG_COLOR, WARNING_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
+import { WARNING_COLOR } from '@/components/modals/modalColors';
 import {
   FileRow,
   GroupRow,
@@ -204,20 +204,11 @@ export default createMantineModal<UploadLimitModalProps, DroppedFile[]>(props =>
     <Modal.Root {...mantine.props} size={size} centered={centered} {...restProps}>
       <Modal.Overlay />
       <Modal.Content>
-        <Modal.Header
-          pos="relative"
-          p="0.5rem"
-          mih="0"
-          style={{ justifyContent: 'flex-end', backgroundColor: WARNING_BG_COLOR }}
-        >
-          <Group gap="xs" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-            <TriangleAlert color={WARNING_COLOR} />
-            <Title order={4} style={{ color: WARNING_COLOR }}>
-              {t('title')}
-            </Title>
-          </Group>
-          <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-        </Modal.Header>
+        <ModalHeader
+          title={t('title')}
+          icon={<TriangleAlert color={WARNING_COLOR} />}
+          onClose={mantine.props.onClose}
+        />
 
         <Divider />
 
@@ -225,7 +216,7 @@ export default createMantineModal<UploadLimitModalProps, DroppedFile[]>(props =>
           <Stack gap="0.5rem">
             <Text>{t('description')}</Text>
             {capped && (
-              <Text c="var(--mantine-color-orange-filled)" size="sm">
+              <Text c="var(--ds-warning)" size="sm">
                 {t('cappedWarning')}
               </Text>
             )}
@@ -280,10 +271,15 @@ export default createMantineModal<UploadLimitModalProps, DroppedFile[]>(props =>
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button onClick={onClickCancel} color="red">
+          <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
             {t('common:button.cancel')}
           </Button>
-          <Button onClick={onClickUpload} disabled={hasViolation || result.length === 0}>
+          <Button
+            className="ds-pill"
+            variant="filled"
+            onClick={onClickUpload}
+            disabled={hasViolation || result.length === 0}
+          >
             {t('upload')} ({result.length})
           </Button>
         </Group>

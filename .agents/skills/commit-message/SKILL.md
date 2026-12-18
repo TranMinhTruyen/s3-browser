@@ -14,15 +14,16 @@ Gợi ý thêm từ người dùng: nội dung bổ sung đi kèm yêu cầu (n�
 1. Lấy phần đã stage:
    ```bash
    git diff --cached --stat
-   git diff --cached
+   git diff --cached -- . ':(exclude)graphify-out'
    ```
+   Với `graphify-out/`, chỉ xem thống kê vì graph được sinh lại toàn bộ. Nếu có thay đổi đã stage ở đó, ghi ngắn gọn việc dựng lại graph.
    Nếu không có gì được stage, báo "Chưa có thay đổi nào được stage, hãy `git add` trước" và dừng. Không tự `git add`.
 2. Nếu có file chưa stage (`git status --porcelain`, cột thứ hai khác trống hoặc `??`), **không** đưa chúng vào message, nhưng nhắc người dùng một dòng rằng các file đó chưa được stage.
 3. Xem vài commit gần nhất để giữ giọng văn và scope nhất quán:
    ```bash
    git log --oneline -15 -- .
    ```
-4. Đọc diff đủ để hiểu **mục đích** thay đổi, không chỉ liệt kê file. Nếu có `sprints/sprint-NN/plan.md` hoặc `report.md` liên quan (hoặc người dùng nhắc tới sprint trong yêu cầu), đọc để lấy ngữ cảnh.
+4. Đọc diff đủ để hiểu **mục đích** thay đổi, không chỉ liệt kê file. Nếu có sprint liên quan (người dùng nhắc trong yêu cầu hoặc tên branch dạng `SP-NN/<slug>`), chỉ đọc phần cần để lấy ngữ cảnh: mục 0 "Tóm tắt yêu cầu" của `sprints/sprint-NN/plan.md`, phần đầu `plan/<slug>.md` của branch, hoặc `report.md` khi sprint đã xong. Không đọc cả plan.
 5. Soạn message theo quy tắc bên dưới và in ra trong một code block.
 
 ## Quy tắc message

@@ -259,7 +259,7 @@ describe('GroupRow', () => {
     for (const text of ['3/2 large', '9/5 files']) {
       const el = screen.getByText(text);
       expect(el.style.fontWeight).toBe('600');
-      expect(el.style.color).toContain('red');
+      expect(el.style.color).toBe('var(--ds-danger)');
     }
   });
 

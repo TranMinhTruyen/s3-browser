@@ -203,7 +203,7 @@ describe('UploadLimitModal', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'f3.jpg' }));
 
     expect(counter().style.fontWeight).toBe('600');
-    expect(counter().style.color).toContain('red');
+    expect(counter().style.color).toBe('var(--ds-danger)');
   });
 
   it('puts Cancel on the left and Upload on the right of a non-wrapping footer', async () => {

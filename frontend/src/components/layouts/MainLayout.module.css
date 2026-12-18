@@ -1,3 +1,28 @@
+/* Px chẵn như chiều cao .ds-nav. */
+.logo {
+  width: round(nearest, 1.25rem, 2px);
+  height: round(nearest, 1.25rem, 2px);
+  flex-shrink: 0;
+}
+
+/* Chọn chế độ trên nền đen: nền mục đang chọn là chữ trắng, chữ của nó là màu nền thanh. */
+.segment {
+  background-color: var(--ds-nav-active);
+}
+
+.segmentIndicator {
+  background-color: var(--ds-nav-ink);
+  box-shadow: none;
+}
+
+.segmentLabel {
+  color: var(--ds-nav-ink);
+}
+
+.segmentLabel[data-active] {
+  color: var(--ds-nav);
+}
+
 /* Runtime Wails thêm file-drop-target-active khi file được kéo qua vùng thả; lớp phủ cố định phủ cả cửa sổ,
    nằm trên header AppShell (z-index 100) và dưới modal (200). */
 .sqlDrop:global(.file-drop-target-active)::after {
@@ -6,7 +31,7 @@
   inset: 0;
   z-index: 150;
   pointer-events: none;
-  outline: 2px dashed var(--mantine-color-indigo-light-color);
+  outline: 2px dashed var(--ds-accent);
   outline-offset: -4px;
-  background-color: var(--mantine-color-indigo-light);
+  background-color: color-mix(in srgb, var(--ds-accent) 12%, transparent);
 }

@@ -1,23 +1,36 @@
-prefix_rule(
-    pattern = [["git", "git.exe"], "commit"],
-    decision = "forbidden",
-    justification = "Codex không được commit trong repository này; để người dùng tự commit.",
-)
+# Chỉ git-flow do orchestrator gọi được ghi Git. Xem AGENTS.md.
+# Tiền tố không kiểm tra được vai trò, regex branch hoặc trạng thái duyệt.
+git = ["git", "git.exe"]
+gh = ["gh", "gh.exe"]
+protected = ["master", "staging", "HEAD:master", "HEAD:staging", "refs/heads/master", "refs/heads/staging", "HEAD:refs/heads/master", "HEAD:refs/heads/staging", ":master", ":staging", "+master", "+staging", "+HEAD:master", "+HEAD:staging"]
+unsafe_push = ["-f", "--force", "--force-with-lease", "--force-if-includes", "--delete", "-d", "--mirror", "--all", "--no-verify", "--tags"]
 
-prefix_rule(
-    pattern = [["git", "git.exe"], "push"],
-    decision = "forbidden",
-    justification = "Codex không được push hoặc xuất bản thay đổi từ repository này.",
-)
+prefix_rule(pattern=[git, ["reset", "checkout", "restore", "stash", "rebase", "merge", "clean", "pull", "clone", "submodule"]], decision="forbidden")
+prefix_rule(pattern=[git, "remote", ["add", "rename", "remove", "rm", "set-url", "set-head", "set-branches", "update", "prune"]], decision="forbidden")
+prefix_rule(pattern=[git, "branch", ["-d", "-D", "--delete", "-f", "--force", "-M"]], decision="forbidden")
+prefix_rule(pattern=[git, "switch", "-c", protected], decision="forbidden")
+prefix_rule(pattern=[git, "switch", ["-C", "--force-create", "-f", "--force"]], decision="forbidden")
+prefix_rule(pattern=[git, "commit", ["--amend", "--no-verify", "-n"]], decision="forbidden")
+prefix_rule(pattern=[git, "commit", "-F", "-", ["--amend", "--no-verify", "-n"]], decision="forbidden")
+prefix_rule(pattern=[git, "push", unsafe_push], decision="forbidden")
+prefix_rule(pattern=[git, "push", "origin", unsafe_push + protected], decision="forbidden")
+prefix_rule(pattern=[git, "push", "-u", "origin", unsafe_push + protected], decision="forbidden")
+prefix_rule(pattern=[git, "push", "-u", "origin", "--", unsafe_push + protected], decision="forbidden")
+prefix_rule(pattern=[gh, "pr", ["merge", "close", "edit"]], decision="forbidden")
 
-prefix_rule(
-    pattern = [["git", "git.exe"], ["fetch", "pull", "clone", "ls-remote", "submodule", "remote"]],
-    decision = "forbidden",
-    justification = "Codex không được kết nối hoặc thay đổi cấu hình remote của repository này.",
-)
-
-prefix_rule(
-    pattern = [["gh", "gh.exe"]],
-    decision = "forbidden",
-    justification = "Codex không được truy cập repository qua GitHub CLI.",
-)
+# Chỉ cấp ngoại lệ sandbox cho các dạng lệnh cần thiết của quy trình.
+prefix_rule(pattern=[git, "ls-remote", ["--heads", "--tags"], "origin"], decision="allow")
+prefix_rule(pattern=[git, "fetch", "origin"], decision="allow")
+prefix_rule(pattern=[git, "switch", "-c"], decision="allow")
+prefix_rule(pattern=[git, "add", "-A", "--", ":/"], decision="allow")
+prefix_rule(pattern=[git, "add", "-A", "--", ":(top)memory", ":(top)build/config.yml"], decision="allow")
+prefix_rule(pattern=[git, "add", "--", "build/config.yml", "CHANGELOG.md"], decision="allow")
+prefix_rule(pattern=[git, "commit", "-F", "-", "--"], decision="allow")
+prefix_rule(pattern=[git, "push", "-u", "origin", "--"], decision="allow")
+prefix_rule(pattern=[gh, "auth", "status"], decision="allow")
+prefix_rule(pattern=[gh, "repo", "view", "--json", "nameWithOwner"], decision="allow")
+prefix_rule(pattern=[gh, "release", "list"], decision="allow")
+prefix_rule(pattern=[gh, "pr", ["list", "view"]], decision="allow")
+prefix_rule(pattern=[gh, "pr", "create", "--base", "master", "--head", "staging"], decision="allow")
+prefix_rule(pattern=[gh, "pr", "create", "--base", "staging", "--head"], decision="allow")
+prefix_rule(pattern=[gh, "pr", "create", "--assignee", "@me", "--base"], decision="allow")

@@ -14,14 +14,12 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { tintedColor } from '@/common/theme/tintedColor';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import Button from '@/components/buttons/Button';
 import SegmentedControl from '@/components/inputs/SegmentedControl';
 import classes from '@/components/layouts/MainLayout.module.css';
 import WindowControls from '@/components/layouts/window/WindowControls';
 import { showHistoryModal, showSettingModal } from '@/components/modals/lazyModals';
-import { INFO_BG_COLOR } from '@/components/modals/modalColors';
 import i18n from '@/locales/i18n';
 import DownloaderWindow from '@/pages/s3/transfer/downloader/DownloaderWindow';
 import UploaderWindow from '@/pages/s3/transfer/uploader/UploaderWindow';
@@ -57,6 +55,8 @@ const getWorkspace = (workspace: (typeof WORKSPACES)[number], onFail: (mode: App
   );
   return lazyWorkspaces[mode] as LazyExoticComponent<ComponentType>;
 };
+
+const SEGMENT_CLASSES = { root: classes.segment, indicator: classes.segmentIndicator, label: classes.segmentLabel };
 
 /** Nội dung thay thế của Suspense, căn giữa theo cả hai chiều. */
 const LOADING_FALLBACK = (
@@ -119,26 +119,29 @@ function MainLayout() {
     // Wails gửi file thả vào phần tử có `data-file-drop-target` gần nhất. Chỉ chế độ SQL đặt ở gốc; ở chế độ S3 không đặt
     // để vùng thả của từng tab S3 giữ nguyên.
     <AppShell
-      header={{ height: '3rem' }}
+      header={{ height: 'var(--ds-nav-height)' }}
       styles={{ main: { height: '100vh' } }}
       className={mode === 'SQL' ? classes.sqlDrop : undefined}
       {...(mode === 'SQL' ? { 'data-file-drop-target': '', 'data-drop-kind': 'sql' } : {})}
     >
-      <AppShell.Header>
+      <AppShell.Header withBorder={false}>
         <Group
-          h="100%"
-          px="sm"
-          style={{ backgroundColor: INFO_BG_COLOR, '--wails-draggable': 'drag' }}
+          className="ds-nav"
+          wrap="nowrap"
+          style={{ '--wails-draggable': 'drag' }}
           onDoubleClick={onDoubleClickHeader}
         >
-          <Group gap="xs" wrap="nowrap">
-            <Image src="/favicon.ico" alt="" w="1.25rem" h="1.25rem" />
-            <Text fw={600}>{tCommon('appName')}</Text>
+          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+            <Image src="/favicon.ico" alt="" className={classes.logo} />
+            <Text fw={600} style={{ whiteSpace: 'nowrap' }}>
+              {tCommon('appName')}
+            </Text>
           </Group>
 
-          <Group gap="xs" wrap="nowrap" data-no-maximise style={{ '--wails-draggable': 'no-drag' }}>
+          <Group gap="xs" wrap="nowrap" data-no-maximise style={{ '--wails-draggable': 'no-drag', flexShrink: 0 }}>
             <SegmentedControl
               size="xs"
+              classNames={SEGMENT_CLASSES}
               aria-label={tCommon('appMode.label')}
               value={mode}
               onChange={onChangeMode}
@@ -147,13 +150,15 @@ function MainLayout() {
           </Group>
 
           <Group gap="xs" wrap="nowrap" ml="auto" data-no-maximise style={{ '--wails-draggable': 'no-drag' }}>
-            <ActionIcon tooltip={tSetting('title')} {...tintedColor('gray', 'ai')} onClick={onClickSetting}>
+            <ActionIcon tooltip={tSetting('title')} className="ds-quiet" onClick={onClickSetting}>
               <Settings />
             </ActionIcon>
 
-            <ActionIcon tooltip={t('title')} {...tintedColor('gray', 'ai')} onClick={onClickHistory}>
-              <RotateCcwClock />
-            </ActionIcon>
+            {mode === 'S3' && (
+              <ActionIcon tooltip={t('title')} className="ds-quiet" onClick={onClickHistory}>
+                <RotateCcwClock />
+              </ActionIcon>
+            )}
 
             <WindowControls />
           </Group>

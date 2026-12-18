@@ -1,12 +1,12 @@
-import { Divider, Group, Modal, Text, Title } from '@mantine/core';
+import { Divider, Group, Modal, Text } from '@mantine/core';
 import { Info, TriangleAlert } from 'lucide-react';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
-import { INFO_BG_COLOR, INFO_COLOR, WARNING_BG_COLOR, WARNING_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
+import { INFO_COLOR, WARNING_COLOR } from '@/components/modals/modalColors';
 
 type ConfirmModalProps = ModalProps & {
   type: 'info' | 'warning';
@@ -42,20 +42,7 @@ export default createMantineModal<ConfirmModalProps, boolean>(props => {
     <Modal.Root {...mantine.props} size={size} centered={centered} {...restProps}>
       <Modal.Overlay />
       <Modal.Content>
-        <Modal.Header
-          pos="relative"
-          p="0.5rem"
-          mih="0"
-          style={{ justifyContent: 'flex-end', backgroundColor: isInfo ? INFO_BG_COLOR : WARNING_BG_COLOR }}
-        >
-          <Group gap="xs" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-            {icon}
-            <Title order={4} style={{ color }}>
-              {title}
-            </Title>
-          </Group>
-          <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-        </Modal.Header>
+        <ModalHeader title={title} icon={icon} onClose={mantine.props.onClose} />
 
         <Divider />
 
@@ -68,10 +55,12 @@ export default createMantineModal<ConfirmModalProps, boolean>(props => {
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button onClick={onClickCancel} color="red">
+          <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
             {t('common:button.cancel')}
           </Button>
-          <Button onClick={onClickOk}>{t('common:button.OK')}</Button>
+          <Button className="ds-pill" variant="filled" onClick={onClickOk}>
+            {t('common:button.OK')}
+          </Button>
         </Group>
       </Modal.Content>
     </Modal.Root>
