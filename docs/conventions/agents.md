@@ -1,0 +1,31 @@
+# Agent: ai đọc gì, ngoài sprint
+
+Phiên chính (`claude` thường) đọc. `CLAUDE.md` vẫn áp dụng.
+
+## File
+| File | Nội dung | Ai đọc |
+|---|---|---|
+| `agents.md` | Bảng này, skill, agent ngoài sprint | phiên chính |
+| `process.md` | Các bước, luồng branch, checkpoint, chạy lại | `orchestrator`; `planner` (B1) |
+| `logs.md` | Mẫu log agent, "Báo cho planner" | mọi agent sprint trừ `investigator`, `planner`, `git-flow` |
+| `go.md` | Lớp Go | `go-backend`, `go-tester`; `planner`, reviewer khi chạm Go |
+| `rust.md` | DLL Rust, FFI | `rust-native`, `rust-tester`; `go-backend` khi chạm `modules/db`; `planner`, reviewer khi chạm Rust |
+| `frontend.md` | Luật code React | `react-frontend`; `react-tester` (§Stack, §IPC, §Store); `planner`, reviewer khi chạm FE |
+| `frontend-ui.md` | Kích thước (rem, 3 cỡ UI), design system, modal | `react-frontend`; `planner`, reviewer khi chạm UI |
+| `testing.md` | TDD, coverage, hồi quy, lệnh/đọc kết quả, test Go, vitest | tester, `verifier`, reviewer; agent code chỉ §TDD (`go-backend` thêm §Go) |
+| `verify-e2e.md` | Verify Playwright, test case/evidence QA | `e2e-writer`, `verifier` (bước Playwright), `qa-tester` |
+| `planning.md` | File plan, chuẩn task, branch, nhóm chạy, tự kiểm | `planner` (Pha 2) |
+| `review.md` | Checklist review, mức độ, mẫu kết quả | `code-reviewer`, `code-reviewer-recheck` |
+| `release.md` | B5–B7, version, luật ghi memory | `orchestrator` |
+| `orchestrator-plan.md` | B1–B3.6 của `orchestrator` | `orchestrator`, trước khi plan được duyệt |
+| `git-flow-modes.md` | Chế độ `release`, `promote`, `stable`, `master` của `git-flow` | `git-flow` |
+
+Skill (`.claude/skills/<name>/SKILL.md`): `wails3-bindings` (`go-backend` Phần A+B, `verifier` chỉ Phần B), `grilling` (`planner` Pha 1; người dùng có thể gọi), `new-sprint`, `commit-message`, `graphify` (chỉ người dùng; `git-flow` đọc `commit-message` §Quy tắc message), `xlsx` (bản dịch rút gọn từ `anthropics/skills`, Apache 2.0: `qa-tester` khi người dùng đưa Excel mẫu; phiên chính khi làm việc với file Excel), `pdf` (bản dịch rút gọn từ `anthropics/skills`, Apache 2.0: agent của branch tài liệu khi `docs/scripts/check-pdf.py` báo lỗi PDF; phiên chính đọc, gộp, tách PDF). Hai skill này cần Python; không agent nào tự `pip install`. `systematic-debugging` (bản dịch rút gọn từ `obra/superpowers`, MIT: agent code ở vòng sửa có lỗi FAIL hay bug; `investigator` khi yêu cầu là bug; phiên chính khi tìm lỗi ngoài sprint).
+
+## Ngoài sprint (phiên chính, `claude` thường)
+Repo: PR #33 trở về trước thuộc monorepo cũ `kanban-board`. `s3b-check`: `verify`, `review-pack`, `desktop` (mở bản desktop portable, chạy Playwright qua CDP, tắt app), `drop` (kéo thả file thật), `hash`, `snapshot` (cho orchestrator), `guard` (hook chặn sửa test sai phía).
+- Sprint: `claude --agent orchestrator` (không phải agent mặc định). Yêu cầu nằm trong `sprints/sprint-NN/` (xem `sprints/README.md`), tạo bằng `/new-sprint <name>`.
+- Sửa nhỏ: gọi thẳng `rust-native`, `go-backend` hoặc `react-frontend`. Hồi quy backend sau sửa nhỏ: `go-tester` với file/hàm (test để lại trong repo, commit cùng bản sửa).
+- Bổ sung test FE: `react-tester` với một thư mục, vd `dùng react-tester viết test cho frontend/src/pages/bucket`.
+- Test case/evidence: **chỉ khi người dùng yêu cầu**, gọi `qa-tester` với tính năng (hoặc sprint/branch) và thư mục kết quả.
+- PR cần `gh` đã cài và đăng nhập (`gh auth login`).

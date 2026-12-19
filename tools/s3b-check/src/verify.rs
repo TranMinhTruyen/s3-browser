@@ -1,17 +1,20 @@
 //! `s3b-check verify`: các bước của agent verifier trong một lần gọi.
 //! Pha 1: FE tĩnh (tsc/oxlint/biome/knip) song song với vitest + coverage. Pha 2: Rust (cargo) song song với Go.
+//! Coverage FE tính trên dòng đã đổi (file mới và file chỉ có trong --include: cả file).
 
 use crate::checks::{self, Row, Status};
 use crate::git::Scope;
 use crate::jobs::{Job, Outcome, grep, run_lanes};
 use crate::{flag_values, reject_unknown, temp_dir};
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const TARGET: &str = "x86_64-pc-windows-msvc";
 const VITEST_ERRORS: &[&str] = &["FAIL", "×", "Error:", "AssertionError", "Test Files", "Tests "];
 const CONSOLE_NOISE: &[&str] = &["Warning:", "act(", "stderr |", "console.error", "console.warn"];
+const GO_TEST_ERRORS: &[&str] = &["--- FAIL", "FAIL", "panic:", ".go:"];
 const THRESHOLD: f64 = 95.0;
 
 struct Layers {
@@ -63,7 +66,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     if skip_tests {
         // Agent code tự kiểm nhanh: chỉ build/lint/type-check, test để tester và verifier chạy
         for lane in fe.iter_mut().chain(native.iter_mut()) {
-            lane.retain(|j| !matches!(j.label, "vitest" | "cargo test"));
+            lane.retain(|j| !matches!(j.label, "vitest" | "cargo test" | "go test"));
         }
     }
     let mut outcomes = run_lanes(fe, &log_dir);
@@ -78,11 +81,14 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         rows.push(skip("FFI an toàn (catch_unwind, không unwrap)", "Rust"));
     }
     if layers.go {
-        rows.push(checks::go_temp_tests(&scope));
+        rows.push(checks::go_tests(&scope));
         rows.push(checks::alias(&scope));
         rows.push(checks::message_codes(&scope));
     } else {
-        rows.push(skip("Go (vet, build, lint, alias, message code)", "Go"));
+        rows.push(skip("Go (vet, build, test, lint, alias, message code)", "Go"));
+    }
+    if scope.files.iter().any(|f| checks::is_test_file(f)) {
+        rows.push(checks::old_tests_changed(&scope));
     }
     rows.push(checks::i18n(&scope));
     if layers.fe {
@@ -137,6 +143,7 @@ fn build_lanes(
         let mut lane = vec![
             Job::new("go vet", root, "go", &["vet", "./..."]),
             Job::new("go build", root, "go", &["build", "./..."]),
+            go_test(root),
             Job::new("golangci-lint", root, "go", &["tool", "golangci-lint", "run", "./..."]),
         ];
         let sql = ["internal/pkg/db/queries/", "internal/pkg/db/schemas/"];
@@ -174,7 +181,7 @@ fn build_lanes(
             args.extend([
                 "--coverage.enabled".into(),
                 "--coverage.provider=v8".into(),
-                "--coverage.reporter=json-summary".into(),
+                "--coverage.reporter=json".into(),
                 "--coverage.reportOnFailure".into(),
                 format!("--coverage.reportsDirectory={}", cov_dir.display()),
             ]);
@@ -203,7 +210,7 @@ fn outcome_rows(o: &Outcome, scope: &Scope, cover: &[String], cov_dir: &Path) ->
             let tests = base(if o.ok { Status::Pass } else { Status::Fail }, o.lines.clone()).note(summary.join(" · "));
             let noise = grep(&o.text, CONSOLE_NOISE, 30);
             let console = Row::from_problems("console sạch khi chạy test", noise, Status::Fail);
-            vec![tests, console, coverage_row(cover, cov_dir)]
+            vec![tests, console, coverage_row(scope, cover, cov_dir)]
         }
         "knip" => {
             if o.ok {
@@ -220,39 +227,139 @@ fn outcome_rows(o: &Outcome, scope: &Scope, cover: &[String], cov_dir: &Path) ->
             let note = format!("{others} dòng ở file không đổi (chỉ ghi chú)");
             vec![base(if hits.is_empty() { Status::Pass } else { Status::Fail }, hits).note(note)]
         }
+        "go test" => {
+            let ok_pkgs = o.text.lines().filter(|l| l.starts_with("ok ")).count();
+            let fail_pkgs = o.text.lines().filter(|l| l.starts_with("FAIL\t")).count();
+            let note = format!("{ok_pkgs} package đạt, {fail_pkgs} package FAIL");
+            vec![base(if o.ok { Status::Pass } else { Status::Fail }, o.lines.clone()).note(note)]
+        }
         _ => vec![base(if o.ok { Status::Pass } else { Status::Fail }, o.lines.clone())],
     }
 }
 
-fn coverage_row(cover: &[String], cov_dir: &Path) -> Row {
-    let label = "FE coverage Branches/Lines ≥ 95%";
+/// `go test` toàn bộ module: hồi quy của mọi package, như `cargo test` và vitest.
+fn go_test(root: &Path) -> Job {
+    let mut job = Job::new("go test", root, "go", &["test", "-count=1", "./..."]);
+    job.errors = GO_TEST_ERRORS;
+    job
+}
+
+/// Phủ của một file trong `coverage-final.json` (định dạng istanbul): (đạt, tổng) của nhánh và dòng.
+struct Cover {
+    branches: (usize, usize),
+    lines: (usize, usize),
+    uncovered: Vec<usize>,
+}
+
+fn line_range(loc: &Value) -> Option<(usize, usize)> {
+    let start = loc["start"]["line"].as_u64()? as usize;
+    let end = loc["end"]["line"].as_u64().map_or(start, |e| e as usize);
+    Some((start, end.max(start)))
+}
+
+/// `only = None`: cả file; ngược lại chỉ dòng và nhánh chạm các dòng đó.
+/// Dòng tính như istanbul: số lần chạy lớn nhất của các statement bắt đầu ở dòng đó.
+fn file_cover(entry: &Value, only: Option<&BTreeSet<usize>>) -> Cover {
+    let touches = |(s, e): (usize, usize)| only.is_none_or(|set| set.range(s..=e).next().is_some());
+    let mut lines: BTreeMap<usize, u64> = BTreeMap::new();
+    if let (Some(map), Some(counts)) = (entry["statementMap"].as_object(), entry["s"].as_object()) {
+        for (id, loc) in map {
+            let Some(line) = loc["start"]["line"].as_u64().map(|l| l as usize) else { continue };
+            if only.is_some_and(|set| !set.contains(&line)) {
+                continue;
+            }
+            let count = counts.get(id).and_then(Value::as_u64).unwrap_or(0);
+            let max = lines.entry(line).or_insert(0);
+            *max = (*max).max(count);
+        }
+    }
+    let uncovered: Vec<usize> = lines.iter().filter(|(_, c)| **c == 0).map(|(l, _)| *l).collect();
+    let mut branches = (0, 0);
+    if let (Some(map), Some(counts)) = (entry["branchMap"].as_object(), entry["b"].as_object()) {
+        for (id, br) in map {
+            // Nhánh không có vị trí riêng (vd else ngầm) lấy vị trí của cả câu lệnh
+            let whole = line_range(&br["loc"]).or_else(|| br["line"].as_u64().map(|l| (l as usize, l as usize)));
+            let hits = counts.get(id).and_then(Value::as_array);
+            for (j, loc) in br["locations"].as_array().into_iter().flatten().enumerate() {
+                let Some(range) = line_range(loc).or(whole) else { continue };
+                if !touches(range) {
+                    continue;
+                }
+                branches.1 += 1;
+                if hits.and_then(|h| h.get(j)).and_then(Value::as_u64).unwrap_or(0) > 0 {
+                    branches.0 += 1;
+                }
+            }
+        }
+    }
+    Cover { branches, lines: (lines.len() - uncovered.len(), lines.len()), uncovered }
+}
+
+fn pct((hit, total): (usize, usize)) -> f64 {
+    if total == 0 { 100.0 } else { hit as f64 * 100.0 / total as f64 }
+}
+
+/// `3, 4, 5, 9` → `3-5, 9`.
+fn ranges(nums: &[usize]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < nums.len() {
+        let mut j = i;
+        while j + 1 < nums.len() && nums[j + 1] == nums[j] + 1 {
+            j += 1;
+        }
+        out.push(if i == j { nums[i].to_string() } else { format!("{}-{}", nums[i], nums[j]) });
+        i = j + 1;
+    }
+    out.join(", ")
+}
+
+/// Coverage FE: file đã đổi (tracked) tính trên dòng đổi; file mới và file chỉ có trong --include tính cả file.
+fn coverage_row(scope: &Scope, cover: &[String], cov_dir: &Path) -> Row {
+    let label = "FE coverage Branches/Lines ≥ 95% (dòng đổi)";
     if cover.is_empty() {
         return Row::new(label, Status::Skip("không có file FE production đổi".into()));
     }
-    let summary: Value = std::fs::read_to_string(cov_dir.join("coverage-summary.json"))
+    let report: Value = std::fs::read_to_string(cov_dir.join("coverage-final.json"))
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or(Value::Null);
-    let Value::Object(map) = summary else {
-        return Row::new(label, Status::Fail).note("không có coverage-summary.json (xem log vitest)");
+    let Value::Object(map) = report else {
+        return Row::new(label, Status::Fail).note("không có coverage-final.json (xem log vitest)");
     };
     let mut problems = Vec::new();
-    let mut passed = Vec::new();
+    let mut passed = 0;
     for f in cover {
-        let entry = map.iter().find(|(k, _)| k.replace('\\', "/").ends_with(&format!("/{f}"))).map(|(_, v)| v);
-        let pct = |kind: &str| entry.and_then(|e| e[kind]["pct"].as_f64()).unwrap_or(0.0);
-        let (b, l) = (pct("branches"), pct("lines"));
-        let line = format!("{f}: B {b:.1}% / L {l:.1}%");
-        if entry.is_none() || b < THRESHOLD || l < THRESHOLD {
-            problems.push(if entry.is_none() { format!("{f}: không có trong báo cáo coverage") } else { line });
+        let Some(entry) = map.iter().find(|(k, _)| k.replace('\\', "/").ends_with(&format!("/{f}"))).map(|(_, v)| v)
+        else {
+            problems.push(format!("{f}: không có trong báo cáo coverage"));
+            continue;
+        };
+        let changed = if scope.files.contains(f) { scope.changed_lines(f) } else { None };
+        if changed.as_ref().is_some_and(BTreeSet::is_empty) {
+            passed += 1; // chỉ xoá dòng
+            continue;
+        }
+        let c = file_cover(entry, changed.as_ref());
+        let (b, l) = (pct(c.branches), pct(c.lines));
+        if b < THRESHOLD || l < THRESHOLD {
+            let mode = if changed.is_some() { "dòng đổi" } else { "cả file" };
+            let mut line = format!(
+                "{f} ({mode}): B {b:.1}% ({}/{}) / L {l:.1}% ({}/{})",
+                c.branches.0, c.branches.1, c.lines.0, c.lines.1
+            );
+            if !c.uncovered.is_empty() {
+                line.push_str(&format!("; dòng chưa phủ: {}", ranges(&c.uncovered)));
+            }
+            problems.push(line);
         } else {
-            passed.push(line);
+            passed += 1;
         }
     }
     let note = if problems.is_empty() {
-        format!("{} file đạt", passed.len())
+        format!("{passed} file đạt")
     } else {
-        format!("{} file dưới ngưỡng", problems.len())
+        format!("{} file dưới ngưỡng, {passed} file đạt", problems.len())
     };
     Row::from_problems(label, problems, Status::Fail).note(note)
 }
@@ -299,7 +406,60 @@ fn print_report(scope: &Scope, l: &Layers, cover: &[String], rows: &[Row], log_d
     }
     println!("\n### Verifier tự kiểm (tool không làm)");
     println!("- Bindings khớp code Go: Phần B của skill wails3-bindings (khi lớp Go đổi).");
-    println!("- Checklist verifier + bảng RG của plan; test cũ trong \"Test cũ phải pass nguyên trạng\" không bị đổi.");
-    println!("- Tester chỉ thêm file test/helper/testdata.");
+    println!(
+        "- Checklist verifier + bảng RG của plan; dòng \"Test cũ không bị sửa\" khớp \"Test cũ được phép sửa theo plan\"."
+    );
+    println!("- Agent code không sửa file test; tester chỉ thêm/sửa file test/helper/testdata.");
     println!("\nKết luận tool: {}", if ok { "ĐẠT" } else { "CÓ FAIL" });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry() -> Value {
+        // dòng 1: chạy; dòng 2: không chạy; dòng 3: 2 statement, một chạy; nhánh if ở dòng 2-4: then chạy, else không
+        serde_json::json!({
+            "statementMap": {
+                "0": {"start": {"line": 1, "column": 0}, "end": {"line": 1, "column": 9}},
+                "1": {"start": {"line": 2, "column": 0}, "end": {"line": 2, "column": 9}},
+                "2": {"start": {"line": 3, "column": 0}, "end": {"line": 3, "column": 4}},
+                "3": {"start": {"line": 3, "column": 5}, "end": {"line": 3, "column": 9}}
+            },
+            "s": {"0": 3, "1": 0, "2": 0, "3": 1},
+            "branchMap": {
+                "0": {"loc": {"start": {"line": 2}, "end": {"line": 4}}, "line": 2,
+                      "locations": [{"start": {"line": 3}, "end": {"line": 3}}, {}]},
+                "1": {"loc": {"start": {"line": 8}, "end": {"line": 8}}, "line": 8,
+                      "locations": [{"start": {"line": 8}, "end": {"line": 8}}, {"start": {"line": 8}, "end": {"line": 8}}]}
+            },
+            "b": {"0": [2, 0], "1": [0, 0]}
+        })
+    }
+
+    #[test]
+    fn whole_file() {
+        let c = file_cover(&entry(), None);
+        assert_eq!(c.lines, (2, 3));
+        assert_eq!(c.uncovered, vec![2]);
+        assert_eq!(c.branches, (1, 4));
+    }
+
+    #[test]
+    fn changed_lines_only() {
+        let only: BTreeSet<usize> = [1, 3].into();
+        let c = file_cover(&entry(), Some(&only));
+        assert_eq!(c.lines, (2, 2));
+        // dòng 3 chạm cả nhánh then (dòng 3) lẫn else ngầm (lấy loc 2-4); nhánh dòng 8 không tính
+        assert_eq!(c.branches, (1, 2));
+        let none: BTreeSet<usize> = [6].into();
+        let c = file_cover(&entry(), Some(&none));
+        assert_eq!((pct(c.lines), pct(c.branches)), (100.0, 100.0));
+    }
+
+    #[test]
+    fn line_ranges() {
+        assert_eq!(ranges(&[3, 4, 5, 9, 11, 12]), "3-5, 9, 11-12");
+        assert_eq!(ranges(&[]), "");
+    }
 }

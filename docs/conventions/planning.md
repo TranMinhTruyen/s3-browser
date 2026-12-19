@@ -1,81 +1,82 @@
-# Chuẩn viết plan (Pha 2 của `planner`)
+# Chuẩn plan (planner, Pha 2)
 
-> `CLAUDE.md` (luật chung, mục 1–4) vẫn áp dụng. Chỉ `planner` đọc, khi không còn câu hỏi mở. Mẫu file: `sprints/_template/plan.md` và `sprints/_template/plan-branch.md`.
+Mẫu: `sprints/_template/plan.md`, `sprints/_template/plan-branch.md`. Giữ đúng heading (tiếng Việt) của mẫu: agent đọc theo heading.
 
-## Chuẩn chi tiết của task
-
-Mỗi task (`N1`, `B1`, `F1`...) **bắt buộc** có **Mục tiêu**, **File**, **Bước thực hiện** và **Tiêu chí xong**. Các dòng còn lại chỉ ghi khi có nội dung. Giá trị là "không có", "không chạm đường nóng" hay "không phụ thuộc" thì bỏ hẳn dòng đó.
-
-- **Mục tiêu**: một câu, task giải quyết phần nào của yêu cầu nào.
-- **File**: đường dẫn đầy đủ, ghi `(sửa)` hoặc `(tạo)`.
-- **Bước thực hiện**: đánh số, mỗi bước gồm **file → symbol → thay đổi cụ thể**:
-  - Hàm/method: chữ ký trước → sau; mỗi nhánh làm gì (thành công trả gì; từng loại lỗi trả message code nào; ctx huỷ thì `Result=false` im lặng; cảnh báo thì `Warn` + `Result=true`).
-  - Model/type/struct: từng field, kiểu, json tag, giá trị mặc định; re-export `alias.go`.
+## Chuẩn task
+Mọi task (`N1`, `B1`, `F1`...) **phải** có **Mục tiêu**, **File**, **Bước thực hiện**, **Test**, **Tiêu chí xong**. Các dòng khác chỉ viết khi có nội dung; bỏ dòng chỉ để nói "không có", "không chạm đường nóng", "không phụ thuộc".
+- **Mục tiêu**: một câu, phần nào của yêu cầu nào.
+- **File**: đường dẫn đầy đủ kèm `(sửa)` hoặc `(tạo)`.
+- **Bước thực hiện**: đánh số, mỗi bước **file → symbol → thay đổi chính xác**:
+  - Hàm/method: chữ ký trước → sau; từng nhánh (thành công trả gì; mỗi loại lỗi → mã thông báo nào; ctx bị huỷ → `Result=false`, không báo; cảnh báo → `Warn` + `Result=true`).
+  - Model/type/struct: từng trường, kiểu, json tag, giá trị mặc định; export lại trong `alias.go`.
   - Store: tên state, action, `SCOPE`, giá trị đầu, khi nào reset.
-  - UI: đặt ở đâu so với component đang có (cha, anh em trước/sau), dùng wrapper nào (`components/buttons/Button`, `ActionIcon` + `tooltip`, `TruncatedText`...), prop chính, trạng thái loading/disabled/rỗng/lỗi, handler `onXxx`, phím tắt, kích thước rem và cách giữ đúng ở small/medium/large (khung cố định, chống tràn).
-  - i18n, message code, event: ghi mã/key cụ thể đã chốt ở bước 9.
-  - Trình tự bước nếu thứ tự quan trọng (ví dụ kiểm `signal.aborted` sau `await` rồi mới `set`).
-- **Dùng lại**: symbol sẵn có kèm đường dẫn.
-- **Hiệu năng**: kích thước dữ liệu dự kiến và cách giữ chi phí (phân trang, stream, `errgroup.SetLimit`, gộp lô, virtualize, debounce, throttle event, tránh re-render).
-- **Hành vi cũ phải giữ**: liệt kê, kèm mã `RG-...` kiểm nó.
-- **Không được làm**: phần dễ bị làm tràn ra ngoài task (file, hành vi không được đổi).
+  - UI: vị trí so với component có sẵn (cha, anh em), wrapper dùng (`components/buttons/Button`, `ActionIcon` + `tooltip`, `TruncatedText`...), prop chính, trạng thái loading/disabled/rỗng/lỗi, handler `onXxx`, phím tắt, kích thước rem và cách giữ đúng ở cỡ nhỏ/vừa/lớn (`frontend-ui.md`).
+  - i18n, mã thông báo, event: mã/key chính xác đã chốt ở bước 9.
+  - Thứ tự bước khi có ý nghĩa (vd kiểm `signal.aborted` sau `await` trước khi `set`).
+- **Test**: nguồn để tester viết test **trước** code (`testing.md` §TDD). Mỗi bước của "Bước thực hiện" (chỗ cần sửa) có ≥ 1 case: tester; bước số mấy; input/thao tác → kết quả mong đợi chính xác (giá trị trả, mã thông báo, trạng thái store, chữ/phần tử thấy được); mỗi nhánh lỗi một case. Bước không test được → "không test được: lý do".
+- **Dùng lại**: symbol có sẵn kèm đường dẫn.
+- **Hiệu năng**: bắt buộc khi task chạm đường nóng (danh sách/bảng, vòng lặp theo object/dòng, event tần suất cao, IO lớn): cỡ dữ liệu dự kiến, cách giữ chi phí (phân trang, streaming, `errgroup.SetLimit`, gom lô, virtualize, debounce, giới hạn tần suất event, tránh re-render) và **ngân sách đếm được**, thành case `PERF-<task>-NN` trong "Test" kèm tester (vd "10.000 object: ≤ 60 dòng DOM", "gõ 5 ký tự: 1 lời gọi `callIPC` sau debounce", "3 trang: đúng 3 lần `ListObjectsV2`"). Mục tiêu thời gian (`elapsedMs`) ghi ở "Checklist verifier".
+- **Hành vi cũ phải giữ**: liệt kê, mỗi mục kèm `RG-...` kiểm nó.
+- **Không được làm**: điều dễ tràn ra ngoài task.
 - **Phụ thuộc**: task cùng branch phải xong trước.
-- **Tiêu chí xong**: điều kiện kiểm được ở dạng thao tác → kết quả.
+- **Tiêu chí xong**: kiểm được dạng hành động → kết quả, nêu tên mà test dựa vào (export, action store, binding, role/nhãn hoặc key i18n), vì tester viết test **trước** code (`testing.md` §TDD).
 
-Cấm trong task: "tuỳ agent", "nếu cần", "có thể", "hoặc ... hoặc ..." (khi không nói điều kiện chọn), "tương tự X" (không chỉ rõ khác gì), "v.v.", "...". Gặp chỗ mình định viết như vậy là dấu hiệu còn điểm chưa quyết: tự quyết nếu đó là quyết định kỹ thuật có căn cứ, không thì quay về Pha 1 hỏi.
+Cấm trong task: "tuỳ agent", "nếu cần", "có thể", "hoặc ... hoặc ..." không có điều kiện chọn, "tương tự X" không nêu khác biệt, "v.v.", "...". Muốn viết những chữ đó nghĩa là còn quyết định chưa chốt: tự quyết nếu là quyết định kỹ thuật có căn cứ rõ, ngược lại quay về Pha 1.
 
-Code mẫu chỉ ghi chữ ký, kiểu, JSON, SQL và đoạn ngắn khi đó là cách duy nhất nói rõ ý; không viết sẵn cả phần thân hàm.
+Code mẫu chỉ cho chữ ký, kiểu, JSON, SQL và đoạn ngắn khi không cách nào khác diễn đạt rõ; không viết cả thân hàm.
 
 ## Chuẩn test hồi quy
+Khi bước 4 (ảnh hưởng) có symbol cũ bị sửa:
+1. **Bảng ảnh hưởng**: mỗi symbol bị sửa một dòng: `file:line`, loại thay đổi (chữ ký / hành vi / bên trong), rủi ro, mã `RG`; bên gọi và test có sẵn trỏ tới dòng trong `investigation.md`.
+2. **Kịch bản** `RG-<task>-NN` (vd `RG-B1-01`), mỗi kịch bản có: tester (`rust-tester` | `go-tester` | `react-tester`); đối tượng (symbol được test và đường gọi, vd qua `module.ListObjects`, không chỉ submodule); chuẩn bị (fixture/mock chính xác: XML của `httptest.Server`, bảng SQLite tạm, `body` mock của `callIPC` hoặc `null`, trạng thái store); input/thao tác cũ; kết quả cũ mong đợi chính xác (`Result`, mã thông báo, `Body`, trạng thái store, chữ/phần tử hiển thị, JSON của Rust); các nhánh lỗi cũ phải giữ thông báo.
+3. **Test cũ phải pass nguyên trạng**: file test có sẵn của bên gọi (FE `frontend/src/test/**`, Rust `rust/tests/**`, Go `internal/**/*_test.go`). Không ai sửa assert của chúng.
+4. **Test cũ được phép sửa theo plan**: chỉ khi plan cố ý đổi hành vi: file test, case, hành vi cũ → mới, `Rx`/`Qx` cho phép. Test cũ khác mà fail là lỗi hồi quy của code.
+5. Test Rust dùng DB qua mạng: DB nào cần Docker, chạy với `S3B_REQUIRE_DB=1`; thay đổi đường đọc dòng cần `elapsedMs` trước/sau theo `rust.md` §Driver.
 
-Áp dụng khi phân tích tác động (bước 4) có symbol đang có bị sửa. Mục tiêu: tester, verifier, reviewer kiểm được đúng những gì có thể hỏng mà không phải tự đi tìm.
+## Checklist cho verifier và reviewer
+- **Checklist verifier**: file production FE cần thêm vào `--include` (ngoài file đã đổi); package Go cần hồi quy; test Rust cần chạy (có Docker); bindings phải xuất hiện/đổi/biến mất; generator phải chạy (`sqlc`, bindings); phép đo hiệu năng. Không liệt kê điều `s3b-check` tự kiểm (xem `planner.md` §File plan).
+- **Checklist review**: bất biến (vd "mọi `callIPC` mới kiểm `signal.aborted` trước `set`", "không đóng kết nối trong lock"); hành vi cũ cần đọc lại (kèm `RG`); điểm rủi ro (đường nóng, race, huỷ, secret); file/vùng **không được đổi** trong branch.
 
-1. **Bảng tác động**: mỗi symbol bị sửa một dòng: vị trí `file:dòng`, loại thay đổi (chữ ký / hành vi / chỉ nội bộ), mức rủi ro, mã `RG`; nơi gọi và test sẵn có trỏ tới dòng của `investigation.md`.
-2. **Kịch bản hồi quy** mã `RG-<task>-NN` (ví dụ `RG-B1-01`), mỗi kịch bản ghi:
-   - Tester phụ trách: `rust-tester` | `go-tester` | `react-tester`.
-   - Đối tượng: symbol được gọi trong test, và nơi gọi đi qua (ví dụ test qua `module.ListObjects` chứ không chỉ submodule).
-   - Chuẩn bị: fixture/mock cụ thể (`httptest.Server` trả XML gì, SQLite file tạm có bảng gì, `callIPC` mock trả `body` gì hay `null`, store đặt state gì).
-   - Thao tác/input của **hành vi cũ**.
-   - Kết quả mong đợi **cũ**, cụ thể: `Result`, message code, `Body`, state store, chữ/phần tử hiển thị, JSON Rust trả về.
-   - Nhánh lỗi cũ cần giữ: lỗi nào vẫn phải ra message cũ.
-3. **Test cũ phải pass nguyên trạng**: liệt kê file test sẵn có của các nơi gọi (FE trong `frontend/src/test/**`, Rust trong `rust/tests/**`). Tester và agent code không được sửa assert của các file này.
-4. **Test cũ được phép sửa theo plan**: chỉ khi plan chủ ý đổi hành vi; ghi file test, case, hành vi cũ → mới, và yêu cầu (`Rx`/`Qx`) cho phép. Ngoài danh sách này, test cũ fail là lỗi hồi quy của code.
-5. Test DB mạng (Rust) ghi rõ DB nào cần Docker và chạy với `S3B_REQUIRE_DB=1`; đổi đường đọc dòng thì ghi bài đo `elapsedMs` trước/sau theo mục **Driver** của `docs/conventions/rust.md`.
-
-## Checklist cho verifier và code-reviewer
-
-Mỗi branch có hai danh sách, mỗi dòng kiểm được và có kết quả mong đợi:
-
-- **Checklist verifier**: danh sách file production cần đưa vào `--include` của `s3b-check verify` (file FE ngoài file đã đổi mà vẫn cần đo); package Go cần `go test` hồi quy; test Rust cần chạy (kèm Docker hay không); binding phải xuất hiện/đổi/mất; lệnh sinh code phải chạy (`sqlc`, bindings); bài đo hiệu năng nếu có. Không ghi lại những gì tool tự kiểm (danh sách ở mục "Cấu trúc và giới hạn độ dài" của `planner`).
-- **Checklist review**: bất biến phải giữ (ví dụ "mọi `callIPC` mới kiểm `signal.aborted` trước khi `set`", "không đóng connection trong lock"); hành vi cũ phải đọc lại (kèm mã `RG`); điểm rủi ro cần nhìn kỹ (đường nóng, race, huỷ, secret); file/khu vực **không được đổi** trong branch.
-
-## Chia branch
-
+## Branch
 Mặc định mỗi yêu cầu một branch, theo thứ tự yêu cầu.
-- Tên `SP-NN/<slug>`: `NN` hai chữ số như `sprint-NN`; `<slug>` tiếng Anh, snake_case, chỉ `a-z0-9_`, tối đa 40 ký tự, không trùng trong sprint, không dùng `release`, `sprint_docs`, `history`. Kiểm `git ls-remote --heads origin 'SP-NN/*'` để không trùng branch đã có.
-- Mỗi branch tách từ `SP-NN/release` khi tới lượt, không chờ PR trước merge, nên task của một branch **không được phụ thuộc** code của branch khác. Hai yêu cầu phụ thuộc nhau hoặc cùng sửa một đoạn code thì việc gộp branch là câu hỏi ở Pha 1.
+- Tên `SP-NN/<slug>`: `NN` hai chữ số; `<slug>` snake_case tiếng Anh `a-z0-9_`, ≤ 40 ký tự, không trùng trong sprint, không phải `release`, `sprint_docs`, `history`. Kiểm `git ls-remote --heads origin 'SP-NN/*'`.
+- Mỗi branch bắt đầu từ `SP-NN/release` khi tới lượt, không chờ PR trước, nên task của một branch **không được phụ thuộc** code của branch khác. Yêu cầu phụ thuộc nhau, hoặc hai yêu cầu sửa cùng code: gộp branch là câu hỏi của Pha 1.
 
 ## Nhóm chạy
+Trong "Thứ tự chạy" của `plan/<slug>.md`. Mặc định tuần tự; một nhóm song song chỉ khi **tất cả** đều đúng:
+- Không chung file nào, kể cả file dùng chung: locale i18n, mã thông báo, `alias.go`, `go.mod`, `Cargo.toml`, `package.json`, lockfile, code sinh (`frontend/bindings/**`, `internal/pkg/db/sqlc/**`).
+- Không task nào cần kết quả của task khác: B dùng "API cho Go" mới/đổi của N thì chờ N; F dùng bindings, model hay event mới/đổi thì chờ B và bước bindings. Hợp đồng đã chốt là chưa đủ khi task sau cần code thật để build hoặc test (không áp cho tester đỏ: test đỏ được phép chưa biên dịch).
+- Task B sinh lại bindings hoặc sqlc không chung nhóm với task F.
+- Mỗi task chạy cùng tester của lớp nó (tester đỏ trước); hai task cùng lớp chỉ chung nhóm khi file test của chúng cũng không trùng.
+Thêm lý do ngắn vì sao các task trong nhóm không đụng nhau. Chưa chắc → tuần tự.
 
-Ghi ở mục **Thứ tự chạy** của `plan/<slug>.md`. Mặc định tuần tự; chỉ đưa các task vào cùng một nhóm song song khi chắc chắn thoả **cả** các điều kiện:
-- Không chung file nào, kể cả file dùng chung: locale i18n, message code, `alias.go`, `go.mod`, `Cargo.toml`, `package.json`, lockfile, code sinh (`frontend/bindings/**`, `internal/pkg/db/sqlc/**`).
-- Không task nào cần kết quả của task kia: task B dùng "API cho Go" mới hoặc đổi của task N thì chờ N; task F dùng binding, model hay event mới hoặc đổi thì chờ B và bước sinh bindings. Hợp đồng đã chốt chưa đủ để chạy song song khi task sau cần code thật để build hoặc test.
-- Task B có sinh lại bindings hoặc sqlc không cùng nhóm với task F nào (lệnh sinh ghi đè `frontend/bindings/**` khi FE đang type-check).
-- Mỗi task đi kèm tester của lớp mình; hai task cùng lớp chỉ chung nhóm khi file test của chúng cũng không chung.
+## Bảng Verify Playwright
+Bắt buộc cho mọi branch có task F: ≥ 1 case `auto-ui`, mỗi case một dòng (hành động chính → kết quả thấy trên UI), suy ra từ tiêu chí chấp nhận, không có selector hay code. Branch không có task F: bỏ bảng (luật ở `verify-e2e.md`). Case cần **bản desktop thật** (app khởi động và nạp DLL, vùng kéo và phóng to cửa sổ, luồng gọi Go qua IPC desktop) ghi chế độ `auto-desktop`; tối đa 3 case mỗi sprint vì mỗi lần build và mở app mất vài phút. Dialog native: `manual`.
 
-Ghi kèm lý do ngắn vì sao các task trong nhóm không đụng nhau. Không chắc thì để tuần tự.
 
-## Tự kiểm plan (trước khi trả về)
+## Kéo thả file
+Branch có tiêu chí kéo file từ ngoài vào app (Wails `EnableFileDrop`, `data-file-drop-target`, sự kiện `WindowFilesDropped`):
+- **Hợp đồng**: id phần tử đích; event Go gửi FE (tên, payload: đường dẫn tuyệt đối, id đích) nếu FE xử lý tiếp; hàm Go nhận danh sách đường dẫn.
+- **Go**: callback `WindowFilesDropped` chỉ chuyển `DroppedFiles()` và `DropTargetDetails().ElementID` sang một hàm có test trong `<file>_test.go`, file thật trong `t.TempDir()`: file, thư mục, đường dẫn không tồn tại, tên Unicode/khoảng trắng, nhiều file, id đích lạ. Chính callback ghi "Không test được" kèm lý do.
+- **FE (vitest)**: listener event (mock `@wailsio/runtime`) cập nhật store/UI; phần tử đích có `data-file-drop-target` và đúng id; handler kéo thả HTML trong app bỏ qua `dataTransfer.types` có `Files`.
+- **Verify Playwright**: ≥ 1 case `auto-ui` "giả lập kéo thả" (`verify-e2e.md`) khi Go gửi đường dẫn sang FE qua event; Go xử lý luôn trong callback → case đó `manual`, test Go là bằng chứng.
+- **Checklist verifier**: dòng "Kéo thả: <test Go>, <test vitest>, <mã VF> đều PASS".
+- **Kéo thật của hệ điều hành**: case `auto-desktop` dùng `dropFiles` (`verify-e2e.md`), mong đợi giống case giả lập; máy khoá màn hình → `BLOCKED`, vào báo cáo B5.
 
-- [ ] Không còn câu hỏi mở; mọi câu trả lời đã được áp vào task liên quan.
-- [ ] Mọi task có đủ dòng theo **Chuẩn chi tiết của task**, không còn từ bị cấm.
-- [ ] Hợp đồng Rust ↔ Go ↔ FE, message code (nội dung `en`), key i18n (chữ `en`), event đã chốt và task các lớp dùng đúng tên đó.
-- [ ] Mọi symbol bị sửa trong bảng tác động và mọi file trong "File bị ảnh hưởng" của `investigation.md` có ít nhất một `RG` hoặc ghi rõ vì sao không cần.
-- [ ] Mỗi tiêu chí chấp nhận trong `requirement.md` khớp với ít nhất một task và một tiêu chí hoàn thành.
-- [ ] Task UI có ghi cách giữ đúng ở 3 cỡ giao diện.
-- [ ] Mỗi branch có bảng **Verify Playwright** với ít nhất 1 case `auto-ui`, kết quả mong đợi nhìn thấy được trên UI.
-- [ ] Mỗi `plan/<slug>.md` có mục **Thứ tự chạy**; mọi nhóm song song thoả đủ điều kiện ở mục **Nhóm chạy** và có ghi lý do.
-- [ ] Các branch độc lập; mỗi task thuộc đúng một branch và nằm trong đúng `plan/<slug>.md` của branch đó; `plan.md` chỉ chứa phần dùng chung, không chứa task, RG, checklist hay hợp đồng chỉ một branch dùng.
-- [ ] Mỗi `plan/<slug>.md` tự đủ cho agent của branch: task trỏ tới mục "Hợp đồng giữa các lớp" cùng file (hoặc `plan.md` mục 4 nếu dùng chung), không chép lại; không tham chiếu task của branch khác.
-- [ ] Mọi điều ghi trong Hiện trạng lấy từ `investigation.md` (hoặc dòng đã `Read` theo báo cáo), hoặc đánh dấu "chưa xác minh".
-- [ ] `wc -c` trong giới hạn cứng (`plan.md` 12 KB, `plan/<slug>.md` 25 KB); không đoạn nào chép lại `investigation.md`, convention hay `plan.md`; không có dòng task chỉ ghi "không có".
+## Tài liệu người dùng (PDF)
+Branch sửa `docs/user-guide/**`: PDF vẫn dựng bằng `docs/scripts/build-pdf.mjs` (không thay bằng cách khác). "Checklist verifier" có dòng "`python docs/scripts/check-pdf.py docs/user-guide` ĐẠT" (mở được, đủ heading, đúng hệ chữ của từng ngôn ngữ, đủ ảnh, các ngôn ngữ cùng số mục và ảnh). Case `manual` chỉ còn xem bằng mắt vài trang có ảnh và bảng (chữ vỡ thành ô vuông). Task ghi: script báo lỗi về font, ảnh hay mục lục → agent đọc `.claude/skills/pdf/SKILL.md` để tìm nguyên nhân trong PDF.
+
+## Tự kiểm (trước khi trả kết quả)
+- [ ] Không còn câu hỏi mở; mọi câu trả lời đã áp vào task của nó.
+- [ ] Mọi task có đủ dòng bắt buộc, không có chữ bị cấm: chạy `grep -nE 'tuỳ agent|nếu cần|có thể|v\.v\.|tương tự|\.\.\.' plan/<slug>.md`; mỗi dòng trúng đã sửa, hoặc là trích nguyên văn yêu cầu/code mẫu.
+- [ ] Mọi bước của "Bước thực hiện" có case trong "Test" (hoặc lý do không test được); mọi "Tiêu chí xong" đủ tên để viết test trước code; mọi task chạm đường nóng có case `PERF`.
+- [ ] Hợp đồng Rust ↔ Go ↔ FE, mã thông báo (chữ `en`), key i18n (chữ `en`), event đã chốt, và task của mọi lớp dùng đúng các tên đó. Go ↔ FE ghi đủ đường dẫn module binding TS, tên hàm và kiểu, vì tester đỏ của mọi lớp viết test trước khi có code.
+- [ ] Mọi symbol bị sửa trong bảng ảnh hưởng và mọi file trong "File bị ảnh hưởng" của `investigation.md` có `RG` hoặc lý do.
+- [ ] Mọi tiêu chí chấp nhận trong `requirement.md` ứng với ≥ 1 task và tiêu chí xong.
+- [ ] Task UI nói rõ cách giữ đúng ở cả 3 cỡ UI.
+- [ ] Mọi branch có task F có bảng **Verify Playwright** với ≥ 1 case `auto-ui` có kết quả mong đợi thấy được trên UI.
+- [ ] Mọi `plan/<slug>.md` có **Thứ tự chạy**; mọi nhóm song song đạt **Nhóm chạy** kèm lý do.
+- [ ] Mọi branch trong bảng Branch có `plan/<slug>.md` đầy đủ ngay trong lần này (không branch nào "lập sau"). Các branch độc lập; mỗi task nằm ở đúng một branch và trong `plan/<slug>.md` của branch đó; `plan.md` chỉ chứa phần dùng chung (không có task, RG, checklist hay hợp đồng chỉ một branch dùng).
+- [ ] Mỗi `plan/<slug>.md` tự đủ: task trỏ tới "Hợp đồng giữa các lớp" của nó (hoặc `plan.md` §4 nếu dùng chung), không chép lại, không trỏ tới task của branch khác.
+- [ ] Mọi thứ trong "Hiện trạng" lấy từ `investigation.md` (hoặc dòng đã đọc theo nó), hoặc được ghi "chưa xác minh".
+- [ ] `wc -c` trong giới hạn (`plan.md` 12 KB, `plan/<slug>.md` 25 KB); không chép chữ từ investigation/quy ước/`plan.md`; không có dòng task chỉ nói "không có".
