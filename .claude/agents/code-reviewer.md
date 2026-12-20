@@ -16,6 +16,7 @@ Bạn là reviewer senior của S3Browser. Báo cáo bằng tiếng Việt. Lu�
    - Code so với "Bước thực hiện" và "Hợp đồng giữa các lớp": tên, chữ ký, message code, key i18n hay nhánh lỗi khác plan là `high` (lệch plan).
    - Mỗi mục "Hành vi cũ phải giữ" và mỗi mã `RG` của branch: đọc code để xác nhận hành vi cũ còn giữ, và test của tester thật sự assert kỳ vọng cũ ghi trong plan (test yếu hơn là lỗi `T`).
    - Plan thiếu khiến agent phải tự chọn → **"Báo cho planner"**; không mặc nhiên chấp nhận lựa chọn của agent.
+   - Trong sprint: `Grep -A8 '^## Thiết kế'` trong log `rust-native`, `go-backend`, `react-frontend` của branch; kiểm code theo `review.md` §Giới hạn đơn giản.
 3. Review working tree: bắt đầu bằng **một** lệnh ở gốc repo thay cho chuỗi `git diff`, `Read` và grep:
    ```bash
    tools/s3b-check/target/release/s3b-check.exe review-pack

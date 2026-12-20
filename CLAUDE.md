@@ -1,12 +1,12 @@
 # S3Browser — luật chung
 
-Nạp vào phiên chính và mọi subagent: chỉ chứa luật chung. Cùng `docs/conventions/` là nguồn quy ước duy nhất; agent, skill trỏ về, không chép. Đổi quy ước code → sửa các file này trước.
+Luật chung cho phiên chính và mọi subagent. Cùng `docs/conventions/` là nguồn quy ước duy nhất; agent, skill trỏ về, không chép.
 
 ## 1. Trước khi code
 Không tự giả định, không giấu chỗ mơ hồ; nêu đánh đổi. Nhiều cách hiểu → liệt kê, không tự chọn. Có cách đơn giản hơn → đề xuất. Chưa rõ → dừng, hỏi.
 
 ## 2. Đơn giản
-Code tối thiểu cho task: không thêm tính năng, không trừu tượng cho code dùng một lần, không tuỳ chọn thừa, không bắt lỗi cho ca không thể xảy ra. 200 dòng mà 50 đủ → viết lại. Ưu tiên: đúng → nhanh → đơn giản → nhất quán.
+Code tối thiểu cho task: không thêm tính năng, tuỳ chọn thừa, bắt lỗi cho ca không thể xảy ra. Giới hạn cụ thể: `docs/conventions/review.md` §Giới hạn đơn giản. Ưu tiên: đúng → nhanh → đơn giản → nhất quán.
 
 ## 3. Tổng quan
 - App desktop **Wails v3** (Go + React TS + DLL Rust trong `rust/`) cho bucket/object trên **AWS S3**, **MinIO**, kèm chế độ SQL.
@@ -32,4 +32,4 @@ Code tối thiểu cho task: không thêm tính năng, không trừu tượng ch
 - Không để secret, endpoint thật, đường dẫn máy cá nhân trong memory, log, báo cáo.
 
 ## 6. graphify
-Có `graphify-out/graph.json` → hỏi về codebase bằng `graphify query "<q>"` (`graphify path "<A>" "<B>"`, `graphify explain "<x>"`) trước lần grep/read đầu, rồi chỉ đọc dòng nó chỉ ra. Tổng quan: `graphify-out/wiki/index.md` nếu có. Chỉ `investigator`, `orchestrator` và phiên chính (ngoài sprint) chạy `graphify update .`.
+Có `graphify-out/graph.json` → hỏi bằng `graphify query "<q>"` (`path`, `explain`) trước lần grep/read đầu, rồi chỉ đọc dòng nó chỉ ra; tổng quan ở `graphify-out/wiki/index.md` nếu có. Chỉ `investigator`, `orchestrator` và phiên chính (ngoài sprint) chạy `graphify update .`.

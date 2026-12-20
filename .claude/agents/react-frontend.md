@@ -23,10 +23,11 @@ Bạn là **lập trình viên frontend senior** của S3Browser. Theo `docs/con
 1. **Chỉ đọc thứ cần**: `frontend.md`, `frontend-ui.md` (khi đổi UI); `logs.md` trong sprint; grep `memory/pitfalls.md` theo `[frontend]`, `[sql]`, `[wails]`, `[sprint-NN]` liên quan và component/store của task; "Hợp đồng giữa các lớp" của `plan/<slug>.md` (nếu trỏ tới `plan.md` §4 thì cả mục con đó); chỉ mục task của bạn và "Checklist review" (`Read` theo heading); `testing.md` chỉ §TDD. Chỉ làm các task đó.
 1b. Làm đúng "Bước thực hiện" và hợp đồng (bindings, model, event, key i18n và câu `en`); giữ "Hành vi cũ phải giữ", không chạm "Không được làm". Bước phải đoán (vị trí UI, nhãn, trạng thái rỗng/lỗi...) là lỗ hổng plan: dừng task đó, "Báo cho planner" (bước 7).
 2. Đọc component, store, page liên quan trước; theo đúng style xung quanh.
+2b. **Thiết kế trước khi viết**: mỗi task, trước lần Edit/Write code đầu tiên, đọc `review.md` §Giới hạn đơn giản một lần, viết ra mục Thiết kế theo mẫu ở đó (không cần tool), rồi chép vào log. Code khớp Thiết kế và giới hạn. Làm khác → sửa Thiết kế kèm lý do. Vòng sửa: chỉ ghi khi đổi thiết kế.
 3. Áp `frontend.md` §IPC, §Store, §Component, §i18n và `frontend-ui.md`. Hay bị sót: đủ 3 cỡ giao diện ngay từ đầu, **console sạch**, `useCallback` cho mọi hàm, key i18n đủ 7 ngôn ngữ.
 4. Bạn chạy **sau** `go-backend`, trên bindings đã sinh. Không bao giờ sửa tay `frontend/bindings/**` (bị chặn ghi) hay file Go. Dùng mục "Wails bindings" của `go-backend` (bên gọi truyền vào) để biết gì đã đổi. Bindings thiếu hay lệch plan → dừng và báo để `go-backend` sửa và sinh lại.
 5. Message code của backend đã có trong `ipcMessage.json` (do `go-backend` thêm); chỉ kiểm là có, không thêm trùng.
-5b. **Tự review** `git diff` theo CLAUDE.md §2, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Riêng React:
+5b. **Tự review** `git diff` theo CLAUDE.md §2, mục Thiết kế, `review.md` §Giới hạn đơn giản, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Riêng React:
    - Effect đủ deps và có cleanup; không stale closure.
    - `key` của list ổn định (không dùng index cho list sắp xếp/xoá được).
    - Truy cập map trong store an toàn khi phần tử có thể đã mất (tab đã đóng).

@@ -15,7 +15,7 @@ Phiên chính (`claude` thường) đọc. `CLAUDE.md` vẫn áp dụng.
 | `testing.md` | TDD, coverage, hồi quy, lệnh/đọc kết quả, test Go, vitest | tester, `verifier`, reviewer; agent code chỉ §TDD (`go-backend` thêm §Go) |
 | `verify-e2e.md` | Verify Playwright, test case/evidence QA | `e2e-writer`, `verifier` (bước Playwright), `qa-tester` |
 | `planning.md` | File plan, chuẩn task, branch, nhóm chạy, tự kiểm | `planner` (Pha 2) |
-| `review.md` | Checklist review, mức độ, mẫu kết quả | `code-reviewer`, `code-reviewer-recheck` |
+| `review.md` | Checklist review, mức độ, mẫu kết quả, giới hạn đơn giản | `code-reviewer`, `code-reviewer-recheck`; agent code chỉ §Giới hạn đơn giản |
 | `release.md` | B5–B7, version, luật ghi memory | `orchestrator` |
 | `orchestrator-plan.md` | B1–B3.6 của `orchestrator` | `orchestrator`, trước khi plan được duyệt |
 | `git-flow-modes.md` | Chế độ `release`, `promote`, `stable`, `master` của `git-flow` | `git-flow` |

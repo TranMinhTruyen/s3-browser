@@ -42,3 +42,7 @@ Vòng 2 trở đi: `code-reviewer-recheck` chỉ kiểm mã cũ và diff giữa 
 
 ## Cập nhật graph
 `investigator` chạy `graphify update .` đầu mỗi lần điều tra; `orchestrator` sau khi review một branch đạt; phiên chính sau khi sửa ngoài sprint. Không chạy hai lần cùng lúc.
+
+## Evidence và ship một phần (orchestrator, chỉ khi cần)
+- **Evidence** (bước 10b, chỉ khi người dùng yêu cầu rõ cho branch và không còn phát hiện từ medium trở lên): `qa-tester` chế độ `run` (sprint, branch, mã yêu cầu, log verifier và tester). `FAIL` → bước 11; `BLOCKED` → báo người dùng; `MANUAL` → vào báo cáo. qa-tester chỉ được thêm file dưới `sprints/sprint-NN/`.
+- **Ship một phần** (sau 3 vòng vẫn lỗi, hoặc làm được một phần): hỏi (a) PR **draft** (`pr: draft`); (b) commit local, không push (`pr: none`) (cả hai kèm `next_branch` như bước 5c); (c) dừng sprint, giữ thay đổi chưa commit (branch sau không chạy được trên cây bẩn; vẫn ghi `report.md` và memory theo `release.md` bước 15b, không commit).

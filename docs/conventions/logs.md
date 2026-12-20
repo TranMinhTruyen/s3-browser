@@ -13,6 +13,8 @@ Mục đích: orchestrator chỉ truyền đường dẫn log, và sprint bị n
   - Tiếp tục từ: <old log path> | không có
   ## Cần xử lý
   (mỗi mục: mã, agent nhận, chi tiết; hoặc "không có")
+  ## Thiết kế
+  (chỉ agent code, mẫu ở `review.md` §Giới hạn đơn giản)
   ## Kết quả
   (những gì bước sau cần: "API cho Go", "API cho frontend", "Wails bindings", bảng "Test đỏ", bảng RG, "Test Go", coverage, file đã đổi)
   ```

@@ -18,7 +18,7 @@ Log review trước (vòng n-1), snapshot `sprints/sprint-NN/logs/<slug>/review-
    ```bash
    git diff --no-index sprints/sprint-NN/logs/<slug>/review-<n-1>.diff sprints/sprint-NN/logs/<slug>/review-<n>.diff
    ```
-   Dòng `+`/`-` của diff-của-diff này là hunk được thêm, bỏ hay đổi. Chỉ review các hunk đó: đọc file quanh hunk và nơi gọi của symbol vừa đổi (`graphify query`, rồi grep).
+   Dòng `+`/`-` của diff-của-diff này là hunk được thêm, bỏ hay đổi. Chỉ review các hunk đó: đọc file quanh hunk và nơi gọi của symbol vừa đổi (`graphify query`, rồi grep); kiểm cả `review.md` §Giới hạn đơn giản (log agent code vòng này có `## Thiết kế` mới thì đọc nó).
 3. **Không bao giờ** review lại phần không đổi, đọc lại plan ngoài mã cũ, hay lặp lỗi đã đóng. Lỗi mới đánh số tiếp, không dùng lại mã.
 4. Trả **`CẦN REVIEW ĐẦY ĐỦ`** (một dòng kèm lý do, không gì khác) thay vì review khi có một trong các điều:
    - thiếu snapshot hoặc không đọc được;
