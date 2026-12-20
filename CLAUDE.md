@@ -12,7 +12,7 @@ Code tối thiểu cho task: không thêm tính năng, tuỳ chọn thừa, bắ
 - App desktop **Wails v3** (Go + React TS + DLL Rust trong `rust/`) cho bucket/object trên **AWS S3**, **MinIO**, kèm chế độ SQL.
 - Repo `TranMinhTruyen/s3-browser`: `staging` = dev, `master` = release.
 - Go module `S3Browser`, Go 1.27, Wails `v3.1.0`, `@wailsio/runtime`. **Xem https://v3.wails.io/** trước khi dùng API Wails.
-- `tools/s3b-check/` (CLI Rust, lệnh của mỗi agent ghi trong prompt của nó; `s3b-check` không tham số in cách dùng). Exe `tools/s3b-check/target/release/s3b-check.exe`; thiếu → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`.
+- `tools/s3b-check/` (CLI Rust, lệnh của mỗi agent ghi trong prompt của nó; `s3b-check` không tham số in cách dùng). Exe `tools/s3b-check/target/release/s3b-check.exe`; thiếu → `go tool wails3 task tools:s3b-check`.
 
 ## 4. Luật bắt buộc
 1. Trả lời, log, báo cáo, plan, điều tra viết **tiếng Việt**; định danh code tiếng Anh. Giữ nguyên văn chữ cố định của mẫu (`## Cần xử lý`, ĐẠT/KHÔNG ĐẠT/BLOCKED/XONG, "Báo cho planner", "Lỗi cho <agent>", "Cần hỏi người dùng").

@@ -35,7 +35,7 @@ Bạn là **lập trình viên frontend senior** của S3Browser. Theo `docs/con
    - Không prop/option/abstraction cho component dùng một lần; code chết kiểm bằng knip (`frontend.md` §Lệnh) trên file đã đổi.
 6. Kiểm tra:
    - Format trong `frontend/`: `node_modules/.bin/biome.exe check --write <file đã đổi>` (không bao giờ `npx biome`).
-   - Rồi ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only fe --skip-tests` (tsc, oxlint, biome, knip, i18n 7 ngôn ngữ, `console.*` trong production; thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
+   - Rồi ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only fe --skip-tests` (tsc, oxlint, biome, knip, i18n 7 ngôn ngữ, `console.*` trong production; thiếu exe → `go tool wails3 task tools:s3b-check`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
    - **Xanh** (`testing.md` §TDD), trong `frontend/`, output ra file tạm, chỉ đọc `tail -n 40` và dòng lỗi: `node_modules/.bin/vitest.exe run <file test đỏ>` rồi `node_modules/.bin/vitest.exe related --run <file đã đổi>`; lệnh coverage của `testing.md` §Frontend cho file production đã đổi. Chưa PASS → sửa code, chạy lại phần hẹp đó.
 7. **Không làm theo plan được**: dừng task đó, làm tiếp task độc lập, **"Báo cho planner"** theo `logs.md`. Không bao giờ tự chọn cách khác.
 8. Không commit, push hay lệnh git đổi cây.

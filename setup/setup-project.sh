@@ -313,6 +313,15 @@ setup_rust() {
   (cd "$PROJECT_ROOT/rust" && rustup toolchain install && cargo --version && cargo fetch)
 }
 
+# CLI kiểm tra cho quy trình sprint (hook guard, verify). Chỉ build lại khi code tools/s3b-check đổi.
+build_s3b_check() {
+  if [[ "$(detect_os)" != "windows" ]]; then
+    return 0
+  fi
+  echo "==> Building tools/s3b-check..."
+  (cd "$PROJECT_ROOT" && wails3 task tools:s3b-check)
+}
+
 # ---------------------------------------------------------------------------
 # 6. Đồ thị tri thức graphify (graphify-out/, chỉ phân tích AST, không tốn chi phí LLM/API)
 # ---------------------------------------------------------------------------
@@ -448,6 +457,7 @@ install_sqlc
 install_bun
 install_webview
 setup_rust
+build_s3b_check
 
 cd "$PROJECT_ROOT"
 

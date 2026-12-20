@@ -15,7 +15,7 @@ Chỉ đọc: `testing.md` §Chạy lệnh và đọc kết quả, `verify-e2e.m
 `s3b-check` chạy mọi kiểm tra tự động trong một lần và in bảng kèm dòng lỗi. **Không chạy lại kiểm tra bằng tay**; cần chi tiết thì chỉ mở log bảng chỉ tới (`sed -n`/`grep` đúng phần).
 
 1. Từ `plan/<slug>.md` bên gọi đưa (không đọc `plan.md` chung), `Read` theo heading "Checklist verifier" và "Test hồi quy"; file đo coverage lấy từ checklist.
-2. Ở gốc repo (thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`):
+2. Ở gốc repo (thiếu exe → `go tool wails3 task tools:s3b-check`):
    ```bash
    tools/s3b-check/target/release/s3b-check.exe verify --include <file FE trong checklist, cách nhau bằng dấu phẩy> [--require-db]
    ```

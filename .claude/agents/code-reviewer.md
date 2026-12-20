@@ -23,7 +23,7 @@ Bạn là reviewer senior của S3Browser. Báo cáo bằng tiếng Việt. Lu�
    ```
    - Lệnh ghi `review-pack.md` gồm 5 phần: phạm vi (+/- theo file), file convention cần đọc, `git diff HEAD -U30`, mọi file mới kèm số dòng, symbol đã đổi kèm nơi gọi (`git grep -w` trong `.go`/`.rs`/`.ts`/`.tsx`). Nó đã bỏ `sprints/`, `memory/`, code sinh và file lock.
    - Stdout in đường dẫn file và bảng `offset`/`limit` cho từng phần: `Read` lần lượt từng phần.
-   - Chưa có exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`.
+   - Chưa có exe → `go tool wails3 task tools:s3b-check`.
    - Nơi gọi trong pack chỉ là khớp theo tên. Tên phổ biến hay liên kết gián tiếp → `graphify query`/`graphify path` (CLAUDE.md §6 graphify).
 4. Diff `-U30` thường đủ ngữ cảnh. Chỉ `Read` thêm khi: hàm dài hơn ngữ cảnh, code được gọi (store action, `callIPC`, component dùng chung như `components/buttons/ActionIcon.tsx`), hoặc nơi gọi mà pack chỉ ra. Không đọc lại cả file đã có trong pack.
 5. Được gọi kèm lỗi cũ (review đầy đủ mà recheck yêu cầu, hoặc review lại trực tiếp ngoài sprint): kiểm **từng mã cũ** trước (phần 0 của output), giữ mã cũ; lỗi mới đánh số tiếp. Có snapshot thì review phần khác nhau của snapshot trước, chỉ mở rộng ở chỗ recheck đã nêu lý do.

@@ -5,6 +5,7 @@ Chỉ `orchestrator` đọc, khi sprint chưa có plan được người dùng d
 **Plan trước mọi thứ**: `planner` lập plan tỉ mỉ cho **cả sprint** (`plan.md` và `plan/<slug>.md` của mọi branch trong bảng Branch, mỗi task có chỗ cần sửa và "Test" cho từng chỗ) trước khi bất kỳ tester, agent code, `e2e-writer` hay `git-flow` chế độ `branch` chạy. Chỉ `investigator` đi trước để lấy dữ liệu code. Chưa đủ plan cho mọi branch, hoặc người dùng chưa duyệt → không sang B4.
 
 ## B1–B2: Lập plan
+Đầu mỗi sprint: `go tool wails3 task tools:s3b-check` (build lại s3b-check khi code nó đổi, không đổi thì bỏ qua); lỗi → dừng, báo người dùng.
 Sprint mới: tạo `checkpoint.md`, `progress.md` từ `sprints/_template/{checkpoint,progress}.md`, mỗi file một `Write`, sau đó chỉ `Edit`.
 1. Xác định sprint (chưa rõ thì hỏi). `gh pr list --state open --json headRefName,baseRefName,url`: còn PR mở của sprint trước → cảnh báo `SP-NN/release` mới (từ `origin/staging`) sẽ thiếu code và memory đó; hỏi merge trước hay làm tiếp. `gh` lỗi → chỉ cảnh báo.
 1c. `investigator` chế độ `sprint` (chạy lại nếu `requirement.md` đổi và lập plan lại).
