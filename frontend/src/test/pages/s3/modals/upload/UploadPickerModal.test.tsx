@@ -627,6 +627,16 @@ describe('UploadPickerModal', () => {
       expect(removeSelectedBtn(0)).toBeDisabled();
     });
 
+    it('styles "Remove selected" as a light red button using the Mantine variant colors', () => {
+      open();
+      const btn = removeSelectedBtn(0);
+      expect(btn).toHaveAttribute('data-variant', 'light');
+      const style = btn.getAttribute('style') ?? '';
+      expect(style).toContain('var(--mantine-color-red-light)');
+      expect(style).toContain('var(--mantine-color-red-light-color)');
+      expect(style).not.toContain('color-mix');
+    });
+
     it('removes the ticked files and keeps the unticked ones', async () => {
       const { user } = open();
       await flush();

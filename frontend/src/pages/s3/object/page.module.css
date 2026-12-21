@@ -1,28 +1,29 @@
 .card {
   cursor: pointer;
-  border: 1px solid light-dark(var(--mantine-color-black), var(--mantine-color-dark-2));
+  border: 1px solid var(--ds-hairline);
+  background-color: var(--ds-surface);
   transition:
-    border-color 150ms ease,
-    color 150ms ease;
+    background-color 150ms ease,
+    border-color 150ms ease;
 }
 
 .iconSection {
-  border-color: light-dark(var(--mantine-color-black), var(--mantine-color-dark-2));
+  border-color: var(--ds-hairline);
   transition: border-color 150ms ease;
 }
 
 .card:hover {
-  border-color: var(--mantine-color-indigo-light-color);
-  color: var(--mantine-color-indigo-light-color);
+  border-color: var(--ds-accent);
+  background-color: var(--ds-fill);
 }
 
 .card:hover .iconSection {
-  border-color: var(--mantine-color-indigo-light-color);
+  border-color: var(--ds-accent);
 }
 
 /* Runtime Wails thêm file-drop-target-active khi file được kéo qua vùng thả. */
 .dropZone:global(.file-drop-target-active) {
-  outline: 2px dashed var(--mantine-color-indigo-light-color);
+  outline: 2px dashed var(--ds-accent);
   outline-offset: -4px;
-  background-color: var(--mantine-color-indigo-light);
+  background-color: color-mix(in srgb, var(--ds-accent) 12%, transparent);
 }

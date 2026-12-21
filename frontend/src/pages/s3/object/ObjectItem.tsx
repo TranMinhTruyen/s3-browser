@@ -113,7 +113,7 @@ const ObjectRow = memo(function ObjectRow(props: ObjectRowProps) {
                   {labels.download}
                 </Menu.Item>
               )}
-              <Menu.Item leftSection={<Trash size="1rem" />} color="var(--mantine-color-red-6)" onClick={onClickDelete}>
+              <Menu.Item leftSection={<Trash size="1rem" />} color="red" onClick={onClickDelete}>
                 {labels.delete}
               </Menu.Item>
             </Menu.Dropdown>

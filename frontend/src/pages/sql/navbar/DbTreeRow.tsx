@@ -14,14 +14,14 @@ export const NODE_HEIGHT = 28;
 const INDENT = 1;
 const BASE_INDENT = 0.5;
 
-const KIND_ICON: Record<NodeKind, { Icon: LucideIcon; color: string }> = {
-  database: { Icon: Database, color: 'var(--mantine-color-violet-6)' },
-  schema: { Icon: Layers, color: 'var(--mantine-color-grape-6)' },
-  group: { Icon: Folder, color: 'var(--mantine-color-yellow-6)' },
-  table: { Icon: Table2, color: 'var(--mantine-color-blue-6)' },
-  view: { Icon: Eye, color: 'var(--mantine-color-teal-6)' },
-  index: { Icon: ListTree, color: 'var(--mantine-color-orange-6)' },
-  trigger: { Icon: Zap, color: 'var(--mantine-color-red-6)' },
+const KIND_ICON: Record<NodeKind, LucideIcon> = {
+  database: Database,
+  schema: Layers,
+  group: Folder,
+  table: Table2,
+  view: Eye,
+  index: ListTree,
+  trigger: Zap,
 };
 
 type DbTreeRowProps = {
@@ -45,8 +45,7 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
   const meta = node.nodeProps as NodeMeta;
   const isDatabase = meta.kind === 'database';
   const isSchema = meta.kind === 'schema';
-  const { Icon, color: kindColor } = KIND_ICON[meta.kind];
-  const color = isDatabase && meta.state !== 'ready' ? 'var(--mantine-color-dimmed)' : kindColor;
+  const Icon = KIND_ICON[meta.kind];
 
   const onClickRow = useCallback(() => onSelect(node.value), [onSelect, node.value]);
 
@@ -68,7 +67,7 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
 
   return (
     <div
-      className={classes.row}
+      className={`ds-row ${classes.row}`}
       data-selected={selected || undefined}
       data-profile-key={isSchema || (isDatabase && !meta.leaf) ? profileKey : undefined}
       data-database={isDatabase && !meta.leaf ? meta.name : undefined}
@@ -85,7 +84,12 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
           <ChevronRight size="1rem" className={`${classes.chevronIcon} ${expanded ? classes.chevronOpen : ''}`} />
         ) : null}
       </span>
-      <Icon size="1rem" color={color} className={classes.icon} />
+      <Icon
+        size="1rem"
+        color="var(--ds-muted)"
+        opacity={isDatabase && meta.state !== 'ready' ? 0.5 : undefined}
+        className={classes.icon}
+      />
       <TruncatedText size="sm">
         {meta.kind === 'group' ? t(`tree.${meta.name}`) : (meta.label ?? meta.name)}
       </TruncatedText>
@@ -107,7 +111,7 @@ export const DbTreeStatusRow = memo(function DbTreeStatusRow({ status }: DbTreeS
   return (
     <div className={classes.status} style={{ paddingLeft: `${BASE_INDENT + INDENT}rem` }}>
       {status === 'loading' ? <Loader size="xs" /> : null}
-      <Text size="sm" c="dimmed">
+      <Text size="sm" c="var(--ds-muted)">
         {t(`tree.${STATUS_KEY[status]}`)}
       </Text>
     </div>

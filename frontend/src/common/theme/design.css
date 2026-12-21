@@ -294,12 +294,21 @@
   color: var(--ds-ink);
 }
 
+/* Nút bỏ/xoá trong hàng hoặc ô nhập. */
+.ds-quiet.ds-quiet[data-danger] {
+  color: var(--ds-danger);
+}
+
 .ds-quiet.ds-quiet:is(:disabled, [data-disabled]) {
   color: var(--ds-line);
 }
 
 .ds-quiet.ds-quiet:hover:not(:disabled, [data-disabled]) {
   background-color: color-mix(in srgb, var(--ds-ink) 8%, transparent);
+}
+
+.ds-quiet.ds-quiet[data-danger]:hover:not(:disabled, [data-disabled]) {
+  background-color: color-mix(in srgb, var(--ds-danger) 10%, transparent);
 }
 
 .ds-quiet.ds-quiet[aria-pressed="true"] {

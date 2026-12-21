@@ -142,7 +142,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
       </ActionIcon>
 
       {running && (
-        <ActionIcon onClick={onClickCancel} tooltip={t('tooltip.cancel')} color="var(--mantine-color-red-6)">
+        <ActionIcon onClick={onClickCancel} tooltip={t('tooltip.cancel')} color="red">
           <Square />
         </ActionIcon>
       )}

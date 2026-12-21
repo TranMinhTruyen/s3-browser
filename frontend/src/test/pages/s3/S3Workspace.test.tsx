@@ -17,4 +17,14 @@ describe('S3Workspace', () => {
     );
     expect(document.querySelectorAll('.mantine-Splitter-pane')).toHaveLength(2);
   });
+
+  it('uses a 1px hairline divider without a thumb, one separator between the panes', () => {
+    renderWithProviders(<S3Workspace />);
+
+    const root = document.querySelector<HTMLElement>('.mantine-Splitter-root');
+    expect(root?.style.getPropertyValue('--splitter-handle-color')).toBe('var(--ds-hairline)');
+    expect(root?.style.getPropertyValue('--splitter-line-size')).toBe('calc(0.0625rem * var(--mantine-scale))');
+    expect(document.querySelector('.mantine-Splitter-thumb')).toBeNull();
+    expect(screen.getAllByRole('separator')).toHaveLength(1);
+  });
 });

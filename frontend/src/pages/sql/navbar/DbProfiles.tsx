@@ -1,4 +1,4 @@
-import { type FlattenedTreeNodeData, Menu, Text, useComputedColorScheme } from '@mantine/core';
+import { type FlattenedTreeNodeData, Menu, useComputedColorScheme } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { OpenErd } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { FileDown, Network, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
 import { callIPC } from '@/common/utils/ipcUtils';
+import EmptyState from '@/components/display/EmptyState';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
 import DbProfileItem, { CARD_HEIGHT } from '@/pages/sql/navbar/DbProfileItem';
@@ -312,11 +313,7 @@ function DbProfiles() {
 
   return (
     <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0.5rem' }}>
-      {keys.length === 0 ? (
-        <Text c="dimmed" ta="center" p="md">
-          {t('profile.empty')}
-        </Text>
-      ) : null}
+      {keys.length === 0 ? <EmptyState text={t('profile.empty')} /> : null}
       <Menu width="12.5rem" opened={menuOpened} onChange={onChangeMenu}>
         <Menu.ContextMenu>
           <div
@@ -398,11 +395,7 @@ function DbProfiles() {
             </Menu.Item>
           )}
           {menuDbStatus === 'ready' && (
-            <Menu.Item
-              leftSection={<Unplug size="1rem" />}
-              color="var(--mantine-color-red-6)"
-              onClick={onClickMenuCloseDatabase}
-            >
+            <Menu.Item leftSection={<Unplug size="1rem" />} color="red" onClick={onClickMenuCloseDatabase}>
               {t('contextMenu.closeDatabase')}
             </Menu.Item>
           )}
@@ -416,7 +409,7 @@ function DbProfiles() {
               {menuConnected && (
                 <Menu.Item
                   leftSection={<Unplug size="1rem" />}
-                  color="var(--mantine-color-red-6)"
+                  color="red"
                   disabled={menuBusy}
                   onClick={onClickMenuDisconnect}
                 >
@@ -439,7 +432,7 @@ function DbProfiles() {
               <Menu.Divider />
               <Menu.Item
                 leftSection={<Trash size="1rem" />}
-                color="var(--mantine-color-red-6)"
+                color="red"
                 disabled={menuBusy}
                 onClick={onClickMenuDelete}
               >

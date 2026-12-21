@@ -94,6 +94,14 @@ describe('FilePathField', () => {
     expect(screen.getByRole('button', { name: 'Clear file' })).toBeDisabled();
   });
 
+  it('draws the clear button as a ds-quiet icon marked data-danger', () => {
+    setup({ clearable: true }, { authConfig: { caFile: '/ca.pem' } });
+
+    const clear = screen.getByRole('button', { name: 'Clear file' });
+    expect(clear).toHaveClass('ds-quiet');
+    expect(clear).toHaveAttribute('data-danger');
+  });
+
   it('empties the path with the clear button', async () => {
     const { probe, user } = setup({ clearable: true }, { authConfig: { caFile: '/ca.pem' } });
     const clear = screen.getByRole('button', { name: 'Clear file' });

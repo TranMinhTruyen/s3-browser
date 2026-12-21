@@ -1,8 +1,9 @@
-import { Center, Code, Loader, Paper, Tabs, Text } from '@mantine/core';
+import { Center, Code, Loader, Paper, Tabs } from '@mantine/core';
 import type { TableInfoOutput } from '@wails/S3Browser/models';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DataGrid from '@/components/display/dataGrid/DataGrid';
+import EmptyState from '@/components/display/EmptyState';
 import TableDataView from '@/pages/sql/components/tableStructure/TableDataView';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
@@ -29,11 +30,7 @@ function InfoPanel({ loading, loaded, children }: { loading: boolean; loaded: bo
     );
   }
   if (!loaded) {
-    return (
-      <Text c="dimmed" ta="center" p="md">
-        {t('loadError')}
-      </Text>
-    );
+    return <EmptyState kind="error" text={t('loadError')} />;
   }
   return children;
 }

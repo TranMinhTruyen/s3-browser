@@ -1,7 +1,6 @@
 import { Divider, Group, Paper, Text } from '@mantine/core';
 import { Ban } from 'lucide-react';
 import { ReactNode } from 'react';
-import { tintedColor } from '@/common/theme/tintedColor';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import CloseButton from '@/components/buttons/CloseButton';
 import { ITEM_HEIGHT } from '@/pages/s3/transfer/transferItem';
@@ -28,7 +27,7 @@ function TransferPanel(props: TransferPanelProps) {
       <Group p="xs" justify="space-between">
         <Text>{title}</Text>
         <Group gap="xs">
-          <ActionIcon {...tintedColor('red', 'ai')} size="md" onClick={onCancelAll} tooltip={cancelAllTooltip}>
+          <ActionIcon className="ds-quiet" size="md" onClick={onCancelAll} tooltip={cancelAllTooltip}>
             <Ban />
           </ActionIcon>
           <CloseButton onClick={onClose} tooltip={closeLabel} />

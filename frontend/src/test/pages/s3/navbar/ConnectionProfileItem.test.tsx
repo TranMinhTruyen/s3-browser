@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import ConnectionProfileItem, { CARD_HEIGHT } from '@/pages/s3/navbar/ConnectionProfileItem';
 import { type ConnectionProfile, useProfileStore } from '@/pages/s3/stores/profileStore';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
@@ -94,23 +95,21 @@ describe('ConnectionProfileItem', () => {
     });
 
     it.each([
-      ['light color', '#ffffff', 'var(--mantine-color-black)'],
-      ['dark color', '#000000', 'var(--mantine-color-white)'],
-      ['no color', undefined, 'var(--mantine-color-text)'],
-    ])('uses the matching text color for %s', (_n, color, expected) => {
+      ['light color', '#ffffff', 'var(--ds-ink)'],
+      ['dark color', '#000000', 'var(--ds-ink)'],
+      ['no color', undefined, 'var(--ds-ink)'],
+    ])('uses the design ink text color for %s', (_n, color, expected) => {
       renderItem({ color });
 
       expect(card().style.color).toBe(expected);
     });
 
-    it('uses the profile color as background when set, the body color otherwise', () => {
-      const { unmount } = renderItem({ color: '#ff0000' });
-      const bg = () => card().querySelectorAll<HTMLElement>('.mantine-Card-section')[1].style.backgroundColor;
-      expect(bg()).toBe('rgb(255, 0, 0)');
-      unmount();
-
-      renderItem({ color: undefined });
-      expect(bg()).toBe('var(--mantine-color-body)');
+    it('keeps the card body neutral and only passes the profile color as --profile-color', () => {
+      renderItem({ color: '#ff0000' });
+      const body = card().querySelectorAll<HTMLElement>('.mantine-Card-section')[1];
+      expect(body.style.backgroundColor).toBe('');
+      expect(card().style.backgroundColor).toBe('');
+      expect(card().style.getPropertyValue('--profile-color')).toBe('#ff0000');
     });
 
     it('draws a default border on the right of the status cell', () => {
@@ -120,33 +119,26 @@ describe('ConnectionProfileItem', () => {
       expect(section().getAttribute('style')).toContain('var(--mantine-color-default-border)');
     });
 
-    describe('dark mode', () => {
-      const nameSection = () => card().querySelectorAll<HTMLElement>('.mantine-Card-section')[1];
-
+    describe('profile color', () => {
       it.each([
-        ['light color', '#ffffff'],
-        ['dark color', '#000000'],
-        ['no color', undefined],
-      ])('uses the theme text color for %s', (_n, color) => {
-        scheme.value = 'dark';
+        ['the profile color', '#ff0000', '#ff0000'],
+        ['the default color when empty', '', DEFAULT_PROFILE_COLOR],
+        ['the default color when missing', undefined, DEFAULT_PROFILE_COLOR],
+      ])('exposes %s as --profile-color for the left stripe', (_n, color, expected) => {
         renderItem({ color });
 
-        expect(card().style.color).toBe('var(--mantine-color-text)');
+        expect(card().style.getPropertyValue('--profile-color')).toBe(expected);
       });
 
-      it('mixes the profile color into the body color for the name background', () => {
-        scheme.value = 'dark';
+      it.each(['light', 'dark'] as const)('keeps the card neutral and the text on theme tokens in %s mode', mode => {
+        scheme.value = mode;
         renderItem({ color: '#ff0000' });
 
-        const style = nameSection().getAttribute('style') ?? '';
-        expect(style).toContain('color-mix(in srgb, #ff0000 35%, var(--mantine-color-body))');
-      });
-
-      it('keeps the body color for the name background when there is no color', () => {
-        scheme.value = 'dark';
-        renderItem({ color: undefined });
-
-        expect(nameSection().style.backgroundColor).toBe('var(--mantine-color-body)');
+        expect(card().style.backgroundColor).not.toContain('#ff0000');
+        expect(card().style.backgroundColor).not.toContain('rgb(255, 0, 0)');
+        expect(section().style.backgroundColor).not.toContain('#ff0000');
+        expect(card().style.color).not.toBe('var(--mantine-color-black)');
+        expect(card().style.color).not.toBe('var(--mantine-color-white)');
       });
     });
 

@@ -37,4 +37,27 @@ describe('SqlWorkspace', () => {
     expect(restoreSqlTabsFromDisk).toHaveBeenCalledTimes(1);
     expect(saveSqlTabState).not.toHaveBeenCalled();
   });
+
+  it('uses a 1px hairline divider without a thumb, one separator, and the loader before tabs are ready', async () => {
+    let resolve: (v: boolean) => void = () => {};
+    vi.mocked(restoreSqlTabsFromDisk).mockReturnValue(
+      new Promise<boolean>(r => {
+        resolve = r;
+      })
+    );
+    renderWithProviders(<SqlWorkspace />);
+
+    const root = document.querySelector<HTMLElement>('.mantine-Splitter-root');
+    expect(root?.style.getPropertyValue('--splitter-handle-color')).toBe('var(--ds-hairline)');
+    expect(root?.style.getPropertyValue('--splitter-line-size')).toBe('calc(0.0625rem * var(--mantine-scale))');
+    expect(document.querySelector('.mantine-Splitter-thumb')).toBeNull();
+    expect(screen.getAllByRole('separator')).toHaveLength(1);
+    expect(document.querySelectorAll('.mantine-Splitter-pane')).toHaveLength(2);
+    expect(screen.getByText('sql navbar').closest('.mantine-Splitter-pane')).not.toBe(
+      document.querySelectorAll('.mantine-Splitter-pane')[1]
+    );
+    expect(document.querySelectorAll('.mantine-Splitter-pane')[1].querySelector('.mantine-Loader-root')).not.toBeNull();
+    resolve(true);
+    expect(await screen.findByText('sql tab page')).toBeInTheDocument();
+  });
 });

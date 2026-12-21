@@ -55,13 +55,13 @@ function SqlMessageList({ statements, cancelled }: SqlMessageListProps) {
                 left: 0,
                 width: '100%',
                 transform: `translateY(${row.start}px)`,
-                borderBottom: '1px solid var(--mantine-color-default-border)',
+                borderBottom: '1px solid var(--ds-hairline)',
               }}
             >
               {statement ? (
                 <>
                   <Group gap="xs" wrap="nowrap">
-                    <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>
+                    <Text size="sm" c="var(--ds-muted)" style={{ flexShrink: 0 }}>
                       {`#${row.index + 1}`}
                     </Text>
                     <TruncatedText size="sm" ff="monospace">
@@ -69,7 +69,7 @@ function SqlMessageList({ statements, cancelled }: SqlMessageListProps) {
                     </TruncatedText>
                   </Group>
                   {statement.error ? (
-                    <Text size="sm" c="var(--mantine-color-red-light-color)" style={{ overflowWrap: 'anywhere' }}>
+                    <Text size="sm" c="var(--ds-danger)" style={{ overflowWrap: 'anywhere' }}>
                       {`${t(`ipcMessage:db.${statement.error.code}`)}: ${statement.error.message}`}
                     </Text>
                   ) : (
@@ -85,7 +85,7 @@ function SqlMessageList({ statements, cancelled }: SqlMessageListProps) {
                   )}
                 </>
               ) : (
-                <Text size="sm" c="dimmed">
+                <Text size="sm" c="var(--ds-muted)">
                   {t('message.cancelled')}
                 </Text>
               )}

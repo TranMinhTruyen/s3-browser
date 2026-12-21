@@ -9,6 +9,7 @@ import { callIPC } from '@/common/utils/ipcUtils';
 import { formatFileSize } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
 import CloseButton from '@/components/buttons/CloseButton';
+import TruncatedText from '@/components/display/TruncatedText';
 import DetailRow, { EMPTY_VALUE } from '@/pages/s3/components/DetailRow';
 import { useTabListStore } from '@/pages/s3/stores/tabListStore';
 
@@ -83,11 +84,13 @@ function ObjectDetailDrawer(props: ObjectDetailDrawerProps) {
         flexShrink: 0,
         display: 'flex',
         flexDirection: 'column',
-        borderLeft: '1px solid var(--mantine-color-default-border)',
+        borderLeft: '1px solid var(--ds-hairline)',
       }}
     >
       <Group justify="space-between" p="0.5rem" wrap="nowrap" style={{ flexShrink: 0 }}>
-        <Text fw={600}>{t('title')}</Text>
+        <TruncatedText className="ds-title" style={{ flex: 1, minWidth: 0 }}>
+          {t('title')}
+        </TruncatedText>
         <CloseButton onClick={onClickClose} tooltip={t('tooltip.close')} />
       </Group>
 
@@ -114,7 +117,7 @@ function ObjectDetailDrawer(props: ObjectDetailDrawerProps) {
 
           {state.status === 'error' ? (
             <Stack gap="xs" align="flex-start">
-              <Text c="var(--mantine-color-red-filled)">{t('status.loadError')}</Text>
+              <Text c="var(--ds-danger)">{t('status.loadError')}</Text>
               <Button onClick={onClickRetry}>{t('status.retry')}</Button>
             </Stack>
           ) : null}

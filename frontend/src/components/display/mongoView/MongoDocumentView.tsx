@@ -155,11 +155,7 @@ function MongoDocumentView({
           </div>
         )}
       </div>
-      <Group
-        justify="flex-end"
-        p="0.25rem"
-        style={{ flexShrink: 0, borderTop: '1px solid var(--mantine-color-default-border)' }}
-      >
+      <Group justify="flex-end" p="0.25rem" style={{ flexShrink: 0, borderTop: '1px solid var(--ds-hairline)' }}>
         <div data-mongo-switch>
           <SegmentedControl
             size="xs"

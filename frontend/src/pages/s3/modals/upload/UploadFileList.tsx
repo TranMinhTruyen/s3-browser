@@ -14,7 +14,6 @@ import {
   useRef,
 } from 'react';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
-import { tintedColor } from '@/common/theme/tintedColor';
 import { formatFileSize } from '@/common/utils/stringUtils';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import TruncatedText from '@/components/display/TruncatedText';
@@ -71,7 +70,7 @@ export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
   const style = useRowStyle(top);
 
   return (
-    <Group style={style} gap="xs" wrap="nowrap" px="xs" bg="var(--mantine-color-default-hover)">
+    <Group style={style} gap="xs" wrap="nowrap" px="xs" bg="var(--ds-fill)">
       <Folder size="1rem" style={{ flexShrink: 0 }} />
       <TruncatedText fw={600} style={{ flex: 1, minWidth: 0 }}>
         {group.name || rootLabel}
@@ -147,7 +146,7 @@ export const FileRow = memo(function FileRow(props: FileRowProps) {
         {formatFileSize(file.size)}
       </Text>
       {onRemoveFile && removeLabel && (
-        <ActionIcon size="sm" {...tintedColor('red', 'ai')} onClick={onClickRemove} tooltip={removeLabel}>
+        <ActionIcon size="sm" className="ds-quiet" data-danger onClick={onClickRemove} tooltip={removeLabel}>
           <Trash2 size="0.875rem" />
         </ActionIcon>
       )}

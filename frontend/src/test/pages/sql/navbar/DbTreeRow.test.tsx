@@ -165,21 +165,26 @@ describe('DbTreeRow database node', () => {
   it('shows a closed database with the dimmed icon, without a chevron', () => {
     const { container } = renderRow(dbNode('closed'));
     const icon = container.querySelector('svg.lucide-database') as SVGElement;
-    expect(icon).toHaveAttribute('stroke', 'var(--mantine-color-dimmed)');
+    expect(icon).toHaveAttribute('stroke', 'var(--ds-muted)');
+    expect(icon).toHaveAttribute('opacity', '0.5');
     expect(container.querySelector('.mantine-Loader-root')).not.toBeInTheDocument();
     expect(container.querySelector('svg.lucide-chevron-right')).not.toBeInTheDocument();
   });
 
-  it('shows an open database with the violet icon', () => {
+  it('shows an open database with the muted icon at full opacity', () => {
     const { container } = renderRow(dbNode('ready', { hasChildren: true, expanded: true }));
-    expect(container.querySelector('svg.lucide-database')).toHaveAttribute('stroke', 'var(--mantine-color-violet-6)');
+    const icon = container.querySelector('svg.lucide-database');
+    expect(icon).toHaveAttribute('stroke', 'var(--ds-muted)');
+    expect(icon).not.toHaveAttribute('opacity');
     expect(container.querySelector('svg.lucide-chevron-right')).toHaveClass(treeClasses.chevronOpen);
   });
 
   it('shows a loader instead of the chevron, with the dimmed icon, while the database is opening', () => {
     const { container } = renderRow(dbNode('loading'));
     expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
-    expect(container.querySelector('svg.lucide-database')).toHaveAttribute('stroke', 'var(--mantine-color-dimmed)');
+    const icon = container.querySelector('svg.lucide-database');
+    expect(icon).toHaveAttribute('stroke', 'var(--ds-muted)');
+    expect(icon).toHaveAttribute('opacity', '0.5');
   });
 
   it('marks the row with the profile key and the database for the context menu', () => {

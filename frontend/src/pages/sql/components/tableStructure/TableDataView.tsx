@@ -169,11 +169,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
 
   return (
     <Stack gap={0} h="100%">
-      <Group
-        gap="0.25rem"
-        p="0.25rem"
-        style={{ flexShrink: 0, borderBottom: '1px solid var(--mantine-color-default-border)' }}
-      >
+      <Group gap="0.25rem" p="0.25rem" style={{ flexShrink: 0, borderBottom: '1px solid var(--ds-hairline)' }}>
         <Button
           size="xs"
           color="gray"
@@ -229,12 +225,12 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
             {t('edit.fitColumns')}
           </Button>
         )}
-        <Text size="xs" c="dimmed" ml="0.25rem">
+        <Text size="xs" c="var(--ds-muted)" ml="0.25rem">
           {t('edit.changedRows', { total: changedCount })}
         </Text>
         {/* Rows already loaded stay in the grid; the checkbox is only live while there is more to read or a read runs. */}
         <Group gap="0.5rem" ml="auto" pr="0.5rem" wrap="nowrap">
-          <Text size="xs" c="dimmed">
+          <Text size="xs" c="var(--ds-muted)">
             {t('loadedRows', { total: rows.length.toLocaleString(i18n.language) })}
           </Text>
           {fetchAll && loadingMore ? <Loader size="1rem" /> : null}
@@ -251,7 +247,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
               component="label"
               htmlFor={fetchAllId}
               size="xs"
-              c="dimmed"
+              c="var(--ds-muted)"
               style={{ cursor: fetchAllDisabled ? 'not-allowed' : 'pointer' }}
             >
               {t('fetchAll')}
@@ -287,7 +283,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
         )}
       </div>
       {loadingMore ? (
-        <Text size="xs" c="dimmed" px="0.5rem" py="0.25rem" style={{ flexShrink: 0 }}>
+        <Text size="xs" c="var(--ds-muted)" px="0.5rem" py="0.25rem" style={{ flexShrink: 0 }}>
           {t('loadingMore')}
         </Text>
       ) : null}

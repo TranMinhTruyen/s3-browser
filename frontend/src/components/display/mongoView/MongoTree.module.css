@@ -4,7 +4,7 @@
   height: 100%;
   overflow: auto;
   font-size: var(--mantine-font-size-sm);
-  background-color: var(--mantine-color-body);
+  background-color: var(--ds-surface);
 }
 
 .root:focus {
@@ -29,7 +29,7 @@
   /* Bù viền dưới 1px để nội dung nằm giữa hàng (cùng cách với .cellPick của DataGrid) */
   padding-top: 1px;
   padding-right: 0.5rem;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--ds-hairline);
 }
 
 .toggle {
@@ -49,6 +49,7 @@
   flex: 0 1 auto;
   max-width: 50%;
   overflow: hidden;
+  color: var(--ds-ink);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -68,8 +69,8 @@
   gap: 0.25rem;
   height: 1.5rem;
   padding-inline: 0.25rem;
-  background-color: var(--mantine-color-body);
-  outline: 2px solid var(--mantine-primary-color-filled);
+  background-color: var(--ds-surface);
+  outline: 2px solid var(--ds-accent);
   outline-offset: -2px;
 }
 
@@ -81,7 +82,7 @@
 .type {
   flex: 0 0 6rem;
   font-size: var(--mantine-font-size-xs);
-  color: var(--mantine-color-dimmed);
+  color: var(--ds-muted);
   text-align: right;
 }
 
@@ -109,7 +110,7 @@
   box-sizing: border-box;
   height: 1.75rem;
   padding-inline: 0.5rem;
-  border: 1px solid var(--mantine-color-default-border);
+  border: 1px solid var(--ds-hairline);
   border-radius: var(--mantine-radius-sm);
 }
 

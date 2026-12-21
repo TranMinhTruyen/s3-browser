@@ -1,10 +1,11 @@
-import { Badge, Box, Card, Group, isLightColor, Loader, useComputedColorScheme } from '@mantine/core';
+import { Badge, Box, Card, Group, Loader } from '@mantine/core';
 import { Cable, ChevronRight, Unplug } from 'lucide-react';
 import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import classes from '@/components/display/ProfileCard.module.css';
 import TruncatedText from '@/components/display/TruncatedText';
+import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import treeClasses from '@/pages/sql/navbar/DbTreeRow.module.css';
 import {
   type DbProfile,
@@ -16,23 +17,6 @@ import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 
 /** Chiều cao thẻ cố định, giống thẻ profile S3 để danh sách ảo có thể dùng trực tiếp. */
 export const CARD_HEIGHT = 68;
-
-/** Tỷ lệ màu profile được giữ lại ở chế độ tối; phần còn lại lấy màu nền để màu sáng không gây chói. */
-const DARK_COLOR_PERCENT = 35;
-
-/** Chữ đen/trắng tương phản với màu profile do người dùng chọn; dùng màu chữ theo giao diện nếu không có màu hoặc ở chế độ tối. */
-const getProfileTextColor = (color: string | undefined, dark: boolean) =>
-  color && !dark
-    ? isLightColor(color)
-      ? 'var(--mantine-color-black)'
-      : 'var(--mantine-color-white)'
-    : 'var(--mantine-color-text)';
-
-/** Màu profile theo lựa chọn ở chế độ sáng, được làm dịu về màu nền trong chế độ tối. */
-const getProfileBackground = (color: string | undefined, dark: boolean) => {
-  if (!color) return 'var(--mantine-color-body)';
-  return dark ? `color-mix(in srgb, ${color} ${DARK_COLOR_PERCENT}%, var(--mantine-color-body))` : color;
-};
 
 /** Dòng thứ hai của thẻ: vị trí database. */
 const getLocation = (profile: DbProfile) =>
@@ -55,7 +39,6 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
   const profile = useDbProfileStore(s => s.dbProfiles[profileKey]);
   const busy = useDbProfileStore(s => !!s.busy[profileKey]);
   const treeOpen = useDbTreeStore(s => !!s.opened[profileKey]);
-  const dark = useComputedColorScheme('light') === 'dark';
 
   const onDoubleClickCard = useCallback(() => {
     if (!busy) onConnect(profileKey);
@@ -72,9 +55,11 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
       h={CARD_HEIGHT}
       data-profile-key={profileKey}
       onDoubleClick={onDoubleClickCard}
-      c={getProfileTextColor(profile.color, dark)}
+      c="var(--ds-ink)"
       className={classes.card}
+      style={{ '--profile-color': profile.color || DEFAULT_PROFILE_COLOR }}
     >
+      <span className={classes.stripe} />
       <Card.Section
         inheritPadding
         style={{
@@ -107,16 +92,13 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
           minWidth: 0,
           display: 'flex',
           alignItems: 'center',
-          backgroundColor: getProfileBackground(profile.color, dark),
         }}
       >
         {/* miw=0 lets the flex item shrink below its content width so truncate can apply */}
         <Box flex={1} miw={0}>
           <TruncatedText c="inherit">{profile.name}</TruncatedText>
           <Group gap="xs" wrap="nowrap">
-            <TruncatedText c="inherit" className={classes.provider}>
-              {getLocation(profile)}
-            </TruncatedText>
+            <TruncatedText className={classes.provider}>{getLocation(profile)}</TruncatedText>
             <Badge size="xs" variant="outline" className={classes.badge} style={{ flexShrink: 0 }}>
               {t(`dbType.${PROVIDER_LABEL_KEY[profile.provider]}`)}
             </Badge>
@@ -124,8 +106,7 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
         </Box>
         {profile.isConnected && (
           <ActionIcon
-            variant="subtle"
-            c="inherit"
+            className="ds-quiet"
             ml="xs"
             tooltip={t(treeOpen ? 'tree.collapse' : 'tree.expand')}
             onClick={onClickToggleTree}
