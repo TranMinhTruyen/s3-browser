@@ -1,4 +1,4 @@
-import { Center, Loader, Text } from '@mantine/core';
+import { Center, Loader } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { CheckBucketAccess, GetListBucket, SearchBucket } from '@wails/S3Browser/internal/handlers/buckethandler';
 import { ConnectionProfileOutput } from '@wails/S3Browser/models';
@@ -19,6 +19,7 @@ import { LIST_ROW_GAP, LIST_ROW_HEIGHT } from '@/common/cnst/commonConst';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
 import { callIPC } from '@/common/utils/ipcUtils';
 import Button from '@/components/buttons/Button';
+import EmptyState from '@/components/display/EmptyState';
 import BucketItem, { BucketItemLabels } from '@/pages/s3/bucket/BucketItem';
 import { useTabListStore } from '@/pages/s3/stores/tabListStore';
 import { isAnonymous } from '@/pages/s3/utils/authUtils';
@@ -376,7 +377,7 @@ function BucketListView(props: BucketListViewProps) {
       ) : null}
       {showEmpty ? (
         <Center style={footerStyle} py="0.5rem">
-          <Text c="dimmed">{keyword ? t('search.empty') : t('empty')}</Text>
+          <EmptyState text={keyword ? t('search.empty') : t('empty')} />
         </Center>
       ) : null}
       {showLoadMore ? (

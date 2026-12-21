@@ -1,25 +1,33 @@
 .card {
   overflow: hidden;
   contain: content;
+  border-color: var(--ds-hairline);
+  background-color: var(--ds-surface);
   cursor: pointer;
-  transition:
-    border-color 150ms ease,
-    color 150ms ease;
+  transition: background-color 150ms ease;
 }
 
 .card:hover {
-  border-color: light-dark(var(--mantine-color-black), var(--mantine-color-dark-2));
+  background-color: var(--ds-fill);
 }
 
-/* Dòng phụ dùng màu tương phản của thẻ (được đặt trên Card qua `c`) với sắc độ dịu hơn một chút */
+/* Màu profile chỉ xuất hiện ở vạch trái; nền và chữ của thẻ theo token. */
+.stripe {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: 0.25rem;
+  background-color: var(--profile-color);
+}
+
+/* Dòng phụ dùng màu phụ của design. */
 .provider {
-  opacity: 0.8;
+  color: var(--ds-muted);
 }
 
-/* Badge dạng outline: Mantine đặt --badge-* inline nên gán trực tiếp các thuộc tính này (độ ưu tiên cao hơn) */
+/* Badge dạng outline: Mantine đặt --badge-* inline nên gán trực tiếp các thuộc tính này (độ ưu tiên cao hơn). */
 .card .badge {
-  color: inherit;
+  color: var(--ds-muted);
   background: transparent;
   border: 1px solid currentcolor;
-  opacity: 0.8;
 }

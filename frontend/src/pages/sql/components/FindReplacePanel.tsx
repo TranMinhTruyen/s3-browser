@@ -171,12 +171,11 @@ function FindReplacePanel(props: FindReplacePanelProps) {
 
   return (
     <Paper
-      withBorder
-      shadow="md"
+      className="ds-float"
       p="xs"
       w="22.5rem"
       onKeyDown={onKeyDownPanel}
-      style={{ position: 'absolute', top: '0.5rem', right: '1rem', zIndex: 10 }}
+      style={{ position: 'absolute', top: '0.5rem', right: '1rem', zIndex: 10, borderRadius: 'var(--ds-radius-lg)' }}
     >
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap">
@@ -199,8 +198,7 @@ function FindReplacePanel(props: FindReplacePanelProps) {
                 <ActionIcon
                   key={key}
                   size="sm"
-                  variant={options[key] ? 'filled' : 'subtle'}
-                  color={options[key] ? undefined : 'var(--mantine-color-gray-6)'}
+                  className="ds-quiet"
                   aria-pressed={options[key]}
                   data-option={key}
                   tooltip={t(label)}
@@ -213,13 +211,13 @@ function FindReplacePanel(props: FindReplacePanelProps) {
           }
         />
         {isInvalid && (
-          <Text size="xs" c="var(--mantine-color-error)">
+          <Text size="xs" c="var(--ds-danger)">
             {t('find.invalidRegex')}
           </Text>
         )}
         <FieldInput value={replace} onChange={onChangeReplaceText} placeholder={t('find.placeholderReplace')} />
         {info && !isInvalid && (
-          <Text size="xs" c="dimmed">
+          <Text size="xs" c="var(--ds-muted)">
             {info.total === 0 ? t('find.notFound') : t('find.count', { index: info.index, total: info.total })}
           </Text>
         )}

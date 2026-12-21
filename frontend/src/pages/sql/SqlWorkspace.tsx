@@ -75,7 +75,7 @@ function SqlWorkspace() {
   }, [tabsReady]);
 
   return (
-    <Splitter h="100%">
+    <Splitter h="100%" lineSize={1} withHandle={false} handleColor="var(--ds-hairline)">
       <Splitter.Pane defaultSize="18%" min="18%" p="0.25rem">
         <SqlNavbar />
       </Splitter.Pane>

@@ -2,7 +2,6 @@ import { Card, Center, Collapse, RingProgress } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { X } from 'lucide-react';
 import { ReactNode } from 'react';
-import { tintedColor } from '@/common/theme/tintedColor';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import TruncatedText from '@/components/display/TruncatedText';
 import { ITEM_HEIGHT } from '@/pages/s3/transfer/transferItem';
@@ -40,7 +39,7 @@ function TransferRow(props: TransferRowProps) {
             label={ringLabel}
             thickness={6}
             roundCaps
-            sections={[{ value: percent, color: 'var(--mantine-color-blue-filled)' }]}
+            sections={[{ value: percent, color: 'var(--ds-accent)' }]}
           />
         </Center>
       </Card.Section>
@@ -57,11 +56,11 @@ function TransferRow(props: TransferRowProps) {
           flexShrink: 0,
           marginBlock: 'calc(var(--card-padding) * -1)',
           marginInlineEnd: 'calc(var(--card-padding) * -1)',
-          borderInlineStart: '1px solid var(--mantine-color-default-border)',
+          borderInlineStart: '1px solid var(--ds-hairline)',
         }}
       >
         <Center w="3rem" h="100%">
-          <ActionIcon {...tintedColor('red', 'ai')} onClick={onCancel} tooltip={cancelTooltip}>
+          <ActionIcon className="ds-quiet" onClick={onCancel} tooltip={cancelTooltip}>
             <X />
           </ActionIcon>
         </Center>

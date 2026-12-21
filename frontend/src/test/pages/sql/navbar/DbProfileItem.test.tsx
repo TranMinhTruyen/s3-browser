@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { Profiler } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import DbProfileItem, { CARD_HEIGHT } from '@/pages/sql/navbar/DbProfileItem';
 import treeClasses from '@/pages/sql/navbar/DbTreeRow.module.css';
 import { type DbProfile, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
@@ -218,31 +219,23 @@ describe('DbProfileItem', () => {
   });
 
   describe('colors', () => {
-    it('uses the profile color as background in light mode', () => {
-      renderItem({ color: '#d0ebff' });
-      expect(section().style.backgroundColor).toBe('rgb(208, 235, 255)');
-    });
-
-    it('mixes the profile color with the body color in dark mode', () => {
-      scheme.value = 'dark';
-      renderItem({ color: '#d0ebff' });
-      expect(section().style.backgroundColor).toContain('color-mix(in srgb, #d0ebff 35%');
-    });
-
-    it('falls back to the body color when there is no color', () => {
-      renderItem({ color: '' });
-      expect(section().style.backgroundColor).toBe('var(--mantine-color-body)');
-    });
-
     it.each([
-      ['black on a light color', 'light', '#d0ebff', 'var(--mantine-color-black)'],
-      ['white on a dark color', 'light', '#1c3d5a', 'var(--mantine-color-white)'],
-      ['theme text in dark mode', 'dark', '#d0ebff', 'var(--mantine-color-text)'],
-      ['theme text without a color', 'light', '', 'var(--mantine-color-text)'],
-    ] as const)('uses %s', (_n, mode, color, expected) => {
-      scheme.value = mode;
+      ['the profile color', '#ff0000', '#ff0000'],
+      ['the default color when empty', '', DEFAULT_PROFILE_COLOR],
+      ['the default color when missing', undefined, DEFAULT_PROFILE_COLOR],
+    ])('exposes %s as --profile-color for the left stripe', (_n, color, expected) => {
       renderItem({ color });
-      expect(card().style.color).toBe(expected);
+      expect(card().style.getPropertyValue('--profile-color')).toBe(expected);
+    });
+
+    it.each(['light', 'dark'] as const)('keeps the card neutral and the text on theme tokens in %s mode', mode => {
+      scheme.value = mode;
+      renderItem({ color: '#ff0000' });
+      expect(card().style.backgroundColor).not.toContain('#ff0000');
+      expect(card().style.backgroundColor).not.toContain('rgb(255, 0, 0)');
+      expect(section().style.backgroundColor).not.toContain('#ff0000');
+      expect(card().style.color).not.toBe('var(--mantine-color-black)');
+      expect(card().style.color).not.toBe('var(--mantine-color-white)');
     });
   });
 });

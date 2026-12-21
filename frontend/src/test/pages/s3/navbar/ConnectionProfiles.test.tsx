@@ -257,10 +257,10 @@ describe('ConnectionProfiles', () => {
 
   describe('text color', () => {
     it.each([
-      ['light', '#ffffff', 'var(--mantine-color-black)'],
-      ['dark', '#000000', 'var(--mantine-color-white)'],
-      ['unset', undefined, 'var(--mantine-color-text)'],
-    ])('uses a contrasting text color for a %s profile color', (_name, color, expected) => {
+      ['light', '#ffffff', 'var(--ds-ink)'],
+      ['dark', '#000000', 'var(--ds-ink)'],
+      ['unset', undefined, 'var(--ds-ink)'],
+    ])('uses the design ink text color for a %s profile color', (_name, color, expected) => {
       renderProfiles({ p: profile('p', { color }) });
 
       expect(card('p-name').style.color).toBe(expected);

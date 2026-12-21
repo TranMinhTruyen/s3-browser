@@ -72,6 +72,8 @@ describe('TransferPanel', () => {
     renderPanel();
 
     const cancelAll = screen.getByRole('button', { name: 'Cancel all' });
+    expect(cancelAll).toHaveClass('ds-quiet');
+    expect(cancelAll).not.toHaveAttribute('data-danger');
     const close = screen.getByRole('button', { name: 'Close' });
     expect(cancelAll.querySelector('svg.lucide-ban')).toBeInTheDocument();
     expect(cancelAll.querySelector('svg.lucide-x')).not.toBeInTheDocument();

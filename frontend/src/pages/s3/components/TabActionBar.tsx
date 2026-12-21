@@ -2,7 +2,6 @@ import { Group } from '@mantine/core';
 import { ArrowLeft, BroomSparkles, Download, FolderPlus, PlugZap, RefreshCw, Trash, Upload } from 'lucide-react';
 import { memo, RefObject, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { tintedColor } from '@/common/theme/tintedColor';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import Combobox from '@/components/inputs/combobox/Combobox';
@@ -155,11 +154,7 @@ function TabActionBar(props: TabActionBarProps) {
                 >
                   <Download />
                 </ActionIcon>
-                <ActionIcon
-                  onClick={onClickDeleteSelected}
-                  tooltip={tObject('tooltip.deleteSelected')}
-                  {...tintedColor('red', 'ai')}
-                >
+                <ActionIcon onClick={onClickDeleteSelected} tooltip={tObject('tooltip.deleteSelected')} color="red">
                   <Trash />
                 </ActionIcon>
               </Group>

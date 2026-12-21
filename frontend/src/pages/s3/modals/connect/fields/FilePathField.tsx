@@ -62,7 +62,8 @@ function FilePathField({
       {clearable ? (
         <ActionIcon
           size="lg"
-          color="red"
+          className="ds-quiet"
+          data-danger
           disabled={!path}
           tooltip={t('form.button.clearFile')}
           onClick={onClickClearFile}

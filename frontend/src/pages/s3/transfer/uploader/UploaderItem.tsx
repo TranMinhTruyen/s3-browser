@@ -49,7 +49,7 @@ function UploaderItem(props: UploaderItemProps) {
     >
       {finalizing ? (
         <Group gap="xs">
-          <Text c="var(--mantine-color-blue-filled)">{t('label.finalizingLbl')}</Text>
+          <Text c="var(--ds-accent)">{t('label.finalizingLbl')}</Text>
           <Text size="xs" c="dimmed">
             {formatFileSize(item.total)}
           </Text>

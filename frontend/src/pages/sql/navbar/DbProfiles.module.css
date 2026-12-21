@@ -1,7 +1,7 @@
 /* Khung quanh thẻ profile và cây đối tượng đang mở, tạo bằng viền các hàng (chiều cao hàng luôn cố định). */
 .inGroup {
   padding-inline: 0.5rem;
-  border-inline: 1px solid var(--mantine-color-default-border);
+  border-inline: 1px solid var(--ds-hairline);
 }
 
 .cardOpen > * {
@@ -10,7 +10,7 @@
 }
 
 .groupEnd {
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--ds-hairline);
   border-bottom-left-radius: var(--mantine-radius-default);
   border-bottom-right-radius: var(--mantine-radius-default);
 }

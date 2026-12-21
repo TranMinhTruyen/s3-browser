@@ -1,4 +1,4 @@
-import { Menu, Text } from '@mantine/core';
+import { Menu } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Disconnect } from '@wails/S3Browser/internal/handlers/buckethandler';
 import { DeleteProfileById } from '@wails/S3Browser/internal/handlers/profilehandler';
@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
 import { callIPC } from '@/common/utils/ipcUtils';
+import EmptyState from '@/components/display/EmptyState';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import { showConnectModal, showExportProfileModal } from '@/components/modals/lazyModals';
 import { useConnectProfile } from '@/pages/s3/hooks/useConnectProfile';
@@ -236,11 +237,7 @@ function ConnectionProfiles() {
 
   return (
     <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0.5rem' }}>
-      {loaded && keys.length === 0 ? (
-        <Text c="dimmed" ta="center" p="md">
-          {t('profile.empty')}
-        </Text>
-      ) : null}
+      {loaded && keys.length === 0 ? <EmptyState text={t('profile.empty')} /> : null}
       <Menu width="12.5rem" opened={menuOpened} onChange={onChangeMenu}>
         <Menu.ContextMenu>
           <div style={{ position: 'relative', height: virtualizer.getTotalSize() }} onContextMenu={onContextMenuRows}>
@@ -271,11 +268,7 @@ function ConnectionProfiles() {
             </Menu.Item>
           )}
           {menuConnected && (
-            <Menu.Item
-              leftSection={<Unplug size="1rem" />}
-              color="var(--mantine-color-red-6)"
-              onClick={onClickMenuDisconnect}
-            >
+            <Menu.Item leftSection={<Unplug size="1rem" />} color="red" onClick={onClickMenuDisconnect}>
               {t('contextMenu.disconnect')}
             </Menu.Item>
           )}
@@ -288,7 +281,7 @@ function ConnectionProfiles() {
             {t('contextMenu.export')}
           </Menu.Item>
           <Menu.Divider />
-          <Menu.Item leftSection={<Trash size="1rem" />} color="var(--mantine-color-red-6)" onClick={onClickMenuDelete}>
+          <Menu.Item leftSection={<Trash size="1rem" />} color="red" onClick={onClickMenuDelete}>
             {t('contextMenu.delete')}
           </Menu.Item>
         </Menu.Dropdown>

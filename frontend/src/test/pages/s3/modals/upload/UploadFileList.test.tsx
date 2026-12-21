@@ -141,6 +141,14 @@ describe('FileRow', () => {
 
     expect(onRemoveFile).toHaveBeenCalledWith(WIN_PATH);
   });
+
+  it('draws the remove button as a ds-quiet icon marked data-danger', () => {
+    renderRow({ onRemoveFile, removeLabel: 'Remove' });
+
+    const button = screen.getByRole('button', { name: 'Remove' });
+    expect(button).toHaveClass('ds-quiet');
+    expect(button).toHaveAttribute('data-danger');
+  });
 });
 
 describe('FileRow positioning', () => {

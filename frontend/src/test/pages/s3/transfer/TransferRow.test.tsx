@@ -44,6 +44,14 @@ describe('TransferRow', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it('draws the cancel button as a neutral ds-quiet icon, not danger', () => {
+    renderRow();
+
+    const button = screen.getByRole('button', { name: 'Cancel', hidden: true });
+    expect(button).toHaveClass('ds-quiet');
+    expect(button).not.toHaveAttribute('data-danger');
+  });
+
   it('collapses the cancel button again when the pointer leaves', async () => {
     renderRow();
     const title = screen.getByText('Object: a.bin');

@@ -199,7 +199,7 @@ function AuthOidcFields({ form }: Pick<AuthFieldsProps, 'form'>) {
         </Text>
 
         {error ? (
-          <Text size="xs" c="var(--mantine-color-error)">
+          <Text size="xs" c="var(--ds-danger)">
             {error}
           </Text>
         ) : null}

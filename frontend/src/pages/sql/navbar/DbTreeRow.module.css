@@ -4,17 +4,7 @@
   gap: 0.25rem;
   height: 100%;
   padding-right: 0.5rem;
-  border-radius: var(--mantine-radius-sm);
-  cursor: pointer;
   user-select: none;
-}
-
-.row:hover {
-  background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
-}
-
-.row[data-selected] {
-  background-color: var(--mantine-primary-color-light);
 }
 
 /* Giữ nguyên chiều rộng dù có chevron hay không để biểu tượng ở cùng cấp thẳng hàng. */
@@ -28,6 +18,11 @@
 
 .icon {
   flex-shrink: 0;
+}
+
+/* Hàng đang chọn nền nhấn: icon theo màu chữ của hàng thay vì màu phụ. */
+.row[data-selected] .icon {
+  stroke: currentcolor;
 }
 
 .status {

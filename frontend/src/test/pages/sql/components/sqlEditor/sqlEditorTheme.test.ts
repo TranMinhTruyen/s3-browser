@@ -65,7 +65,10 @@ describe('sqlEditorTheme', () => {
     for (const rule of Object.values(themeSpec())) {
       for (const prop of colorProps) {
         // `inherit` là từ khóa CSS (nhãn gợi ý lấy màu của hàng đang chọn), không phải màu được ghi cứng.
-        if (rule[prop]) expect(rule[prop]).toMatch(/^(var\(|light-dark\(|inherit$)/);
+        if (!rule[prop]) continue;
+        expect(rule[prop]).toMatch(/^(var\(|light-dark\(|color-mix\(|inherit$)/);
+        // Mọi màu hex/rgb ghi cứng đều bị cấm, kể cả bên trong color-mix.
+        expect(rule[prop]).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
       }
     }
   });
