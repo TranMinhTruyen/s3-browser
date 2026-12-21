@@ -4,7 +4,7 @@
     "pr": ""
   },
   "env": {
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "150000",
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "85"
   },
   "disableClaudeAiConnectors": true,
@@ -63,6 +63,7 @@
       "Bash(cargo llvm-cov *)",
       "WebFetch(domain:docs.rs)",
       "Bash(go test *)",
+      "Bash(python docs/scripts/check-pdf.py *)",
       "Bash(node_modules/.bin/knip.exe *)",
       "Bash(graphify query *)",
       "Bash(graphify path *)",

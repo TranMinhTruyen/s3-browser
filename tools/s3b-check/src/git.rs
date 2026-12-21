@@ -69,4 +69,46 @@ impl Scope {
             .map(|l| l[1..].to_string())
             .collect()
     }
+
+    /// Số dòng (từ 1) được thêm/sửa so với HEAD, lấy từ tiêu đề hunk của `git diff HEAD -U0`.
+    /// `None` khi file untracked: cả file là mới.
+    pub fn changed_lines(&self, f: &str) -> Option<BTreeSet<usize>> {
+        if self.is_untracked(f) {
+            return None;
+        }
+        Some(hunk_lines(&git(&self.root, &["diff", "HEAD", "-U0", "--", f]).unwrap_or_default()))
+    }
+
+    /// Dòng bị xoá (dòng `-`) của file so với HEAD; file bị xoá hẳn tính mọi dòng cũ.
+    pub fn removed_count(&self, f: &str) -> usize {
+        git(&self.root, &["diff", "HEAD", "-U0", "--", f])
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| l.starts_with('-') && !l.starts_with("---"))
+            .count()
+    }
+}
+
+/// Dòng phía mới của mọi hunk `@@ -a,b +c,d @@` (`d` mặc định 1; `d = 0` là hunk chỉ xoá).
+pub fn hunk_lines(diff: &str) -> BTreeSet<usize> {
+    let mut out = BTreeSet::new();
+    for l in diff.lines().filter(|l| l.starts_with("@@")) {
+        let Some(new) = l.split_whitespace().find(|p| p.starts_with('+')) else { continue };
+        let mut it = new[1..].splitn(2, ',');
+        let start: usize = it.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let count: usize = it.next().map_or(Some(1), |s| s.parse().ok()).unwrap_or(0);
+        out.extend(start..start + count);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hunk_lines;
+
+    #[test]
+    fn hunk_ranges() {
+        let diff = "diff --git a/x b/x\n@@ -3,0 +4,2 @@ fn a\n+x\n+y\n@@ -10 +12 @@\n-a\n+b\n@@ -20,3 +23,0 @@\n-c";
+        assert_eq!(hunk_lines(diff).into_iter().collect::<Vec<_>>(), vec![4, 5, 12]);
+    }
 }

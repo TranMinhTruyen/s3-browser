@@ -1,7 +1,7 @@
-//! Kiểm tra tĩnh của verifier (không cần chạy lệnh build): FFI Rust, file test tạm Go,
-//! alias.go, message code, i18n 7 ngôn ngữ, file test và console.* ở frontend.
+//! Kiểm tra tĩnh của verifier (không cần chạy lệnh build): FFI Rust, file Go đổi có test,
+//! test cũ bị sửa, alias.go, message code, i18n 7 ngôn ngữ, file test và console.* ở frontend.
 
-use crate::git::{Scope, git};
+use crate::git::Scope;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -117,10 +117,57 @@ pub fn rust_tests(scope: &Scope) -> Row {
 
 // ---------- Go ----------
 
-pub fn go_temp_tests(scope: &Scope) -> Row {
-    let out = git(&scope.root, &["status", "--porcelain", "--", "*_test.go"]).unwrap_or_else(|e| e);
-    let left: Vec<String> = out.lines().map(|l| format!("còn file test tạm: {} → go-tester", l.trim())).collect();
-    Row::from_problems("Không còn *_test.go", left, Status::Fail)
+/// File Go production đã đổi dưới `internal/` (bỏ code sinh sqlc) mà không có `<file>_test.go` cạnh nó.
+/// Test có thể nằm ở file khác cùng package, nên chỉ cảnh báo để verifier đối chiếu plan.
+pub fn go_tests(scope: &Scope) -> Row {
+    let missing = scope
+        .existing()
+        .filter(|f| is_go_prod(f))
+        .filter(|f| !scope.exists(&format!("{}_test.go", &f[..f.len() - 3])))
+        .map(|f| {
+            format!(
+                "{f}: không có {}_test.go (test ở file khác cùng package, hoặc lý do trong plan)",
+                &f[..f.len() - 3]
+            )
+        })
+        .collect();
+    Row::from_problems("File Go đổi có test", missing, Status::Warn)
+}
+
+fn is_go_prod(f: &str) -> bool {
+    f.starts_with("internal/")
+        && f.ends_with(".go")
+        && !f.ends_with("_test.go")
+        && !f.starts_with("internal/pkg/db/sqlc/")
+}
+
+// ---------- Test cũ ----------
+
+/// File test đã có ở HEAD (FE, Rust, Go).
+pub fn is_test_file(f: &str) -> bool {
+    f.starts_with("frontend/src/test/")
+        || f.starts_with("rust/tests/")
+        || (f.starts_with("rust/crates/") && f.contains("/tests/"))
+        || f.ends_with("_test.go")
+}
+
+/// TDD: agent code không sửa test, tester chỉ sửa test cũ khi plan cho phép.
+/// Liệt kê file test đã có ở HEAD bị xoá dòng hoặc bị xoá hẳn để verifier đối chiếu
+/// "Test cũ được phép sửa theo plan"; thêm test mới không tính.
+pub fn old_tests_changed(scope: &Scope) -> Row {
+    let changed = scope
+        .files
+        .iter()
+        .filter(|f| is_test_file(f) && !scope.is_untracked(f))
+        .filter_map(|f| {
+            if !scope.exists(f) {
+                return Some(format!("{f}: bị xoá"));
+            }
+            let n = scope.removed_count(f);
+            (n > 0).then(|| format!("{f}: sửa/xoá {n} dòng cũ"))
+        })
+        .collect();
+    Row::from_problems("Test cũ không bị sửa (đối chiếu plan)", changed, Status::Warn)
 }
 
 /// Tên kiểu export được khai báo trên dòng (`type Foo struct`, hoặc `Foo struct` trong khối `type (...)`).
@@ -352,6 +399,18 @@ mod tests {
         assert_eq!(declared_type("type Out[T any] struct {").as_deref(), Some("Out"));
         assert_eq!(declared_type("type foo struct {"), None);
         assert_eq!(declared_type("Name string `json:\"name\"`"), None);
+    }
+
+    #[test]
+    fn go_and_test_files() {
+        assert!(is_go_prod("internal/modules/s3/list.go"));
+        assert!(!is_go_prod("internal/modules/s3/list_test.go"));
+        assert!(!is_go_prod("internal/pkg/db/sqlc/query.sql.go"));
+        assert!(!is_go_prod("models/s3/object.go"));
+        assert!(is_test_file("frontend/src/test/pages/a.test.tsx"));
+        assert!(is_test_file("rust/crates/s3b_db/tests/mongo.rs"));
+        assert!(is_test_file("internal/modules/s3/list_test.go"));
+        assert!(!is_test_file("rust/crates/s3b_db/src/lib.rs"));
     }
 
     #[test]
