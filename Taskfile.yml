@@ -52,3 +52,19 @@ tasks:
     dir: docs
     cmds:
       - bun run build:pdf
+
+  tools:s3b-check:
+    summary: Builds tools/s3b-check (skipped when its sources are unchanged)
+    dir: tools/s3b-check
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - src/**/*.rs
+    generates:
+      - target/release/s3b-check.exe
+    preconditions:
+      - sh: cargo --version
+        msg: "cargo not found. Install Rust via https://rustup.rs"
+    cmds:
+      - cargo build --release

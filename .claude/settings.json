@@ -63,6 +63,7 @@
       "Bash(cargo llvm-cov *)",
       "WebFetch(domain:docs.rs)",
       "Bash(go test *)",
+      "Bash(python docs/scripts/check-pdf.py *)",
       "Bash(node_modules/.bin/knip.exe *)",
       "Bash(graphify query *)",
       "Bash(graphify path *)",

@@ -8,6 +8,7 @@ Một lần khi bắt đầu sprint (sau khi duyệt). Đầu vào: `NN`.
 2. `git status --porcelain` chỉ được có `??` hoặc ` M` dưới `sprints/sprint-NN/`; khác → dừng, "Cần hỏi người dùng" kèm danh sách file.
 3. `git fetch origin staging`; lỗi → dừng (**không bao giờ** tách từ `staging`/`master` local).
 4. `git switch -c SP-NN/release origin/staging`, `git push -u origin SP-NN/release` (cần làm base cho PR).
+5. Có `next_branch` → làm chế độ `branch` với branch đó (`git-flow.md`), ghi thêm khối `## git-flow: branch`.
 ```markdown
 ## git-flow: release
 - Branch: SP-NN/release (Tạo mới | Dùng lại)

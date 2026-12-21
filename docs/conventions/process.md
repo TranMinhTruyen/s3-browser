@@ -8,7 +8,7 @@
 | B1 | Điều tra bằng graphify → `investigation.md`; planner phân tích (không tự điều tra), liệt kê câu hỏi mở | `investigator`, `planner` |
 | B2 | Plan tỉ mỉ cho **cả sprint** trước mọi code/test: mọi branch, task N/B/F với chỗ cần sửa (file → symbol → thay đổi) và "Test" cho từng chỗ, rủi ro, hồi quy, case verify cho branch có UI | `planner` |
 | B3 | Hỏi người dùng duyệt; không duyệt → dừng | `orchestrator` |
-| B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push. Tới yêu cầu nào thì tạo `SP-NN/<slug>` từ `origin/SP-NN/release` (trừ khi plan gộp); không chờ PR trước | `git-flow` |
+| B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Branch sau tạo từ `origin/SP-NN/release` ngay khi ship branch trước (trừ khi plan gộp); không chờ PR trước | `git-flow` |
 | B4 | Từng branch một, theo thứ tự dưới, tối đa **3 vòng** (quá → dừng, hỏi). Đạt → commit, push, PR vào `SP-NN/release`, không hỏi | agent code, tester, `e2e-writer`, `verifier`, reviewer, `git-flow` |
 | B5 | Báo cáo (+/- dòng, file, chỗ thiếu); cập nhật memory | `orchestrator` |
 | B6 | Người dùng merge PR tính năng, test `SP-NN/release`, báo DONE → version beta, PR `SP-NN/sprint_docs`, PR `SP-NN/release` → `staging` | `orchestrator`, `git-flow` |
@@ -16,7 +16,7 @@
 
 **Luồng branch**: tính năng PR vào `SP-NN/release`; chỉ `SP-NN/release` PR vào `staging`, sau khi người dùng báo DONE; chỉ `staging` PR vào `master`, khi người dùng xin bản stable. Người dùng merge mọi PR.
 
-**Thứ tự trong branch** (TDD, bỏ lớp không có task; chi tiết `testing.md` §TDD): mỗi lớp = tester **đỏ** (test trước code) → agent code **xanh** (code tới khi test pass) → tester **bổ sung** chỉ khi agent code báo. Lớp theo thứ tự Rust → Go + bindings (`wails3-bindings`) → Frontend; rồi kịch bản verify (`e2e-writer`, chỉ khi `plan/<slug>.md` có bảng "Verify Playwright") → `verifier` và reviewer **song song** (cùng một tin nhắn) → một vòng sửa gộp. Mặc định tuần tự; task không chung file, không phụ thuộc nhau chạy theo nhóm song song ở "Thứ tự chạy" của `plan/<slug>.md` (mỗi task: tester đỏ rồi agent code của nó). Không chạy song song giữa các branch. `investigator`, `planner`, `e2e-writer`, `qa-tester`, `git-flow` luôn chạy một mình; `verifier` chỉ chạy cùng reviewer.
+**Thứ tự trong branch** (TDD, bỏ lớp không có task; chi tiết `testing.md` §TDD): tester **đỏ** của mọi lớp chạy song song ngay sau khi tạo branch, chỉ dựa vào plan (test trước mọi code) → mỗi lớp agent code **xanh** (code tới khi test pass) → tester **bổ sung** chỉ khi agent code báo. Agent code theo thứ tự Rust → Go + bindings (`wails3-bindings`) → Frontend; rồi kịch bản verify (`e2e-writer`, chỉ khi `plan/<slug>.md` có bảng "Verify Playwright") → `verifier` và reviewer **song song** (cùng một tin nhắn) → một vòng sửa gộp. Mặc định tuần tự; task không chung file, không phụ thuộc nhau chạy theo nhóm song song ở "Thứ tự chạy" của `plan/<slug>.md` (mỗi task: tester đỏ rồi agent code của nó). Không chạy song song giữa các branch. `investigator`, `planner`, `qa-tester`, `git-flow` luôn chạy một mình; `e2e-writer` chỉ chạy cùng tester bổ sung FE; tester đỏ chỉ chạy cùng tester đỏ khác; `verifier` chỉ chạy cùng reviewer.
 
 ## File plan và điều tra
 `plan.md` (chung, ≤ 12 KB), `plan/<slug>.md` (mỗi branch, ≤ 25 KB), `plan/history.md` (không ai đọc), `investigation.md` (≤ 30 KB) + `investigation/bs-<n>.md`. Áp dụng từ sprint-22; sprint-21 trở về trước giữ bố cục cũ (hợp đồng ở `plan.md` §4). Agent code và tester chỉ đọc "Hợp đồng giữa các lớp" và mục task trong `plan/<slug>.md`; `verifier`, reviewer đọc `plan/<slug>.md` của branch.
@@ -30,21 +30,11 @@
 - Tiếp tục: đọc `checkpoint.md`, kiểm `git status`/`git log`/`gh pr list`, đi tiếp từ "Bước tiếp theo". Log bước đó không có hoặc chưa `XONG` → gọi lại đúng agent đó, cùng đường dẫn log, kèm "tiếp tục: xem git diff".
 
 ## Review lại chỉ trên diff mới
-Vòng 1 `code-reviewer` review cả diff của branch. Trước mỗi lần gọi review, lưu snapshot n (kể cả file chưa track, trừ `sprints/`, `graphify-out/`), ghi đường dẫn vào checkpoint:
-```bash
-{ git diff HEAD -- . ':(exclude)sprints' ':(exclude)graphify-out'; git ls-files -o --exclude-standard -- . ':(exclude)sprints' | while read -r f; do git diff --no-index -- /dev/null "$f"; done; } > sprints/sprint-NN/logs/<slug>/review-<n>.diff
-```
+Vòng 1 `code-reviewer` review cả diff của branch. Trước mỗi lần gọi review, lưu snapshot n bằng `s3b-check snapshot sprints/sprint-NN/logs/<slug>/review-<n>.diff` (kể cả file chưa track, trừ `sprints/`, `graphify-out/`), ghi đường dẫn vào checkpoint.
 Vòng 2 trở đi: `code-reviewer-recheck` chỉ kiểm mã cũ và diff giữa hai snapshot.
 
 ## Chạy lại theo lớp (vòng sửa, yêu cầu nhỏ giữa branch)
-- Khi agent code một lớp xanh (và tester bổ sung đạt, nếu có gọi) và khi verifier đạt, ghi hash từng lớp vào "Mốc":
-  ```bash
-  for l in "rust:rust" "go:internal models main.go go.mod go.sum" "fe:frontend"; do n=${l%%:*}; p=${l#*:}; printf '%s=' "$n"; { git diff HEAD -- $p; git ls-files -o --exclude-standard -- $p | while read -r f; do git diff --no-index -- /dev/null "$f"; done; } 2>/dev/null | git hash-object --stdin | cut -c1-12; done
-  ```
-  Hash test Go (orchestrator ghi sau `go-tester` đỏ/bổ sung, so lại sau mỗi lượt `go-backend`; khác nhau = `go-backend` đã sửa test):
-  ```bash
-  { git diff HEAD -- '*_test.go'; git ls-files -o --exclude-standard -- '*_test.go' | while read -r f; do git diff --no-index -- /dev/null "$f"; done; } 2>/dev/null | git hash-object --stdin | cut -c1-12
-  ```
+- Khi agent code một lớp xanh (và tester bổ sung đạt, nếu có gọi) và khi verifier đạt, chạy `s3b-check hash` và ghi `rust`, `go`, `fe` vào "Mốc". `gotest`, `fetest`, `rusttest` là hash test từng lớp: ghi sau mỗi lượt tester, so ở lần `hash` sau lượt agent code; khác nhau = agent code đã đổi test bằng lệnh Bash (Edit/Write đã bị hook `s3b-check guard` chặn).
 - Sửa xong tính lại: lớp đổi hash thì agent code của lớp đó chạy lại test của lớp (bước xanh); tester chỉ được gọi khi vòng sửa cần test mới (`testing.md` §TDD, vòng sửa).
 - Phụ thuộc: "API cho Go" của Rust đổi → chạy lại `go-backend` (xanh, gồm test Go của `go-tester`); handler/model/event Go đổi (bindings) → coi `fe` đổi; toàn bộ vitest do `verifier` chạy.
 - `verifier` và reviewer luôn chạy lại, song song.
@@ -52,3 +42,7 @@ Vòng 2 trở đi: `code-reviewer-recheck` chỉ kiểm mã cũ và diff giữa 
 
 ## Cập nhật graph
 `investigator` chạy `graphify update .` đầu mỗi lần điều tra; `orchestrator` sau khi review một branch đạt; phiên chính sau khi sửa ngoài sprint. Không chạy hai lần cùng lúc.
+
+## Evidence và ship một phần (orchestrator, chỉ khi cần)
+- **Evidence** (bước 10b, chỉ khi người dùng yêu cầu rõ cho branch và không còn phát hiện từ medium trở lên): `qa-tester` chế độ `run` (sprint, branch, mã yêu cầu, log verifier và tester). `FAIL` → bước 11; `BLOCKED` → báo người dùng; `MANUAL` → vào báo cáo. qa-tester chỉ được thêm file dưới `sprints/sprint-NN/`.
+- **Ship một phần** (sau 3 vòng vẫn lỗi, hoặc làm được một phần): hỏi (a) PR **draft** (`pr: draft`); (b) commit local, không push (`pr: none`) (cả hai kèm `next_branch` như bước 5c); (c) dừng sprint, giữ thay đổi chưa commit (branch sau không chạy được trên cây bẩn; vẫn ghi `report.md` và memory theo `release.md` bước 15b, không commit).

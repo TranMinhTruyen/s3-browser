@@ -13,11 +13,13 @@ Mục đích: orchestrator chỉ truyền đường dẫn log, và sprint bị n
   - Tiếp tục từ: <old log path> | không có
   ## Cần xử lý
   (mỗi mục: mã, agent nhận, chi tiết; hoặc "không có")
+  ## Thiết kế
+  (chỉ agent code, mẫu ở `review.md` §Giới hạn đơn giản)
   ## Kết quả
   (những gì bước sau cần: "API cho Go", "API cho frontend", "Wails bindings", bảng "Test đỏ", bảng RG, "Test Go", coverage, file đã đổi)
   ```
 - `## Cần xử lý` chứa "Báo cho planner", "Lỗi cho <agent>", "Cần refactor để test được", "Cần hỏi người dùng", "Dòng chưa có test", "Test cần tester xem", lỗi của verifier, phát hiện và kế hoạch của reviewer. Viết chi tiết như khi trả trực tiếp: `file:line`, nguyên văn lỗi, kịch bản, cách sửa, tiêu chí xong.
-- **Trả về bên gọi** chỉ: đường dẫn log, trạng thái, task đã làm/chưa làm, mỗi vấn đề một dòng (mã, mức độ, tóm tắt, agent nhận).
+- **Trả về bên gọi** chỉ, **tối đa 8 dòng**: đường dẫn log, trạng thái, task đã làm/chưa làm, mỗi vấn đề một dòng (mã, mức độ, tóm tắt, agent nhận); nhiều vấn đề hơn → ghi số lượng, chi tiết ở log. Bảng kết quả của `verifier` và reviewer vẫn trả đủ theo mẫu của chúng.
 - **Tiếp tục**: nếu prompt đưa đường dẫn log cũ, hoặc nói "tiếp tục", đọc log cũ nếu có và `git diff` các file, chỉ làm tiếp phần còn thiếu, và điền "Tiếp tục từ".
 - Chỉ đụng vào log. Không ghi secret, endpoint thật hay dữ liệu query.
 - Được gọi thẳng ngoài sprint: không ghi log; trả kết quả đầy đủ theo mẫu của agent.

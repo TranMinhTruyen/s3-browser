@@ -45,19 +45,32 @@ Mặc định mỗi yêu cầu một branch, theo thứ tự yêu cầu.
 ## Nhóm chạy
 Trong "Thứ tự chạy" của `plan/<slug>.md`. Mặc định tuần tự; một nhóm song song chỉ khi **tất cả** đều đúng:
 - Không chung file nào, kể cả file dùng chung: locale i18n, mã thông báo, `alias.go`, `go.mod`, `Cargo.toml`, `package.json`, lockfile, code sinh (`frontend/bindings/**`, `internal/pkg/db/sqlc/**`).
-- Không task nào cần kết quả của task khác: B dùng "API cho Go" mới/đổi của N thì chờ N; F dùng bindings, model hay event mới/đổi thì chờ B và bước bindings. Hợp đồng đã chốt là chưa đủ khi task sau cần code thật để build hoặc test.
+- Không task nào cần kết quả của task khác: B dùng "API cho Go" mới/đổi của N thì chờ N; F dùng bindings, model hay event mới/đổi thì chờ B và bước bindings. Hợp đồng đã chốt là chưa đủ khi task sau cần code thật để build hoặc test (không áp cho tester đỏ: test đỏ được phép chưa biên dịch).
 - Task B sinh lại bindings hoặc sqlc không chung nhóm với task F.
 - Mỗi task chạy cùng tester của lớp nó (tester đỏ trước); hai task cùng lớp chỉ chung nhóm khi file test của chúng cũng không trùng.
 Thêm lý do ngắn vì sao các task trong nhóm không đụng nhau. Chưa chắc → tuần tự.
 
 ## Bảng Verify Playwright
-Bắt buộc cho mọi branch có task F: ≥ 1 case `auto-ui`, mỗi case một dòng (hành động chính → kết quả thấy trên UI), suy ra từ tiêu chí chấp nhận, không có selector hay code. Branch không có task F: bỏ bảng (luật ở `verify-e2e.md`).
+Bắt buộc cho mọi branch có task F: ≥ 1 case `auto-ui`, mỗi case một dòng (hành động chính → kết quả thấy trên UI), suy ra từ tiêu chí chấp nhận, không có selector hay code. Branch không có task F: bỏ bảng (luật ở `verify-e2e.md`). Case cần **bản desktop thật** (app khởi động và nạp DLL, vùng kéo và phóng to cửa sổ, luồng gọi Go qua IPC desktop) ghi chế độ `auto-desktop`; tối đa 3 case mỗi sprint vì mỗi lần build và mở app mất vài phút. Dialog native: `manual`.
+
+
+## Kéo thả file
+Branch có tiêu chí kéo file từ ngoài vào app (Wails `EnableFileDrop`, `data-file-drop-target`, sự kiện `WindowFilesDropped`):
+- **Hợp đồng**: id phần tử đích; event Go gửi FE (tên, payload: đường dẫn tuyệt đối, id đích) nếu FE xử lý tiếp; hàm Go nhận danh sách đường dẫn.
+- **Go**: callback `WindowFilesDropped` chỉ chuyển `DroppedFiles()` và `DropTargetDetails().ElementID` sang một hàm có test trong `<file>_test.go`, file thật trong `t.TempDir()`: file, thư mục, đường dẫn không tồn tại, tên Unicode/khoảng trắng, nhiều file, id đích lạ. Chính callback ghi "Không test được" kèm lý do.
+- **FE (vitest)**: listener event (mock `@wailsio/runtime`) cập nhật store/UI; phần tử đích có `data-file-drop-target` và đúng id; handler kéo thả HTML trong app bỏ qua `dataTransfer.types` có `Files`.
+- **Verify Playwright**: ≥ 1 case `auto-ui` "giả lập kéo thả" (`verify-e2e.md`) khi Go gửi đường dẫn sang FE qua event; Go xử lý luôn trong callback → case đó `manual`, test Go là bằng chứng.
+- **Checklist verifier**: dòng "Kéo thả: <test Go>, <test vitest>, <mã VF> đều PASS".
+- **Kéo thật của hệ điều hành**: case `auto-desktop` dùng `dropFiles` (`verify-e2e.md`), mong đợi giống case giả lập; máy khoá màn hình → `BLOCKED`, vào báo cáo B5.
+
+## Tài liệu người dùng (PDF)
+Branch sửa `docs/user-guide/**`: PDF vẫn dựng bằng `docs/scripts/build-pdf.mjs` (không thay bằng cách khác). "Checklist verifier" có dòng "`python docs/scripts/check-pdf.py docs/user-guide` ĐẠT" (mở được, đủ heading, đúng hệ chữ của từng ngôn ngữ, đủ ảnh, các ngôn ngữ cùng số mục và ảnh). Case `manual` chỉ còn xem bằng mắt vài trang có ảnh và bảng (chữ vỡ thành ô vuông). Task ghi: script báo lỗi về font, ảnh hay mục lục → agent đọc `.claude/skills/pdf/SKILL.md` để tìm nguyên nhân trong PDF.
 
 ## Tự kiểm (trước khi trả kết quả)
 - [ ] Không còn câu hỏi mở; mọi câu trả lời đã áp vào task của nó.
 - [ ] Mọi task có đủ dòng bắt buộc, không có chữ bị cấm: chạy `grep -nE 'tuỳ agent|nếu cần|có thể|v\.v\.|tương tự|\.\.\.' plan/<slug>.md`; mỗi dòng trúng đã sửa, hoặc là trích nguyên văn yêu cầu/code mẫu.
 - [ ] Mọi bước của "Bước thực hiện" có case trong "Test" (hoặc lý do không test được); mọi "Tiêu chí xong" đủ tên để viết test trước code; mọi task chạm đường nóng có case `PERF`.
-- [ ] Hợp đồng Rust ↔ Go ↔ FE, mã thông báo (chữ `en`), key i18n (chữ `en`), event đã chốt, và task của mọi lớp dùng đúng các tên đó.
+- [ ] Hợp đồng Rust ↔ Go ↔ FE, mã thông báo (chữ `en`), key i18n (chữ `en`), event đã chốt, và task của mọi lớp dùng đúng các tên đó. Go ↔ FE ghi đủ đường dẫn module binding TS, tên hàm và kiểu, vì tester đỏ của mọi lớp viết test trước khi có code.
 - [ ] Mọi symbol bị sửa trong bảng ảnh hưởng và mọi file trong "File bị ảnh hưởng" của `investigation.md` có `RG` hoặc lý do.
 - [ ] Mọi tiêu chí chấp nhận trong `requirement.md` ứng với ≥ 1 task và tiêu chí xong.
 - [ ] Task UI nói rõ cách giữ đúng ở cả 3 cỡ UI.

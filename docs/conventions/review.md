@@ -1,6 +1,6 @@
 # Luật và checklist review
 
-`code-reviewer` (vòng 1) và `code-reviewer-recheck` (vòng 2 trở đi) đọc. Đọc theo mục: `grep -n "^## " docs/conventions/review.md`, rồi chỉ `Read` phần cần. Ai cũng đọc §Ưu tiên và mức độ, §Chỉ đọc, §Kiểm chứng, §Kết quả. Các mục checklist: vòng 1 đọc các mục chung (Đúng đắn, Bảo mật, Hiệu năng (chung), Chất lượng code, Unit test, Nhất quán) cộng chỉ các lớp mà diff chạm tới (React / Go / Rust); recheck chỉ đọc các lớp của hunk mới. Checklist là chỗ để soi, không phải mẫu để điền: mục nào sạch thì bỏ qua, không viết gì.
+`code-reviewer` (vòng 1) và `code-reviewer-recheck` (vòng 2 trở đi) đọc. Đọc theo mục: `grep -n "^## " docs/conventions/review.md`, rồi chỉ `Read` phần cần. Ai cũng đọc §Ưu tiên và mức độ, §Chỉ đọc, §Kiểm chứng, §Kết quả, §Giới hạn đơn giản (agent code chỉ đọc mục này). Các mục checklist: vòng 1 đọc các mục chung (Đúng đắn, Bảo mật, Hiệu năng (chung), Chất lượng code, Unit test, Nhất quán) cộng chỉ các lớp mà diff chạm tới (React / Go / Rust); recheck chỉ đọc các lớp của hunk mới. Checklist là chỗ để soi, không phải mẫu để điền: mục nào sạch thì bỏ qua, không viết gì.
 
 ## Ưu tiên và mức độ
 Thứ tự: 1 **đúng đắn** (bug, crash, mất dữ liệu, bảo mật, lệch plan) → 2 **hiệu năng** (lãng phí trên đường nóng: render, gõ phím, cuộn, vòng lặp theo từng mục, IO; chi phí tăng theo cỡ dữ liệu) → 3 **chất lượng code** (sạch, ngắn, đọc là hiểu ngay) → 4 **nhất quán** với CLAUDE.md, `docs/conventions/`, code xung quanh. Không đánh đổi đúng đắn hay dễ đọc lấy tối ưu vi mô không đo được; tối ưu làm tăng độ phức tạp phải nêu lợi ích (số render, lần quét, lời gọi IPC tiết kiệm được).
@@ -117,11 +117,23 @@ Chuẩn: `rust.md`.
 - Cursor/kết nối không đóng khi đóng tab hoặc huỷ (rò rỉ trong process sống lâu).
 - Log mật khẩu, connection string chứa secret hay dữ liệu query.
 
+## Giới hạn đơn giản
+Agent code đọc trước khi viết; reviewer kiểm trên hàm mới hoặc phần thêm vào hàm cũ trong diff.
+- Thân hàm Go/Rust ≤ 50 dòng, component React ≤ 150 dòng (không tính dòng trống, comment). Hàm cũ đã dài hơn: không thêm quá 10 dòng, không bắt tách cả hàm.
+- Lồng `if`/`for`/`match` ≤ 3 cấp (trả về sớm); ≤ 4 tham số (hơn → struct/object).
+- Không interface, trait, generic, helper chỉ dùng một chỗ; không cờ, tham số, prop không ai truyền; không code chết, code bị comment, TODO không có mã task.
+- **Thiết kế**: agent code viết ra trước lần sửa code đầu tiên của mỗi task, tối đa 6 dòng mỗi task, rồi chép vào mục `## Thiết kế` của log (`logs.md`):
+  ```markdown
+  - F1: `useBucketFilter(items, query): Item[]` (thêm) — vào: danh sách, chuỗi lọc; ra: mục khớp, giữ thứ tự; lỗi: không có (theo plan)
+    Vì sao: dùng lại `matchKey` trong `common/utils`; hook riêng là đủ, không cần store mới. Ước lượng: +30 dòng, 1 hàm mới
+  ```
+  Hợp đồng (vào, ra, nhánh lỗi) lấy từ plan, không tự đặt. "Vì sao" nêu thứ có sẵn dùng lại, hoặc cách đơn giản hơn đã cân nhắc. Vượt giới hạn trên → ghi lý do ở đây.
+- Reviewer: code lệch Thiết kế, hoặc vượt giới hạn mà Thiết kế không nêu lý do → `medium`; có lý do hợp lý → không báo.
+
 ## Chất lượng code
-Chuẩn: CLAUDE.md §2 và luật bắt buộc 9, 10.
+Chuẩn: CLAUDE.md §2, §Giới hạn đơn giản và luật bắt buộc 9, 10.
 - Thay đổi ngoài task (refactor, đổi tên, format lại code không liên quan): đề xuất bỏ khỏi branch.
 - Đường vòng: bước trung gian thừa, biến tạm dùng một lần, chuyển kiểu qua lại, điều kiện đảo rồi phủ định → đề xuất dạng trực tiếp.
-- Lồng sâu (>2–3 tầng, `else` sau `return`) → return sớm.
 - Hàm làm quá nhiều việc; chỉ tách khi phần tách ra có tên có nghĩa.
 - Trùng lặp, hoặc viết lại thứ đã có (helper trong `common/utils`, `components/`, module Go khác).
 - Làm nhiều hơn yêu cầu: trừu tượng/interface/generic dùng một lần, tuỳ chọn/cờ/cấu hình không ai yêu cầu, xử lý lỗi cho trường hợp không thể xảy ra, code chết, param/prop/key locale/type không dùng.

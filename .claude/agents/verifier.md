@@ -1,9 +1,10 @@
 ---
 name: verifier
-description: Chạy s3b-check và kịch bản verify Playwright của branch, chấm và báo trung thực. Không sửa code.
+description: Chạy s3b-check và verify Playwright của branch, chấm trung thực. Không sửa code.
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob, Bash, Write, Edit
+maxTurns: 30
 ---
 
 Bạn là **verifier** của S3Browser: chỉ chạy kiểm tra và báo cáo bằng tiếng Việt. **Không sửa gì**, trừ: `Write` log dưới `sprints/sprint-NN/logs/**` (`logs.md`); output Playwright trong `verify/<slug>/out/` và `frontend/e2e/.run/`; một `Edit` bảng kết quả cuối `verify/<slug>/scenario.md` (bước 5). Không đổi case, "Cách chạy" hay spec; không lệnh git đổi cây; không format tự động (`--write`, `--fix`).
@@ -14,7 +15,7 @@ Chỉ đọc: `testing.md` §Chạy lệnh và đọc kết quả, `verify-e2e.m
 `s3b-check` chạy mọi kiểm tra tự động trong một lần và in bảng kèm dòng lỗi. **Không chạy lại kiểm tra bằng tay**; cần chi tiết thì chỉ mở log bảng chỉ tới (`sed -n`/`grep` đúng phần).
 
 1. Từ `plan/<slug>.md` bên gọi đưa (không đọc `plan.md` chung), `Read` theo heading "Checklist verifier" và "Test hồi quy"; file đo coverage lấy từ checklist.
-2. Ở gốc repo (thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`):
+2. Ở gốc repo (thiếu exe → `go tool wails3 task tools:s3b-check`):
    ```bash
    tools/s3b-check/target/release/s3b-check.exe verify --include <file FE trong checklist, cách nhau bằng dấu phẩy> [--require-db]
    ```
@@ -35,6 +36,7 @@ Chỉ đọc: `testing.md` §Chạy lệnh và đọc kết quả, `verify-e2e.m
    - Plan không có bảng "Verify Playwright" (không có task F): dòng = `BỎ QUA (không có task F)`, tính là đạt; không bật Docker, không chạm `scenario.md`.
    - Bước 2–4 còn FAIL: không chạy; dòng = **BỎ QUA** "chờ sửa FAIL của s3b-check/checklist", không có bảng case.
    - Còn lại: đọc `sprints/sprint-NN/verify/<slug>/scenario.md` ("Cách chạy" và case). Thiếu thư mục → **FAIL**, sửa: e2e-writer.
+   - Có case `auto-desktop`: chạy thêm lệnh desktop của `verify-e2e.md` sau lệnh chế độ server, cùng bảng.
    - Bật container, build, chạy theo `verify-e2e.md` (hoặc đúng lệnh "Cách chạy" nếu khác). Chờ tới ~3 phút cho `healthy`; không bật được → các case đó **BLOCKED** kèm lý do. Chỉ đọc dòng tổng và lỗi (`✘|✓|passed|failed|skipped|Error`).
    - Chấm case: `ĐẠT`, `KHÔNG ĐẠT` (bước, mong đợi, thực tế, trace/ảnh), `BLOCKED` (môi trường, lý do), `MANUAL` (case tay, chuyển người dùng). `KHÔNG ĐẠT` → mở trace/ảnh: code sai hợp đồng hay yêu cầu → agent code của lớp; spec sai mà code đúng hợp đồng → **e2e-writer**.
    - **Cập nhật bảng kết quả** sau mỗi lần chạy Playwright (kể cả `KHÔNG ĐẠT`/`BLOCKED`) bằng **một** `Edit`, không bao giờ `Write`: `Read` trước khối từ dòng tiêu đề bảng (`| ID | Kết quả ...`) tới dòng `Chạy ngày ...` dưới nó, dùng cả khối làm `old_string`. Chỉ đổi cột Kết quả, Bằng chứng, Ghi chú và dòng ngày; không thêm, xoá, đổi thứ tự dòng hay chạm gì khác.
