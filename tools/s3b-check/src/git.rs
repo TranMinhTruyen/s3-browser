@@ -3,6 +3,26 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
+
+static BASE: OnceLock<String> = OnceLock::new();
+
+/// Mốc so sánh của mọi diff: commit đặt bằng `--base`, mặc định `HEAD`.
+pub fn base() -> &'static str {
+    BASE.get().map_or("HEAD", String::as_str)
+}
+
+/// `--base <ref>`: so với merge-base của ref và HEAD (branch đã commit vẫn có phạm vi để kiểm).
+pub fn set_base(reference: &str) -> Result<(), String> {
+    let top = git(Path::new("."), &["rev-parse", "--show-toplevel"])?;
+    let sha = merge_base(Path::new(top.trim()), reference)?;
+    BASE.set(sha).map_err(|_| "--base chỉ được đặt một lần".to_string())
+}
+
+/// Commit chung gần nhất của `reference` và HEAD.
+pub fn merge_base(root: &Path, reference: &str) -> Result<String, String> {
+    Ok(git(root, &["merge-base", reference, "HEAD"])?.trim().to_string())
+}
 
 /// Chạy git (tắt quote path để giữ nguyên tên file Unicode), trả stdout.
 pub fn git(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -24,7 +44,7 @@ fn lines(s: &str) -> impl Iterator<Item = String> + '_ {
 
 pub struct Scope {
     pub root: PathBuf,
-    /// File đã đổi so với HEAD (staged + unstaged, kể cả file bị xoá) và file untracked, dạng `a/b.ext`.
+    /// File đã đổi so với mốc `base()` (staged + unstaged, kể cả file bị xoá) và file untracked, dạng `a/b.ext`.
     pub files: BTreeSet<String>,
     untracked: BTreeSet<String>,
 }
@@ -33,7 +53,7 @@ impl Scope {
     pub fn load() -> Result<Self, String> {
         let top = git(Path::new("."), &["rev-parse", "--show-toplevel"])?;
         let root = PathBuf::from(top.trim());
-        let mut files: BTreeSet<String> = lines(&git(&root, &["diff", "HEAD", "--name-only"])?).collect();
+        let mut files: BTreeSet<String> = lines(&git(&root, &["diff", base(), "--name-only"])?).collect();
         let untracked: BTreeSet<String> =
             lines(&git(&root, &["ls-files", "--others", "--exclude-standard"])?).collect();
         files.extend(untracked.iter().cloned());
@@ -57,12 +77,12 @@ impl Scope {
         std::fs::read(self.root.join(f)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
     }
 
-    /// Dòng được thêm vào file: cả file nếu untracked, ngược lại dòng `+` của `git diff HEAD`.
+    /// Dòng được thêm vào file: cả file nếu untracked, ngược lại dòng `+` của `git diff <mốc>`.
     pub fn added_lines(&self, f: &str) -> Vec<String> {
         if self.is_untracked(f) {
             return self.read(f).lines().map(String::from).collect();
         }
-        git(&self.root, &["diff", "HEAD", "-U0", "--", f])
+        git(&self.root, &["diff", base(), "-U0", "--", f])
             .unwrap_or_default()
             .lines()
             .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
@@ -70,18 +90,18 @@ impl Scope {
             .collect()
     }
 
-    /// Số dòng (từ 1) được thêm/sửa so với HEAD, lấy từ tiêu đề hunk của `git diff HEAD -U0`.
+    /// Số dòng (từ 1) được thêm/sửa so với mốc, lấy từ tiêu đề hunk của `git diff <mốc> -U0`.
     /// `None` khi file untracked: cả file là mới.
     pub fn changed_lines(&self, f: &str) -> Option<BTreeSet<usize>> {
         if self.is_untracked(f) {
             return None;
         }
-        Some(hunk_lines(&git(&self.root, &["diff", "HEAD", "-U0", "--", f]).unwrap_or_default()))
+        Some(hunk_lines(&git(&self.root, &["diff", base(), "-U0", "--", f]).unwrap_or_default()))
     }
 
-    /// Dòng bị xoá (dòng `-`) của file so với HEAD; file bị xoá hẳn tính mọi dòng cũ.
+    /// Dòng bị xoá (dòng `-`) của file so với mốc; file bị xoá hẳn tính mọi dòng cũ.
     pub fn removed_count(&self, f: &str) -> usize {
-        git(&self.root, &["diff", "HEAD", "-U0", "--", f])
+        git(&self.root, &["diff", base(), "-U0", "--", f])
             .unwrap_or_default()
             .lines()
             .filter(|l| l.starts_with('-') && !l.starts_with("---"))

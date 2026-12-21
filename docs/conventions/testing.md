@@ -17,7 +17,7 @@ Trong sprint: tester **đỏ** của mọi lớp chạy song song ngay sau khi t
 - **Hiệu năng**: case `PERF-<task>-NN` của plan test bằng **số đếm** (lần render, lời gọi `callIPC`/S3/DB, số dòng DOM với danh sách 10.000 mục, số trang đọc), không đo giờ thật trong unit test; đo thời gian (`elapsedMs`) thuộc "Checklist verifier".
 
 ## Chạy lệnh và đọc kết quả
-**Kiểm đầy đủ = `s3b-check verify`** (gốc repo). Chạy build, lint, format, kiểm kiểu, test, coverage và kiểm tĩnh (i18n 7 ngôn ngữ, mã thông báo, `alias.go`, `catch_unwind`/`unwrap`, console) song song, ghi log vào thư mục tạm, chỉ in một bảng kèm dòng lỗi. Sau đó không chạy tay lại các lệnh; với một FAIL chỉ mở log mà nó chỉ tới.
+**Kiểm đầy đủ = `s3b-check verify`** (gốc repo). Chạy build, lint, format, kiểm kiểu, test, coverage và kiểm tĩnh (i18n 7 ngôn ngữ, mã thông báo, `alias.go`, `catch_unwind`/`unwrap`, console) song song, ghi log vào thư mục tạm, chỉ in một bảng kèm dòng lỗi. Sau đó không chạy tay lại các lệnh; với một FAIL chỉ mở log mà nó chỉ tới. Prompt giao việc có `--base <ref>` (branch đã commit) → thêm cờ đó vào mọi lệnh `verify`, `review-pack`, `hash`, `snapshot`.
 
 | Ai | Lệnh |
 |---|---|

@@ -47,10 +47,19 @@ Cách dùng (chạy ở bất kỳ đâu trong repo):
       ghi diff hiện tại (kể cả file chưa track, trừ sprints/, graphify-out/) cho vòng review
   s3b-check guard --role coder | --role tester --layer rust|go|fe
       hook PreToolUse (Edit|Write) trong frontmatter agent, đọc JSON từ stdin; exit 2 = chặn, lý do ra stderr
+--base <ref> (với verify, review-pack, hash, snapshot): so với merge-base của <ref> và HEAD thay cho HEAD,
+      dùng khi branch đã commit, ví dụ --base origin/SP-NN/release
 Exit: 0 đạt, 1 có mục FAIL, 2 lỗi dùng tool.";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if matches!(args.first().map(String::as_str), Some("verify" | "review-pack" | "hash" | "snapshot")) {
+        let set = take_base(&mut args).and_then(|b| b.map_or(Ok(()), |r| git::set_base(&r)));
+        if let Err(e) = set {
+            eprintln!("s3b-check: {e}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    }
     let result = match args.first().map(String::as_str) {
         Some("verify") => verify::run(&args[1..]),
         Some("review-pack") => review::run(&args[1..]),
@@ -72,6 +81,17 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// Gỡ `--base <ref>` khỏi tham số (cờ chung của các lệnh đọc diff), trả ref nếu có.
+fn take_base(args: &mut Vec<String>) -> Result<Option<String>, String> {
+    let Some(i) = args.iter().position(|a| a == "--base") else { return Ok(None) };
+    let reference = args.get(i + 1).filter(|v| !v.starts_with("--")).cloned().ok_or("--base thiếu giá trị")?;
+    args.drain(i..=i + 1);
+    if args.iter().any(|a| a == "--base") {
+        return Err("--base chỉ được đặt một lần".into());
+    }
+    Ok(Some(reference))
 }
 
 /// Đọc cờ dạng `--name value`; value có thể là danh sách cách nhau bằng dấu phẩy, cờ được lặp lại.
@@ -113,4 +133,29 @@ pub fn temp_dir() -> Result<std::path::PathBuf, String> {
     let dir = std::env::temp_dir().join("s3b-check");
     std::fs::create_dir_all(&dir).map_err(|e| format!("tạo {}: {e}", dir.display()))?;
     Ok(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::take_base;
+
+    fn args(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn base_flag_is_removed_from_args() {
+        let mut a = args(&["verify", "--only", "fe", "--base", "origin/SP-22/release", "--skip-tests"]);
+        assert_eq!(take_base(&mut a).unwrap().as_deref(), Some("origin/SP-22/release"));
+        assert_eq!(a, args(&["verify", "--only", "fe", "--skip-tests"]));
+    }
+
+    #[test]
+    fn base_flag_absent_or_bad() {
+        let mut a = args(&["hash"]);
+        assert_eq!(take_base(&mut a).unwrap(), None);
+        assert!(take_base(&mut args(&["hash", "--base"])).is_err());
+        assert!(take_base(&mut args(&["hash", "--base", "--only"])).is_err());
+        assert!(take_base(&mut args(&["hash", "--base", "a", "--base", "b"])).is_err());
+    }
 }

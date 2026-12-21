@@ -143,7 +143,7 @@ fn is_go_prod(f: &str) -> bool {
 
 // ---------- Test cũ ----------
 
-/// File test đã có ở HEAD (FE, Rust, Go).
+/// File test (FE, Rust, Go).
 pub fn is_test_file(f: &str) -> bool {
     f.starts_with("frontend/src/test/")
         || f.starts_with("rust/tests/")
@@ -152,7 +152,7 @@ pub fn is_test_file(f: &str) -> bool {
 }
 
 /// TDD: agent code không sửa test, tester chỉ sửa test cũ khi plan cho phép.
-/// Liệt kê file test đã có ở HEAD bị xoá dòng hoặc bị xoá hẳn để verifier đối chiếu
+/// Liệt kê file test đã có ở mốc (`--base`, mặc định HEAD) bị xoá dòng hoặc bị xoá hẳn để verifier đối chiếu
 /// "Test cũ được phép sửa theo plan"; thêm test mới không tính.
 pub fn old_tests_changed(scope: &Scope) -> Row {
     let changed = scope

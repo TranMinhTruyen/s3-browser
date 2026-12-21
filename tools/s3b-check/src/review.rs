@@ -62,7 +62,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     // 1. Phạm vi
     let mut scope_lines: Vec<String> = Vec::new();
     if !tracked.is_empty() {
-        let numstat = git(&scope.root, &[&["diff", "HEAD", "--numstat", "--"][..], &tracked].concat())?;
+        let numstat = git(&scope.root, &[&["diff", crate::git::base(), "--numstat", "--"][..], &tracked].concat())?;
         for l in numstat.lines() {
             let mut p = l.split('\t');
             let (add, del, f) = (p.next().unwrap_or(""), p.next().unwrap_or(""), p.next().unwrap_or(""));
@@ -100,7 +100,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     };
     if !tracked.is_empty() {
         let ctx = format!("-U{context}");
-        let diff = git(&scope.root, &[&["diff", "HEAD", ctx.as_str(), "--"][..], &tracked].concat())?;
+        let diff = git(&scope.root, &[&["diff", crate::git::base(), ctx.as_str(), "--"][..], &tracked].concat())?;
         let mut current = String::new();
         for l in diff.lines() {
             if let Some(rest) = l.strip_prefix("+++ b/") {
@@ -121,7 +121,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         let mut body = vec!["```diff".to_string()];
         body.extend(diff.lines().map(String::from));
         body.push("```".into());
-        doc.section("3. Diff (git diff HEAD)", body);
+        doc.section(&format!("3. Diff (git diff {})", crate::git::base()), body);
     }
 
     // 4. File mới: toàn bộ nội dung có số dòng

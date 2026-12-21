@@ -2,6 +2,8 @@
 
 Luật chung cho phiên chính và mọi subagent. Cùng `docs/conventions/` là nguồn quy ước duy nhất; agent, skill trỏ về, không chép.
 
+**Sprint** (`làm/tiếp tục sprint-NN`, `sprint-NN DONE`, `ra bản stable`) chỉ chạy bằng `claude --agent orchestrator` (VS Code: terminal tích hợp, cần CLI Claude Code cài riêng). Phiên chính khác nhận yêu cầu này → chỉ trả lời đúng câu đó, không đọc file, không chạy lệnh.
+
 ## 1. Trước khi code
 Không tự giả định, không giấu chỗ mơ hồ; nêu đánh đổi. Nhiều cách hiểu → liệt kê, không tự chọn. Có cách đơn giản hơn → đề xuất. Chưa rõ → dừng, hỏi.
 
@@ -33,3 +35,6 @@ Code tối thiểu cho task: không thêm tính năng, tuỳ chọn thừa, bắ
 
 ## 6. graphify
 Có `graphify-out/graph.json` → hỏi bằng `graphify query "<q>"` (`path`, `explain`) trước lần grep/read đầu, rồi chỉ đọc dòng nó chỉ ra; tổng quan ở `graphify-out/wiki/index.md` nếu có. Chỉ `investigator`, `orchestrator` và phiên chính (ngoài sprint) chạy `graphify update .`.
+
+## 7. Ít lượt (mỗi lượt gửi lại cả ngữ cảnh)
+Lệnh đọc/kiểm không phụ thuộc nhau → gọi chung một lượt. File dài (log, plan, code > 200 dòng): `Grep -n` rồi `Read` offset/limit đúng đoạn cần. Output lệnh dài → file tạm, chỉ đọc dòng lỗi (`testing.md` §Chạy lệnh). Không đọc lại file chưa đổi.
