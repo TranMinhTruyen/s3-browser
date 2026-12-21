@@ -139,6 +139,13 @@ describe('UploadPickerModal', () => {
     vi.mocked(Events.On).mockImplementation((() => unsubscribe) as never);
   });
 
+  it('names the dialog after its title', async () => {
+    open();
+    await flush();
+
+    expect(screen.getByRole('dialog', { name: 'Upload files' })).toBeInTheDocument();
+  });
+
   describe('layout', () => {
     it('shows the fixed target, an empty list and a locked upload button', async () => {
       open();

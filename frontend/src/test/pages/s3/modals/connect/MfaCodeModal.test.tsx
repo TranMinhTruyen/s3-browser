@@ -53,6 +53,12 @@ describe('MfaCodeModal', () => {
   });
 
   describe('fields', () => {
+    it('names the dialog after its title', async () => {
+      await open(profile());
+
+      expect(screen.getByRole('dialog', { name: 'Renew credentials' })).toBeInTheDocument();
+    });
+
     it('explains which profile is about to expire and asks for the MFA code only when the secret key is saved', async () => {
       await open(profile({ savedSecrets: ['secretKey'] }));
 

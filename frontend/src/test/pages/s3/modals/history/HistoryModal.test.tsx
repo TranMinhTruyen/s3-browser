@@ -117,6 +117,14 @@ describe('HistoryModal', () => {
     expect(screen.getByText('EMPTY')).toBeInTheDocument();
   });
 
+  it('names the dialog after its title', async () => {
+    callIPCMock.mockResolvedValueOnce(pageOf([item('a')]));
+    open();
+    await flush();
+
+    expect(screen.getByRole('dialog', { name: 'Download history' })).toBeInTheDocument();
+  });
+
   it('loads nothing more when the backend returns an empty afterID', async () => {
     callIPCMock.mockResolvedValueOnce(pageOf([item('a')], ''));
     open();

@@ -163,6 +163,12 @@ describe('ConnectModal', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
+    it('names the dialog after its title', async () => {
+      await open({ mode: 'connect', connectionProfile: profile() });
+
+      expect(screen.getByRole('dialog', { name: 'Connection Profile' })).toBeInTheDocument();
+    });
+
     it('ignores the profile passed to the connect mode', async () => {
       const user = await open({ mode: 'connect', connectionProfile: profile() });
 

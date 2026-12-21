@@ -123,6 +123,16 @@ describe('DbProfileModal', () => {
     confirmShowMock.mockResolvedValue(true as never);
   });
 
+  it.each([
+    ['create', undefined, 'Create database profile'],
+    ['edit', { profile: stagingPg }, 'Edit database profile'],
+    ['connect', { profile: stagingPg, mode: 'connect' }, 'Connect to database'],
+  ] as [string, Props, string][])('names the dialog after its %s title', async (_mode, props, name) => {
+    await open(props);
+
+    expect(screen.getByRole('dialog', { name })).toBeInTheDocument();
+  });
+
   describe('create', () => {
     it('shows the create title, a default name, PostgreSQL fields and Cancel left / Create right', async () => {
       await open();

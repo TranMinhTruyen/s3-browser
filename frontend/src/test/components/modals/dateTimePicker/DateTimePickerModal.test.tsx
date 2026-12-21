@@ -56,6 +56,16 @@ describe('DateTimePickerModal', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it.each([
+    ['datetime', DATETIME, '2024-01-02 03:04:05', 'Date and time'],
+    ['date', DATE, '2024-01-02', 'Date'],
+    ['time', TIME, '03:04:05', 'Time'],
+  ])('names the dialog after its %s title', async (_kind, target, text, name) => {
+    await open(target, text);
+
+    expect(screen.getByRole('dialog', { name })).toBeInTheDocument();
+  });
+
   it('keeps the selected day when the same day is clicked again (null change ignored)', async () => {
     const { result } = await open(DATETIME, '2024-01-02 03:04:05');
 

@@ -83,6 +83,12 @@ describe('CreateForeignKeyModal', () => {
       expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     });
 
+    it('names the dialog after its title', async () => {
+      await open();
+
+      expect(screen.getByRole('dialog', { name: 'New Foreign Key' })).toBeInTheDocument();
+    });
+
     it('suggests a name that is not already taken, ignoring case', async () => {
       await open({ existingNames: ['FK_ORDERS_USER_ID'] });
 

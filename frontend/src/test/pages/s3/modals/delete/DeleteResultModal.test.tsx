@@ -41,6 +41,12 @@ describe('DeleteResultModal', () => {
     expect(screen.queryByRole('button', { name: /^(Failed|Succeeded) \(/ })).not.toBeInTheDocument();
   });
 
+  it('names the dialog after its title', async () => {
+    await open({ deleted: 1, failed: 0, failures: [] });
+
+    expect(screen.getByRole('dialog', { name: 'Delete result' })).toBeInTheDocument();
+  });
+
   it('colours the failed badge red only when something failed', async () => {
     await open({ deleted: 1, failed: 1, failures: [] });
     const red = screen.getByText('Failed: 1').closest('.mantine-Badge-root') as HTMLElement;

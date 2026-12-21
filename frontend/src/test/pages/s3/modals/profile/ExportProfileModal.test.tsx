@@ -49,6 +49,12 @@ describe('ExportProfileModal', () => {
     confirmShowMock.mockResolvedValue(true as never);
   });
 
+  it('names the dialog after its title', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Export profile' })).toBeInTheDocument();
+  });
+
   it('shows the title, with Cancel on the left and Export on the right', async () => {
     await open();
 
