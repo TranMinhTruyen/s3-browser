@@ -24,10 +24,10 @@ const PORT_ERROR = `V000003:${MIN_CALLBACK_PORT},${MAX_CALLBACK_PORT}`;
 export const isSecureIssuerUrl = (value: string): boolean => {
   try {
     const { protocol, hostname } = new URL(value);
+    // url.Parse của Go từ chối dấu gạch chéo ngược trong authority; URL API lại âm thầm xem nó như dấu gạch chéo xuôi.
+    if ((/^[a-z]+:(?:\/\/)?([^/?#]*)/i.exec(value.trim())?.[1] ?? '').includes('\\')) return false;
     if (protocol === 'https:') return hostname !== '';
     if (protocol !== 'http:') return false;
-    // url.Parse của Go từ chối dấu gạch chéo ngược trong authority; URL API lại âm thầm xem nó như dấu gạch chéo xuôi.
-    if ((/^[a-z]+:\/\/([^/?#]*)/i.exec(value.trim())?.[1] ?? '').includes('\\')) return false;
     return LOOPBACK_HOST_REGEX.test(RAW_HOST_REGEX.exec(value.trim())?.[1] ?? '');
   } catch {
     return false;

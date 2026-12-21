@@ -70,6 +70,8 @@ struct Fake {
     refuse_once: AtomicBool,
     /// Request id cần `Registry::cancel` ngay trong lệnh (0 = tắt): chứng minh `running` đang bật.
     probe: Arc<AtomicU64>,
+    /// `ready` trả lỗi `SQL_ERROR` đúng một lần khi cờ bật (N1: connection chưa rảnh).
+    ready_fail_once: Arc<AtomicBool>,
 }
 
 impl Fake {
@@ -79,6 +81,7 @@ impl Fake {
             cursor_pages: 0,
             refuse_once: AtomicBool::new(false),
             probe: Arc::new(AtomicU64::new(0)),
+            ready_fail_once: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -102,8 +105,12 @@ impl Driver for Fake {
         ..Methods::NONE
     };
 
-    async fn ready(&mut self, _cancel: &CancelSignal) {
+    async fn ready(&mut self, _cancel: &CancelSignal) -> DbResult<()> {
         push(&self.log, "ready");
+        if self.ready_fail_once.swap(false, Ordering::SeqCst) {
+            return Err(DbError::new(crate::protocol::SQL_ERROR, "not idle"));
+        }
+        Ok(())
     }
 
     fn refuse_execute(&self) -> Option<DbError> {
@@ -420,6 +427,44 @@ async fn ready_runs_before_every_request_command() {
     }
     // `refuse_execute` (kiểm trước `execute`) đứng sau `ready`, không trước.
     assert!(position(&log, "ready") < position(&log, "refuse_execute"));
+    rig.close().await;
+}
+
+// N1: `ready` trả lỗi → lệnh nhận đúng lỗi, `running` được gỡ, lệnh sau vẫn chạy.
+#[tokio::test]
+async fn ready_error_rejects_the_command_without_running_it_and_the_next_command_still_runs() {
+    let log = new_log();
+    let fake = Fake::new(&log);
+    fake.ready_fail_once.store(true, Ordering::SeqCst);
+    let mut rig = Rig::start(fake);
+    let (res, rid) = rig.schema_tree().await;
+    let e = res.err().expect("phải lỗi");
+    assert_eq!(
+        (e.code, e.message.as_str()),
+        (crate::protocol::SQL_ERROR, "not idle")
+    );
+    assert_eq!(count(&log, "schema_tree"), 0, "{:?}", snapshot(&log));
+    assert_eq!(count(&log, "after_command"), 0);
+    // `running` đã gỡ: huỷ request đó không ngắt connection.
+    context::global().cancel(rid);
+    assert_eq!(rig.hits.load(Ordering::SeqCst), 0);
+    // Lệnh sau chạy bình thường.
+    rig.schema_tree().await.0.ok().unwrap();
+    assert_eq!(count(&log, "schema_tree"), 1);
+    rig.close().await;
+}
+
+#[tokio::test]
+async fn ready_error_rejects_an_execute_before_refuse_execute_and_execute() {
+    let log = new_log();
+    let fake = Fake::new(&log);
+    fake.ready_fail_once.store(true, Ordering::SeqCst);
+    let mut rig = Rig::start(fake);
+    assert_eq!(code(rig.execute("e1").await.0), crate::protocol::SQL_ERROR);
+    assert_eq!(count(&log, "refuse_execute"), 0);
+    assert_eq!(count(&log, "execute:e1"), 0);
+    let st = only_statement(rig.execute("e2").await.0);
+    assert_eq!(st.rows_affected, Some(42));
     rig.close().await;
 }
 

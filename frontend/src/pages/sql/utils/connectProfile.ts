@@ -11,7 +11,7 @@ export const connectProfile = async (profileId: string): Promise<boolean> => {
   const { getDbProfileById, connectDbProfile, busy } = useDbProfileStore.getState();
   const profile = getDbProfileById(profileId);
   if (!profile || profile.isConnected || busy[profileId]) return false;
-  if (profile.provider !== 'sqlite' && !profile.hasSecret) {
+  if (profile.provider !== 'sqlite' && !profile.hasSecret && !profile.config.noPassword) {
     return !!(await DbProfileModal.show({ profile, mode: 'connect' }));
   }
   if (!(await connectDbProfile(profileId))) return false;

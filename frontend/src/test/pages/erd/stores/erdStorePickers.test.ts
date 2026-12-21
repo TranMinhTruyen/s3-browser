@@ -275,6 +275,31 @@ describe('erdStore pickers', () => {
       expect(schemasMock).toHaveBeenCalledWith('p1', 'app', expect.any(AbortSignal), undefined, false);
     });
 
+    it('does not report the failure when the caller passes showMessage=false (loadDatabases reports it)', async () => {
+      const id = seedErdTab({ status: 'ready' });
+
+      await state().loadSchemaNames(id, false);
+
+      expect(schemasMock.mock.calls[0][4]).toBe(false);
+    });
+
+    it('reports the failure by default and with showMessage=true', async () => {
+      const id = seedErdTab({ status: 'ready' });
+
+      await state().loadSchemaNames(id);
+      await state().loadSchemaNames(id, true);
+
+      expect(schemasMock.mock.calls.map(c => c[4])).toEqual([true, true]);
+    });
+
+    it('stays silent for a loading diagram even when showMessage=true', async () => {
+      const id = seedErdTab({ status: 'loading' });
+
+      await state().loadSchemaNames(id, true);
+
+      expect(schemasMock.mock.calls[0][4]).toBe(false);
+    });
+
     it.each(['error', 'layoutError'] as const)('shows the failure for a diagram in %s (B9)', async status => {
       const id = seedErdTab({ status });
 

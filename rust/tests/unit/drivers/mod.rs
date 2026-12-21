@@ -183,3 +183,82 @@ fn rg_n21_01_support_matrix_of_old_commands_is_unchanged() {
     let (tx, _rx) = oneshot::channel();
     assert_eq!(allowed(&Cmd::Close(tx)), ALL);
 }
+
+// N1: `reject` trả đúng lỗi cho từng loại `Cmd`; `reject_cancelled` là `reject(cancelled)`.
+fn boom() -> crate::protocol::DbError {
+    crate::protocol::DbError::new(crate::protocol::SQL_ERROR, "boom")
+}
+
+/// Gửi `cmd` (dựng từ job có kênh trả lời) qua `reject`, trả lỗi người chờ nhận được.
+macro_rules! rejected {
+    ($variant:path, $params:expr, $reject:expr) => {{
+        let (reply, mut rx) = oneshot::channel();
+        let cmd = $variant(Job {
+            id: 9,
+            params: $params,
+            cancel: Arc::new(CancelSignal::new()),
+            reply,
+        });
+        $reject(cmd);
+        rx.try_recv()
+            .expect("người chờ phải nhận được kết quả")
+            .err()
+            .expect("phải là lỗi")
+    }};
+}
+
+macro_rules! for_each_cmd {
+    ($check:ident) => {{
+        fn p<T: serde::de::DeserializeOwned>(v: serde_json::Value) -> T {
+            serde_json::from_value(v).unwrap()
+        }
+        $check!(Cmd::Execute, p(json!({"connId": 1, "sql": "s", "pageSize": 1, "maxPageBytes": 1})));
+        $check!(Cmd::Fetch, p(json!({"connId": 1, "cursorId": 1, "pageSize": 1, "maxPageBytes": 1})));
+        $check!(Cmd::TableRows, p(json!({"connId": 1, "schema": "s", "table": "t", "pageSize": 1, "maxPageBytes": 1})));
+        $check!(Cmd::SchemaTree, ());
+        $check!(Cmd::TableInfo, p(json!({"connId": 1, "schema": "s", "table": "t"})));
+        $check!(Cmd::ListDatabases, ());
+        $check!(Cmd::Commit, p(json!({"connId": 1, "schema": "s", "table": "t", "columns": []})));
+        $check!(Cmd::SchemaMetadata, p(json!({"connId": 1})));
+        $check!(
+            Cmd::CreateForeignKey,
+            p(json!({
+                "connId": 1, "schema": "s", "table": "t", "column": "c", "refSchema": "s",
+                "refTable": "r", "refColumn": "id", "name": "fk", "onDelete": "CASCADE",
+                "onUpdate": "CASCADE"
+            }))
+        );
+    }};
+}
+
+#[test]
+fn reject_sends_the_given_error_to_the_waiter_of_every_command_kind() {
+    macro_rules! check {
+        ($variant:path, $params:expr) => {{
+            let e = rejected!($variant, $params, |c: Cmd| c.reject(boom()));
+            assert_eq!(
+                (e.code, e.message.as_str()),
+                (crate::protocol::SQL_ERROR, "boom")
+            );
+        }};
+    }
+    for_each_cmd!(check);
+}
+
+#[test]
+fn reject_cancelled_still_sends_cancelled_for_every_command_kind() {
+    macro_rules! check {
+        ($variant:path, $params:expr) => {{
+            let e = rejected!($variant, $params, |c: Cmd| c.reject_cancelled());
+            assert_eq!(e.code, crate::protocol::CANCELLED);
+        }};
+    }
+    for_each_cmd!(check);
+}
+
+#[test]
+fn reject_of_close_completes_the_close_waiter() {
+    let (tx, mut rx) = oneshot::channel();
+    Cmd::Close(tx).reject(boom());
+    assert!(rx.try_recv().is_ok());
+}

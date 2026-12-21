@@ -39,7 +39,7 @@ pub mod tls;
 
 use crate::context::CancelSignal;
 use crate::protocol::{
-    CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbResult,
+    CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbError, DbResult,
     ExecuteParams, ExecuteResult, FetchParams, FetchResult, ListDatabasesResult,
     SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult, TableInfoResult,
     TableParams, TableRowsParams,
@@ -118,18 +118,21 @@ impl Cmd {
 
     /// Trả `cancelled` cho request chưa kịp chạy.
     pub fn reject_cancelled(self) {
-        // Gán hàm vào biến để gọi lại `err()` ở từng nhánh (mỗi nhánh cần một `DbError` mới).
-        let err = common::cancelled;
+        self.reject(common::cancelled());
+    }
+
+    /// Trả lỗi `e` cho request chưa kịp chạy (`Close` chỉ báo xong).
+    pub fn reject(self, e: DbError) {
         match self {
-            Cmd::Execute(j) => drop(j.reply.send(Err(err()))),
-            Cmd::Fetch(j) => drop(j.reply.send(Err(err()))),
-            Cmd::TableRows(j) => drop(j.reply.send(Err(err()))),
-            Cmd::SchemaTree(j) => drop(j.reply.send(Err(err()))),
-            Cmd::TableInfo(j) => drop(j.reply.send(Err(err()))),
-            Cmd::ListDatabases(j) => drop(j.reply.send(Err(err()))),
-            Cmd::Commit(j) => drop(j.reply.send(Err(err()))),
-            Cmd::SchemaMetadata(j) => drop(j.reply.send(Err(err()))),
-            Cmd::CreateForeignKey(j) => drop(j.reply.send(Err(err()))),
+            Cmd::Execute(j) => drop(j.reply.send(Err(e))),
+            Cmd::Fetch(j) => drop(j.reply.send(Err(e))),
+            Cmd::TableRows(j) => drop(j.reply.send(Err(e))),
+            Cmd::SchemaTree(j) => drop(j.reply.send(Err(e))),
+            Cmd::TableInfo(j) => drop(j.reply.send(Err(e))),
+            Cmd::ListDatabases(j) => drop(j.reply.send(Err(e))),
+            Cmd::Commit(j) => drop(j.reply.send(Err(e))),
+            Cmd::SchemaMetadata(j) => drop(j.reply.send(Err(e))),
+            Cmd::CreateForeignKey(j) => drop(j.reply.send(Err(e))),
             Cmd::Close(done) => drop(done.send(())),
         }
     }

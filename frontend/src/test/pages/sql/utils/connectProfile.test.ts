@@ -76,6 +76,42 @@ describe('connectProfile', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  describe('network profile flagged noPassword (server needs no password)', () => {
+    const flagged = (extra = {}) => pg({ config: { ...pgProfile().config, noPassword: true }, ...extra });
+
+    it('connects directly through ConnectDb without opening the modal, and toasts', async () => {
+      seed(flagged());
+      expect(await connectProfile('pg-1')).toBe(true);
+      expect(modalMock).not.toHaveBeenCalled();
+      expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'pg-1' }]);
+      expect(toast.success).toHaveBeenCalledWith('Connected to My PG');
+    });
+
+    it('clears the local flag when the server rejects, so the next click opens the modal', async () => {
+      seed(flagged());
+      callIPCMock.mockResolvedValue(null);
+      expect(await connectProfile('pg-1')).toBe(false);
+      expect(useDbProfileStore.getState().dbProfiles['pg-1']?.config.noPassword).toBe(false);
+      expect(toast.success).not.toHaveBeenCalled();
+
+      modalMock.mockResolvedValue(true);
+      await connectProfile('pg-1');
+      expect(modalMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // RG-F1-01: modal chỉ mở khi mạng, không secret, không cờ.
+  it.each([
+    ['network, no secret, no flag', pgProfile('pg-1', { name: 'My PG' }), true],
+    ['network with secret', pgProfile('pg-1', { name: 'My PG', hasSecret: true }), false],
+    ['sqlite', sqliteProfile('pg-1', { name: 'My PG' }), false],
+  ])('RG-F1-01 modal opens only when needed: %s', async (_n, profile, opens) => {
+    seed(profile as never);
+    modalMock.mockResolvedValue(true);
+    await connectProfile('pg-1');
+    expect(modalMock).toHaveBeenCalledTimes(opens ? 1 : 0);
+  });
+
   describe('network profile without a saved password', () => {
     it('opens the connect modal with the profile and returns true once the modal connected', async () => {
       const profile = pg();
