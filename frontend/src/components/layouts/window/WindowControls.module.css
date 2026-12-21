@@ -1,5 +1,5 @@
 /* Nút đóng cửa sổ: đỏ khi rê chuột. Độ ưu tiên cao hơn rule hover của .ds-quiet trong .ds-nav. */
-.close.close:global(.ds-quiet):hover:not(:disabled, [data-disabled]) {
+.close.close.close:global(.ds-quiet):hover:not(:disabled, [data-disabled]) {
   background-color: var(--mantine-color-red-filled);
   color: var(--mantine-color-white);
 }

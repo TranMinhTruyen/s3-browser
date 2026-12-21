@@ -79,6 +79,12 @@ describe('BucketPolicyModal', () => {
     expect(screen.getByText('my-bucket')).toBeInTheDocument();
   });
 
+  it('names the dialog after its title', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Bucket permission' })).toBeInTheDocument();
+  });
+
   it('puts Cancel on the left and Save on the right', async () => {
     await open();
 

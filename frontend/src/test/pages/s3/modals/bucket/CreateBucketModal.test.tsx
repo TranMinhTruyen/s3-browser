@@ -66,6 +66,12 @@ describe('CreateBucketModal', () => {
     expect(Array.from(footer.querySelectorAll('button')).map(b => b.textContent)).toEqual(['Cancel', 'Create']);
   });
 
+  it('names the dialog after its title', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Create bucket' })).toBeInTheDocument();
+  });
+
   it('disables Create without flagging an error while the name is empty', async () => {
     await open();
 

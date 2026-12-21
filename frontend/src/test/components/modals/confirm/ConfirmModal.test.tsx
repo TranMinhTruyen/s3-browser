@@ -33,6 +33,16 @@ describe('ConfirmModal', () => {
     await expect(result).resolves.toBe(true);
   });
 
+  it('names the dialog after its title', async () => {
+    renderWithProviders(<div />);
+    act(() => {
+      ConfirmModal.show({ type: 'info', confirmCode: 'C000006', params: { object: 'dir' } });
+    });
+    await flush();
+
+    expect(screen.getByRole('dialog', { name: 'Info' })).toBeInTheDocument();
+  });
+
   it('resolves null when closed with the X button', async () => {
     renderWithProviders(<div />);
     let result: Promise<boolean | null> | undefined;

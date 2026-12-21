@@ -30,6 +30,7 @@ describe('ModalHeader', () => {
   it('renders its title without an icon', async () => {
     renderHeader();
 
+    expect(await screen.findByRole('dialog', { name: 'Profile details' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Profile details' })).toBeInTheDocument();
     expect(screen.queryByLabelText('title icon')).not.toBeInTheDocument();
   });
@@ -39,6 +40,12 @@ describe('ModalHeader', () => {
 
     expect(await screen.findByRole('heading', { name: 'Profile details' })).toBeInTheDocument();
     expect(screen.getByLabelText('title icon')).toBeInTheDocument();
+  });
+
+  it('names the dialog after its title, without the icon', async () => {
+    renderHeader({ icon: <span aria-label="title icon">P</span> });
+
+    expect(await screen.findByRole('dialog', { name: 'Profile details' })).toBeInTheDocument();
   });
 
   it('disables the close button while an operation is running', async () => {

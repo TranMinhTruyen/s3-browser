@@ -100,6 +100,12 @@ describe('DeleteBucketModal', () => {
     expect(await screen.findByLabelText('Type my-bucket to confirm')).toBeEnabled();
   });
 
+  it('names the dialog after its title', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Delete bucket' })).toBeInTheDocument();
+  });
+
   it('puts Cancel on the left and Delete on the right', async () => {
     await open();
 

@@ -57,6 +57,30 @@ describe('UpdateSection', () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 
+  it('styles the check and GitHub buttons as outline pills and Download as a filled pill', () => {
+    set({ state: 'available', releaseUrl: 'https://github.com/x/releases/v1.1.0' });
+    renderWithProviders(<UpdateSection />);
+
+    for (const [name, variant] of [
+      ['Check for updates', 'outline'],
+      ['View on GitHub', 'outline'],
+      ['Download', 'filled'],
+    ]) {
+      const button = screen.getByRole('button', { name });
+      expect(button, name).toHaveClass('ds-pill');
+      expect(button, name).toHaveAttribute('data-variant', variant);
+    }
+  });
+
+  it('styles Update now as a filled pill', () => {
+    set({ state: 'ready' });
+    renderWithProviders(<UpdateSection />);
+
+    const button = screen.getByRole('button', { name: 'Update now' });
+    expect(button).toHaveClass('ds-pill');
+    expect(button).toHaveAttribute('data-variant', 'filled');
+  });
+
   it('shows up to date', () => {
     set({ state: 'upToDate' });
     renderWithProviders(<UpdateSection />);

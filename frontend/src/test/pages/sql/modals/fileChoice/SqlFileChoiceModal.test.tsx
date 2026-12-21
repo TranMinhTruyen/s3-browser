@@ -40,6 +40,12 @@ describe('SqlFileChoiceModal', () => {
     ]);
   });
 
+  it('names the dialog after its title', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Warning' })).toBeInTheDocument();
+  });
+
   it('uses the large size by default and the given size when passed', async () => {
     await open();
     expect(modalSize()).toBe('var(--modal-size-lg)');

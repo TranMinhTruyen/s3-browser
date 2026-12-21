@@ -55,6 +55,12 @@ describe('DeleteConfirmModal', () => {
     expect(screen.getByRole('button', { name: 'Delete (3)' })).toBeEnabled();
   });
 
+  it('names the dialog after its title', async () => {
+    await open({ files: FILES });
+
+    expect(screen.getByRole('dialog', { name: 'Delete files' })).toBeInTheDocument();
+  });
+
   it('puts Cancel on the left and Delete on the right of a non-wrapping footer', async () => {
     await open({ files: FILES });
 

@@ -32,6 +32,13 @@ describe('UnsavedSettingModal', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
+  it('names the dialog after its title', async () => {
+    open();
+    await flush();
+
+    expect(screen.getByRole('dialog', { name: 'Unsaved settings' })).toBeInTheDocument();
+  });
+
   it.each([
     ['Go back', 'back'],
     ['Discard changes', 'discard'],

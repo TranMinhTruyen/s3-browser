@@ -54,6 +54,12 @@ describe('ImportPasswordModal', () => {
     expect(Array.from(footer.querySelectorAll('button')).map(b => b.textContent)).toEqual(['Cancel', 'Import']);
   });
 
+  it('names the dialog after its title', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Import profile' })).toBeInTheDocument();
+  });
+
   it('requires a password and does not call the backend', async () => {
     const { user } = await open();
 

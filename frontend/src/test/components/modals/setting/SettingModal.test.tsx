@@ -79,6 +79,13 @@ describe('SettingModal', () => {
     await flush();
   });
 
+  it('names the dialog after its title', async () => {
+    open();
+    await flush();
+
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+  });
+
   it('shows the draft values in the selects', async () => {
     useSettingStore.setState({ draft: { ...DEFAULT_SETTINGS, theme: 'dark', font: 'arial', language: 'vi' } });
     open();

@@ -58,6 +58,13 @@ describe('UploadLimitModal', () => {
     });
   const within_ = () => group('small', [file('small/s1.txt')], {});
 
+  it('names the dialog after its title', async () => {
+    open([photos()]);
+    await flush();
+
+    expect(screen.getByRole('dialog', { name: 'Choose files to upload' })).toBeInTheDocument();
+  });
+
   describe('list height', () => {
     const listHeight = () =>
       (screen.getByRole('checkbox', { name: 'f1.jpg' }).closest('[style*="overflow"]') as HTMLElement).style.height;

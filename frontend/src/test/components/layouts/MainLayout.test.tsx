@@ -149,6 +149,25 @@ describe('MainLayout', () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps both workspaces and the transfer windows mounted across S3 -> SQL -> S3', async () => {
+    renderLayout();
+    const s3 = await screen.findByText('s3 workspace');
+    const uploader = screen.getByText('uploader window');
+    const downloader = screen.getByText('downloader window');
+
+    await userEvent.click(screen.getByRole('radio', { name: 'SQL' }));
+    const sqlWorkspace = await screen.findByText('sql workspace');
+    expect(screen.getByText('uploader window')).toBe(uploader);
+    expect(uploader).toBeVisible();
+    expect(downloader).toBeVisible();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'S3' }));
+    expect(screen.getByText('s3 workspace')).toBe(s3);
+    expect(screen.getByText('sql workspace')).toBe(sqlWorkspace);
+    expect(screen.getByText('uploader window')).toBe(uploader);
+    expect(screen.getByText('downloader window')).toBe(downloader);
+  });
+
   it('loads the SQL workspace on the first visit and keeps S3 mounted', async () => {
     renderLayout();
 
