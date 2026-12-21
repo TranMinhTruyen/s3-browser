@@ -201,7 +201,20 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
       runExclusive(key, async () => {
         const profile = get().dbProfiles[key];
         if (!profile || profile.isConnected) return false;
-        if (!(await callIPC(ConnectDb, [{ profileId: key }]))) return false;
+        if (!(await callIPC(ConnectDb, [{ profileId: key }]))) {
+          // Backend đã xoá cờ; đồng bộ để lần sau hỏi lại mật khẩu.
+          if (profile.config.noPassword) {
+            set(
+              state => {
+                const stored = state.dbProfiles[key];
+                if (stored) stored.config.noPassword = false;
+              },
+              undefined,
+              `${SCOPE}/clearNoPassword`
+            );
+          }
+          return false;
+        }
         get().setConnected(key, true);
         return true;
       }),

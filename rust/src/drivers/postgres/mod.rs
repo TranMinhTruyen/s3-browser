@@ -52,6 +52,7 @@ use std::error::Error as _;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -324,7 +325,9 @@ pub(super) struct CancelTarget {
 
 impl CancelTarget {
     /// Gửi yêu cầu huỷ câu đang chạy tới server (qua một connection riêng, theo giao thức của
-    /// PostgreSQL) và chờ tới khi server đóng connection đó. Lỗi bị bỏ qua vì huỷ là best effort.
+    /// PostgreSQL) và chờ tới khi server đóng connection đó. Lỗi nối hoặc quá `CANCEL_TIMEOUT`
+    /// bị bỏ im lặng (huỷ là best effort): người gọi tự phát hiện huỷ không tới và gửi lại
+    /// (`Session::ensure_idle`).
     ///
     /// Tự mở socket (thay vì `CancelToken::cancel_query`) để chờ được EOF: `cancel_query` trả về
     /// ngay khi ghi xong, lúc server chưa chắc đã đọc yêu cầu, trong khi server chỉ đóng
@@ -436,11 +439,11 @@ struct PgInterrupt {
 }
 
 /// `interrupt` không được chặn thread gọi nên chỉ spawn một task gửi yêu cầu rồi trả về ngay.
+/// Đánh dấu `unsure` trước: lệnh kế tiếp phải chắc câu cũ đã dừng (xem `Session::ensure_idle`).
 impl Interrupt for PgInterrupt {
     fn interrupt(&self) {
-        let target = self.target.clone();
-        let sent = self.handle.spawn(async move { target.send().await });
-        self.gate.track(sent);
+        self.gate.mark_unsure();
+        self.gate.send(&self.target, &self.handle);
     }
 }
 
@@ -454,13 +457,33 @@ type SentCancel = Shared<BoxFuture<'static, ()>>;
 ///
 /// `settle` có thể bị bỏ giữa chừng (request đang chờ nó bị huỷ), nên danh sách giữ `Shared`
 /// future: `settle` chờ trên bản clone, bị drop cũng không làm mất task đang theo dõi.
+///
+/// `unsure`: đã có yêu cầu huỷ mà chưa chắc câu cũ đã dừng (yêu cầu có thể bị mất vì không nối
+/// được server). Lệnh kế tiếp kiểm bằng `Session::ensure_idle` và gửi lại khi cần.
 #[derive(Default)]
 pub(super) struct CancelGate {
     sent: Mutex<Vec<SentCancel>>,
+    unsure: AtomicBool,
 }
 
 impl CancelGate {
-    /// Ghi nhận một task gửi huỷ (gọi từ thread bất kỳ, không chặn).
+    /// Spawn task gửi một yêu cầu huỷ tới `target` và ghi nhận nó (gọi từ thread bất kỳ, không chặn).
+    pub(super) fn send(&self, target: &CancelTarget, handle: &Handle) {
+        let target = target.clone();
+        self.track(handle.spawn(async move { target.send().await }));
+    }
+
+    /// Báo chưa chắc câu cũ đã dừng.
+    pub(super) fn mark_unsure(&self) {
+        self.unsure.store(true, Ordering::SeqCst);
+    }
+
+    /// Lấy và tắt cờ `unsure`; trả giá trị cũ.
+    pub(super) fn take_unsure(&self) -> bool {
+        self.unsure.swap(false, Ordering::SeqCst)
+    }
+
+    /// Ghi nhận một task gửi huỷ.
     fn track(&self, task: JoinHandle<()>) {
         // Lỗi của task (panic) bị bỏ: huỷ là best effort.
         let done = async move {

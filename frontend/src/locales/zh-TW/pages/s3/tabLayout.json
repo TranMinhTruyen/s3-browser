@@ -15,5 +15,8 @@
     "emptyProfile": "找不到設定檔",
     "placeholderObject": "依金鑰搜尋",
     "placeholderBucket": "依名稱搜尋"
+  },
+  "toast": {
+    "tabLimit": "最多只能開啟 {{max}} 個分頁。請關閉一個分頁後再開啟新的。"
   }
 }

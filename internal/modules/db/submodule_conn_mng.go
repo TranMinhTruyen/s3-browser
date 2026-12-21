@@ -6,6 +6,7 @@ import (
 	"S3Browser/internal/pkg/utils"
 	"S3Browser/models"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"sync"
@@ -248,6 +249,12 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
 	connId, err := m.open(ctx, p)
 	if err != nil {
 		logCallFailure(ctx, m.logger, "open db failed", err, "profileId", profileId)
+		if ctx.Err() == nil {
+			// Server không còn nhận kết nối không mật khẩu: bỏ cờ để lần sau hỏi lại.
+			if _, werr := m.setNoPassword(profile, false); werr != nil {
+				m.logger.Warn("clear db profile noPassword failed", "profileId", profileId, "error", werr)
+			}
+		}
 		return failCall(ctx, output, err, metaTimeout, map[string]any{"path": p.Path})
 	}
 
@@ -255,6 +262,31 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
 
 	output.Body = true
 	return output
+}
+
+// setNoPassword ghi cờ noPassword vào cấu hình hồ sơ, giữ nguyên các cột khác; giá trị không đổi thì không ghi.
+// Dùng context của ứng dụng để vẫn ghi được khi lời gọi vừa hết hạn.
+func (m *submoduleConnMng) setNoPassword(stored sqlc.DbProfile, value bool) (sqlc.DbProfile, error) {
+	cfg, err := parseConfig(stored)
+	if err != nil {
+		return stored, err
+	}
+	if cfg.NoPassword == value {
+		return stored, nil
+	}
+	cfg.NoPassword = value
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		return stored, err
+	}
+	return m.q.UpdateDbProfileById(m.app.Context(), sqlc.UpdateDbProfileByIdParams{
+		ID:       stored.ID,
+		Name:     stored.Name,
+		Color:    stored.Color,
+		Provider: stored.Provider,
+		Config:   string(raw),
+		Secret:   stored.Secret,
+	})
 }
 
 // attach giữ kết nối vừa mở làm kết nối chính của hồ sơ; hồ sơ đã có kết nối (raced) thì đóng kết nối vừa mở.

@@ -13,6 +13,8 @@ type DbProfileConfig struct {
 	Username string `json:"username,omitempty"` // mạng; tuỳ chọn với mongodb, redis
 	SslMode  string `json:"sslMode,omitempty"`  // mạng: postgres, mysql, mariadb, sqlserver, mongodb, redis
 	CaFile   string `json:"caFile,omitempty"`   // mạng: postgres, mysql, mariadb, sqlserver, mongodb, redis
+	// NoPassword: server đã kết nối được mà không cần mật khẩu. Chỉ backend ghi; giá trị client gửi lên bị bỏ qua.
+	NoPassword bool `json:"noPassword,omitempty"` // mạng
 }
 
 // DbProfileInput là dữ liệu biểu mẫu để tạo hoặc cập nhật hồ sơ cơ sở dữ liệu. Id rỗng khi tạo mới. Secret là mật khẩu

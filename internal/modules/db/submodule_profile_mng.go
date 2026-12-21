@@ -169,6 +169,11 @@ func (m *submoduleProfileMng) prepare(
 	if err != nil {
 		return "", sql.NullString{}, err
 	}
+	if stored != nil && input.Secret == "" {
+		old, err := parseConfig(*stored)
+		cfg.NoPassword = err == nil && old.NoPassword && stored.Provider == input.Provider &&
+			old.Host == cfg.Host && old.Port == cfg.Port && old.Username == cfg.Username
+	}
 	raw, err := json.Marshal(cfg)
 	if err != nil {
 		return "", sql.NullString{}, err
@@ -391,6 +396,17 @@ func (m *submoduleProfileMng) connectInput(
 			m.conns.closeConns(connId)
 			return created
 		}
+		if p.Driver != providerSqlite {
+			row, err := m.q.SelectDbProfileById(ctx, created.Body.Id)
+			if err == nil {
+				row, err = m.conns.setNoPassword(row, p.Password == "")
+			}
+			if err != nil {
+				m.logger.Warn("save db profile noPassword failed", "profileId", created.Body.Id, "error", err)
+			} else {
+				created = m.saved(output, row, row.Name)
+			}
+		}
 		m.conns.attach(created.Body.Id, connId, p)
 		return created
 	}
@@ -403,6 +419,13 @@ func (m *submoduleProfileMng) connectInput(
 			return output.ThrowError(nameMessage(DBE010, stored.Name, err.Error()))
 		}
 		stored = &row
+	}
+	if stored.Provider != providerSqlite {
+		if row, err := m.conns.setNoPassword(*stored, p.Password == ""); err != nil {
+			m.logger.Warn("save db profile noPassword failed", "profileId", stored.ID, "error", err)
+		} else {
+			stored = &row
+		}
 	}
 	m.conns.attach(stored.ID, connId, p)
 	return m.saved(output, *stored, stored.Name)

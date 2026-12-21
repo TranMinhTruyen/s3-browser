@@ -15,7 +15,9 @@
 //!
 //! Huỷ: `s3b_cancel` gọi `PgInterrupt` (gửi `CancelRequest` của giao thức PostgreSQL), đồng thời
 //! mọi lần chờ I/O ở đây nằm trong `tokio::select!` với `CancelSignal` nên actor trả `cancelled`
-//! ngay, không chờ server.
+//! ngay, không chờ server. Yêu cầu huỷ có thể không tới server (không nối được, quá hạn): lệnh
+//! kế tiếp kiểm bằng câu rỗng (`Session::ensure_idle`), gửi lại huỷ, và báo lỗi nếu câu cũ vẫn
+//! chạy sau `RECOVER_TIMEOUT` thay vì treo.
 //!
 //! Khái niệm Rust xuất hiện ở đây:
 //! - `Pin<Box<T>>`: một giá trị nằm cố định trên heap, cần cho future/stream không được di
@@ -47,6 +49,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{FromSql, ToSql, Type};
@@ -59,6 +62,17 @@ const QUICK_DRAIN: Duration = Duration::from_millis(50);
 /// Đọc bỏ phần dòng còn lại của cursor bị bỏ tối đa bao lâu (câu không huỷ được, ví dụ DML
 /// có `RETURNING`, vẫn chạy hết phía server).
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
+/// Sau khi gửi huỷ cho cursor bị bỏ, đọc bỏ tiếp tối đa bao lâu; chưa hết thì để lệnh kế tiếp
+/// (`ensure_idle`) lo phần còn lại.
+const CANCEL_DRAIN: Duration = Duration::from_secs(2);
+/// `ensure_idle` chờ câu rỗng bao lâu thì gửi lại yêu cầu huỷ.
+const IDLE_WAIT: Duration = Duration::from_secs(1);
+/// `ensure_idle` bỏ cuộc (báo lỗi cho lệnh) sau bấy lâu.
+const RECOVER_TIMEOUT: Duration = Duration::from_secs(10);
+/// Chờ `ROLLBACK` của `commit` bị huỷ: câu cũ chưa dừng thì nó nằm trong hàng đợi connection.
+const ROLLBACK_WAIT: Duration = Duration::from_secs(2);
+/// Lỗi của lệnh khi câu cũ vẫn chạy trên server sau `RECOVER_TIMEOUT`.
+const STILL_RUNNING: &str = "the previous statement could not be cancelled and is still running on the server; try again or reconnect";
 
 /// Connection đang mở cùng những gì cần để huỷ câu đang chạy.
 pub struct Session {
@@ -79,6 +93,52 @@ impl Session {
             cancel,
             in_tx: false,
             gate,
+        }
+    }
+
+    /// Chắc connection đã rảnh trước lệnh kế tiếp. Chỉ làm gì khi có yêu cầu huỷ đang nghi ngờ
+    /// (`unsure`): gửi câu rỗng trên chính connection này, có phản hồi nghĩa là câu cũ đã dừng.
+    /// Chưa có phản hồi thì cứ `IDLE_WAIT` gửi lại yêu cầu huỷ (yêu cầu trước có thể bị mất); quá
+    /// `RECOVER_TIMEOUT` thì trả lỗi để lệnh không treo sau câu cũ. Request bị huỷ thì thôi chờ
+    /// (lệnh tự trả `cancelled`), cờ bật lại vì chưa kiểm xong.
+    async fn ensure_idle(&self, cancel: &CancelSignal) -> DbResult<()> {
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => {
+                self.gate.mark_unsure();
+                Ok(())
+            }
+            res = self.wait_idle() => res,
+        }
+    }
+
+    async fn wait_idle(&self) -> DbResult<()> {
+        self.gate.settle().await;
+        // Tắt cờ TRƯỚC khi gửi câu rỗng để một lần huỷ tới trong lúc chờ bật lại được nó.
+        if !self.gate.take_unsure() {
+            return Ok(());
+        }
+        let started = Instant::now();
+        let mut probe = std::pin::pin!(self.client.simple_query(""));
+        loop {
+            if tokio::time::timeout(IDLE_WAIT, probe.as_mut())
+                .await
+                .is_ok()
+            {
+                // Kể cả lỗi của server (như `57014`): connection đã rảnh.
+                self.gate.settle().await;
+                return Ok(());
+            }
+            if self.client.is_closed() {
+                // Để lệnh báo lỗi mất connection như cũ.
+                return Ok(());
+            }
+            if started.elapsed() >= RECOVER_TIMEOUT {
+                self.gate.mark_unsure();
+                return Err(DbError::new(SQL_ERROR, STILL_RUNNING));
+            }
+            self.gate.send(&self.cancel, &Handle::current());
+            self.gate.settle().await;
         }
     }
 }
@@ -108,6 +168,8 @@ pub struct Held {
     /// Lúc nhận được phản hồi đầu tiên của stream (dòng đầu hoặc kết thúc), cho `firstRowMs`.
     first_row_at: Option<Instant>,
     cancel: CancelTarget,
+    /// Để đánh dấu `unsure` khi huỷ cursor bị bỏ mà chưa chắc câu đã dừng.
+    gate: Arc<CancelGate>,
 }
 
 /// Lý do `next_item` không trả được phần tử.
@@ -304,8 +366,10 @@ impl Cursor for Held {
 
     /// Bỏ cursor còn dòng: đọc bỏ phần còn lại để connection yên tĩnh trước khi nhận lệnh kế
     /// tiếp. Câu huỷ được (xem `is_cancel_safe`) mà chưa hết trong `QUICK_DRAIN` thì huỷ phía
-    /// server rồi đọc tiếp. Đọc nhanh trước vì kết quả nhỏ đã nằm sẵn trong buffer: huỷ lúc đó
-    /// là thừa, và yêu cầu huỷ tới server sau khi câu đã xong sẽ huỷ nhầm lệnh kế tiếp.
+    /// server rồi đọc tiếp tối đa `CANCEL_DRAIN`; chưa hết (huỷ có thể đã mất) thì đánh dấu
+    /// `unsure` cho `ensure_idle` của lệnh kế tiếp. Đọc nhanh trước vì kết quả nhỏ đã nằm sẵn
+    /// trong buffer: huỷ lúc đó là thừa, và yêu cầu huỷ tới server sau khi câu đã xong sẽ huỷ
+    /// nhầm lệnh kế tiếp.
     async fn abandon(mut self) {
         if self.finished {
             return;
@@ -314,6 +378,7 @@ impl Cursor for Held {
             source,
             cancel: target,
             cancel_safe,
+            gate,
             ..
         } = &mut self;
         let mut drain = std::pin::pin!(async {
@@ -330,6 +395,10 @@ impl Cursor for Held {
                 return;
             }
             target.send().await;
+            if tokio::time::timeout(CANCEL_DRAIN, drain).await.is_err() {
+                gate.mark_unsure();
+            }
+            return;
         }
         let _ = tokio::time::timeout(DRAIN_TIMEOUT, drain).await;
     }
@@ -358,18 +427,15 @@ impl Driver for PgActor {
     };
 
     /// `CancelRequest` chạy trên connection riêng nên có thể tới server SAU khi câu bị huỷ đã
-    /// xong và huỷ nhầm câu của lệnh này. Chờ các yêu cầu huỷ đã gửi xong rồi mới chạy lệnh
-    /// (server xử lý tuần tự nên lệnh sau xếp hàng sau câu bị huỷ). Phản hồi `cancelled` của
+    /// xong và huỷ nhầm câu của lệnh này, hoặc không tới được (lệnh sẽ xếp hàng sau câu cũ).
+    /// `Session::ensure_idle` chờ các yêu cầu huỷ đã gửi xong, kiểm bằng câu rỗng rằng câu cũ đã
+    /// dừng (gửi lại huỷ khi cần) và trả lỗi nếu quá `RECOVER_TIMEOUT`. Phản hồi `cancelled` của
     /// request cũ đã trả từ trước, nên chỉ lệnh kế tiếp phải đợi. `run` gọi sau `set_running` để
     /// mọi `interrupt` của request trước chắc chắn đã đăng ký vào `gate`.
     /// Request bị huỷ khi đang chờ thì thôi chờ: lệnh bên dưới sẽ trả `cancelled` ngay
     /// (`or_cancel` kiểm huỷ trước), và `s3b_cancel`/Close không phải đợi tới `CANCEL_TIMEOUT`.
-    async fn ready(&mut self, cancel: &CancelSignal) {
-        tokio::select! {
-            biased;
-            () = cancel.cancelled() => {}
-            () = self.session.gate.settle() => {}
-        }
+    async fn ready(&mut self, cancel: &CancelSignal) -> DbResult<()> {
+        self.session.ensure_idle(cancel).await
     }
 
     async fn execute(
@@ -474,7 +540,9 @@ async fn commit_planned(
             Ok(1) => continue,
             Ok(n) => p.failure(commit::row_count_message(n)),
             Err(e) if e.code == CANCELLED => {
-                let _ = tx.rollback().await;
+                // Huỷ mất thì câu cũ còn chạy và `ROLLBACK` nằm trong hàng đợi connection: không
+                // chờ nó, lệnh kế tiếp đi qua `ensure_idle`.
+                let _ = tokio::time::timeout(ROLLBACK_WAIT, tx.rollback()).await;
                 return Err(e);
             }
             Err(e) => p.failure(e.message),
@@ -694,6 +762,7 @@ async fn execute(
             peeked: None,
             first_row_at: None,
             cancel: session.cancel.clone(),
+            gate: session.gate.clone(),
         };
 
         match held.next_page(limits, cancel).await {
@@ -713,8 +782,13 @@ async fn execute(
                 if keep {
                     return (Ok(out), Some(held));
                 }
-                // Câu không phải cuối còn dòng (kết quả bị cắt): bỏ phần còn lại.
+                // Câu không phải cuối còn dòng (kết quả bị cắt): bỏ phần còn lại, rồi chắc
+                // connection đã rảnh trước câu kế tiếp.
                 held.abandon().await;
+                if let Err(e) = session.ensure_idle(cancel).await {
+                    out.push(statement_error(index, text, start, e.message));
+                    return (Ok(out), None);
+                }
             }
             Err(e) if e.code == CANCELLED => {
                 held.abandon().await;

@@ -53,8 +53,8 @@ interface ErdAction {
   /** Nạp các hồ sơ đang kết nối; tab của hồ sơ không còn kết nối bị đánh dấu mất kết nối. */
   loadProfiles: () => Promise<void>;
   loadDatabases: (profileId: string) => Promise<void>;
-  /** Nạp các schema cho ô chọn schema của tab. */
-  loadSchemaNames: (id: string) => Promise<void>;
+  /** Nạp các schema cho ô chọn schema của tab; `showMessage = false` khi lượt khác đã báo lỗi kết nối. */
+  loadSchemaNames: (id: string, showMessage?: boolean) => Promise<void>;
   /** Nạp lại metadata; `keepPositions` giữ vị trí và khung nhìn nếu mọi bảng đã có vị trí và cỡ giao diện chưa đổi. */
   load: (id: string, options: { keepPositions: boolean }) => Promise<void>;
   /** Xếp lại vị trí (không nạp lại dữ liệu), ví dụ khi đổi cỡ giao diện. */
@@ -277,11 +277,15 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
       );
     },
 
-    loadSchemaNames: async id => {
+    loadSchemaNames: async (id, showMessage = true) => {
       const tab = get().tabs[id];
       if (!tab?.connected || !hasSchemas(tab.request.provider)) return;
       // Sơ đồ đang nạp thì lượt đó đã báo lỗi kết nối.
-      const schemas = await fetchSchemaNames(tab.request, new AbortController().signal, tab.status !== 'loading');
+      const schemas = await fetchSchemaNames(
+        tab.request,
+        new AbortController().signal,
+        showMessage && tab.status !== 'loading'
+      );
       if (!schemas) return;
       patch(id, 'loadSchemaNames', t => {
         t.schemas = schemas;

@@ -95,9 +95,10 @@ pub trait Driver: Send + Sized + 'static {
     const METHODS: Methods = Methods::NONE;
 
     /// Việc cần chờ trước mỗi lệnh có request, sau khi đã đánh dấu `running` (PostgreSQL chờ các
-    /// yêu cầu huỷ đã gửi xong). Mặc định không chờ gì.
-    fn ready(&mut self, _cancel: &CancelSignal) -> impl Future<Output = ()> + Send {
-        async {}
+    /// yêu cầu huỷ đã gửi xong và chắc connection đã rảnh). Trả lỗi thì lệnh nhận lỗi đó và không
+    /// chạy. Mặc định không chờ gì.
+    fn ready(&mut self, _cancel: &CancelSignal) -> impl Future<Output = DbResult<()>> + Send {
+        async { Ok(()) }
     }
 
     /// Driver từ chối `execute` ngay (MySQL: connection đã hỏng) thì trả lỗi; `run` không tăng
@@ -245,7 +246,11 @@ pub async fn run<D: Driver>(id: u64, mut driver: D, mut rx: mpsc::Receiver<Cmd>)
                 cmd.reject_cancelled();
                 continue;
             }
-            driver.ready(cancel).await;
+            if let Err(e) = driver.ready(cancel).await {
+                running.done();
+                cmd.reject(e);
+                continue;
+            }
         }
         match cmd {
             Cmd::Close(_) => {}
