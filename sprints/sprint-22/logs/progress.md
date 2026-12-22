@@ -248,4 +248,5 @@
 - 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | gọi commit bổ sung ảnh -zoom bị loại nhầm
 - 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | b1bfa60f, 31 ảnh -zoom đã push vào PR #84
 - 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | commit nốt mọi file còn lại của sprints/sprint-22 vào PR #84 (người dùng yêu cầu)
+- 2026-12-22 sql_editor_tools | RULE | git-flow | - | sửa rule "luôn commit và push mọi file trong sprints/sprint-NN/" (git-flow, orchestrator, logs, verify-e2e, bản .codex), ship vào PR #84
 <!-- end -->
