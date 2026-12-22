@@ -80,6 +80,8 @@
     "arraySummary": "(Array) {{count}} Elemente",
     "expand": "Erweitern",
     "collapse": "Reduzieren",
+    "expandAll": "Alle erweitern",
+    "collapseAll": "Alle reduzieren",
     "invalidValue": "„{{value}}“ ist kein gültiger {{type}}-Wert.",
     "addField": "Feld hinzufügen",
     "deleteField": "Feld löschen",

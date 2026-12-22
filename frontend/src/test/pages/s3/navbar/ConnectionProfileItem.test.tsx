@@ -4,6 +4,7 @@ import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import ConnectionProfileItem, { CARD_HEIGHT } from '@/pages/s3/navbar/ConnectionProfileItem';
 import { type ConnectionProfile, useProfileStore } from '@/pages/s3/stores/profileStore';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { declared, styleRules } from '@/test/_helpers/styleRules';
 
 // getAuthType chạy một lần mỗi lần render item có hồ sơ, nên có thể dùng để đếm số lần render item.
 const renders = vi.hoisted(() => ({ count: vi.fn() }));
@@ -177,6 +178,72 @@ describe('ConnectionProfileItem', () => {
       fireEvent.doubleClick(card());
 
       expect(onConnect).toHaveBeenCalledWith('p1');
+    });
+  });
+
+  // SP-22 F4 bước 1 (UI-1): vạch màu không còn là phần tử, để ô trạng thái là con đầu của Card (hết khe trắng).
+  describe('profile card without a stripe element (F4)', () => {
+    it.each([
+      ['connected', true],
+      ['disconnected', false],
+    ])('has the status cell as the first child of a %s card and keeps --profile-color', (_n, isConnected) => {
+      renderItem({ isConnected, color: '#ff0000' });
+
+      expect(card().firstElementChild).toBe(section());
+      expect(card().children).toHaveLength(2);
+      expect(card().style.getPropertyValue('--profile-color')).toBe('#ff0000');
+    });
+
+    it('draws the left stripe with the ::before of the card', () => {
+      renderItem({ color: '#ff0000' });
+      const before = styleRules(s =>
+        Array.from(card().classList).some(name => s === `.${name}::before` || s === `.${name}:before`)
+      );
+
+      expect(declared(before, 'content')).toBe('""');
+      expect(declared(before, 'position')).toBe('absolute');
+      expect(declared(before, 'width')).toBe('0.25rem');
+      expect(declared(before, 'background-color')).toBe('var(--profile-color)');
+    });
+  });
+
+  // RG-F4-01: thao tác trên thẻ giữ như cũ.
+  describe('card interaction (RG-F4-01)', () => {
+    it.each([
+      ['connected', true],
+      ['disconnected', false],
+    ])('does not connect on a single click on a %s card', (_n, isConnected) => {
+      renderItem({ isConnected });
+
+      fireEvent.click(section());
+      fireEvent.click(screen.getByText('My S3'));
+
+      expect(onConnect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['connected', true],
+      ['disconnected', false],
+    ])('connects once on a double click on the status cell of a %s card', (_n, isConnected) => {
+      renderItem({ isConnected });
+
+      fireEvent.doubleClick(section());
+
+      expect(onConnect.mock.calls).toEqual([['p1']]);
+    });
+
+    it('lets the shared context menu find the profile from the status cell and the name', () => {
+      const seen: (string | undefined)[] = [];
+      const listener = (e: Event) =>
+        seen.push((e.target as HTMLElement).closest<HTMLElement>('[data-profile-key]')?.dataset.profileKey);
+      document.addEventListener('contextmenu', listener);
+      renderItem();
+
+      fireEvent.contextMenu(section());
+      fireEvent.contextMenu(screen.getByText('My S3'));
+      document.removeEventListener('contextmenu', listener);
+
+      expect(seen).toEqual(['p1', 'p1']);
     });
   });
 

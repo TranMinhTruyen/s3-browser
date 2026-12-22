@@ -686,23 +686,16 @@ both! {
         assert_eq!(err_code(&exec(id, "select 1")), "connNotFound");
     }
 
-    /// P2 + T2: đang trong transaction (`BEGIN`) và còn cursor gần như vô tận (tích 3 lần
-    /// `information_schema.columns`, hàng chục tỷ dòng): `close` không được treo vì đọc bỏ. Khoá cận
-    /// trên < 3 giây. Lưu ý: MySQL không phân biệt được code cũ và mới ở test này, vì `disconnect`
-    /// đọc bỏ cũng bị chặn ở 2 giây (< 3 giây), nên đây chỉ là cận trên, không bắt hồi quy T2.
+    /// P2 + T2: đang trong transaction (`BEGIN`) và còn cursor lớn (`endless_rows`, 125 triệu dòng,
+    /// dòng đầu có ngay): `close` không được treo vì đọc bỏ (cận trên < 3 giây, gồm 2 giây hạn
+    /// `disconnect`), câu đang gửi dở và thread của connection phải biến khỏi server.
     fn close_inside_a_transaction_with_a_big_cursor_is_fast(s: &Server) {
         let monitor = s.conn();
         let c = s.conn();
+        let tid = c.thread_id();
         ok(&c.exec("begin"));
         let m = marker("p2_close");
-        let r = c.exec_page(
-            &format!(
-                "select a.table_name, '{m}' as m from information_schema.columns a, \
-                 information_schema.columns b, information_schema.columns d"
-            ),
-            10,
-            MAX_BYTES,
-        );
+        let r = c.exec_page(&endless_rows(&m), 10, MAX_BYTES);
         assert_eq!(st(&r, 0)["done"], false, "{r}");
         wait_until_active(&monitor, &m);
         let t0 = Instant::now();
@@ -710,6 +703,9 @@ both! {
         assert!(t0.elapsed() < Duration::from_secs(3), "{:?}", t0.elapsed());
         assert_eq!(err_code(&c.exec("select 1")), "connNotFound");
         wait_until_gone(&monitor, &m);
+        wait_for(Duration::from_secs(10), "thread của connection đã close", || {
+            !thread_exists(&monitor, &tid)
+        });
     }
 
     /// B4: connection hỏng phía client thì `close` vẫn gọi `disconnect` (không chỉ thả): xong

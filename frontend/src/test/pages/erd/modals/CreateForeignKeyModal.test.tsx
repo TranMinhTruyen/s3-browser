@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import CreateForeignKeyModal from '@/pages/erd/modals/CreateForeignKeyModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { erdRequest } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -478,5 +479,11 @@ describe('CreateForeignKeyModal', () => {
       expect(screen.queryByText(message)).not.toBeInTheDocument();
       await settle(2);
     });
+  });
+
+  it('SP-22 F7: fills Cancel red and Create green', async () => {
+    await open();
+
+    expect(fillsByName('Cancel', 'Create')).toEqual({ Cancel: 'red', Create: 'green' });
   });
 });

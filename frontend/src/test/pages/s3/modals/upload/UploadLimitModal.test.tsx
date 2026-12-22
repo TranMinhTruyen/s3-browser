@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { useSettingStore } from '@/common/stores/settingStore';
 import UploadLimitModal from '@/pages/s3/modals/upload/UploadLimitModal';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 // jsdom không có layout nên virtualizer thật sẽ không render hàng nào: thay bằng cách render mọi hàng.
@@ -243,5 +244,13 @@ describe('UploadLimitModal', () => {
     await flush();
     await userEvent.keyboard('{Escape}');
     await expect(dismissed).resolves.toBeNull();
+  });
+
+  it('SP-22 F7: fills Cancel red and Upload green', async () => {
+    open([photos()]);
+    await flush();
+
+    expect(fillOf(screen.getByRole('button', { name: 'Cancel' }))).toBe('red');
+    expect(fillOf(screen.getByRole('button', { name: /^Upload \(/ }))).toBe('green');
   });
 });

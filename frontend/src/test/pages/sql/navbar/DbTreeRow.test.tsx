@@ -3,8 +3,9 @@ import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DbTreeRow, { DbTreeStatusRow, NODE_HEIGHT } from '@/pages/sql/navbar/DbTreeRow';
 import treeClasses from '@/pages/sql/navbar/DbTreeRow.module.css';
-import type { NodeKind, NodeMeta } from '@/pages/sql/utils/dbObjectSource';
+import { buildTreeNodes, type DbSchema, type NodeKind, type NodeMeta } from '@/pages/sql/utils/dbObjectSource';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { styleRules } from '@/test/_helpers/styleRules';
 
 const onToggle = vi.fn();
 const onSelect = vi.fn();
@@ -165,16 +166,16 @@ describe('DbTreeRow database node', () => {
   it('shows a closed database with the dimmed icon, without a chevron', () => {
     const { container } = renderRow(dbNode('closed'));
     const icon = container.querySelector('svg.lucide-database') as SVGElement;
-    expect(icon).toHaveAttribute('stroke', 'var(--ds-muted)');
+    expect(icon).toHaveAttribute('stroke', 'var(--ds-kind-database)');
     expect(icon).toHaveAttribute('opacity', '0.5');
     expect(container.querySelector('.mantine-Loader-root')).not.toBeInTheDocument();
     expect(container.querySelector('svg.lucide-chevron-right')).not.toBeInTheDocument();
   });
 
-  it('shows an open database with the muted icon at full opacity', () => {
+  it('shows an open database with the database-coloured icon at full opacity', () => {
     const { container } = renderRow(dbNode('ready', { hasChildren: true, expanded: true }));
     const icon = container.querySelector('svg.lucide-database');
-    expect(icon).toHaveAttribute('stroke', 'var(--ds-muted)');
+    expect(icon).toHaveAttribute('stroke', 'var(--ds-kind-database)');
     expect(icon).not.toHaveAttribute('opacity');
     expect(container.querySelector('svg.lucide-chevron-right')).toHaveClass(treeClasses.chevronOpen);
   });
@@ -183,7 +184,7 @@ describe('DbTreeRow database node', () => {
     const { container } = renderRow(dbNode('loading'));
     expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
     const icon = container.querySelector('svg.lucide-database');
-    expect(icon).toHaveAttribute('stroke', 'var(--ds-muted)');
+    expect(icon).toHaveAttribute('stroke', 'var(--ds-kind-database)');
     expect(icon).toHaveAttribute('opacity', '0.5');
   });
 
@@ -275,5 +276,75 @@ describe('DbTreeStatusRow', () => {
     const { container } = renderWithProviders(<DbTreeStatusRow status={status} />);
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(!!container.querySelector('.mantine-Loader-root')).toBe(spinner);
+  });
+});
+
+const KINDS: NodeKind[] = ['database', 'schema', 'group', 'table', 'view', 'index', 'trigger'];
+const kindRow = (kind: NodeKind) =>
+  flat({
+    kind,
+    database: null,
+    schema: 'main',
+    name: kind === 'group' ? 'tables' : 'obj',
+    group: 'tables',
+    state: 'ready',
+  });
+// Icon loại đối tượng là svg duy nhất của một hàng không có node con.
+const kindIcon = (container: HTMLElement) => container.querySelector<SVGElement>('svg.lucide')!;
+
+describe('DbTreeRow kind colours (SP-22 F6)', () => {
+  it.each(KINDS)('strokes the %s icon with the token of its kind and leaves the text uncoloured', kind => {
+    const { container } = renderRow(kindRow(kind));
+    expect(kindIcon(container)).toHaveAttribute('stroke', `var(--ds-kind-${kind})`);
+    expect(screen.getByText(kind === 'group' ? 'Tables' : 'obj').style.color).toBe('');
+  });
+
+  it('colours a MongoDB collection like a table', () => {
+    const [database] = buildTreeNodes(
+      'p1',
+      'shop',
+      [{ name: 'shop', tables: ['orders'], views: [] } as unknown as DbSchema],
+      true,
+      'mongodb'
+    );
+    const collection = database.children![0].children![0];
+    const { container } = renderRow({ node: collection, level: 3, hasChildren: false, expanded: false } as never);
+    expect(screen.getByText('orders')).toBeInTheDocument();
+    expect(kindIcon(container)).toHaveAttribute('stroke', 'var(--ds-kind-table)');
+  });
+
+  it('colours a Redis database like a database', () => {
+    const { container } = renderRow(
+      flat({ kind: 'database', database: '3', schema: '', name: '3', state: 'ready', leaf: true, label: 'db3' })
+    );
+    expect(kindIcon(container)).toHaveAttribute('stroke', 'var(--ds-kind-database)');
+  });
+
+  it.each(['closed', 'loading'] as const)('keeps the %s database dimmed to 0.5 with the database colour', state => {
+    const { container } = renderRow(dbNode(state));
+    const icon = container.querySelector('svg.lucide-database');
+    expect(icon).toHaveAttribute('stroke', 'var(--ds-kind-database)');
+    expect(icon).toHaveAttribute('opacity', '0.5');
+  });
+});
+
+// RG-F6-01: hàng đang chọn vẫn mang class cũ để CSS ép nét icon về màu chữ.
+describe('DbTreeRow selected row (RG-F6-01)', () => {
+  const forcesTextColour = (icon: Element) =>
+    styleRules(() => true).some(
+      rule => rule.style.getPropertyValue('stroke').toLowerCase() === 'currentcolor' && icon.matches(rule.selectorText)
+    );
+
+  it.each(KINDS)('keeps the classes of a %s row, whose selected state forces the icon to the text colour', kind => {
+    const { container, unmount } = renderRow(kindRow(kind), true);
+    const row = container.querySelector<HTMLElement>('.ds-row')!;
+    expect(row).toHaveClass('ds-row', treeClasses.row);
+    expect(row).toHaveAttribute('data-selected', 'true');
+    expect(kindIcon(container)).toHaveClass(treeClasses.icon);
+    expect(forcesTextColour(kindIcon(container))).toBe(true);
+    unmount();
+
+    const other = renderRow(kindRow(kind), false);
+    expect(forcesTextColour(kindIcon(other.container))).toBe(false);
   });
 });

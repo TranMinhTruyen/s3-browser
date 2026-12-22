@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import FilePathField from '@/pages/s3/modals/connect/fields/FilePathField';
 import { Harness, input, type Patch, type Probe, values } from '@/test/_helpers/authFieldsHarness';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ ChooseAuthFile: vi.fn() }));
@@ -112,5 +113,11 @@ describe('FilePathField', () => {
     await waitFor(() => expect(input(/CA file/)).toHaveValue(''));
     expect(caFile(probe)).toBe('');
     expect(clear).toBeDisabled();
+  });
+
+  it('SP-22 F7: fills the choose-file button gray', async () => {
+    setup();
+
+    expect(fillsByName('Choose file...')).toEqual({ 'Choose file...': 'gray' });
   });
 });

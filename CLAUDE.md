@@ -2,7 +2,7 @@
 
 Luật chung cho phiên chính và mọi subagent. Cùng `docs/conventions/` là nguồn quy ước duy nhất; agent, skill trỏ về, không chép.
 
-**Sprint** (`làm/tiếp tục sprint-NN`, `sprint-NN DONE`, `ra bản stable`) chỉ chạy bằng `claude --agent orchestrator` (VS Code: terminal tích hợp, cần CLI Claude Code cài riêng). Phiên chính khác nhận yêu cầu này → chỉ trả lời đúng câu đó, không đọc file, không chạy lệnh.
+**Sprint** (`làm/tiếp tục sprint-NN`, `sprint-NN DONE`, `ra bản stable`) chỉ chạy bằng orchestrator (agent mặc định trong `.claude/settings.json`, hoặc `claude --agent orchestrator`). Phiên chính khác nhận yêu cầu này → chỉ trả lời đúng câu đó, không đọc file, không chạy lệnh.
 
 ## 1. Trước khi code
 Không tự giả định, không giấu chỗ mơ hồ; nêu đánh đổi. Nhiều cách hiểu → liệt kê, không tự chọn. Có cách đơn giản hơn → đề xuất. Chưa rõ → dừng, hỏi.

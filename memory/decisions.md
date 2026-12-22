@@ -8,10 +8,10 @@
 - 2026-11-06 [quy trình] Sprint DONE (người dùng báo sau khi test, `sprint-NN DONE`): branch `SP-NN/sprint_docs` PR docs + memory vào release, rồi PR `SP-NN/release` → `staging` để ra bản beta — cần người dùng đồng ý.
 - 2026-10-28 [quy trình] Agent không bao giờ merge PR; người dùng tự merge — giữ quyền kiểm soát master.
 - 2026-10-27 [quy trình] Commit message và PR bằng tiếng Anh, Conventional Commits — thống nhất lịch sử git.
-- 2026-11-06 [testing] Mọi function đã sửa (FE và Go) phải test hồi quy; Go dùng test tạm do `go-tester` viết, chạy xong xoá, không commit `*_test.go`; FE giữ C1 ≥ 95% và chạy toàn bộ vitest — người dùng muốn chặn bug hồi quy nhưng không giữ test Go trong repo (thay quyết định 2026-10-28 bỏ go-tester).
+- 2026-12-22 [testing] Mọi function đã sửa (FE và Go) phải test hồi quy. Test Go do `go-tester` viết là `<file>_test.go` cạnh file và **được commit** (CLAUDE.md luật 8); FE giữ C1 ≥ 95% và chạy toàn bộ vitest — thay quyết định 2026-11-06 (test Go tạm, không commit).
 - 2026-10-27 [testing] Test FE đặt trong `frontend/src/test/` theo cây `src/`, import qua `@/` — tách test khỏi code.
 - 2026-10-30 [sprint-11] Giữ SQLite cho profile (cột JSON `auth_config`, `auth_secret` mã hoá), không chuyển sang file JSON.
-- 2026-11-01 [quy trình] Memory này chỉ orchestrator ghi ở B5, commit trên `SP-NN/sprint_docs` khi sprint DONE — tránh conflict giữa các PR và không chặn `git-flow` tách branch.
+- 2026-12-22 [quy trình] Chỉ orchestrator ghi memory: trong sprint (pitfalls ngay khi review ra lỗi, bước 10a) và ở B5; memory commit cùng PR của branch đang làm — thay quyết định 2026-11-01 (chỉ commit trên `SP-NN/sprint_docs`).
 - 2026-11-02 [quy trình] Harness chặn subagent ghi `report.md`; orchestrator soạn nội dung, session chính ghi `report.md` + `MEMORY.md` khi người dùng đồng ý.
 - 2026-11-02 [sprint-11] OIDC chỉ public client + PKCE; phiên đăng nhập chỉ ở RAM, dùng lại tới min(exp, 10 phút), FE chỉ giữ sessionId — không lưu token.
 - 2026-11-02 [sprint-11] URL IdP (issuer, endpoint discovery) chỉ https hoặc http loopback (`utils.IsSecureUrl`) — chặn MITM/scheme lạ khi mở trình duyệt.
@@ -46,7 +46,7 @@
 - 2026-11-09 [sprint-16] Import không tự kết nối (kể cả `autoConnect`), tên trùng thêm ` (2)`, ` (3)`; đường dẫn file (CA, cert, key, config, credentials) không tồn tại hoặc là đường dẫn mạng/thiết bị bị xoá trống, vẫn nhập và cảnh báo `PFW001` (Q6=A), chỉ một toast `PFW001` thay vì kèm `PFS001`.
 - 2026-11-09 [sprint-16] Export không kèm secret mà profile có secret đã lưu thì xác nhận bằng `ConfirmModal` mã `C000011`; tên file gợi ý snake_case ASCII (bảng ở `internal/pkg/cnst/file_name.go`) — người dùng yêu cầu giữa sprint.
 - 2026-11-09 [sprint-16] Công tắc `betaUpdate`/`autoUpdate` trong Settings có hiệu lực ngay với updater (không ghi `settings.json`), Apply giữ chúng, Cancel/Bỏ thay đổi revert; đóng modal khi còn thay đổi chưa lưu thì hiện cảnh báo 3 nút; Cancel ở footer không cảnh báo — người dùng chốt.
-- 2026-11-09 [quy trình] Người dùng có thể commit thẳng lên `SP-NN/release` (sprint-16: `a372dbe`) và cho `git-flow` ngoại lệ mang `requirement.md` (M) và `plan.md` (??) sang branch mới — hai file đó chỉ vào branch `sprint_docs`, không vào branch feature.
+- 2026-11-09 [quy trình] Người dùng có thể commit thẳng lên `SP-NN/release` (sprint-16: `a372dbe`) và cho `git-flow` ngoại lệ mang `requirement.md` (M) và `plan.md` (??) sang branch mới. Từ 2026-12-22 file sprint commit cùng PR của branch (dòng 2026-12-22 [git]), không còn chỉ vào `sprint_docs`.
 - 2026-11-10 [sprint-17] Dung lượng hiển thị nhãn nhị phân KiB/MiB/GiB (giá trị vẫn chia 1024; ru dùng КиБ/МиБ/ГиБ), giới hạn import profile ghi 1 MiB — nhãn KB/MB/GB trước đó sai đơn vị (Q1).
 - 2026-11-10 [sprint-17] Apply trong Settings ghi luôn `launchOnStartup` vào registry; Huỷ sau Apply không hoàn tác trường này (Q2=A).
 - 2026-11-10 [sprint-17] Đổi kênh beta khi đang check update: để check chạy xong, bỏ kết quả kênh cũ, về `idle` rồi check lại đúng một lần (Q3=B); fallback V2 xoá bucket gặp `BucketNotEmpty` báo `S3E064` (Q5).
@@ -77,6 +77,7 @@
 - 2026-12-08 [rust] [sprint-21] SQLite bật WAL khi mở, trừ read-only và đường dẫn UNC; không bật được thì im lặng giữ như cũ.
 - 2026-12-04 [frontend] [go] [sprint-21] Kết nối nhập tay luôn lưu thành profile, mật khẩu chỉ lưu khi tick Save password (mặc định bỏ tick); profile mạng chưa lưu mật khẩu thì hỏi qua modal Connect ở mọi nơi kết nối.
 - 2026-12-22 [sprint-22] [git] Xong branch nào thì commit luôn file sprint của branch đó (log, plan, verify) vào PR của branch, không dồn tới sprint_docs; phần đang tồn đi cùng PR của SP-22/sql_editor_tools; không commit ảnh lộ tên user máy (verify/sql_profile_transfer/out/VF-SPT-02-03.png) — người dùng chốt, áp dụng cả về sau. Branch kế chỉ tạo sau khi PR trước đã merge (đã ghi vào quy ước 2026-12-22).
+- 2026-12-22 [frontend] [sprint-22] Giao diện không được đơn sắc: nút nền đặc, màu theo loại (ví dụ Cancel/Huỷ đỏ), item cây và thanh công cụ có màu; áp dụng cả tab S3 và SQL — người dùng chốt vì làm theo skill design hiện tại ra đơn sắc; sẽ thành rule trong quy ước UI (bảng màu chưa chốt).
 
 ## Tóm tắt cũ
 

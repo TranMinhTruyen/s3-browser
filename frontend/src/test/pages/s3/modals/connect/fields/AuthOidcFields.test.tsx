@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import AuthOidcFields from '@/pages/s3/modals/connect/fields/AuthOidcFields';
 import { Harness, input, type Patch, type Probe, starred, values } from '@/test/_helpers/authFieldsHarness';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ LoginMinioOidc: vi.fn() }));
@@ -405,5 +406,15 @@ describe('AuthOidcFields', () => {
     expect(
       screen.getByText(`Signed in, valid until ${dayjs('2026-11-01T23:05:00').format('HH:mm')}`)
     ).toBeInTheDocument();
+  });
+
+  it('SP-22 F7: fills Copy gray, Sign in blue and Cancel sign-in red', async () => {
+    pendingLogin();
+    setup();
+    expect(fillsByName('Copy', 'Sign in')).toEqual({ Copy: 'gray', 'Sign in': 'blue' });
+
+    await click(loginButton());
+
+    expect(fillsByName('Cancel sign-in')).toEqual({ 'Cancel sign-in': 'red' });
   });
 });

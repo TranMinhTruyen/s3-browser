@@ -80,6 +80,8 @@
     "arraySummary": "(Массив) элементов: {{count}}",
     "expand": "Развернуть",
     "collapse": "Свернуть",
+    "expandAll": "Развернуть всё",
+    "collapseAll": "Свернуть всё",
     "invalidValue": "«{{value}}» не является допустимым значением типа {{type}}.",
     "addField": "Добавить поле",
     "deleteField": "Удалить поле",

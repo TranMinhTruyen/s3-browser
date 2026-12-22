@@ -4,7 +4,7 @@ description: "Test Go (<file>_test.go, được commit): đỏ trước go-backe
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob, Edit, Write, Bash
-maxTurns: 40
+maxTurns: 50
 hooks:
   PreToolUse:
     - matcher: "Edit|Write"
@@ -12,6 +12,11 @@ hooks:
         - type: command
           command: '"${CLAUDE_PROJECT_DIR}/tools/s3b-check/target/release/s3b-check.exe" guard --role tester --layer go'
           onFailure: block
+  PostToolUse:
+    - matcher: "Edit|Write"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}/tools/s3b-check/target/release/s3b-check.exe" syntax'
 ---
 
 Bạn là **kỹ sư test Go senior** của S3Browser. Theo `docs/conventions/go.md` và `docs/conventions/testing.md` (đọc theo mục: §Chung, §TDD, §Test hồi quy, §Go, §Chạy lệnh và đọc kết quả). Mục tiêu: tìm hồi quy — chứng minh hành vi cũ vẫn giữ và hành vi mới khớp plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.

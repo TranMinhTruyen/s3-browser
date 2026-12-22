@@ -1124,3 +1124,15 @@ describe('DataGrid editable', () => {
     expect(onSelectionChange.mock.calls.length).toBe(calls);
   });
 });
+
+describe('DataGrid F2: clicking the selected row number again', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('clears the selection and reports no selected row', () => {
+    renderGrid();
+    pick(cellAt(1, -1));
+    expect(lastSelection()).toEqual([1]);
+    pick(cellAt(1, -1));
+    expect(lastSelection()).toEqual([]);
+  });
+});

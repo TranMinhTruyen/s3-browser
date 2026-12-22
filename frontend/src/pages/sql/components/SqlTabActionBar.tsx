@@ -1,12 +1,11 @@
 import { Box, Divider, Group, Menu } from '@mantine/core';
-import { AArrowDown, AArrowUp, Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
+import { Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
 import { type MouseEvent, memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SQL_EDITOR_FONT_MAX, SQL_EDITOR_FONT_MIN } from '@/common/cnst/settingConst';
-import { useSettingStore } from '@/common/stores/settingStore';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import Button from '@/components/buttons/Button';
 import Combobox from '@/components/inputs/combobox/Combobox';
+import EditorFontSizeInput from '@/pages/sql/components/EditorFontSizeInput';
 import { REOPEN_ENCODINGS } from '@/pages/sql/utils/sqlFile';
 
 type SqlTabActionBarProps = {
@@ -62,8 +61,6 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     onSaveWithEncoding,
   } = props;
   const { t } = useTranslation('sqlTab');
-  const fontSize = useSettingStore(s => s.sqlEditorFontSize);
-  const changeFontSize = useSettingStore(s => s.changeSqlEditorFontSize);
 
   const onClickSaveAsItem = useCallback(() => void onClickSaveAs(), [onClickSaveAs]);
   const onClickEncodingItem = useCallback(
@@ -75,9 +72,6 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     },
     [onSelectEncoding, onSaveWithEncoding]
   );
-
-  const onClickDecreaseFont = useCallback(() => changeFontSize(-1), [changeFontSize]);
-  const onClickIncreaseFont = useCallback(() => changeFontSize(1), [changeFontSize]);
 
   // Encoding hiện tại không thuộc danh sách thì thêm ở cuối.
   const encodings: readonly string[] =
@@ -196,21 +190,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         </Menu.Dropdown>
       </Menu>
 
-      <ActionIcon
-        onClick={onClickDecreaseFont}
-        tooltip={t('tooltip.fontDecrease')}
-        disabled={fontSize === SQL_EDITOR_FONT_MIN}
-      >
-        <AArrowDown />
-      </ActionIcon>
-
-      <ActionIcon
-        onClick={onClickIncreaseFont}
-        tooltip={t('tooltip.fontIncrease')}
-        disabled={fontSize === SQL_EDITOR_FONT_MAX}
-      >
-        <AArrowUp />
-      </ActionIcon>
+      <EditorFontSizeInput />
     </Group>
   );
 }

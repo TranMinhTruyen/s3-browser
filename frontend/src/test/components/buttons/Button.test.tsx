@@ -2,6 +2,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Button from '@/components/buttons/Button';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 describe('Button', () => {
@@ -141,5 +142,18 @@ describe('Button', () => {
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
       expect(onMouseEnter).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('SP-22 F7: is filled gray by default and follows the colour and variant of the caller', () => {
+    renderWithProviders(
+      <>
+        <Button>Plain</Button>
+        <Button color="red">Red</Button>
+        <Button variant="subtle">Subtle</Button>
+      </>
+    );
+
+    expect(fillsByName('Plain', 'Red')).toEqual({ Plain: 'gray', Red: 'red' });
+    expect(screen.getByRole('button', { name: 'Subtle' })).toHaveAttribute('data-variant', 'subtle');
   });
 });

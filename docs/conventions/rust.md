@@ -27,6 +27,16 @@
 - Bộ nhớ trả qua FFI được giải phóng bằng `s3b_free` của chính DLL đó; Rust không giữ bản sao.
 - Thay đổi đường nóng (đọc dòng, export/import) phải kèm thời gian và RAM đỉnh trước/sau.
 
+## Bẫy đúng đắn
+Mỗi hàm bị đổi: `rust-tester` test và `rust-native` tự kiểm những bẫy hàm đó chạm tới.
+- **Cụt**: dữ liệu dừng giữa chừng (stream đóng sớm, trang cuối thiếu dòng, file cắt ngang) → không panic, trả lỗi rõ hoặc phần đã đọc kèm cờ hết.
+- **Rỗng**: chuỗi rỗng, SQL chỉ có khoảng trắng/comment, 0 dòng, 0 cột → kết quả rỗng đúng kiểu, không lỗi giả.
+- **UTF-8 nhiều byte** (tiếng Việt, CJK, emoji): cắt/đếm theo ký tự (`char_indices`), không `&s[..n]` theo byte tuỳ ý.
+- **NULL**: khác chuỗi rỗng và khác 0 ở mọi kiểu cột; ra JSON vẫn là `null`.
+- **Tuỳ chọn lạ**: `method`, tham số, kiểu cột không biết → mã lỗi rõ, không `unwrap`/panic qua FFI.
+- **Huỷ**: `s3b_cancel(id)` giữa chừng → dừng, đóng cursor, trả `cancelled`; huỷ sau khi xong không ảnh hưởng request khác.
+- **Mất kết nối**: server đóng hoặc timeout giữa lệnh → lỗi rõ, registry bỏ kết nối chết, lần sau mở lại được.
+
 ## Driver
 - **Hiệu năng cao nhất.** Mục tiêu: `elapsedMs` của Rust cho một trang 10.000 dòng (~2 MB JSON) **< 40 ms, hướng tới < 20 ms**, đo trên bản release, không chạy dưới debugger (debug heap của Windows làm cấp phát chậm ~10 lần), với DB cục bộ (Docker Desktop thêm sàn mạng ~24 ms, nên chỉ dùng để so trước/sau). Thay đổi đường đọc dòng cần số trước/sau và golden test không đổi.
 - Dùng driver **thấp nhất** của mỗi DB, không qua lớp trừu tượng (sqlx...) trên đường đọc dòng: đọc dòng thô thẳng ra string/JSON, cấp phát trước, không cấp phát theo từng ô. Không tự viết giao thức DB.

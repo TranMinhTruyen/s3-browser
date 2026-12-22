@@ -2,9 +2,13 @@
 //!
 //! Vị trí trong luồng: `impl Driver::commit` ở `actor` gọi `run`. FE gửi cột duy nhất `document`
 //! với chuỗi Extended JSON canonical của cả document (`{"$numberInt":"5"}`...), đọc bằng
-//! `serde_json` -> `Document` (giữ đúng kiểu Int32/Int64/Double/Date, đã kiểm bằng round-trip qua
+//! `serde_json` -> `JsonDoc` (giữ đúng kiểu Int32/Int64/Double/Date, đã kiểm bằng round-trip qua
 //! `ejson`). Mỗi dòng đổi thành một lệnh `delete`/`update`/`insert` (xoá -> sửa -> thêm); sửa là
 //! thay cả document theo `_id`.
+//!
+//! Object chỉ là giá trị kiểu khi khoá **đầu** là khoá thẻ; khoá thẻ đứng sau khoá thường là tên
+//! trường. Không đọc thẳng `Document`: `bson` gặp khoá thẻ giữa object thì bỏ mất các khoá đã đọc,
+//! Lưu sẽ xoá dữ liệu.
 //!
 //! Transaction chỉ có trên replica set và mongos (hỏi `hello` mỗi lần commit); standalone chạy
 //! lần lượt, dừng ở lỗi đầu tiên và không rollback được: `CommitResult.transaction = false`,
@@ -13,13 +17,20 @@
 use super::actor::{Session, drive};
 use super::ejson::document_to_string;
 use super::error_text;
+use super::shell::is_tag_key;
 use crate::context::CancelSignal;
 use crate::protocol::{
     CANCELLED, CommitFailure, CommitParams, CommitResult, DbError, DbResult, INVALID_REQUEST,
     SQL_ERROR,
 };
-use mongodb::bson::{Bson, Document, RawDocumentBuf, doc};
+use mongodb::bson::{Bson, Document, JavaScriptCodeWithScope, RawDocumentBuf, doc};
 use mongodb::{ClientSession, Database};
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{
+    self, Deserialize, DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, SeqAccess,
+    Unexpected, Visitor,
+};
+use std::fmt;
 
 const KEY_MAX: usize = 200;
 
@@ -34,8 +45,155 @@ fn invalid(msg: &str) -> DbError {
     DbError::new(INVALID_REQUEST, msg)
 }
 
+/// Giá trị Extended JSON đọc theo luật "khoá đầu quyết định" (xem đầu file).
+struct JsonValue(Bson);
+
+/// Như `JsonValue`, nhưng phải là document.
+struct JsonDoc(Document);
+
+struct JsonVisitor;
+
+/// Trả lại khoá đầu đã đọc rồi tới phần còn lại, để `bson` đọc object thẻ từ đầu.
+struct TagMap<A> {
+    first: Option<String>,
+    rest: A,
+}
+
+impl<'de> Deserialize<'de> for JsonValue {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_any(JsonVisitor).map(Self)
+    }
+}
+
+impl<'de> Deserialize<'de> for JsonDoc {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        match d.deserialize_map(JsonVisitor)? {
+            Bson::Document(doc) => Ok(Self(doc)),
+            other => {
+                let msg = format!("expected document, found extended JSON data type: {other}");
+                Err(de::Error::invalid_type(Unexpected::Map, &msg.as_str()))
+            }
+        }
+    }
+}
+
+impl<'de> Visitor<'de> for JsonVisitor {
+    type Value = Bson;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a Bson")
+    }
+
+    fn visit_bool<E>(self, v: bool) -> Result<Bson, E> {
+        Ok(Bson::Boolean(v))
+    }
+
+    fn visit_i64<E>(self, v: i64) -> Result<Bson, E> {
+        Ok(Bson::Int64(v))
+    }
+
+    /// `serde_json` đưa mọi số nguyên không âm vào đây: giữ luật Int32/Int64 của `bson`.
+    fn visit_u64<E: de::Error>(self, v: u64) -> Result<Bson, E> {
+        Bson::deserialize(v.into_deserializer())
+    }
+
+    fn visit_f64<E>(self, v: f64) -> Result<Bson, E> {
+        Ok(Bson::Double(v))
+    }
+
+    fn visit_str<E>(self, v: &str) -> Result<Bson, E> {
+        Ok(Bson::String(v.to_owned()))
+    }
+
+    fn visit_string<E>(self, v: String) -> Result<Bson, E> {
+        Ok(Bson::String(v))
+    }
+
+    fn visit_unit<E>(self) -> Result<Bson, E> {
+        Ok(Bson::Null)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Bson, A::Error> {
+        let mut items = Vec::new();
+        while let Some(JsonValue(item)) = seq.next_element()? {
+            items.push(item);
+        }
+        Ok(Bson::Array(items))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Bson, A::Error> {
+        let mut next = map.next_key::<String>()?;
+        match next.as_deref() {
+            Some("$code") => {
+                let code: String = map.next_value()?;
+                let Some(key) = map.next_key::<String>()? else {
+                    return Ok(Bson::JavaScriptCode(code));
+                };
+                if key != "$scope" {
+                    return Err(de::Error::unknown_field(&key, &["$scope"]));
+                }
+                let JsonDoc(scope) = map.next_value()?;
+                Ok(Bson::JavaScriptCodeWithScope(JavaScriptCodeWithScope {
+                    code,
+                    scope,
+                }))
+            }
+            Some("$scope") => {
+                let JsonDoc(scope) = map.next_value()?;
+                let Some(key) = map.next_key::<String>()? else {
+                    return Err(de::Error::missing_field("$code"));
+                };
+                if key != "$code" {
+                    return Err(de::Error::unknown_field(&key, &["$code"]));
+                }
+                let code = map.next_value()?;
+                Ok(Bson::JavaScriptCodeWithScope(JavaScriptCodeWithScope {
+                    code,
+                    scope,
+                }))
+            }
+            Some(key) if is_tag_key(key) => {
+                let tag = TagMap {
+                    first: next,
+                    rest: map,
+                };
+                Bson::deserialize(MapAccessDeserializer::new(tag))
+            }
+            _ => {
+                let mut doc = Document::new();
+                while let Some(key) = next {
+                    let JsonValue(value) = map.next_value()?;
+                    doc.insert(key, value);
+                    next = map.next_key()?;
+                }
+                Ok(Bson::Document(doc))
+            }
+        }
+    }
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for TagMap<A> {
+    type Error = A::Error;
+
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, A::Error> {
+        match self.first.take() {
+            Some(key) => seed.deserialize(key.into_deserializer()).map(Some),
+            None => self.rest.next_key_seed(seed),
+        }
+    }
+
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, A::Error> {
+        self.rest.next_value_seed(seed)
+    }
+}
+
 fn parse_doc(s: &str) -> Result<Document, String> {
-    serde_json::from_str(s).map_err(|e| format!("invalid JSON: {e}"))
+    serde_json::from_str::<JsonDoc>(s)
+        .map(|d| d.0)
+        .map_err(|e| format!("invalid JSON: {e}"))
 }
 
 /// `_id` của document gốc (chuỗi canonical của dòng).

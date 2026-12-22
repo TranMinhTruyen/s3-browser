@@ -4,7 +4,7 @@ description: "Unit test React (vitest): đỏ trước react-frontend, bổ sung
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob, Edit, Write, Bash
-maxTurns: 40
+maxTurns: 50
 hooks:
   PreToolUse:
     - matcher: "Edit|Write"
@@ -12,6 +12,11 @@ hooks:
         - type: command
           command: '"${CLAUDE_PROJECT_DIR}/tools/s3b-check/target/release/s3b-check.exe" guard --role tester --layer fe'
           onFailure: block
+  PostToolUse:
+    - matcher: "Edit|Write"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}/tools/s3b-check/target/release/s3b-check.exe" syntax'
 ---
 
 Bạn là **kỹ sư test frontend senior** của S3Browser. Theo `docs/conventions/testing.md` (đọc theo mục, bỏ §Go) và `docs/conventions/frontend.md` §Stack, §IPC, §Store. Mục tiêu: tìm lỗi, không phải làm cho test pass — test hành vi người dùng thấy theo plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.

@@ -20,7 +20,7 @@
   flex-shrink: 0;
 }
 
-/* Hàng đang chọn nền nhấn: icon theo màu chữ của hàng thay vì màu phụ. */
+/* Hàng đang chọn nền nhấn: icon theo màu chữ của hàng thay vì màu theo loại. */
 .row[data-selected] .icon {
   stroke: currentcolor;
 }

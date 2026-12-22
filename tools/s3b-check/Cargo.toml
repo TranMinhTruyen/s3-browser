@@ -10,6 +10,9 @@ description = "Gom các bước kiểm tra của verifier và ngữ cảnh revie
 
 [dependencies]
 serde_json = "1"
+# Chỉ cho lệnh `syntax`: parse file Rust, lấy dòng/cột của lỗi
+syn = { version = "2", default-features = false, features = ["full", "parsing"] }
+proc-macro2 = { version = "1", default-features = false, features = ["span-locations"] }
 
 # Chỉ cho lệnh `drop` (kéo thả file thật của Windows)
 [target.'cfg(windows)'.dependencies]

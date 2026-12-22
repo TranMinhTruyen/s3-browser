@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import ExportProfileModal from '@/components/modals/profileFile/ExportProfileModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
@@ -287,5 +288,11 @@ describe('ExportProfileModal', () => {
       await user.keyboard('{Escape}');
       await waitFor(() => expect(title()).not.toBeInTheDocument());
     });
+  });
+
+  it('SP-22 F7: fills Cancel red and Export green', async () => {
+    await open();
+
+    expect(fillsByName('Cancel', 'Export')).toEqual({ Cancel: 'red', Export: 'green' });
   });
 });

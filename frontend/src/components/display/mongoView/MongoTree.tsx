@@ -17,6 +17,7 @@ import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import gridClasses from '@/components/display/dataGrid/DataGrid.module.css';
 import { type GridEdit, keepEditorFocus } from '@/components/display/dataGrid/useGridEdit';
+import { type Expansion, isOpen } from '@/components/display/mongoView/expansion';
 import classes from '@/components/display/mongoView/MongoTree.module.css';
 import {
   ADD_TYPES,
@@ -35,6 +36,8 @@ import SelectInput from '@/components/inputs/SelectInput';
 import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 
 const ROW_HEIGHT = 32;
+/** Bỏ chọn khi click lại được hoãn một nhịp để double click (sửa, mở/đóng) kịp huỷ. */
+const DESELECT_DELAY = 250;
 /** Bắt đầu tải khi hàng cuối đang hiển thị còn cách cuối danh sách đã tải khoảng này. */
 const END_THRESHOLD = 10;
 const MAX_VALUE_CHARS = 200;
@@ -51,6 +54,83 @@ const stopPropagation = (e: { stopPropagation: () => void }) => e.stopPropagatio
 type TreeItem =
   | { kind: 'node'; id: string; row: number; path: MongoPath; depth: number; value: unknown }
   | { kind: 'add'; id: string; row: number; path: MongoPath; depth: number };
+
+/** Node đang mở bên dưới một node gốc; `stamp` ghi các đầu vào khác ngoài chính document. */
+type DocItems = { doc: unknown; stamp: string; items: TreeItem[] };
+
+/** Node đang mở bên dưới node gốc của một document, gồm hàng "+" của các Document. */
+function childItems(docs: MongoDocs, expanded: Expansion, row: number, key: string): TreeItem[] {
+  const out: TreeItem[] = [];
+  const walk = (path: MongoPath, depth: number, value: unknown) => {
+    const type = bsonType(value);
+    let keys: string[];
+    if (type === 'Document') {
+      const obj = value as Record<string, unknown>;
+      keys = Object.keys(obj);
+      // Document mới: các khoá của cột chưa có trong document hiện ra như node thiếu để nhập.
+      if (docs.stateOf(row) === 'New') {
+        for (const col of docs.childrenOf(path)) {
+          const name = col.path[col.path.length - 1];
+          if (!Object.hasOwn(obj, name)) keys.push(name);
+        }
+      }
+    } else if (type === 'Array') {
+      keys = (value as unknown[]).map((_, i) => String(i));
+    } else {
+      return;
+    }
+    for (const name of keys) {
+      const childPath = [...path, name];
+      const id = `${key}|${JSON.stringify(childPath)}`;
+      const child = getAt(value, [name]);
+      out.push({ kind: 'node', id, row, path: childPath, depth: depth + 1, value: child });
+      if (isOpen(expanded, id)) walk(childPath, depth + 1, child);
+    }
+    if (type === 'Document' && docs.canAddField(row, path)) {
+      out.push({ kind: 'add', id: `${key}|+${JSON.stringify(path)}`, row, path, depth: depth + 1 });
+    }
+  };
+  walk(ROOT, 0, docs.getDoc(row));
+  return out;
+}
+
+/** Id ngoại lệ của từng document, nối thành một chuỗi để biết document nào phải dựng lại. */
+function exceptionsByDoc(ids: ReadonlySet<string>) {
+  const out = new Map<string, string>();
+  for (const id of ids) {
+    const key = id.slice(0, id.indexOf('|'));
+    out.set(key, `${out.get(key) ?? ''}\n${id}`);
+  }
+  return out;
+}
+
+/**
+ * Danh sách phẳng các node đang hiện. Document đang đóng không được đọc; document đang mở dùng lại node của lần dựng trước
+ * khi không có gì đổi (document mới luôn dựng lại vì node của nó còn phụ thuộc tập cột).
+ */
+function visibleItems(docs: MongoDocs, expanded: Expansion, previous: ReadonlyMap<string, DocItems>) {
+  const exceptions = exceptionsByDoc(expanded.ids);
+  const cache = new Map<string, DocItems>();
+  const items: TreeItem[] = [];
+  const { count, newCount } = docs;
+  for (let row = 0; row < count; row++) {
+    // Document mới đặt trước, đánh số ngược để id không đổi khi thêm hàng mới.
+    const key = row < newCount ? `N${newCount - 1 - row}` : `L${row - newCount}`;
+    const id = `${key}|[]`;
+    items.push({ kind: 'node', id, row, path: ROOT, depth: 0, value: undefined });
+    if (!isOpen(expanded, id)) continue;
+    const doc = docs.getDoc(row);
+    const stamp = `${row} ${docs.stateOf(row)} ${expanded.all}${exceptions.get(key) ?? ''}`;
+    const cached = row < newCount ? undefined : previous.get(key);
+    const entry =
+      cached && cached.doc === doc && cached.stamp === stamp
+        ? cached
+        : { doc, stamp, items: childItems(docs, expanded, row, key) };
+    cache.set(key, entry);
+    for (const item of entry.items) items.push(item);
+  }
+  return { items, cache };
+}
 
 type TreeLabels = {
   documentSummary: (count: number) => string;
@@ -320,8 +400,8 @@ type MongoTreeProps = {
   /** Nội dung hiển thị cho giá trị NULL (đã được dịch). */
   nullText: string;
   labels: TreeLabels;
-  /** Id các node đang mở; state ở cha để giữ khi đổi chế độ xem. */
-  expanded: ReadonlySet<string>;
+  /** Node đang mở; state ở cha để giữ khi đổi chế độ xem. */
+  expanded: Expansion;
   onToggleNode: (id: string) => void;
   hasMore?: boolean;
   loading?: boolean;
@@ -347,61 +427,23 @@ function MongoTree(props: MongoTreeProps) {
     [labels.documentSummary, labels.arraySummary]
   );
 
-  // Document mới đặt trước, đánh số ngược để id không đổi khi thêm hàng mới.
-  const docKey = useCallback(
-    (row: number) => (row < newCount ? `N${newCount - 1 - row}` : `L${row - newCount}`),
-    [newCount]
-  );
-
-  // Danh sách phẳng các node đang hiện; chỉ node thuộc document đang mở mới đọc document.
+  const docCache = useRef<ReadonlyMap<string, DocItems>>(new Map());
   const items = useMemo(() => {
-    const out: TreeItem[] = [];
-    const walk = (row: number, key: string, path: MongoPath, depth: number, value: unknown) => {
-      const type = bsonType(value);
-      let keys: string[];
-      if (type === 'Document') {
-        const obj = value as Record<string, unknown>;
-        keys = Object.keys(obj);
-        // Document mới: các khoá của cột chưa có trong document hiện ra như node thiếu để nhập.
-        if (docs.stateOf(row) === 'New') {
-          for (const col of docs.childrenOf(path)) {
-            const name = col.path[col.path.length - 1];
-            if (!Object.hasOwn(obj, name)) keys.push(name);
-          }
-        }
-      } else if (type === 'Array') {
-        keys = (value as unknown[]).map((_, i) => String(i));
-      } else {
-        return;
-      }
-      for (const name of keys) {
-        const childPath = [...path, name];
-        const id = `${key}|${JSON.stringify(childPath)}`;
-        const child = getAt(value, [name]);
-        out.push({ kind: 'node', id, row, path: childPath, depth: depth + 1, value: child });
-        if (expanded.has(id)) walk(row, key, childPath, depth + 1, child);
-      }
-      if (type === 'Document' && docs.canAddField(row, path)) {
-        out.push({ kind: 'add', id: `${key}|+${JSON.stringify(path)}`, row, path, depth: depth + 1 });
-      }
-    };
-    for (let row = 0; row < count; row++) {
-      const key = docKey(row);
-      const id = `${key}|[]`;
-      out.push({ kind: 'node', id, row, path: ROOT, depth: 0, value: undefined });
-      if (expanded.has(id)) walk(row, key, ROOT, 0, docs.getDoc(row));
-    }
-    return out;
-  }, [docs, expanded, count, docKey]);
+    const built = visibleItems(docs, expanded, docCache.current);
+    docCache.current = built.cache;
+    return built.items;
+  }, [docs, expanded]);
+  // Virtualizer tính lại kích thước mọi hàng khi hàm này đổi identity nên nó chỉ đổi theo danh sách.
+  const getItemKey = useCallback((i: number) => items[i]?.id ?? i, [items]);
   // Handler của hàng đọc danh sách mới nhất qua ref nên giữ nguyên identity khi danh sách đổi.
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
   // Node đang sửa vẫn được render khi cuộn ra ngoài khung để không mất input.
   const [editing, setEditing] = useState<{ id: string; start: string; pick: boolean } | null>(null);
-  const pinnedRef = useRef(-1);
-  pinnedRef.current = editing ? items.findIndex(item => item.id === editing.id) : -1;
-  const extractRange = useCallback((range: Range) => withPinned(range, pinnedRef.current), []);
+  const pinned = editing ? items.findIndex(item => item.id === editing.id) : -1;
+  // Virtualizer memo chỉ số hiển thị theo identity của hàm này nên nó phải đổi khi node ghim đổi.
+  const extractRange = useCallback((range: Range) => withPinned(range, pinned), [pinned]);
 
   // React Compiler đang tắt nên quy tắc lint chỉ dành cho compiler này không áp dụng.
   // oxlint-disable-next-line react/incompatible-library
@@ -409,7 +451,7 @@ function MongoTree(props: MongoTreeProps) {
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => Math.round(ROW_HEIGHT * scale),
-    getItemKey: i => items[i]?.id ?? i,
+    getItemKey,
     rangeExtractor: extractRange,
     overscan: 10,
   });
@@ -430,17 +472,26 @@ function MongoTree(props: MongoTreeProps) {
   const anchor = useRef(-1);
   const [addingId, setAddingId] = useState<string | null>(null);
   const adding = edit ? addingId : null;
+  const deselectTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(deselectTimer.current), []);
+  const select = useCallback(
+    (next: ReadonlySet<number>) => {
+      setSelected(next);
+      onSelectionChange?.([...next].sort((a, b) => a - b));
+    },
+    [onSelectionChange]
+  );
 
   // Số document mới đổi (thêm, xoá, rollback) làm chỉ số hàng dịch chuyển.
   const previousNew = useRef(newCount);
   useEffect(() => {
     if (previousNew.current === newCount) return;
     previousNew.current = newCount;
+    clearTimeout(deselectTimer.current);
     anchor.current = -1;
-    setSelected(NO_SELECTION);
     setAddingId(null);
-    onSelectionChange?.([]);
-  }, [newCount, onSelectionChange]);
+    select(NO_SELECTION);
+  }, [newCount, select]);
 
   const itemOf = useCallback((el: Element): TreeItem | undefined => {
     const holder = el.closest<HTMLElement>('[data-index]');
@@ -451,21 +502,26 @@ function MongoTree(props: MongoTreeProps) {
     (e: MouseEvent<HTMLDivElement>) => {
       const item = itemOf(e.currentTarget);
       if (!edit || !item) return;
+      clearTimeout(deselectTimer.current);
       const { row } = item;
+      const mod = e.ctrlKey || e.metaKey;
+      if (!e.shiftKey && !mod && selected.size === 1 && selected.has(row)) {
+        anchor.current = row;
+        if (e.detail === 1) deselectTimer.current = setTimeout(() => select(NO_SELECTION), DESELECT_DELAY);
+        return;
+      }
       let next: Set<number>;
       if (e.shiftKey && anchor.current >= 0) {
         const [from, to] = [Math.min(anchor.current, row), Math.max(anchor.current, row)];
         next = new Set(Array.from({ length: to - from + 1 }, (_, i) => from + i));
       } else {
-        const mod = e.ctrlKey || e.metaKey;
         next = mod ? new Set(selected) : new Set();
         if (!(mod && next.delete(row))) next.add(row);
         anchor.current = row;
       }
-      setSelected(next);
-      edit.onSelectionChange([...next].sort((a, b) => a - b));
+      select(next);
     },
-    [edit, selected, itemOf]
+    [edit, selected, itemOf, select]
   );
 
   const onClickToggle = useCallback(
@@ -632,7 +688,7 @@ function MongoTree(props: MongoTreeProps) {
               typeName={type ?? ''}
               isNull={!isRoot && shown === null}
               container={container}
-              open={expanded.has(item.id)}
+              open={isOpen(expanded, item.id)}
               selected={selected.has(item.row)}
               state={state}
               edited={state === 'Edited' && !isRoot && !sameValue(value, getAt(docs.getOriginal(item.row), item.path))}

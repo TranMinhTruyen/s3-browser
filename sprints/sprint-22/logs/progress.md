@@ -249,4 +249,81 @@
 - 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | b1bfa60f, 31 ảnh -zoom đã push vào PR #84
 - 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | commit nốt mọi file còn lại của sprints/sprint-22 vào PR #84 (người dùng yêu cầu)
 - 2026-12-22 sql_editor_tools | RULE | git-flow | - | sửa rule "luôn commit và push mọi file trong sprints/sprint-NN/" (git-flow, orchestrator, logs, verify-e2e, bản .codex), ship vào PR #84
+- 2026-12-22 sql_editor_tools | 5c | - | - | PR #84 đã merge
+- 2026-12-22 mongo_documents | 5a | git-flow | - | gọi tạo branch
+- 2026-12-22 mongo_documents | 5a | git-flow | - | branch tạo từ origin/SP-22/release 770c9bef
+- 2026-12-22 mongo_documents | 5b | rust-tester, react-tester | 001, 002 | gọi song song, chế độ đỏ
+- 2026-12-22 mongo_documents | 5b | react-tester | 002 | DỞ (chạm 50 lượt, chưa có log), gọi lại lần 2
+- 2026-12-22 mongo_documents | 5b | rust-tester | 001 | XONG đỏ N1, N2; RG-N2-01..03 PASS; 2 mục báo planner
+- 2026-12-22 mongo_documents | 3b | investigator | 003 | gọi điều tra bổ sung 2 mục của 001
+- 2026-12-22 mongo_documents | 5b | react-tester | 002 | XONG đỏ F1–F3 (40 FAIL, RG PASS); 1 mục báo planner (F2 bước 3)
+- 2026-12-22 mongo_documents | 3b | investigator | 004 | gọi điều tra F2 bước 3
+- 2026-12-22 mongo_documents | 3b | investigator | investigation/bs-10.md, bs-11.md | XONG: N2 thêm ca đổi sang bị từ chối; F2 bước 3 sai, sửa extractRange
+- 2026-12-22 mongo_documents | 3b | planner | - | gọi cập nhật N2, F2
+- 2026-12-22 mongo_documents | 3b | planner | plan/mongo_documents.md | SẴN SÀNG: N2 giữ hành vi cũ, F2 bước 3 theo cách A
+- 2026-12-22 mongo_documents | 5b | rust-tester | 005 | gọi bổ sung golden bằng code cũ, đổi 1 test
+- 2026-12-22 mongo_documents | 5b | rust-tester | 005 | XONG: golden 370 ca, 344 ca cũ không đổi
+- 2026-12-22 mongo_documents | 5e | rust-native | 006 | gọi N1 → N2
+- 2026-12-22 mongo_documents | 5e | rust-native | 006 | người dùng yêu cầu dừng: code chưa đảm bảo chất lượng
+- 2026-12-22 mongo_documents | 5b | rust-tester | 006 | người dùng bảo tiếp tục; gọi đỏ bổ sung theo rust.md §Bẫy đúng đắn
+- 2026-12-22 mongo_documents | 5b | rust-tester | 006 | XONG: golden 492 ca PASS, --lib 6 FAIL đúng dự kiến; 3 câu hỏi người dùng
+- 2026-12-22 mongo_documents | 3b | planner | - | người dùng chọn sửa cả 3 điểm của log 006 trong branch; gọi planner thêm task N3
+- 2026-12-22 mongo_documents | 3b | planner | - | SẴN SÀNG: thêm N3 (RG-N3-01..04), 4 ca golden và 4 test cũ đổi có chủ ý
+- 2026-12-22 mongo_documents | 5e | rust-native | 007 | gọi N1 → N2
+- 2026-12-22 mongo_documents | 3b | planner | - | người dùng chốt sửa cả JSON thuần trong N3; gọi planner cập nhật
+- 2026-12-22 mongo_documents | 3b | planner | - | SẴN SÀNG: N3 thêm bước 5 (JSON thuần), golden không đổi thêm
+- 2026-12-22 mongo_documents | 3b | investigator | - | người dùng yêu cầu xử lý `$scope` ở tab Data trong branch; gọi điều tra bs-12
+- 2026-12-22 mongo_documents | 3b | investigator | - | bs-12: tab Data không mất `$scope`; người dùng chốt thêm test, và xác minh lỗi mất khoá trước `$code`
+- 2026-12-22 mongo_documents | 5e | rust-native | 007 | XONG N1, N2: verify ĐẠT, golden 492/492, RAM 253,2→123,1 MB
+- 2026-12-22 mongo_documents | 5b | rust-tester | 008 | gọi đỏ N3 + tab Data + Double subnormal
+- 2026-12-22 mongo_documents | 5b | rust-tester | 008 | XONG: đỏ N3; lỗi mất khoá khi lưu ở tab Data CÓ THẬT (DB thật); gọi planner thêm N4
+- 2026-12-22 mongo_documents | 3b | planner | - | SẴN SÀNG: thêm N4 (RG-N4-*) sửa mất khoá khi lưu
+- 2026-12-22 mongo_documents | 5b | rust-tester | 009 | gọi test N4
+- 2026-12-22 mongo_documents | 5b | rust-tester | 009 | XONG: đỏ N4, rusttest=2aa72fc5c301
+- 2026-12-22 mongo_documents | 5e | rust-native | 010 | gọi N3 + N4
+- 2026-12-22 mongo_documents | 5e | rust-native | 010 | XONG N3, N4: 23/23 test đỏ xanh; verify exit 1 do 1 test mysql ngoài diff (V1)
+- 2026-12-22 mongo_documents | 5e | rust-tester | 011 | gọi bổ sung + kiểm V1
+- 2026-12-22 mongo_documents | 5e | rust-tester | 011 | XONG: +4 test; 2180 PASS khi --no-fail-fast; V1 chập chờn có sẵn ở HEAD; người dùng chọn sửa test trong branch
+- 2026-12-22 mongo_documents | 5e | rust-tester | 012 | gọi sửa test V1
+- 2026-12-22 mongo_documents | 5e | rust-tester | 012 | XONG: V1 sửa, verify rust ĐẠT (2180 PASS)
+- 2026-12-22 mongo_documents | 8b | react-frontend | 013 | gọi F1–F3
+- 2026-12-22 mongo_documents | 8b | react-frontend | 013 | DỞ (chạm 50 lượt, chưa có log); gọi lại lần hai
+- 2026-12-22 mongo_documents | 8b | react-frontend | 013 | XONG F1–F3: 5850 test PASS; C1 (oxlint ở file test), T1
+- 2026-12-22 mongo_documents | 8b | react-tester 014 + e2e-writer 015 | - | gọi bổ sung và kịch bản verify
+- 2026-12-22 mongo_documents | 8b | react-tester | 014 | XONG C1, T1: verify fe ĐẠT (5852 PASS)
+- 2026-12-22 mongo_documents | 8c | e2e-writer | 015 | XONG: 6 case auto-ui
+- 2026-12-22 mongo_documents | 8d | - | - | dừng chờ /clear, bước tiếp theo 9
+- 2026-12-22 mongo_documents | 9 | verifier 016 + code-reviewer 017 | 016, 017 | đang chạy (review-1.diff, vòng 1/3)
+- 2026-12-22 mongo_documents | 10 | code-reviewer | 017 | CHƯA ĐẠT: P1, C1 medium (chưa kiểm), T1 low; đã ghi memory; chờ verifier 016
+- 2026-12-22 mongo_documents | 9 | - | - | người dùng yêu cầu tạm dừng e2e để sửa vài điểm
+- 2026-12-22 mongo_documents | UI | planner | 018 | người dùng chốt UI-1..8 làm trong branch; đang lập phần plan
+- 2026-12-22 mongo_documents | 3b | investigator x3 | bs-13..15 | planner CẦN ĐIỀU TRA; đang điều tra, hỏi Q19, Q20
+- 2026-12-22 mongo_documents | 9 | verifier | 016 | s3b-check đạt; Playwright 0/6 do spec; cuộn Tree nhảy 4000px chưa đạt
+- 2026-12-22 mongo_documents | 3b | investigator | investigation/bs-15.md | XONG; chờ bs-13, bs-14
+- 2026-12-22 mongo_documents | 11 | rust-tester | 018 | gọi bổ sung test T1
+- 2026-12-22 mongo_documents | 3b | investigator | investigation/bs-14.md | XONG (UI-1..5); chờ bs-13
+- 2026-12-22 mongo_documents | 3b | investigator | investigation/bs-13.md | XONG (kiểu nút)
+- 2026-12-22 mongo_documents | 3b | planner | - | gọi lập phần UI-1..8
+- 2026-12-22 mongo_documents | 11 | rust-tester | 018 | XONG T1; cargo test 2181 PASS
+- 2026-12-22 mongo_documents | 3b | planner | - | F4–F8 xong; hỏi Q21–Q24
+- 2026-12-22 mongo_documents | 5b | react-tester | 019 | gọi test đỏ F4
+- 2026-12-22 mongo_documents | 5b | react-tester | 019 | XONG đỏ F4 (13 FAIL đúng)
+- 2026-12-22 mongo_documents | 8b | react-frontend | 020 | gọi làm F4
+- 2026-12-22 mongo_documents | 3b | investigator | investigation/bs-16.md | gọi điều tra cuộn Tree (Q24)
+- 2026-12-22 mongo_documents | 3b | investigator | investigation/bs-16.md | XONG; gọi planner ghi Q21–Q24
+- 2026-12-22 mongo_documents | 8b | react-frontend | 020 | XONG F4, 226/226 PASS
+- 2026-12-22 mongo_documents | 5b | react-tester | 021 | gọi test đỏ F5
+- 2026-12-22 mongo_documents | 3b | planner | - | SẴN SÀNG: Q21–Q24, thêm F9 (đo), F10
+- 2026-12-22 mongo_documents | 5b | react-tester | 021 | XONG đỏ F5
+- 2026-12-22 mongo_documents | 8b | react-frontend | 022 | gọi làm F5
+- 2026-12-22 mongo_documents | 8b | react-frontend | 022 | XONG F5, related 4299 PASS
+- 2026-12-22 mongo_documents | 5b | react-tester | 023 | gọi test đỏ F6
+- 2026-12-22 mongo_documents | 5b | react-tester | 023 | XONG đỏ F6
+- 2026-12-22 mongo_documents | 8b | react-frontend | 024 | gọi làm F6
+- 2026-12-22 mongo_documents | 8b | react-frontend | 024 | XONG F6; 7 FAIL do test kindTokens
+- 2026-12-22 mongo_documents | 5b | react-tester | 025 | gọi sửa kindTokens + đỏ F7
+- 2026-12-22 mongo_documents | 5b | react-tester | 025 | XONG đỏ F7; Q1: 4 assert cũ ngoài danh sách
+- 2026-12-22 mongo_documents | 3b | planner | 026 | gọi xử lý Q1
+- 2026-12-22 mongo_documents | 3b | planner | 026 | SẴN SÀNG (Q1: thêm 4 assert vào danh sách được sửa)
+- 2026-12-22 mongo_documents | WIP | orchestrator | - | ghi checkpoint chuyển máy, chờ đẩy
 <!-- end -->

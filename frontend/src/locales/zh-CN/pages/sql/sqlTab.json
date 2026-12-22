@@ -10,8 +10,7 @@
     "openFile": "打开 SQL 文件 (Ctrl+O)",
     "saveFile": "保存 (Ctrl+S)",
     "saveMenu": "更多保存选项",
-    "fontDecrease": "减小编辑器字号 (Ctrl+-)",
-    "fontIncrease": "增大编辑器字号 (Ctrl++)"
+    "fontSize": "编辑器字号 (8–32 px)"
   },
   "search": {
     "placeholderProfile": "搜索配置文件",

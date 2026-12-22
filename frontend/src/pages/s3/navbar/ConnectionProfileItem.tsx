@@ -40,7 +40,6 @@ function ConnectionProfileItem({ profileKey, connecting, onConnect }: Connection
       className={classes.card}
       style={{ '--profile-color': profile.color || DEFAULT_PROFILE_COLOR }}
     >
-      <span className={classes.stripe} />
       <Card.Section
         inheritPadding
         style={{

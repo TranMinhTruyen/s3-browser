@@ -11,8 +11,12 @@
   background-color: var(--ds-fill);
 }
 
-/* Màu profile chỉ xuất hiện ở vạch trái; nền và chữ của thẻ theo token. */
-.stripe {
+/*
+ * Màu profile chỉ xuất hiện ở vạch trái; nền và chữ của thẻ theo token. Vạch là pseudo-element để ô trạng thái là con đầu
+ * của Card: Mantine chỉ kéo section sát mép khi nó đứng đầu.
+ */
+.card::before {
+  content: "";
   position: absolute;
   inset: 0 auto 0 0;
   z-index: 1;

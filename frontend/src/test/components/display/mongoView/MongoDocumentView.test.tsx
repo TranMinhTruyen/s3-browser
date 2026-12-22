@@ -20,7 +20,7 @@ vi.mock('@/components/display/mongoView/MongoGrid', () => ({
     view.grid = props;
     return (
       <div data-testid="grid-stub" data-mongo-view="grid">
-        {props.docs.count}|{[...props.expanded].join(',')}
+        {props.docs.count}|{[...(props.expanded.ids ?? props.expanded)].join(',')}
         <button type="button" onClick={() => props.onToggleColumn('["meta"]')}>
           toggle-column
         </button>
@@ -33,7 +33,7 @@ vi.mock('@/components/display/mongoView/MongoTree', () => ({
     view.tree = props;
     return (
       <div data-testid="tree-stub" data-mongo-view="tree">
-        {[...props.expanded].join(',')}
+        {[...(props.expanded.ids ?? props.expanded)].join(',')}
         <button type="button" onClick={() => props.onToggleNode('L0|[]')}>
           toggle-node
         </button>

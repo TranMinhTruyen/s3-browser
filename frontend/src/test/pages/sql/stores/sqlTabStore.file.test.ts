@@ -625,6 +625,18 @@ describe('sqlTabStore file flow', () => {
 
         expect(chooseSaveMock).not.toHaveBeenCalled();
       });
+
+      it.each(['modified', 'deleted'])('SP-22 F7: %s offers Save as with a green secondary button', async reason => {
+        const id = putFileTab('f1', { dirty: true });
+        saveMock.mockResolvedValueOnce({ status: 'conflict', reason } as never);
+        choiceMock.mockResolvedValue('cancel' as never);
+
+        await store().saveTab(id, 'save');
+
+        expect(choiceMock).toHaveBeenCalledWith(
+          expect.objectContaining({ secondaryLabel: 'Save as', secondaryColor: 'green' })
+        );
+      });
     });
 
     describe('unmappable', () => {

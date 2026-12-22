@@ -141,6 +141,7 @@ export function useMongoDocs({
       }
       out.set(index, hit.doc);
     }
+    for (const index of editedCache.keys()) if (!edited.has(index)) editedCache.delete(index);
     return out;
   }, [edited, editedCache]);
   /** Document mới và đang sửa (thường vài chục): hợp vào tập cột. */

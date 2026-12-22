@@ -10,8 +10,7 @@
     "openFile": "SQLファイルを開く (Ctrl+O)",
     "saveFile": "保存 (Ctrl+S)",
     "saveMenu": "その他の保存オプション",
-    "fontDecrease": "エディターの文字サイズを縮小 (Ctrl+-)",
-    "fontIncrease": "エディターの文字サイズを拡大 (Ctrl++)"
+    "fontSize": "エディターの文字サイズ (8–32 px)"
   },
   "search": {
     "placeholderProfile": "プロファイルを検索",

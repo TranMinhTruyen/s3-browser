@@ -1,4 +1,5 @@
 use super::*;
+use mongodb::bson::{Bson, Document};
 use serde_json::json;
 
 /// Số Int32 dạng Extended JSON canonical.
@@ -6,11 +7,22 @@ fn i(n: i32) -> Value {
     json!({"$numberInt": n.to_string()})
 }
 
+/// Giá trị mong đợi (Extended JSON dạng bất kỳ) đưa về dạng canonical của đúng giá trị BSON nó
+/// mô tả, để so được với document mà `parse_one` trả về.
+fn canon(v: Value) -> Value {
+    Bson::try_from(v).unwrap().into_canonical_extjson()
+}
+
 /// Dịch `text`; phải thành công và dùng hết văn bản.
-fn ok(text: &str) -> Value {
-    let (v, used) = parse_one(text).unwrap_or_else(|e| panic!("{text}: {e:?}"));
+fn parsed(text: &str) -> Document {
+    let (doc, used) = parse_one(text).unwrap_or_else(|e| panic!("{text}: {e:?}"));
     assert_eq!(used, text.len(), "{text}");
-    v
+    doc
+}
+
+/// Document lệnh của `text` dưới dạng Extended JSON canonical.
+fn ok(text: &str) -> Value {
+    Bson::Document(parsed(text)).into_canonical_extjson()
 }
 
 fn err(text: &str) -> ShellError {
@@ -18,8 +30,15 @@ fn err(text: &str) -> ShellError {
 }
 
 /// Dịch `db.c.insertOne({v: <arg>})` và lấy giá trị `v` (literal ở vị trí giá trị bất kỳ).
+fn lit_bson(arg: &str) -> Bson {
+    let doc = parsed(&format!("db.c.insertOne({{v: {arg}}})"));
+    let first = doc.get_array("documents").unwrap()[0].as_document();
+    first.unwrap().get("v").unwrap().clone()
+}
+
+/// Như `lit_bson`, dạng Extended JSON canonical.
 fn lit(arg: &str) -> Value {
-    ok(&format!("db.c.insertOne({{v: {arg}}})"))["documents"][0]["v"].clone()
+    lit_bson(arg).into_canonical_extjson()
 }
 
 /// Thứ tự khoá cấp ngoài cùng.
@@ -111,7 +130,9 @@ fn find_limit_accepts_int64_wrappers_and_chain_is_separated_by_whitespace_and_co
 fn find_one_aggregate_counts_distinct() {
     assert_eq!(
         ok("db.c.findOne({a: 1}, {b: 1})"),
-        json!({"find": "c", "filter": {"a": i(1)}, "projection": {"b": i(1)}, "limit": 1, "singleBatch": true})
+        canon(
+            json!({"find": "c", "filter": {"a": i(1)}, "projection": {"b": i(1)}, "limit": 1, "singleBatch": true})
+        )
     );
     let v = ok("db.c.findOne()");
     assert_eq!(keys(&v), ["find", "filter", "limit", "singleBatch"]);
@@ -121,7 +142,7 @@ fn find_one_aggregate_counts_distinct() {
         ok("db.c.aggregate([{$match: {a: 1}}])"),
         json!({"aggregate": "c", "pipeline": [{"$match": {"a": i(1)}}], "cursor": {}})
     );
-    let v = ok("db.c.aggregate([], {allowDiskUse: true, pipeline: 1, aggregate: 2})");
+    let v = ok("db.c.aggregate([], {allowDiskUse: true})");
     assert_eq!(
         keys(&v),
         ["aggregate", "pipeline", "cursor", "allowDiskUse"]
@@ -193,9 +214,12 @@ fn insert_update_delete_drop() {
 
     assert_eq!(
         ok("db.c.deleteOne({a: 1})"),
-        json!({"delete": "c", "deletes": [{"q": {"a": i(1)}, "limit": 1}]})
+        canon(json!({"delete": "c", "deletes": [{"q": {"a": i(1)}, "limit": 1}]}))
     );
-    assert_eq!(ok("db.c.deleteMany({})")["deletes"][0]["limit"], 0);
+    assert_eq!(
+        ok("db.c.deleteMany({})")["deletes"][0]["limit"],
+        canon(json!(0))
+    );
     assert_eq!(ok("db.c.drop()"), json!({"drop": "c"}));
 }
 
@@ -210,16 +234,16 @@ fn collection_names_and_database_methods() {
     );
     assert_eq!(ok("db . users . find ( )")["find"], "users");
     assert_eq!(ok("db.runCommand({ping: 1})"), json!({"ping": i(1)}));
-    // `1` của bảng dịch là số JSON trơn (`Bson::try_from` đổi thành Int32).
+    // `1` của bảng dịch là Int32.
     assert_eq!(
         ok("db.getCollectionNames()"),
-        json!({"listCollections": 1, "nameOnly": true})
+        canon(json!({"listCollections": 1, "nameOnly": true}))
     );
     assert_eq!(ok("db.createCollection('c')"), json!({"create": "c"}));
-    let v = ok("db.createCollection('c', {capped: true, size: 100, create: 'x'})");
+    let v = ok("db.createCollection('c', {capped: true, size: 100})");
     assert_eq!(keys(&v), ["create", "capped", "size"]);
     assert_eq!(v["create"], "c");
-    assert_eq!(ok("db.dropDatabase()"), json!({"dropDatabase": 1}));
+    assert_eq!(ok("db.dropDatabase()"), canon(json!({"dropDatabase": 1})));
 }
 
 // ---- literal ----
@@ -280,7 +304,7 @@ fn numbers_follow_the_mongosh_rule() {
     assert_eq!(n("2147483648"), json!({"$numberDouble": "2147483648.0"}));
     assert_eq!(n("-0"), json!({"$numberDouble": "-0.0"}));
     assert_eq!(n("-0.0"), json!({"$numberDouble": "-0.0"}));
-    assert_eq!(n("1e21"), json!({"$numberDouble": "1e21"}));
+    assert_eq!(n("1e21"), canon(json!({"$numberDouble": "1e21"})));
 }
 
 #[test]
@@ -383,7 +407,7 @@ fn constructor_functions() {
     assert_eq!(lit("Decimal128('2')"), json!({"$numberDecimal": "2"}));
     assert_eq!(
         lit("UUID('123e4567-e89b-12d3-a456-426614174000')"),
-        json!({"$uuid": "123e4567-e89b-12d3-a456-426614174000"})
+        canon(json!({"$uuid": "123e4567-e89b-12d3-a456-426614174000"}))
     );
     assert_eq!(lit("Double(2)"), json!({"$numberDouble": "2.0"}));
     assert_eq!(lit("Double('1.5')"), json!({"$numberDouble": "1.5"}));
@@ -447,7 +471,7 @@ fn extended_json_written_by_hand_is_kept() {
     assert_eq!(lit("{$numberLong: '5'}"), json!({"$numberLong": "5"}));
     assert_eq!(
         lit(r#"{"$date": "2024-01-02T03:04:05Z"}"#),
-        json!({"$date": "2024-01-02T03:04:05Z"})
+        canon(json!({"$date": "2024-01-02T03:04:05Z"}))
     );
     // Số trơn trong document dán từ chế độ JSON theo luật mongosh (Int64 lớn thành Double).
     assert_eq!(
@@ -966,19 +990,10 @@ fn b3_unknown_update_options_are_errors_naming_the_key() {
 const CANONICAL_ALL: &str = r#"{"a": {"$oid": "507f1f77bcf86cd799439011"}, "b": {"$symbol": "s"}, "c": {"$numberInt": "-7"}, "d": {"$numberLong": "9007199254740993"}, "e": {"$numberDouble": "1.5"}, "f": {"$numberDecimal": "1.50"}, "g": {"$binary": {"base64": "AQID", "subType": "00"}}, "h": {"$uuid": "123e4567-e89b-12d3-a456-426614174000"}, "i": {"$date": {"$numberLong": "1704164645678"}}, "j": {"$regularExpression": {"pattern": "^a", "options": "i"}}, "k": {"$timestamp": {"t": 1, "i": 2}}, "l": {"$minKey": 1}, "m": {"$maxKey": 1}, "n": {"$code": "x"}, "o": {"$undefined": true}, "p": {"$dbPointer": {"$ref": "c", "$id": {"$oid": "507f1f77bcf86cd799439011"}}}, "q": {"$code": "y", "$scope": {"k": 1}}}"#;
 
 /// Giá trị BSON của `v` (mongosh) và của cùng văn bản qua `serde_json` (đường JSON).
-fn both_paths(
-    arg: &str,
-) -> (
-    Result<mongodb::bson::Bson, String>,
-    Result<mongodb::bson::Bson, String>,
-) {
-    use mongodb::bson::Bson;
-    let shell = lit(arg);
+fn both_paths(arg: &str) -> (Result<Bson, String>, Result<Bson, String>) {
+    let shell = lit_bson(arg);
     let json: Value = serde_json::from_str(arg).unwrap();
-    (
-        Bson::try_from(shell).map_err(|e| e.to_string()),
-        Bson::try_from(json).map_err(|e| e.to_string()),
-    )
+    (Ok(shell), Bson::try_from(json).map_err(|e| e.to_string()))
 }
 
 /// B4: từng khoá Extended JSON viết tay cho cùng BSON ở đường mongosh và đường JSON.
@@ -996,7 +1011,6 @@ fn b4_each_extended_json_key_gives_the_same_bson_on_both_paths() {
 /// B4: cả document canonical đủ khoá dán vào `insertOne` cho cùng `Document` với đường JSON.
 #[test]
 fn b4_full_canonical_document_pasted_into_insert_one_equals_the_json_path() {
-    use mongodb::bson::Bson;
     let (shell, json) = both_paths(CANONICAL_ALL);
     let Ok(Bson::Document(json)) = json else {
         panic!("đường JSON phải nhận document canonical: {json:?}");
@@ -1014,7 +1028,7 @@ fn b4_plain_numbers_inside_tags_become_json_numbers_and_other_forms_are_kept() {
     );
     assert_eq!(lit("{$minKey: 1}"), json!({"$minKey": 1}));
     assert_eq!(lit("{$maxKey: 1}"), json!({"$maxKey": 1}));
-    assert_eq!(lit("{$date: 5}"), json!({"$date": 5}));
+    assert_eq!(lit("{$date: 5}"), canon(json!({"$date": 5})));
     // `t` lớn hơn i32 (tới 2^32-1) vẫn là số JSON.
     assert_eq!(
         lit("{$timestamp: {t: 4294967295, i: 1}}"),
@@ -1027,12 +1041,14 @@ fn b4_plain_numbers_inside_tags_become_json_numbers_and_other_forms_are_kept() {
     );
     assert_eq!(
         lit("{$date: '2024-01-02T03:04:05Z'}"),
-        json!({"$date": "2024-01-02T03:04:05Z"})
+        canon(json!({"$date": "2024-01-02T03:04:05Z"}))
     );
-    // Object nhiều khoá không phải thẻ: số vẫn thành `$numberInt`.
+    // Object nhiều khoá không được đổi số trơn: `1` vẫn là `$numberInt`, nên khoá `$minKey` bị từ
+    // chối (cùng lý do mà lệnh đầy đủ đã báo trước đây).
+    let e = err("db.c.insertOne({v: {$minKey: 1, x: 2}})");
     assert_eq!(
-        lit("{$minKey: 1, x: 2}"),
-        json!({"$minKey": i(1), "x": i(2)})
+        (e.offset, e.reason.as_str()),
+        (0, "invalid type: map, expected u8")
     );
     // Khoá thường tên `t`/`i` ngoài `$timestamp` không bị đổi.
     assert_eq!(lit("{t: 1}"), json!({"t": i(1)}));
@@ -1110,4 +1126,299 @@ fn b6_get_collection_after_a_collection_name_is_unsupported() {
     );
     // Dạng hợp lệ không đổi.
     assert_eq!(ok("db.getCollection('y').drop()"), json!({"drop": "y"}));
+}
+
+// ---- N2: `parse_one` dựng thẳng `Bson` ----
+
+#[test]
+fn n2_numbers_functions_and_hand_written_tags_are_built_as_bson_values() {
+    assert_eq!(lit_bson("1"), Bson::Int32(1));
+    assert_eq!(lit_bson("-2147483648"), Bson::Int32(i32::MIN));
+    assert_eq!(lit_bson("2147483648"), Bson::Double(2147483648.0));
+    let Bson::Double(zero) = lit_bson("-0") else {
+        panic!("-0 phải là Double");
+    };
+    assert!(zero == 0.0 && zero.is_sign_negative());
+    assert_eq!(lit_bson("NumberLong(5)"), Bson::Int64(5));
+    assert_eq!(lit_bson("{$numberLong: '5'}"), Bson::Int64(5));
+    assert_eq!(lit_bson("{a: {$numberInt: '2'}}"), {
+        let mut d = Document::new();
+        d.insert("a", 2);
+        Bson::Document(d)
+    });
+    assert!(matches!(
+        lit_bson("{$oid: '507f1f77bcf86cd799439011'}"),
+        Bson::ObjectId(_)
+    ));
+    assert!(matches!(
+        lit_bson("ObjectId('507f1f77bcf86cd799439011')"),
+        Bson::ObjectId(_)
+    ));
+}
+
+/// Giá trị thẻ sai do hàm hoặc gõ tay: `parse_one` báo lỗi của `bson` tại offset 0 (đầu lệnh).
+#[test]
+fn n2_a_bad_tag_value_is_reported_by_parse_one_at_the_command_start() {
+    for (arg, tag) in [
+        ("{$oid: 'zz'}", json!({"$oid": "zz"})),
+        ("ObjectId('zz')", json!({"$oid": "zz"})),
+        ("NumberDecimal('abc')", json!({"$numberDecimal": "abc"})),
+        ("UUID('x')", json!({"$uuid": "x"})),
+    ] {
+        let reason = Bson::try_from(tag).unwrap_err().to_string();
+        let e = err(&format!("db.c.find({{a: {arg}}})"));
+        assert_eq!((e.offset, e.reason), (0, reason), "{arg}");
+    }
+}
+
+/// Hai lỗi trong một lệnh: lỗi cú pháp và lỗi đối số báo trước, thẻ sai chỉ báo khi chỉ còn nó.
+#[test]
+fn n2_a_syntax_error_is_reported_before_a_bad_tag() {
+    // (lệnh có thêm thẻ sai, cùng lệnh không có thẻ sai, ký tự tại chỗ lỗi)
+    for (text, without_tag, at) in [
+        (
+            "db.c.find({a: {$oid: 'zz'}}, @)",
+            "db.c.find({a: 1}, @)",
+            "@",
+        ),
+        (
+            "db.c.find({a: ObjectId('zz')}).limit(1.5)",
+            "db.c.find({a: 1}).limit(1.5)",
+            "(1.5)",
+        ),
+        (
+            "db.c.find({a: @}, {b: {$oid: 'zz'}})",
+            "db.c.find({a: @}, {b: 1})",
+            "@",
+        ),
+    ] {
+        let e = err(text);
+        assert_eq!(e.offset, text.find(at).unwrap(), "{text}");
+        assert_eq!(e.reason, err(without_tag).reason, "{text}");
+    }
+}
+
+/// Golden so theo Extended JSON nên không phân biệt được khoá thường `$date`/`$oid` trong `$scope`
+/// với giá trị đã đổi kiểu: kiểm đúng kiểu BSON.
+#[test]
+fn n2_a_tag_shaped_scope_keeps_its_plain_keys() {
+    for (scope, key, value) in [
+        ("{$oid: 'zz'}", "$oid", Bson::String("zz".into())),
+        ("{$date: 5}", "$date", Bson::Int32(5)),
+    ] {
+        let arg = format!("{{$code: 'y', $scope: {scope}}}");
+        let Bson::JavaScriptCodeWithScope(code) = lit_bson(&arg) else {
+            panic!("{arg} phải là code có scope");
+        };
+        let mut expected = Document::new();
+        expected.insert(key, value);
+        assert_eq!((code.code.as_str(), code.scope), ("y", expected), "{arg}");
+    }
+}
+
+#[test]
+fn n2_argument_kinds_follow_the_bson_type() {
+    for arg in [
+        "{$minKey: 1}",
+        "{$numberInt: '1'}",
+        "{$uuid: '123e4567-e89b-12d3-a456-426614174000'}",
+        "{$date: 5}",
+    ] {
+        let e = err(&format!("db.c.find({arg})"));
+        assert_eq!(e.reason, "find: argument 1 must be an object", "{arg}");
+    }
+    assert_eq!(
+        parsed("db.c.find().limit({$numberInt: '5'})").get("limit"),
+        Some(&Bson::Int32(5))
+    );
+    assert_eq!(
+        parsed("db.c.find().skip(NumberLong(5))").get("skip"),
+        Some(&Bson::Int64(5))
+    );
+}
+
+#[test]
+fn multibyte_names_that_are_not_identifiers_are_errors_at_that_place() {
+    // `ident` chỉ nhận ASCII, nhưng câu lỗi phải nêu cả tên như đã gõ (N3 bước 2).
+    let t = "db.c.find({a: Hàm(1)})";
+    let e = err(t);
+    assert_eq!(e.reason, "unexpected identifier Hàm");
+    assert_eq!(e.offset, t.find("Hàm").unwrap());
+    let t = "db.c.find({a: new Ngày()})";
+    let e = err(t);
+    assert_eq!(e.reason, "expected '(' after new Ngày");
+    assert_eq!(e.offset, t.find("Ngày").unwrap());
+}
+
+// ---- N3: báo lỗi rõ thay vì bỏ qua im lặng ----
+
+const SCOPE_ERR: &str = "$scope must be an object";
+
+/// N3 bước 1: `$code` kèm `$scope` không phải object bị từ chối ở offset 0, mọi độ sâu.
+#[test]
+fn n3_1_scope_that_is_not_an_object_is_rejected() {
+    for scope in [
+        "null",
+        "5",
+        "1.5",
+        "'a'",
+        "true",
+        "[]",
+        "/a/",
+        "UUID('00112233-4455-6677-8899-aabbccddeeff')",
+        "NumberLong(5)",
+    ] {
+        let t = format!("db.c.insertOne({{v: {{$code: 'x', $scope: {scope}}}}})");
+        let e = err(&t);
+        assert_eq!((e.offset, e.reason.as_str()), (0, SCOPE_ERR), "{t}");
+    }
+    for t in [
+        "db.c.insertOne({v: [1, [{$code: 'x', $scope: null}]]})",
+        "db.c.insertOne({v: {$code: 'x', $scope: {w: {$code: 'y', $scope: null}}}})",
+        "db.c.insertOne({v: {$code: 'x', $scope: null, z: 1}})",
+        // Báo trước lỗi `bson` của cùng cây con.
+        "db.c.insertOne({v: {$code: 'x', $scope: null, $oid: 'zz'}})",
+        "db.runCommand({$code: 'x', $scope: null})",
+    ] {
+        let e = err(t);
+        assert_eq!((e.offset, e.reason.as_str()), (0, SCOPE_ERR), "{t}");
+    }
+}
+
+/// RG-N3-01: `$scope` là object (hay không có `$code`) vẫn được nhận như cũ.
+#[test]
+fn rg_n3_01_object_scope_is_still_accepted() {
+    let code_with_scope = |scope: Document| {
+        Bson::JavaScriptCodeWithScope(mongodb::bson::JavaScriptCodeWithScope {
+            code: "x".to_owned(),
+            scope,
+        })
+    };
+    let v = |scope: &str| lit_bson(&format!("{{$code: 'x', $scope: {scope}}}"));
+    assert_eq!(
+        lit_bson("{$code: 'x'}"),
+        Bson::JavaScriptCode("x".to_owned())
+    );
+    assert_eq!(v("{}"), code_with_scope(doc! {}));
+    assert_eq!(v("{a: 1}"), code_with_scope(doc! {"a": 1}));
+    // Thẻ gõ tay bên trong scope: nhận như cũ.
+    for scope in ["{$oid: 'zz'}", "{$date: 5}"] {
+        assert!(
+            matches!(v(scope), Bson::JavaScriptCodeWithScope(_)),
+            "{scope}"
+        );
+    }
+    let plain = lit_bson("{$scope: null}");
+    let d = plain.as_document().expect("document thường");
+    assert_eq!(d, &doc! {"$scope": Bson::Null});
+}
+
+/// N2 bổ sung: Double subnormal trong cây con có thẻ giữ nguyên kiểu và từng bit.
+#[test]
+fn n2_subnormal_double_inside_a_tagged_subtree_keeps_its_type_and_bits() {
+    let v = lit_bson("{$code: 'x', $scope: {n: 5e-324, m: [-5e-324]}}");
+    let Bson::JavaScriptCodeWithScope(c) = v else {
+        panic!("không phải code with scope: {v:?}");
+    };
+    let bits = |b: &Bson| b.as_f64().expect("Double").to_bits();
+    assert_eq!(bits(c.scope.get("n").unwrap()), 5e-324_f64.to_bits());
+    let m = c.scope.get_array("m").unwrap();
+    assert_eq!(bits(&m[0]), (-5e-324_f64).to_bits());
+}
+
+/// N3 bước 2: câu lỗi nêu tên như đã gõ, offset giữ nguyên.
+#[test]
+fn n3_2_method_names_are_quoted_as_typed() {
+    let t = "db.c.find().sắp()";
+    let e = err(t);
+    assert_eq!(
+        e.reason,
+        "unsupported method sắp; supported after find(): sort, limit, skip, projection, batchSize"
+    );
+    assert_eq!(e.offset, t.find("sắp").unwrap());
+    let t = "db.c.insertOne({}).tìm()";
+    let e = err(t);
+    assert_eq!(e.reason, ".tìm() is only supported after find()");
+    assert_eq!(e.offset, t.find(".tìm").unwrap());
+}
+
+/// N3 bước 4: tuỳ chọn trùng khoá lệnh bị từ chối, báo khoá gõ trước, offset là `(` của method.
+#[test]
+fn n3_4_options_that_repeat_the_command_keys_are_rejected() {
+    for (options, key) in [
+        ("{pipeline: 1}", "pipeline"),
+        ("{aggregate: 2}", "aggregate"),
+        (
+            "{allowDiskUse: true, pipeline: 1, aggregate: 2}",
+            "pipeline",
+        ),
+        ("{aggregate: 2, pipeline: 1}", "aggregate"),
+        ("{pipeline: {$oid: 'zz'}}", "pipeline"),
+    ] {
+        let t = format!("db.c.aggregate([], {options})");
+        let e = err(&t);
+        assert_eq!(
+            e.reason,
+            format!("aggregate: unsupported option {key}; it is already set by the call"),
+            "{t}"
+        );
+        assert_eq!(e.offset, t.find('(').unwrap(), "{t}");
+    }
+    let t = "db.createCollection('c', {capped: true, create: 'x'})";
+    let e = err(t);
+    assert_eq!(
+        e.reason,
+        "createCollection: unsupported option create; it is already set by the call"
+    );
+    assert_eq!(e.offset, t.find('(').unwrap());
+}
+
+/// RG-N3-02: các câu lỗi không thuộc N3 giữ nguyên chữ và vị trí.
+#[test]
+fn rg_n3_02_other_errors_keep_their_text_and_offset() {
+    for (t, at, reason) in [
+        ("db.c.find({a: Foo(1)})", "Foo", "unsupported function Foo"),
+        (
+            "db.c.find({a: new Foo()})",
+            "new",
+            "unsupported function Foo",
+        ),
+        (
+            "db.c.find().foo()",
+            "foo",
+            "unsupported method foo; supported after find(): sort, limit, skip, projection, batchSize",
+        ),
+        (
+            "db.c.insertOne({}).foo()",
+            ".foo",
+            ".foo() is only supported after find()",
+        ),
+    ] {
+        let e = err(t);
+        assert_eq!(e.offset, t.find(at).unwrap(), "{t}: {}", e.reason);
+        assert_eq!(e.reason, reason, "{t}");
+    }
+}
+
+/// RG-N3-03: tuỳ chọn hợp lệ và `runCommand` giữ nguyên khoá, đúng thứ tự.
+#[test]
+fn rg_n3_03_other_options_and_run_command_are_kept_in_order() {
+    let v = ok(
+        "db.c.aggregate([], {allowDiskUse: true, cursor: {batchSize: 5}, collation: {locale: 'vi'}})",
+    );
+    assert_eq!(
+        keys(&v),
+        [
+            "aggregate",
+            "pipeline",
+            "cursor",
+            "allowDiskUse",
+            "collation"
+        ]
+    );
+    assert_eq!(v["cursor"], canon(json!({"batchSize": i(5)})));
+    let v = ok("db.createCollection('c', {capped: true, size: 100})");
+    assert_eq!(keys(&v), ["create", "capped", "size"]);
+    let v = ok("db.runCommand({create: 'c', aggregate: 1, pipeline: []})");
+    assert_eq!(keys(&v), ["create", "aggregate", "pipeline"]);
 }

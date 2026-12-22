@@ -585,6 +585,19 @@ describe('DbProfiles', () => {
         expect(useSqlTabStore.getState().tabList[tabId].profileId).toBe('mock-pg-local');
         expect(toast.success).not.toHaveBeenCalled();
       });
+
+      it('SP-22 F7: marks only the delete confirmation as dangerous, not the disconnect one', async () => {
+        useDbProfileStore.getState().setConnected('mock-pg-local', true);
+        renderWithProviders(<DbProfiles />);
+
+        await clickMenuItem(userEvent.setup(), 'Local PostgreSQL', 'Delete');
+
+        await waitFor(() => expect(profile('mock-pg-local')).toBeUndefined());
+        expect(confirmMock.mock.calls.map(c => c[0])).toEqual([
+          { type: 'warning', confirmCode: 'C000003' },
+          { type: 'warning', confirmCode: 'C000002', danger: true },
+        ]);
+      });
     });
 
     it('does not open a menu, and suppresses the native one, on the empty area of the list', async () => {

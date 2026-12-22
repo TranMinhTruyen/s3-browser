@@ -8,6 +8,7 @@ import type { MongoEditError } from '@/components/display/mongoView/mongoValue';
 import { useMongoDocs } from '@/components/display/mongoView/useMongoDocs';
 import { showDateTimePickerModal } from '@/components/modals/lazyModals';
 import { COPY, makeGridEdit, pick } from '@/test/_helpers/dataGrid';
+import { expansionOf } from '@/test/_helpers/mongoExpansion';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 type Options = {
@@ -95,6 +96,8 @@ type HarnessProps = {
   rows?: (string | null)[][];
   edit?: GridEdit;
   initial?: string[];
+  /** Trạng thái sau Expand All; `initial` khi đó là các cột ngoại lệ. */
+  all?: boolean;
   hasMore?: boolean;
   loading?: boolean;
   onEndReached?: () => void;
@@ -102,7 +105,15 @@ type HarnessProps = {
   onToggle?: (id: string) => void;
 };
 
-function Harness({ rows = ROWS, edit, initial = [], onToggle, onEditError = () => {}, ...rest }: HarnessProps) {
+function Harness({
+  rows = ROWS,
+  edit,
+  initial = [],
+  all = false,
+  onToggle,
+  onEditError = () => {},
+  ...rest
+}: HarnessProps) {
   // Như `TableDataView`: mỗi document đổi đi vào `onSetCell` của cột 0.
   const onSetDocs = useCallback(
     (values: ReadonlyMap<number, string | null>) => {
@@ -111,14 +122,14 @@ function Harness({ rows = ROWS, edit, initial = [], onToggle, onEditError = () =
     [edit]
   );
   const docs = useMongoDocs({ rows, edit, onSetDocs });
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(initial));
+  const [expanded, setExpanded] = useState(() => expansionOf(initial, all));
   const toggle = useCallback(
     (id: string) => {
       onToggle?.(id);
       setExpanded(prev => {
-        const next = new Set(prev);
+        const next = new Set(prev.ids);
         if (!next.delete(id)) next.add(id);
-        return next;
+        return expansionOf(next, prev.all);
       });
     },
     [onToggle]
@@ -129,7 +140,7 @@ function Harness({ rows = ROWS, edit, initial = [], onToggle, onEditError = () =
       nullText="NULL"
       copyLabels={COPY}
       labels={LABELS}
-      expanded={expanded}
+      expanded={expanded as never}
       onToggleColumn={toggle}
       edit={edit}
       onEditError={onEditError}
@@ -891,3 +902,33 @@ describe('MongoGrid', () => {
 function cleanupLong() {
   document.body.innerHTML = '';
 }
+
+describe('MongoGrid F3: after Expand All', () => {
+  const TAGS = '["meta","tags"]';
+
+  it('opens the Document columns and leaves the Array columns closed', () => {
+    renderGrid({ all: true });
+    expect(headers()).toEqual(['_id', 'name', 'qty', 'meta', 'meta.city', 'meta.tags', 'note']);
+  });
+
+  it('closes a Document column that is an exception', () => {
+    renderGrid({ all: true, initial: [META] });
+    expect(headers()).toEqual(['_id', 'name', 'qty', 'meta', 'note']);
+  });
+
+  it('opens an Array column that was opened by hand', () => {
+    renderGrid({ all: true, initial: [TAGS] });
+    expect(headers()).toEqual(['_id', 'name', 'qty', 'meta', 'meta.city', 'meta.tags', 'meta.tags.0', 'note']);
+  });
+});
+
+describe('MongoGrid F2: clicking the selected row number again', () => {
+  it('clears the selection and reports no selected row', () => {
+    const edit = makeGridEdit();
+    renderGrid({ edit });
+    pick(cellAt(1, -1));
+    expect(edit.onSelectionChange).toHaveBeenLastCalledWith([1]);
+    pick(cellAt(1, -1));
+    expect(edit.onSelectionChange).toHaveBeenLastCalledWith([]);
+  });
+});

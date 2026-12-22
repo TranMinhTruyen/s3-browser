@@ -19,12 +19,13 @@
 //!
 //! Khái niệm Rust xuất hiện ở đây:
 //! - `serde_json::Deserializer` + `into_iter`: đọc *một chuỗi* giá trị JSON nối liền nhau từ cùng
-//!   một văn bản; `byte_offset` cho biết giá trị vừa đọc kết thúc ở byte nào. Giá trị đọc thành
-//!   `serde_json::Value` rồi `Bson::try_from` đổi sang BSON (hiểu Extended JSON).
+//!   một văn bản; `byte_offset` cho biết giá trị vừa đọc kết thúc ở byte nào. Ở đường JSON, giá
+//!   trị đọc thành `serde_json::Value` rồi `Bson::try_from` đổi sang BSON (hiểu Extended JSON);
+//!   đường mongosh dựng thẳng BSON.
 //! - `Document` của `bson` giữ thứ tự khoá như người dùng viết (tên lệnh phải đứng đầu).
 
 use super::shell;
-use mongodb::bson::{Bson, Document, RawDocumentBuf};
+use mongodb::bson::{Bson, Document, RawDocumentBuf, extjson, oid};
 
 /// Loại lệnh, quyết định cách chạy và dựng kết quả (suy ra từ tên lệnh).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +73,9 @@ pub struct Parsed {
 
 /// Gợi ý gắn vào mọi lỗi cú pháp, vì người quen mongosh hay gõ `db.users.find()`.
 const HINT: &str = "a command is a JSON document such as {\"find\": \"users\"} or a shell call such as db.users.find({})";
+
+/// `$code` kèm `$scope` không phải object: `bson` sẽ nhận `null` hoặc báo lỗi khó hiểu.
+pub(super) const SCOPE_NOT_OBJECT: &str = "$scope must be an object";
 
 /// Tách và đọc các lệnh trong `text`. Văn bản rỗng cho `Parsed` rỗng.
 pub fn parse(text: &str) -> Parsed {
@@ -123,7 +127,10 @@ pub fn parse(text: &str) -> Parsed {
 fn parse_json(text: &str, pos: usize, rest: &str) -> Result<(Command, usize), String> {
     let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<serde_json::Value>();
     match stream.next() {
-        Some(Ok(value)) => finish(text, pos, rest, value, stream.byte_offset()),
+        Some(Ok(value)) => {
+            let doc = to_document(value).map_err(|reason| invalid(text, pos, &reason))?;
+            finish(text, pos, rest, doc, stream.byte_offset())
+        }
         Some(Err(e)) => Err(syntax_message(text, pos, &e)),
         // `rest` bắt đầu bằng `{` nên luôn có giá trị hoặc lỗi.
         None => Err(invalid(text, pos, "empty command")),
@@ -132,25 +139,26 @@ fn parse_json(text: &str, pos: usize, rest: &str) -> Result<(Command, usize), St
 
 /// Dịch một lệnh `db.<collection>.<method>(...)` ở đầu `rest`.
 fn parse_shell(text: &str, pos: usize, rest: &str) -> Result<(Command, usize), String> {
-    let (value, used) =
+    let (doc, used) =
         shell::parse_one(rest).map_err(|e| invalid(text, pos + e.offset, &e.reason))?;
-    finish(text, pos, rest, value, used)
+    finish(text, pos, rest, doc, used)
 }
 
-/// Đổi giá trị đã đọc (`rest[..used]`) thành `Command`.
+/// Dựng `Command` từ document đã đọc (`rest[..used]`), lỗi kèm vị trí đầu lệnh.
 fn finish(
     text: &str,
     pos: usize,
     rest: &str,
-    value: serde_json::Value,
+    doc: Document,
     used: usize,
 ) -> Result<(Command, usize), String> {
-    let doc = to_document(value).map_err(|reason| invalid(text, pos, &reason))?;
-    build(rest[..used].trim(), doc).map(|c| (c, used))
+    build(rest[..used].trim(), doc)
+        .map(|c| (c, used))
+        .map_err(|reason| invalid(text, pos, &reason))
 }
 
-/// Đổi giá trị Extended JSON thành document BSON. `Bson::try_from` cho số nguyên vừa i32 kiểu
-/// Int32 (kể cả số âm), vừa i64 kiểu Int64, còn lại Double.
+/// Đổi giá trị Extended JSON (đường JSON) thành document BSON. `Bson::try_from` cho số nguyên
+/// vừa i32 kiểu Int32 (kể cả số âm), vừa i64 kiểu Int64, còn lại Double.
 fn to_document(value: serde_json::Value) -> Result<Document, String> {
     // `try_from` sẽ đổi số trong 2^63..2^64-1 thành Double; từ chối như trước nay.
     fn check(v: &serde_json::Value) -> Result<(), String> {
@@ -159,7 +167,12 @@ fn to_document(value: serde_json::Value) -> Result<Document, String> {
                 Err(format!("cannot represent {n} as a 64-bit signed integer"))
             }
             serde_json::Value::Array(items) => items.iter().try_for_each(check),
-            serde_json::Value::Object(map) => map.values().try_for_each(check),
+            serde_json::Value::Object(map) => {
+                if map.contains_key("$code") && map.get("$scope").is_some_and(|s| !s.is_object()) {
+                    return Err(SCOPE_NOT_OBJECT.to_owned());
+                }
+                map.values().try_for_each(check)
+            }
             _ => Ok(()),
         }
     }
@@ -167,8 +180,25 @@ fn to_document(value: serde_json::Value) -> Result<Document, String> {
     match Bson::try_from(value) {
         Ok(Bson::Document(doc)) => Ok(doc),
         Ok(_) => Err("a command must be a document, not an extended JSON value".to_owned()),
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(extjson_error(&e)),
     }
+}
+
+/// Câu lỗi đổi Extended JSON. `bson` đọc chuỗi hex của ObjectId theo byte nên gặp chữ nhiều byte
+/// thì in ra một ký tự không có trong chuỗi; lấy lại ký tự thật tại `index`.
+pub(super) fn extjson_error(e: &extjson::de::Error) -> String {
+    if let extjson::de::Error::InvalidObjectId(oid::Error::InvalidHexStringCharacter {
+        index,
+        hex,
+        ..
+    }) = e
+        && let Some(c) = hex.get(*index..).and_then(|rest| rest.chars().next())
+    {
+        return format!(
+            "invalid character '{c}' was found at index {index} in the provided hex string: \"{hex}\""
+        );
+    }
+    e.to_string()
 }
 
 /// Dựng `Command` từ document đã đọc: gỡ `$db`, xác định tên lệnh và loại.
@@ -179,7 +209,7 @@ fn build(text: &str, mut doc: Document) -> Result<Command, String> {
         Some(_) => return Err("\"$db\" must be a non-empty string".to_owned()),
     };
     let Some(name) = doc.keys().next() else {
-        return Err(format!("empty command: {HINT}"));
+        return Err("empty command".to_owned());
     };
     let kind = match name.as_str() {
         "find" => Kind::Find,

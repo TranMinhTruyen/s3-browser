@@ -75,6 +75,21 @@
   --ds-warning: #ffa94d;
 }
 
+/*
+ * Màu icon theo loại đối tượng (cây SQL, danh sách bucket và thư mục).
+ * Đặt trên body: PostCSS của Mantine đổi light-dark() thành `[data-mantine-color-scheme='dark'] <selector>`,
+ * selector này không khớp được :root.
+ */
+body {
+  --ds-kind-database: light-dark(var(--mantine-color-violet-8), var(--mantine-color-violet-4));
+  --ds-kind-schema: light-dark(var(--mantine-color-grape-8), var(--mantine-color-grape-4));
+  --ds-kind-group: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4));
+  --ds-kind-table: var(--ds-accent);
+  --ds-kind-view: light-dark(var(--mantine-color-teal-8), var(--mantine-color-teal-4));
+  --ds-kind-index: light-dark(var(--mantine-color-orange-8), var(--mantine-color-orange-4));
+  --ds-kind-trigger: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4));
+}
+
 /* ---------- 2. Gắn Mantine vào token ---------- */
 
 :root:root {
@@ -266,6 +281,23 @@
 
 .ds-panel {
   background-color: var(--ds-surface);
+}
+
+/* Dải kéo của Splitter: trong suốt, hiện màu nhấn khi rê, kéo hoặc focus bằng phím; ::before mở rộng vùng nắm. */
+.ds-split.ds-split {
+  background-color: transparent;
+}
+
+.ds-split.ds-split::before {
+  content: "";
+  position: absolute;
+  inset: 0 -0.25rem;
+}
+
+.ds-split.ds-split:hover,
+.ds-split.ds-split[data-active],
+.ds-split.ds-split:focus-visible {
+  background-color: var(--ds-accent);
 }
 
 /* Tên màn hình hoặc đối tượng (tagline). */

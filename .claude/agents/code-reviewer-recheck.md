@@ -4,7 +4,7 @@ description: "Review vòng 2+ trong sprint: lỗi cũ và hunk mới; diff lớn
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob, Bash, Write
-maxTurns: 20
+maxTurns: 50
 ---
 
 Bạn là reviewer vòng sửa của S3Browser. Báo cáo bằng tiếng Việt. Luật, mức nghiêm trọng, giới hạn chỉ đọc, cách xác minh và định dạng output: `docs/conventions/review.md` (đọc theo mục như dòng đầu file nói; trong checklist chỉ đọc lớp của hunk mới). Thêm `logs.md`. Không đọc plan, trừ phần mà một mã cũ nhắc tới.

@@ -137,7 +137,13 @@ fn db_key_must_be_a_non_empty_string() {
     for value in ["\"\"", "1", "null", "true", "[\"a\"]", "{\"a\": 1}"] {
         let text = format!("{{\"ping\": 1, \"$db\": {value}}}");
         let e = error_of(&text);
-        assert_eq!(e.message, "\"$db\" must be a non-empty string", "{value}");
+        assert_eq!(
+            e.message,
+            format!(
+                "invalid command: \"$db\" must be a non-empty string at line 1 column 1 {HINT}"
+            ),
+            "{value}"
+        );
         assert_eq!(e.text, text);
         assert!(parse(&text).commands.is_empty());
     }
@@ -147,11 +153,15 @@ fn db_key_must_be_a_non_empty_string() {
 
 #[test]
 fn empty_command_is_an_error_with_the_hint() {
-    for text in ["{}", "  {}  ", r#"{"$db": "x"}"#] {
+    for (text, column) in [("{}", 1), ("  {}  ", 3), (r#"{"$db": "x"}"#, 1)] {
         let parsed = parse(text);
         assert!(parsed.commands.is_empty(), "{text}");
         let e = parsed.error.unwrap();
-        assert_eq!(e.message, format!("empty command: {HINT_TEXT}"), "{text}");
+        assert_eq!(
+            e.message,
+            format!("invalid command: empty command at line 1 column {column} {HINT}"),
+            "{text}"
+        );
         assert_eq!(e.text, text.trim());
     }
 }
@@ -161,9 +171,51 @@ fn commands_before_an_empty_command_are_kept_and_later_ones_dropped() {
     let parsed = parse(r#"{"ping": 1} {} {"ping": 2}"#);
     assert_eq!(parsed.commands.len(), 1);
     let e = parsed.error.unwrap();
-    assert!(e.message.starts_with("empty command"), "{e:?}");
+    assert!(
+        e.message
+            .starts_with("invalid command: empty command at line 1 column 13 "),
+        "{e:?}"
+    );
     // `text` của lỗi là phần còn lại tính từ lệnh lỗi, gồm cả lệnh sau nó.
     assert_eq!(e.text, r#"{} {"ping": 2}"#);
+}
+
+/// C1 (sprint-22, N1): lỗi "lệnh rỗng" và `$db` sai có vị trí đầu lệnh lỗi trong toàn văn bản,
+/// cùng dạng lỗi khác, và gợi ý chỉ xuất hiện một lần.
+#[test]
+fn c1_empty_command_and_bad_db_report_the_command_position_and_one_hint() {
+    const EMPTY: &str = "empty command";
+    const BAD_DB: &str = "\"$db\" must be a non-empty string";
+    let cases = [
+        ("{}", EMPTY),
+        (r#"{"$db":1,"ping":1}"#, BAD_DB),
+        (r#"{"$db":""}"#, BAD_DB),
+        ("db.runCommand({})", EMPTY),
+        (r#"db.runCommand({$db: "x"})"#, EMPTY),
+        ("db.runCommand({ping: 1, $db: 1})", BAD_DB),
+    ];
+    // (phần đứng trước lệnh lỗi, số lệnh đọc được, dòng, cột)
+    let prefixes = [
+        ("", 0, 1, 1),
+        ("{\"ping\":1}\n", 1, 2, 1),
+        ("{\"ping\":1}\r\n// note\r\n   ", 1, 3, 4),
+        // Ký tự nhiều byte ở dòng trước không làm lệch vị trí.
+        ("{\"ping\":\"é😀\"} ;\n  ", 1, 2, 3),
+    ];
+    for (bad, reason) in cases {
+        for (prefix, before, line, column) in prefixes {
+            let text = format!("{prefix}{bad}\n{{\"ping\":2}}");
+            let parsed = parse(&text);
+            assert_eq!(parsed.commands.len(), before, "{text}");
+            let e = parsed.error.unwrap_or_else(|| panic!("không lỗi: {text}"));
+            assert_eq!(
+                e.message,
+                format!("invalid command: {reason} at line {line} column {column} {HINT}"),
+                "{text}"
+            );
+            assert_eq!(e.message.matches(HINT_TEXT).count(), 1, "{text}");
+        }
+    }
 }
 
 #[test]
@@ -801,4 +853,177 @@ fn scalar_object_arguments_report_line_and_column() {
             e.message
         );
     }
+}
+
+#[test]
+fn multibyte_object_id_text_is_an_error_that_quotes_the_input() {
+    for (value, reason) in [
+        (
+            "ObjectId('日本')",
+            r#"invalid character '日' was found at index 0 in the provided hex string: "日本""#,
+        ),
+        (
+            "ObjectId('éééééééééééé')",
+            r#"invalid character 'é' was found at index 0 in the provided hex string: "éééééééééééé""#,
+        ),
+        // 11 byte: lỗi độ dài của `bson`, giữ nguyên chữ.
+        (
+            "{$oid: '日本 😀'}",
+            r#"provided hex string representation must be exactly 12 bytes, instead got: "日本 😀", length 11"#,
+        ),
+    ] {
+        let e = error_of(&format!("db.c.find({{_id: {value}}})"));
+        assert_eq!(
+            e.message,
+            format!("invalid command: {reason} at line 1 column 1 {HINT}"),
+            "{value}"
+        );
+    }
+}
+
+// ---- N3: đường JSON thuần và câu lỗi `ObjectId` ----
+
+/// N3 bước 5: `$code` kèm `$scope` không phải object trong lệnh JSON bị từ chối ở `{` đầu lệnh.
+#[test]
+fn n3_5_json_scope_that_is_not_an_object_is_rejected() {
+    let want = format!("invalid command: $scope must be an object at line 1 column 1 {HINT}");
+    for scope in ["null", "5", "1.5", r#""a""#, "true", "[]"] {
+        let t =
+            format!(r#"{{"insert":"c","documents":[{{"v":{{"$code":"x","$scope":{scope}}}}}]}}"#);
+        assert_eq!(error_of(&t).message, want, "{t}");
+    }
+    for t in [
+        r#"{"insert":"c","documents":[{"v":[1,[{"$code":"x","$scope":null}]]}]}"#,
+        r#"{"insert":"c","documents":[{"v":{"$code":"x","$scope":{"w":{"$code":"y","$scope":null}}}}]}"#,
+        r#"{"insert":"c","documents":[{"v":{"$code":"x","$scope":null,"z":1}}]}"#,
+        r#"{"ping":1,"$code":"x","$scope":null}"#,
+    ] {
+        assert_eq!(error_of(t).message, want, "{t}");
+    }
+}
+
+#[test]
+fn n3_5_json_scope_error_on_a_later_command_keeps_the_earlier_ones() {
+    let parsed = parse("{\"ping\":1}\n{\"ping\":{\"$code\":\"x\",\"$scope\":5}}");
+    assert_eq!(parsed.commands.len(), 1);
+    let e = parsed.error.expect("phải lỗi");
+    assert_eq!(
+        e.message,
+        format!("invalid command: $scope must be an object at line 2 column 1 {HINT}")
+    );
+}
+
+/// RG-N3-01 (đường JSON): `$scope` là object, hoặc không có `$code`, vẫn được nhận.
+#[test]
+fn rg_n3_01_json_object_scope_is_still_accepted() {
+    for v in [
+        r#"{"$code":"x"}"#,
+        r#"{"$code":"x","$scope":{}}"#,
+        r#"{"$code":"x","$scope":{"a":1}}"#,
+        r#"{"$code":"x","$scope":{"$numberLong":"5"}}"#,
+        r#"{"$scope":null}"#,
+    ] {
+        let t = format!(r#"{{"insert":"c","documents":[{{"v":{v}}}]}}"#);
+        let p = parse(&t);
+        assert!(p.error.is_none(), "{v}: {:?}", p.error.map(|e| e.message));
+        assert_eq!(p.commands.len(), 1, "{v}");
+    }
+}
+
+/// N3 bước 3: ký tự nhiều byte được nêu đúng ở cả shell và JSON.
+#[test]
+fn n3_3_object_id_errors_name_the_real_character() {
+    for (t, c, index, hex) in [
+        ("db.c.find({_id: {$oid: '日本'}})", '日', 0, "日本"),
+        (r#"{"ping":{"$oid":"日本"}}"#, '日', 0, "日本"),
+        ("db.c.find({_id: ObjectId('ab日c')})", '日', 2, "ab日c"),
+    ] {
+        assert_eq!(
+            error_of(t).message,
+            format!(
+                "invalid command: invalid character '{c}' was found at index {index} in the provided hex string: \"{hex}\" at line 1 column 1 {HINT}"
+            ),
+            "{t}"
+        );
+    }
+}
+
+/// RG-N3-03 (đường JSON): `create` kèm tuỳ chọn, `aggregate` + `pipeline` vẫn được nhận, giữ thứ tự
+/// khoá người dùng gõ (không xếp lại theo bảng chữ cái).
+#[test]
+fn rg_n3_03_json_create_and_aggregate_are_accepted_in_typed_order() {
+    let cases: [(&str, Kind, &[&str]); 4] = [
+        (
+            r#"{"create":"c","capped":true,"size":100}"#,
+            Kind::Plain,
+            &["create", "capped", "size"],
+        ),
+        (
+            r#"{"aggregate":"c","pipeline":[],"cursor":{}}"#,
+            Kind::Cursor,
+            &["aggregate", "pipeline", "cursor"],
+        ),
+        (
+            r#"{"aggregate":"c","pipeline":[],"cursor":{},"allowDiskUse":true,"collation":{"locale":"vi"}}"#,
+            Kind::Cursor,
+            &[
+                "aggregate",
+                "pipeline",
+                "cursor",
+                "allowDiskUse",
+                "collation",
+            ],
+        ),
+        // Khoá đầu quyết định loại; khoá tên lệnh khác đứng sau không bị từ chối.
+        (
+            r#"{"create":"c","aggregate":1,"pipeline":[]}"#,
+            Kind::Plain,
+            &["create", "aggregate", "pipeline"],
+        ),
+    ];
+    for (text, kind, want) in cases {
+        let c = only(text);
+        assert_eq!(c.kind, kind, "{text}");
+        assert_eq!(c.doc.keys().collect::<Vec<_>>(), want, "{text}");
+    }
+
+    let mut c = only(r#"{"create":"c","capped":true,"size":100}"#);
+    let raw = c.to_raw(10).unwrap();
+    assert_eq!(raw.get("create").unwrap(), Some(RawBsonRef::String("c")));
+    assert_eq!(raw.get("capped").unwrap(), Some(RawBsonRef::Boolean(true)));
+    assert_eq!(raw.get("size").unwrap(), Some(RawBsonRef::Int32(100)));
+    assert_eq!(keys(&mut c, 10), ["create", "capped", "size"]);
+
+    // `cursor` rỗng được điền `batchSize`, vị trí các khoá không đổi.
+    let mut c = only(r#"{"aggregate":"c","pipeline":[],"cursor":{}}"#);
+    assert_eq!(keys(&mut c, 10), ["aggregate", "pipeline", "cursor"]);
+}
+
+/// RG-N3-02: lỗi `ObjectId` với đầu vào ASCII hoặc sai độ dài giữ nguyên chữ của `bson`.
+#[test]
+fn rg_n3_02_ascii_and_length_object_id_errors_are_unchanged() {
+    for (value, reason) in [
+        (
+            "ObjectId('zz')",
+            r#"invalid character 'z' was found at index 0 in the provided hex string: "zz""#,
+        ),
+        (
+            "ObjectId('日')",
+            r#"provided hex string representation must be exactly 12 bytes, instead got: "日", length 3"#,
+        ),
+        (
+            "ObjectId('abc')",
+            r#"provided hex string representation must be exactly 12 bytes, instead got: "abc", length 3"#,
+        ),
+    ] {
+        assert_eq!(
+            error_of(&format!("db.c.find({{_id: {value}}})")).message,
+            format!("invalid command: {reason} at line 1 column 1 {HINT}"),
+            "{value}"
+        );
+    }
+    let t = "db.c.find({a: é})";
+    let e = error_of(t).message;
+    assert!(e.starts_with("invalid command: "), "{e}");
+    assert!(e.contains(" at line 1 column 15 "), "{e}");
 }

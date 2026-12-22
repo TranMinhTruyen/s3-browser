@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import UploadPickerModal, { type UploadPickerResult } from '@/pages/s3/modals/upload/UploadPickerModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const h = vi.hoisted(() => ({ visibleRows: Number.POSITIVE_INFINITY }));
@@ -627,14 +628,11 @@ describe('UploadPickerModal', () => {
       expect(removeSelectedBtn(0)).toBeDisabled();
     });
 
-    it('styles "Remove selected" as a light red button using the Mantine variant colors', () => {
+    it('styles "Remove selected" as a filled red button', () => {
       open();
       const btn = removeSelectedBtn(0);
-      expect(btn).toHaveAttribute('data-variant', 'light');
-      const style = btn.getAttribute('style') ?? '';
-      expect(style).toContain('var(--mantine-color-red-light)');
-      expect(style).toContain('var(--mantine-color-red-light-color)');
-      expect(style).not.toContain('color-mix');
+      expect(btn).toHaveAttribute('data-variant', 'filled');
+      expect(btn.getAttribute('style') ?? '').toContain('var(--mantine-color-red-filled)');
     });
 
     it('removes the ticked files and keeps the unticked ones', async () => {
@@ -759,6 +757,18 @@ describe('UploadPickerModal', () => {
       result.then(settled);
       await flush();
       expect(settled).not.toHaveBeenCalled();
+    });
+  });
+
+  it('SP-22 F7: fills Select files gray, Remove selected and Cancel red, Upload green', async () => {
+    open();
+    await flush();
+
+    expect(fillsByName('Select files', 'Remove selected (0)', 'Cancel', 'Upload (0)')).toEqual({
+      'Select files': 'gray',
+      'Remove selected (0)': 'red',
+      Cancel: 'red',
+      'Upload (0)': 'green',
     });
   });
 });

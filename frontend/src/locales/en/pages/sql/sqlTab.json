@@ -10,8 +10,7 @@
     "openFile": "Open SQL file (Ctrl+O)",
     "saveFile": "Save (Ctrl+S)",
     "saveMenu": "More save options",
-    "fontDecrease": "Decrease editor font size (Ctrl+-)",
-    "fontIncrease": "Increase editor font size (Ctrl++)"
+    "fontSize": "Editor font size (8–32 px)"
   },
   "search": {
     "placeholderProfile": "Search profile",

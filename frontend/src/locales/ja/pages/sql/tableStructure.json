@@ -80,6 +80,8 @@
     "arraySummary": "(配列) {{count}} 件",
     "expand": "展開",
     "collapse": "折りたたむ",
+    "expandAll": "すべて展開",
+    "collapseAll": "すべて折りたたむ",
     "invalidValue": "「{{value}}」は有効な {{type}} 値ではありません。",
     "addField": "フィールドを追加",
     "deleteField": "フィールドを削除",

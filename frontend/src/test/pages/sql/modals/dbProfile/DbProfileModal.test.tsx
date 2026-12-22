@@ -15,6 +15,7 @@ import { callIPC } from '@/common/utils/ipcUtils';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
 import { type DbProfile, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -1380,5 +1381,43 @@ describe('DbProfileModal', () => {
 
       await expect(result).resolves.toBe(false);
     });
+  });
+
+  it('SP-22 F7: fills the connect footer', async () => {
+    await open({ profile: stagingPg, mode: 'connect' });
+
+    expect(fillsByName('Cancel', 'Test connection', 'Connect')).toEqual({
+      Cancel: 'red',
+      'Test connection': 'blue',
+      Connect: 'blue',
+    });
+  });
+
+  it('SP-22 F7: fills the create footer', async () => {
+    await open();
+
+    expect(fillsByName('Cancel', 'Create profile')).toEqual({ Cancel: 'red', 'Create profile': 'green' });
+  });
+
+  it('SP-22 F7: fills Update profile green', async () => {
+    await open({ profile: stagingPg });
+
+    expect(fillsByName('Update profile')).toEqual({ 'Update profile': 'green' });
+  });
+
+  it('SP-22 F7: fills the CA file picker gray', async () => {
+    const { user } = await open();
+    await user.click(field(/^SSL mode/));
+    await user.click(await screen.findByRole('option', { name: 'Verify CA', hidden: true }));
+
+    expect(fillsByName('Choose file')).toEqual({ 'Choose file': 'gray' });
+  });
+
+  it('SP-22 F7: fills the database file picker gray', async () => {
+    const { user } = await open();
+    await pickType(user, 'SQLite');
+    await screen.findByLabelText(/^Database file path/);
+
+    expect(fillsByName('Choose file')).toEqual({ 'Choose file': 'gray' });
   });
 });

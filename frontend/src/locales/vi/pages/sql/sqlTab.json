@@ -10,8 +10,7 @@
     "openFile": "Mở file SQL (Ctrl+O)",
     "saveFile": "Lưu (Ctrl+S)",
     "saveMenu": "Thêm tuỳ chọn lưu",
-    "fontDecrease": "Giảm cỡ chữ trình soạn thảo (Ctrl+-)",
-    "fontIncrease": "Tăng cỡ chữ trình soạn thảo (Ctrl++)"
+    "fontSize": "Cỡ chữ trình soạn thảo (8–32 px)"
   },
   "search": {
     "placeholderProfile": "Tìm profile",

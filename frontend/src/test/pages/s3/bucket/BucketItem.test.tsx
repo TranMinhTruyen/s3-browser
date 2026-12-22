@@ -303,3 +303,16 @@ describe('BucketItem policy badge', () => {
     expect(await screen.findByRole('menuitem', { hidden: true, name: 'Details' })).toBeInTheDocument();
   });
 });
+
+describe('BucketItem icon colour (SP-22 F6)', () => {
+  it.each([
+    ['an accessible bucket', false],
+    ['an inaccessible bucket', true],
+  ])('strokes the icon of %s with the database colour and leaves the name uncoloured', (_name, inaccessible) => {
+    const { container } = renderWithProviders(
+      <BucketItem labels={BUCKET_ITEM_LABELS} item={new Bucket({ name: 'my-bucket', inaccessible })} />
+    );
+    expect(container.querySelector('svg.lucide-folder')).toHaveAttribute('stroke', 'var(--ds-kind-database)');
+    expect(screen.getByText('my-bucket').style.color).toBe('');
+  });
+});

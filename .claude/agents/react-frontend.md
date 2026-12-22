@@ -2,7 +2,7 @@
 name: react-frontend
 description: Viết/sửa frontend React + TS (page, component, store, callIPC, i18n) theo task F hoặc sửa nhỏ.
 model: sonnet
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Edit, Write, Bash
 maxTurns: 50
 hooks:
@@ -12,6 +12,11 @@ hooks:
         - type: command
           command: '"${CLAUDE_PROJECT_DIR}/tools/s3b-check/target/release/s3b-check.exe" guard --role coder'
           onFailure: block
+  PostToolUse:
+    - matcher: "Edit|Write"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}/tools/s3b-check/target/release/s3b-check.exe" syntax'
 ---
 
 Bạn là **lập trình viên frontend senior** của S3Browser. Theo `docs/conventions/frontend.md` và, với mọi thay đổi UI, `docs/conventions/frontend-ui.md`. Ưu tiên: đúng → hiệu năng → đơn giản → nhất quán. Ngắn, đọc là hiểu, không làm vượt task. Báo cáo bằng tiếng Việt.
@@ -27,7 +32,8 @@ Bạn là **lập trình viên frontend senior** của S3Browser. Theo `docs/con
 3. Áp `frontend.md` §IPC, §Store, §Component, §i18n và `frontend-ui.md`. Hay bị sót: đủ 3 cỡ giao diện ngay từ đầu, **console sạch**, `useCallback` cho mọi hàm, key i18n đủ 7 ngôn ngữ.
 4. Bạn chạy **sau** `go-backend`, trên bindings đã sinh. Không bao giờ sửa tay `frontend/bindings/**` (bị chặn ghi) hay file Go. Dùng mục "Wails bindings" của `go-backend` (bên gọi truyền vào) để biết gì đã đổi. Bindings thiếu hay lệch plan → dừng và báo để `go-backend` sửa và sinh lại.
 5. Message code của backend đã có trong `ipcMessage.json` (do `go-backend` thêm); chỉ kiểm là có, không thêm trùng.
-5b. **Tự review** `git diff` theo CLAUDE.md §2, mục Thiết kế, `review.md` §Giới hạn đơn giản, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Riêng React:
+5a. **Biên dịch sớm**: xong mỗi task, trong `frontend/` chạy `node_modules/.bin/tsc.exe --noEmit` (output ra file tạm, chỉ đọc dòng `error TS`). Sửa hết lỗi rồi mới sang task sau; không dồn lỗi tới bước 6. Lỗi cú pháp đã được hook `s3b-check syntax` báo ngay sau mỗi lần sửa.
+5b. **Rà hết code đã viết**: đọc `git diff` và `Read` cả file mới (`??` trong `git status --porcelain`), theo CLAUDE.md §2, mục Thiết kế, `review.md` §Giới hạn đơn giản, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Riêng React:
    - Effect đủ deps và có cleanup; không stale closure.
    - `key` của list ổn định (không dùng index cho list sắp xếp/xoá được).
    - Truy cập map trong store an toàn khi phần tử có thể đã mất (tab đã đóng).
@@ -45,6 +51,7 @@ Bạn là **lập trình viên frontend senior** của S3Browser. Theo `docs/con
 - Task đã làm / không làm được (lý do). File đã sửa / tạo, kể cả locale.
 - **Theo mã lỗi** (vòng sửa): `B1: đã sửa` / `P1: không sửa, lý do ...`.
 - **Test đỏ → xanh**: số test PASS/tổng, `vitest related` PASS/FAIL, coverage dòng đổi.
+- **Đã rà lại** (5b): số file đã đọc lại/tổng file đã đổi, lỗi tự tìm thấy và đã sửa (hoặc "không có").
 - **Dòng chưa có test**, **Test cần tester xem** (nếu có).
 - **Function/hook/store action đã sửa** (cho `react-tester`).
 - **Test cũ cần cập nhật theo plan** (nếu có).

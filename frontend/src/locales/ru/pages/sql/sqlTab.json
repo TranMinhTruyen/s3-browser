@@ -10,8 +10,7 @@
     "openFile": "Открыть файл SQL (Ctrl+O)",
     "saveFile": "Сохранить (Ctrl+S)",
     "saveMenu": "Другие варианты сохранения",
-    "fontDecrease": "Уменьшить шрифт редактора (Ctrl+-)",
-    "fontIncrease": "Увеличить шрифт редактора (Ctrl++)"
+    "fontSize": "Размер шрифта редактора (8–32 px)"
   },
   "search": {
     "placeholderProfile": "Поиск профиля",

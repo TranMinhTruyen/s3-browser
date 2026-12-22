@@ -191,4 +191,25 @@ describe('SqlTabActionBar', () => {
       expect(onClickExecute).not.toHaveBeenCalled();
     });
   });
+
+  describe('editor font size (F5)', () => {
+    const fontSizeBox = () => screen.getByRole('combobox', { name: 'Editor font size (8–32 px)' });
+
+    it('ends the bar with the font size box, after the encoding button', () => {
+      setup();
+
+      const controls = [...document.querySelectorAll('button, input:not([type="hidden"])')];
+
+      expect(controls.at(-1)).toBe(fontSizeBox());
+      expect(controls.at(-2)).toBe(screen.getByRole('button', { name: 'Encoding: UTF-8' }));
+    });
+
+    it('no longer has the two A buttons', () => {
+      setup();
+
+      expect(fontSizeBox()).toBeInTheDocument();
+      expect(document.querySelector('.lucide-a-arrow-down, .lucide-a-arrow-up')).toBeNull();
+      expect(screen.queryByRole('button', { name: /editor font size/i })).not.toBeInTheDocument();
+    });
+  });
 });

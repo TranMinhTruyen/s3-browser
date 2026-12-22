@@ -887,6 +887,17 @@ describe('ObjectListView', () => {
         expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ params: { object: 'x//' } }))
       );
     });
+
+    it('SP-22 F7: marks the folder delete confirmation as dangerous', async () => {
+      confirmMock.mockResolvedValue(false as never);
+      const { user } = renderList();
+      await screen.findByText('dir');
+      await user.click(within(cardOf('dir')).getByRole('button'));
+      await user.click(await screen.findByText('Delete'));
+      await waitFor(() =>
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ confirmCode: 'C000006', danger: true }))
+      );
+    });
   });
 
   describe('search', () => {
