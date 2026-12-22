@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import type { ImportPasswordModalProps } from '@/components/modals/profileFile/ImportPasswordModal';
 import i18n from '@/locales/i18n';
 import type { ConnectModalProps } from '@/pages/s3/modals/connect/connectSchema';
 
@@ -83,12 +84,14 @@ export const showBucketPolicyModal = async (
 ) => (await loadModal(() => import('@/pages/s3/modals/bucket/BucketPolicyModal')))?.default.show(props);
 
 export const showExportProfileModal = async (
-  props: Parameters<typeof import('@/pages/s3/modals/profile/ExportProfileModal')['default']['show']>[0]
-) => (await loadModal(() => import('@/pages/s3/modals/profile/ExportProfileModal')))?.default.show(props);
+  props: Parameters<typeof import('@/components/modals/profileFile/ExportProfileModal')['default']['show']>[0]
+) => (await loadModal(() => import('@/components/modals/profileFile/ExportProfileModal')))?.default.show(props);
 
-export const showImportPasswordModal = async (
-  props: Parameters<typeof import('@/pages/s3/modals/profile/ImportPasswordModal')['default']['show']>[0]
-) => (await loadModal(() => import('@/pages/s3/modals/profile/ImportPasswordModal')))?.default.show(props);
+/** Trả profile `onImport` trả về, `null` khi huỷ, `undefined` khi tải chunk lỗi. */
+export const showImportPasswordModal = async <T>(props: ImportPasswordModalProps<T>) =>
+  (await loadModal(() => import('@/components/modals/profileFile/ImportPasswordModal')))?.default.show(props) as
+    | Promise<T | null>
+    | undefined;
 
 export const showDeleteBucketModal = async (
   props: Parameters<typeof import('@/pages/s3/modals/bucket/DeleteBucketModal')['default']['show']>[0]

@@ -1,30 +1,24 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ExportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
-import { callIPC } from '@/common/utils/ipcUtils';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
-import ExportProfileModal from '@/pages/s3/modals/profile/ExportProfileModal';
+import ExportProfileModal from '@/components/modals/profileFile/ExportProfileModal';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
-
-vi.mock('@wails/S3Browser/internal/handlers/profilehandler', () => ({ ExportProfile: vi.fn() }));
-vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
 
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
 
-const callIPCMock = vi.mocked(callIPC);
+const callIPCMock = vi.fn<(input: unknown, signal: AbortSignal) => Promise<string | null>>();
 const confirmShowMock = vi.mocked(ConfirmModal.show);
 const flush = () => act(async () => {});
 
-type Profile = Parameters<typeof ExportProfileModal.show>[0]['profile'];
-const withSecret: Profile = { id: 'p1', name: 'Prod', savedSecrets: ['secretKey'] };
+const profileOf = { id: 'p1', name: 'Prod' };
 
-async function open(profile: Profile = withSecret) {
+async function open(hasSecret = true) {
   renderWithProviders(<div />);
   let result!: Promise<boolean>;
   act(() => {
-    result = ExportProfileModal.show({ profile }) as Promise<boolean>;
+    result = ExportProfileModal.show({ profile: profileOf, hasSecret, onExport: callIPCMock }) as Promise<boolean>;
   });
   await flush();
   const settled = { value: undefined as boolean | undefined };
@@ -63,11 +57,8 @@ describe('ExportProfileModal', () => {
     expect(Array.from(footer.querySelectorAll('button')).map(b => b.textContent)).toEqual(['Cancel', 'Export']);
   });
 
-  it.each([
-    ['an empty list', []],
-    ['no list', undefined],
-  ])('disables the secrets checkbox and explains why for %s', async (_n, savedSecrets) => {
-    await open({ id: 'p1', name: 'Prod', savedSecrets } as Profile);
+  it('disables the secrets checkbox and explains why when hasSecret is false', async () => {
+    await open(false);
 
     expect(checkbox()).toBeDisabled();
     expect(screen.getByText('This profile has no saved secrets.')).toBeInTheDocument();
@@ -96,9 +87,8 @@ describe('ExportProfileModal', () => {
 
     await expect(result).resolves.toBe(true);
     expect(callIPCMock).toHaveBeenCalledExactlyOnceWith(
-      ExportProfile,
-      [{ id: 'p1', includeSecret: false, password: undefined }],
-      { signal: expect.any(AbortSignal) }
+      { id: 'p1', includeSecret: false, password: undefined },
+      expect.any(AbortSignal)
     );
     await waitFor(() => expect(title()).not.toBeInTheDocument());
   });
@@ -113,9 +103,8 @@ describe('ExportProfileModal', () => {
 
     await expect(result).resolves.toBe(true);
     expect(callIPCMock).toHaveBeenCalledExactlyOnceWith(
-      ExportProfile,
-      [{ id: 'p1', includeSecret: true, password: 'password1' }],
-      { signal: expect.any(AbortSignal) }
+      { id: 'p1', includeSecret: true, password: 'password1' },
+      expect.any(AbortSignal)
     );
   });
 
@@ -131,9 +120,8 @@ describe('ExportProfileModal', () => {
       params: { name: 'Prod' },
     });
     expect(callIPCMock).toHaveBeenCalledExactlyOnceWith(
-      ExportProfile,
-      [{ id: 'p1', includeSecret: false, password: undefined }],
-      { signal: expect.any(AbortSignal) }
+      { id: 'p1', includeSecret: false, password: undefined },
+      expect.any(AbortSignal)
     );
   });
 
@@ -167,11 +155,8 @@ describe('ExportProfileModal', () => {
     expect(confirmShowMock).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['an empty list', []],
-    ['no list', undefined],
-  ])('does not ask to confirm for %s of saved secrets', async (_n, savedSecrets) => {
-    const { user, result } = await open({ id: 'p1', name: 'Prod', savedSecrets } as Profile);
+  it('does not ask to confirm when hasSecret is false', async () => {
+    const { user, result } = await open(false);
 
     await user.click(exportBtn());
 

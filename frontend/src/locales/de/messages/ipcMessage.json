@@ -120,9 +120,19 @@
     "DBE024": "Zeile [{key}] kann nicht aktualisiert werden: {detail}",
     "DBE025": "Zeile [{key}] kann nicht eingefügt werden: {detail}",
     "DBE026": "Zeile [{key}] kann nicht gelöscht werden: {detail}",
+    "DBE027": "Profil [{name}] konnte nicht exportiert werden.",
+    "DBE028": "Die Profildatei kann nicht gelesen werden (möglicherweise größer als 1 MiB).",
+    "DBE029": "Die Datei ist keine gültige S3Browser-Datenbankprofildatei.",
+    "DBE030": "Profildatei-Version {version} wird nicht unterstützt.",
+    "DBE031": "Diese Datei enthält ein S3-Profil. Importieren Sie sie im S3-Modus.",
+    "DBE032": "Falsches Passwort oder die Datei ist beschädigt.",
+    "DBE033": "Geben Sie ein Passwort mit mindestens 8 Zeichen ein.",
     "DBW001": "{applied} vorherige Änderung(en) wurden bereits gespeichert, da dieser MongoDB-Server kein Replica Set ist und nicht zurückrollen kann. Die Daten wurden neu geladen.",
+    "DBW002": "Profil [{name}] importiert. Diese Dateipfade existieren auf diesem Computer nicht: {fields}. Bearbeiten Sie das Profil, um sie neu auszuwählen.",
     "DBS001": "{count} Änderung(en) übernommen.",
-    "DBS002": "Fremdschlüssel [{name}] wurde erstellt."
+    "DBS002": "Fremdschlüssel [{name}] wurde erstellt.",
+    "DBS003": "Profil [{name}] wurde exportiert.",
+    "DBS004": "Profil [{name}] wurde importiert."
   },
   "master": {
     "MTE001": "Fehler beim Laden der Stammdaten."

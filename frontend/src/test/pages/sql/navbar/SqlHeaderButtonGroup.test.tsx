@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { GetAllDbProfile } from '@wails/S3Browser/internal/handlers/dbhandler';
+import { ChooseDbImportFile, GetAllDbProfile } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
@@ -12,10 +12,12 @@ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn() } }));
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
-vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({ GetAllDbProfile: vi.fn() }));
+vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
+  GetAllDbProfile: vi.fn(),
+  ChooseDbImportFile: vi.fn(),
+  ImportDbProfile: vi.fn(),
+}));
 vi.mock('@/pages/sql/modals/dbProfile/DbProfileModal', () => ({ default: { show: vi.fn() } }));
-
-const NO_BACKEND = 'This feature needs the database backend, which is not available yet.';
 
 describe('SqlHeaderButtonGroup', () => {
   beforeEach(() => {
@@ -48,14 +50,15 @@ describe('SqlHeaderButtonGroup', () => {
     expect(callIPC).not.toHaveBeenCalled();
   });
 
-  it('Import database profile only tells that the backend is missing', async () => {
+  it('Import database profile no longer shows the no-backend toast', async () => {
+    vi.mocked(callIPC).mockResolvedValue(null as never);
     renderWithProviders(<SqlHeaderButtonGroup />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Import database profile' }));
 
-    expect(toast.info).toHaveBeenCalledWith(NO_BACKEND);
+    await waitFor(() => expect(callIPC).toHaveBeenCalledWith(ChooseDbImportFile, []));
+    expect(toast.info).not.toHaveBeenCalled();
     expect(DbProfileModal.show).not.toHaveBeenCalled();
-    expect(callIPC).not.toHaveBeenCalled();
   });
 
   it('Refresh reloads the profiles from the backend without the no-backend toast', async () => {

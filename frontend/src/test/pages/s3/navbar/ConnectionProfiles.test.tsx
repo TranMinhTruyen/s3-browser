@@ -552,7 +552,11 @@ describe('ConnectionProfiles', () => {
       await clickMenuItem(user, 'a-name', 'Export');
 
       expect(exportModalMock).toHaveBeenCalledTimes(1);
-      expect(exportModalMock).toHaveBeenCalledWith({ profile: profiles().a });
+      expect(exportModalMock).toHaveBeenCalledWith({
+        profile: expect.objectContaining({ id: 'a', name: 'a-name' }),
+        hasSecret: true,
+        onExport: expect.any(Function),
+      });
       expect(callIPCMock).not.toHaveBeenCalled();
     });
 

@@ -5,6 +5,7 @@ import {
   ConnectDb,
   DeleteDbProfileById,
   DisconnectDb,
+  ExportDbProfile,
   OpenDatabase,
 } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { toast } from 'sonner';
@@ -13,6 +14,7 @@ import { DEFAULT_SETTINGS, type UiSizeKey } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+import { showExportProfileModal } from '@/components/modals/lazyModals';
 import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
 import DbProfiles from '@/pages/sql/navbar/DbProfiles';
 import classes from '@/pages/sql/navbar/DbProfiles.module.css';
@@ -58,13 +60,16 @@ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   CloseDbTab: vi.fn(),
   GetSchemaTree: vi.fn(),
   GetAllDbProfile: vi.fn(),
+  ExportDbProfile: vi.fn(),
 }));
+vi.mock('@/components/modals/lazyModals', () => ({ showExportProfileModal: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn() } }));
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
 vi.mock('@/pages/sql/modals/dbProfile/DbProfileModal', () => ({ default: { show: vi.fn() } }));
 
 const confirmMock = vi.mocked(ConfirmModal.show);
 const modalMock = vi.mocked(DbProfileModal.show);
+const exportModalMock = vi.mocked(showExportProfileModal);
 const callIPCMock = vi.mocked(callIPC);
 
 const PG_PROFILES = [
@@ -451,10 +456,66 @@ describe('DbProfiles', () => {
       expect(modalMock).toHaveBeenCalledWith({ profile: profile('mock-pg-staging') });
     });
 
-    it('Export only tells that the backend is missing', async () => {
-      renderWithProviders(<DbProfiles />);
-      await clickMenuItem(userEvent.setup(), 'Staging PostgreSQL', 'Export');
-      expect(toast.info).toHaveBeenCalledWith('This feature needs the database backend, which is not available yet.');
+    describe('Export (R2)', () => {
+      const exportProps = () =>
+        exportModalMock.mock.calls[0]?.[0] as unknown as {
+          profile: unknown;
+          hasSecret: boolean;
+          onExport: (input: unknown, signal: AbortSignal) => Promise<string | null>;
+        };
+
+      it('opens the export modal with id, name and hasSecret, without a toast or backend call', async () => {
+        renderWithProviders(<DbProfiles />);
+        await clickMenuItem(userEvent.setup(), 'Staging PostgreSQL', 'Export');
+
+        expect(exportModalMock).toHaveBeenCalledExactlyOnceWith({
+          profile: expect.objectContaining({ id: 'mock-pg-staging', name: 'Staging PostgreSQL' }),
+          hasSecret: true,
+          onExport: expect.any(Function),
+        });
+        expect(toast.info).not.toHaveBeenCalled();
+        expect(callIPCMock).not.toHaveBeenCalled();
+      });
+
+      it('passes hasSecret=false for a profile without a saved password (SQLite)', async () => {
+        addSqlite({ name: 'Disk' });
+        renderWithProviders(<DbProfiles />);
+        await clickMenuItem(userEvent.setup(), 'Disk', 'Export');
+
+        expect(exportProps().hasSecret).toBe(false);
+      });
+
+      it('onExport calls ExportDbProfile with the input and the signal and returns the path', async () => {
+        callIPCMock.mockResolvedValue('C:/out/s.json' as never);
+        renderWithProviders(<DbProfiles />);
+        await clickMenuItem(userEvent.setup(), 'Staging PostgreSQL', 'Export');
+        const signal = new AbortController().signal;
+        const input = { id: 'mock-pg-staging', includeSecret: true, password: 'password1' };
+
+        await expect(exportProps().onExport(input, signal)).resolves.toBe('C:/out/s.json');
+
+        expect(callIPCMock).toHaveBeenCalledExactlyOnceWith(ExportDbProfile, [input], { signal });
+      });
+
+      it('does not open the export modal when the profile was removed while the menu was open', async () => {
+        renderWithProviders(<DbProfiles />);
+        const items = await openMenu('Staging PostgreSQL');
+        act(() => useDbProfileStore.setState({ dbProfiles: {} }));
+
+        await userEvent.click(items.find(i => i.textContent === 'Export')!);
+
+        expect(exportModalMock).not.toHaveBeenCalled();
+      });
+
+      it('onExport returns null when the backend fails', async () => {
+        callIPCMock.mockResolvedValue(null as never);
+        renderWithProviders(<DbProfiles />);
+        await clickMenuItem(userEvent.setup(), 'Staging PostgreSQL', 'Export');
+
+        await expect(
+          exportProps().onExport({ id: 'mock-pg-staging', includeSecret: false }, new AbortController().signal)
+        ).resolves.toBeNull();
+      });
     });
 
     describe('Delete', () => {

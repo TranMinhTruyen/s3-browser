@@ -1,20 +1,20 @@
 import { Divider, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { ImportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
+import type { ImportProfileInput } from '@wails/S3Browser/models';
 import { FileUp } from 'lucide-react';
 import { SyntheticEvent, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUnmountSignal } from '@/common/hooks/useUnmountSignal';
-import { callIPC } from '@/common/utils/ipcUtils';
 import { createMantineModal } from '@/common/utils/modalUtils';
 import Button from '@/components/buttons/Button';
 import FieldInput from '@/components/inputs/FieldInput';
 import ModalHeader from '@/components/modals/header/ModalHeader';
-import type { ConnectionProfile } from '@/pages/s3/stores/profileStore';
 
-type ImportPasswordModalProps = {
+/** `T` là kiểu profile mà `onImport` trả về (S3 hoặc SQL); modal chỉ chuyển nó cho nơi gọi. */
+export type ImportPasswordModalProps<T = unknown> = {
   path: string;
   name: string;
+  onImport: (input: ImportProfileInput, signal: AbortSignal) => Promise<T | null | undefined>;
 };
 
 type ImportPasswordForm = {
@@ -25,12 +25,12 @@ const MIN_PASSWORD_LENGTH = 8;
 
 /**
  * Yêu cầu mật khẩu của file profile đã mã hóa rồi nhập profile (mật khẩu chỉ tồn tại trong form này).
- * Trả về profile đã nhập hoặc null nếu hủy. Nhập sai mật khẩu thì giữ modal mở để thử lại.
+ * Trả về profile `onImport` trả về hoặc null nếu hủy. Nhập sai mật khẩu thì giữ modal mở để thử lại.
  * Tải qua `showImportPasswordModal` (lazy chunk).
  */
-export default createMantineModal<ImportPasswordModalProps, ConnectionProfile | null>(
+export default createMantineModal<ImportPasswordModalProps, unknown>(
   props => {
-    const { path, name, mantine } = props;
+    const { path, name, onImport, mantine } = props;
     const { t } = useTranslation('importPasswordModal');
     const getSignal = useUnmountSignal();
     const { resolve, hide } = mantine.handler;
@@ -48,12 +48,12 @@ export default createMantineModal<ImportPasswordModalProps, ConnectionProfile | 
 
     const onSubmitImport = useCallback(
       async ({ password }: ImportPasswordForm) => {
-        const profile = await callIPC(ImportProfile, [{ path, password }], { signal: getSignal() });
+        const profile = await onImport({ path, password }, getSignal() as AbortSignal);
         if (!profile) return;
         resolve(profile);
         hide();
       },
-      [path, getSignal, resolve, hide]
+      [path, onImport, getSignal, resolve, hide]
     );
 
     const onSubmitForm = useCallback(

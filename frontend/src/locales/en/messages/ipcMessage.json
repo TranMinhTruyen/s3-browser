@@ -120,9 +120,19 @@
     "DBE024": "Cannot update row [{key}]: {detail}",
     "DBE025": "Cannot insert row [{key}]: {detail}",
     "DBE026": "Cannot delete row [{key}]: {detail}",
+    "DBE027": "Cannot export profile [{name}].",
+    "DBE028": "Cannot read the profile file (it may be larger than 1 MiB).",
+    "DBE029": "The file is not a valid S3Browser database profile file.",
+    "DBE030": "Profile file version {version} is not supported.",
+    "DBE031": "This file contains an S3 profile. Import it in S3 mode.",
+    "DBE032": "Wrong password, or the file is damaged.",
+    "DBE033": "Enter a password of at least 8 characters.",
     "DBW001": "{applied} change(s) before it were already saved because this MongoDB server is not a replica set and cannot roll back. The data was reloaded.",
+    "DBW002": "Profile [{name}] imported. These file paths do not exist on this computer: {fields}. Edit the profile to choose them again.",
     "DBS001": "Committed {count} change(s).",
-    "DBS002": "Foreign key [{name}] was created."
+    "DBS002": "Foreign key [{name}] was created.",
+    "DBS003": "Export profile [{name}] success.",
+    "DBS004": "Profile [{name}] imported."
   },
   "master": {
     "MTE001": "Error while loading master data."

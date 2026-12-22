@@ -41,7 +41,6 @@
     "redis": "Redis"
   },
   "toast": {
-    "noBackend": "Tính năng này cần backend cơ sở dữ liệu, hiện chưa có.",
     "connected": "Đã kết nối {{name}}",
     "disconnected": "Đã ngắt kết nối {{name}}",
     "deleted": "Đã xóa {{name}}"

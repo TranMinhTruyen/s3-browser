@@ -41,7 +41,6 @@
     "redis": "Redis"
   },
   "toast": {
-    "noBackend": "この機能にはデータベースのバックエンドが必要ですが、まだ利用できません。",
     "connected": "{{name}} に接続しました",
     "disconnected": "{{name}} から切断しました",
     "deleted": "{{name}} を削除しました"

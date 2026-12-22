@@ -1,8 +1,8 @@
 import { Menu } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Disconnect } from '@wails/S3Browser/internal/handlers/buckethandler';
-import { DeleteProfileById } from '@wails/S3Browser/internal/handlers/profilehandler';
-import type { ConnectionProfileInput } from '@wails/S3Browser/models';
+import { DeleteProfileById, ExportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
+import type { ConnectionProfileInput, ExportProfileInput } from '@wails/S3Browser/models';
 import { Events } from '@wailsio/runtime';
 import { FileDown, PlugZap, SquarePen, Trash, Unplug } from 'lucide-react';
 import type { MouseEvent } from 'react';
@@ -22,6 +22,8 @@ import { needsManualInput } from '@/pages/s3/utils/authUtils';
 
 // Chỉ chừa khoảng cách giữa các thẻ (không chừa sau thẻ cuối) để đầu và cuối danh sách đều cách 8px.
 const ROW_GAP = 8;
+
+const onExportProfile = (input: ExportProfileInput, signal: AbortSignal) => callIPC(ExportProfile, [input], { signal });
 
 // Thao tác xóa chỉ cần định danh của profile.
 const toDeleteInput = ({ id, name, version, authConfig }: ConnectionProfile): ConnectionProfileInput => ({
@@ -200,7 +202,13 @@ function ConnectionProfiles() {
   const onClickMenuEdit = useCallback(() => menuKey && onClickEditProfile(menuKey), [menuKey, onClickEditProfile]);
   const onClickMenuExport = useCallback(() => {
     const profile = getConnectionProfileById(menuKey);
-    if (profile) void showExportProfileModal({ profile });
+    if (menuKey && profile) {
+      void showExportProfileModal({
+        profile: { id: menuKey, name: profile.name ?? '' },
+        hasSecret: !!profile.savedSecrets?.length,
+        onExport: onExportProfile,
+      });
+    }
   }, [menuKey, getConnectionProfileById]);
   const onClickMenuDelete = useCallback(
     () => menuKey && onClickDeleteProfile(menuKey),

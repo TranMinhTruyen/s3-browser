@@ -120,9 +120,19 @@
     "DBE024": "Không thể sửa hàng [{key}]: {detail}",
     "DBE025": "Không thể thêm hàng [{key}]: {detail}",
     "DBE026": "Không thể xóa hàng [{key}]: {detail}",
+    "DBE027": "Không thể xuất hồ sơ [{name}].",
+    "DBE028": "Không thể đọc file hồ sơ (có thể lớn hơn 1 MiB).",
+    "DBE029": "File không phải file hồ sơ cơ sở dữ liệu hợp lệ của S3Browser.",
+    "DBE030": "Phiên bản {version} của file hồ sơ không được hỗ trợ.",
+    "DBE031": "File này chứa hồ sơ S3. Hãy nhập ở chế độ S3.",
+    "DBE032": "Sai mật khẩu hoặc file bị hỏng.",
+    "DBE033": "Nhập mật khẩu từ 8 ký tự trở lên.",
     "DBW001": "{applied} thay đổi trước đó đã được lưu vì máy chủ MongoDB này không phải replica set nên không thể hoàn tác. Dữ liệu đã được tải lại.",
+    "DBW002": "Đã nhập hồ sơ [{name}]. Các đường dẫn file sau không tồn tại trên máy này: {fields}. Hãy sửa hồ sơ để chọn lại.",
     "DBS001": "Đã ghi {count} thay đổi.",
-    "DBS002": "Đã tạo khóa ngoại [{name}]."
+    "DBS002": "Đã tạo khóa ngoại [{name}].",
+    "DBS003": "Đã xuất hồ sơ [{name}].",
+    "DBS004": "Đã nhập hồ sơ [{name}]."
   },
   "master": {
     "MTE001": "Lỗi khi tải dữ liệu master"

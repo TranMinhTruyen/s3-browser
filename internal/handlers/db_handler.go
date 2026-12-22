@@ -45,6 +45,21 @@ func (h *DbHandler) ChooseDbFile() models.Output[string] {
 	return h.db.ChooseDbFile()
 }
 
+// ExportDbProfile mở hộp thoại lưu rồi ghi hồ sơ cơ sở dữ liệu ra file JSON.
+func (h *DbHandler) ExportDbProfile(input models.ExportProfileInput) models.Output[string] {
+	return h.db.ExportDbProfile(input)
+}
+
+// ChooseDbImportFile mở hộp thoại chọn file hồ sơ cơ sở dữ liệu để nhập.
+func (h *DbHandler) ChooseDbImportFile() models.Output[models.ImportFileOutput] {
+	return h.db.ChooseDbImportFile()
+}
+
+// ImportDbProfile tạo hồ sơ cơ sở dữ liệu mới từ file đã chọn.
+func (h *DbHandler) ImportDbProfile(input models.ImportProfileInput) models.Output[models.DbProfileOutput] {
+	return h.db.ImportDbProfile(input)
+}
+
 // ConnectDb mở kết nối chính của hồ sơ đã lưu.
 func (h *DbHandler) ConnectDb(ctx context.Context, input models.DbProfileRefInput) models.Output[bool] {
 	return h.db.ConnectDb(ctx, input)

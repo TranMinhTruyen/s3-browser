@@ -1,6 +1,7 @@
 import { type FlattenedTreeNodeData, Menu, useComputedColorScheme } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { OpenErd } from '@wails/S3Browser/internal/handlers/dbhandler';
+import { ExportDbProfile, OpenErd } from '@wails/S3Browser/internal/handlers/dbhandler';
+import type { ExportProfileInput } from '@wails/S3Browser/models';
 import { FileDown, Network, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -11,6 +12,7 @@ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
 import { callIPC } from '@/common/utils/ipcUtils';
 import EmptyState from '@/components/display/EmptyState';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+import { showExportProfileModal } from '@/components/modals/lazyModals';
 import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
 import DbProfileItem, { CARD_HEIGHT } from '@/pages/sql/navbar/DbProfileItem';
 import classes from '@/pages/sql/navbar/DbProfiles.module.css';
@@ -21,7 +23,9 @@ import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { connectProfile } from '@/pages/sql/utils/connectProfile';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
 import { flattenTreeCached } from '@/pages/sql/utils/flattenTree';
-import { notifyNoBackend } from '@/pages/sql/utils/sqlToast';
+
+const onExportProfile = (input: ExportProfileInput, signal?: AbortSignal) =>
+  callIPC(ExportDbProfile, [input], { signal });
 
 // Tạo khoảng cách phía trên mọi thẻ trừ thẻ đầu tiên để danh sách có khoảng trống 8px bằng nhau ở trên và dưới.
 const CARD_GAP = 8;
@@ -202,6 +206,16 @@ function DbProfiles() {
   const onClickMenuDisconnect = useCallback(() => menuKey && onClickDisconnect(menuKey), [menuKey, onClickDisconnect]);
   const onClickMenuRefresh = useCallback(() => menuKey && refreshTreeProfile(menuKey), [menuKey, refreshTreeProfile]);
   const onClickMenuEdit = useCallback(() => menuKey && onClickEditProfile(menuKey), [menuKey, onClickEditProfile]);
+  const onClickMenuExport = useCallback(() => {
+    const profile = getDbProfileById(menuKey);
+    if (profile) {
+      void showExportProfileModal({
+        profile: { id: profile.id, name: profile.name },
+        hasSecret: profile.hasSecret,
+        onExport: onExportProfile,
+      });
+    }
+  }, [menuKey, getDbProfileById]);
   const onClickMenuDelete = useCallback(
     () => menuKey && onClickDeleteProfile(menuKey),
     [menuKey, onClickDeleteProfile]
@@ -426,7 +440,7 @@ function DbProfiles() {
                   {t('contextMenu.edit')}
                 </Menu.Item>
               )}
-              <Menu.Item leftSection={<FileDown size="1rem" />} onClick={notifyNoBackend}>
+              <Menu.Item leftSection={<FileDown size="1rem" />} onClick={onClickMenuExport}>
                 {t('contextMenu.export')}
               </Menu.Item>
               <Menu.Divider />

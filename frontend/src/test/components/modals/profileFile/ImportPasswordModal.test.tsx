@@ -1,17 +1,12 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ImportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
-import { callIPC } from '@/common/utils/ipcUtils';
-import ImportPasswordModal from '@/pages/s3/modals/profile/ImportPasswordModal';
+import ImportPasswordModal from '@/components/modals/profileFile/ImportPasswordModal';
 import type { ConnectionProfile } from '@/pages/s3/stores/profileStore';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
-vi.mock('@wails/S3Browser/internal/handlers/profilehandler', () => ({ ImportProfile: vi.fn() }));
-vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
-
-const callIPCMock = vi.mocked(callIPC);
+const callIPCMock = vi.fn<(input: unknown, signal: AbortSignal) => Promise<ConnectionProfile | null>>();
 const flush = () => act(async () => {});
 const imported = { id: 'p9', name: 'Imported' } as ConnectionProfile;
 
@@ -22,6 +17,7 @@ async function open() {
     result = ImportPasswordModal.show({
       path: 'C:/in/prod.json',
       name: 'prod.json',
+      onImport: callIPCMock,
     }) as Promise<ConnectionProfile | null>;
   });
   await flush();
@@ -93,7 +89,7 @@ describe('ImportPasswordModal', () => {
     await user.click(importBtn());
 
     await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
-    expect(callIPCMock.mock.calls[0]?.[1]).toEqual([{ path: 'C:/in/prod.json', password: '\u{1F600}'.repeat(8) }]);
+    expect(callIPCMock.mock.calls[0]?.[0]).toEqual({ path: 'C:/in/prod.json', password: '\u{1F600}'.repeat(8) });
   });
 
   it('while submitting: X and Cancel are disabled, Escape and outside click do not close', async () => {
@@ -134,9 +130,8 @@ describe('ImportPasswordModal', () => {
 
     await expect(result).resolves.toEqual(imported);
     expect(callIPCMock).toHaveBeenCalledExactlyOnceWith(
-      ImportProfile,
-      [{ path: 'C:/in/prod.json', password: 'secret-pw' }],
-      { signal: expect.any(AbortSignal) }
+      { path: 'C:/in/prod.json', password: 'secret-pw' },
+      expect.any(AbortSignal)
     );
     await waitFor(() => expect(title()).not.toBeInTheDocument());
   });
@@ -176,8 +171,8 @@ describe('ImportPasswordModal', () => {
 
   it('aborts the import in flight when the modal is unmounted', async () => {
     let signal: AbortSignal | undefined;
-    callIPCMock.mockImplementation((async (_b: unknown, _a: unknown, opts: { signal: AbortSignal }) => {
-      signal = opts.signal;
+    callIPCMock.mockImplementation((async (_i: unknown, s: AbortSignal) => {
+      signal = s;
       return new Promise(() => {});
     }) as never);
     const { user, view } = await open();
