@@ -9,7 +9,9 @@
     "cancel": "Huỷ thực thi",
     "openFile": "Mở file SQL (Ctrl+O)",
     "saveFile": "Lưu (Ctrl+S)",
-    "saveMenu": "Thêm tuỳ chọn lưu"
+    "saveMenu": "Thêm tuỳ chọn lưu",
+    "fontDecrease": "Giảm cỡ chữ trình soạn thảo (Ctrl+-)",
+    "fontIncrease": "Tăng cỡ chữ trình soạn thảo (Ctrl++)"
   },
   "search": {
     "placeholderProfile": "Tìm profile",
@@ -43,7 +45,8 @@
     "tabLimit": "Chỉ mở được tối đa {{max}} tab SQL. Hãy đóng bớt tab để mở tab mới.",
     "tooManyTabs": "Chỉ mở được tối đa {{max}} tab SQL. {{count}} file chưa được mở.",
     "malformed": "{{name}} chứa byte không hợp lệ theo {{encoding}}. Nếu chữ hiển thị sai, hãy dùng Mở lại với encoding.",
-    "filesMissing": "{{count}} file không còn tồn tại. Các tab của chúng giữ nội dung cuối cùng: {{names}}"
+    "filesMissing": "{{count}} file không còn tồn tại. Các tab của chúng giữ nội dung cuối cùng: {{names}}",
+    "notConnected": "Hồ sơ {{name}} chưa kết nối. Hãy kết nối trước."
   },
   "fileFilter": {
     "all": "Tất cả file query",

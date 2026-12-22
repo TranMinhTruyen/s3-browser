@@ -1,7 +1,9 @@
 import { Box, Divider, Group, Menu } from '@mantine/core';
-import { Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
+import { AArrowDown, AArrowUp, Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
 import { type MouseEvent, memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SQL_EDITOR_FONT_MAX, SQL_EDITOR_FONT_MIN } from '@/common/cnst/settingConst';
+import { useSettingStore } from '@/common/stores/settingStore';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import Button from '@/components/buttons/Button';
 import Combobox from '@/components/inputs/combobox/Combobox';
@@ -60,6 +62,8 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     onSaveWithEncoding,
   } = props;
   const { t } = useTranslation('sqlTab');
+  const fontSize = useSettingStore(s => s.sqlEditorFontSize);
+  const changeFontSize = useSettingStore(s => s.changeSqlEditorFontSize);
 
   const onClickSaveAsItem = useCallback(() => void onClickSaveAs(), [onClickSaveAs]);
   const onClickEncodingItem = useCallback(
@@ -72,6 +76,9 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     [onSelectEncoding, onSaveWithEncoding]
   );
 
+  const onClickDecreaseFont = useCallback(() => changeFontSize(-1), [changeFontSize]);
+  const onClickIncreaseFont = useCallback(() => changeFontSize(1), [changeFontSize]);
+
   // Encoding hiện tại không thuộc danh sách thì thêm ở cuối.
   const encodings: readonly string[] =
     fileEncoding && !(REOPEN_ENCODINGS as readonly string[]).includes(fileEncoding)
@@ -81,7 +88,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     fileEncoding === null ? 'UTF-8' : fileBom ? t('encoding.withBom', { encoding: fileEncoding }) : fileEncoding;
 
   return (
-    <Group gap="xs" p="0.25rem" style={{ flexShrink: 0 }}>
+    <Group gap="xs" p="0.25rem" wrap="nowrap" style={{ flexShrink: 0 }}>
       <ActionIcon onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
         <FolderOpen />
       </ActionIcon>
@@ -109,7 +116,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         data={profileOptions}
         searchPlaceholder={t('search.placeholderProfile')}
         emptyText={t('search.emptyProfile')}
-        style={{ width: '12.5rem' }}
+        style={{ width: '12.5rem', minWidth: '7rem', flexShrink: 1 }}
       />
 
       {databaseOptions && (
@@ -119,7 +126,8 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
           data={databaseOptions}
           searchPlaceholder={t('search.placeholderDatabase')}
           emptyText={t('search.emptyDatabase')}
-          style={{ width: '10rem' }}
+          disabled={!isConnected}
+          style={{ width: '10rem', minWidth: '7rem', flexShrink: 1 }}
         />
       )}
 
@@ -132,12 +140,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         <PlugZap />
       </ActionIcon>
 
-      {/* Running only needs a chosen profile, not a connection. */}
-      <ActionIcon
-        onClick={onClickExecute}
-        tooltip={t('tooltip.execute')}
-        disabled={!selectedProfileId || running || busy}
-      >
+      <ActionIcon onClick={onClickExecute} tooltip={t('tooltip.execute')} disabled={!isConnected || running || busy}>
         <Play />
       </ActionIcon>
 
@@ -147,12 +150,13 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         </ActionIcon>
       )}
 
-      <Menu position="bottom-end" withinPortal>
+      <Menu position="bottom-start" withinPortal>
         <Menu.Target>
           <Button
-            variant="subtle"
-            size="xs"
-            ml="auto"
+            variant="light"
+            h="2.125rem"
+            px="0.625rem"
+            style={{ flexShrink: 0 }}
             aria-label={t('encoding.ariaLabel', { encoding: encodingLabel })}
           >
             {encodingLabel}
@@ -191,6 +195,22 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
           ))}
         </Menu.Dropdown>
       </Menu>
+
+      <ActionIcon
+        onClick={onClickDecreaseFont}
+        tooltip={t('tooltip.fontDecrease')}
+        disabled={fontSize === SQL_EDITOR_FONT_MIN}
+      >
+        <AArrowDown />
+      </ActionIcon>
+
+      <ActionIcon
+        onClick={onClickIncreaseFont}
+        tooltip={t('tooltip.fontIncrease')}
+        disabled={fontSize === SQL_EDITOR_FONT_MAX}
+      >
+        <AArrowUp />
+      </ActionIcon>
     </Group>
   );
 }

@@ -73,11 +73,11 @@ describe('sqlEditorTheme', () => {
     }
   });
 
-  it('uses Mantine font family and font size for scroller, content and gutters', () => {
+  it('uses Mantine font family and the editor font size (Mantine sm by default) for scroller, content and gutters', () => {
     const spec = themeSpec();
     for (const selector of ['.cm-scroller', '.cm-content', '.cm-gutters']) {
       expect(spec[selector].fontFamily).toBe('var(--mantine-font-family)');
-      expect(spec[selector].fontSize).toBe('var(--mantine-font-size-sm)');
+      expect(spec[selector].fontSize).toBe('var(--sql-editor-font-size, var(--mantine-font-size-sm))');
     }
   });
 

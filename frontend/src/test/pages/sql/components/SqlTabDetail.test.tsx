@@ -271,7 +271,8 @@ describe('SqlTabDetail', () => {
 
       expect(profileIdOfTab()).toBe('mock-pg-staging');
       expect(screen.getByTestId('editor')).toHaveAttribute('data-dialect', 'postgresql');
-      expect(screen.getByRole('button', { name: 'Run SQL' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
     });
 
     it('lists every profile by name', async () => {
@@ -393,34 +394,29 @@ describe('SqlTabDetail', () => {
       expect(toast.warning).not.toHaveBeenCalled();
     });
 
-    describe('network profile without a saved password', () => {
+    describe('profile that is not connected', () => {
       beforeEach(() => {
         useDbProfileStore.getState().setConnected('mock-pg-local', false);
       });
 
-      it('does not execute when the connect modal is closed', async () => {
-        modalMock.mockResolvedValue(false);
+      it('locks Run SQL until the profile is connected', () => {
         renderDetail('mock-pg-local');
-        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
-        await waitFor(() => expect(modalMock).toHaveBeenCalledTimes(1));
-        await flush();
-        expect(callIPCMock).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
+
+        act(() => useDbProfileStore.getState().setConnected('mock-pg-local', true));
+
+        expect(screen.getByRole('button', { name: 'Run SQL' })).toBeEnabled();
       });
 
-      it('executes the SQL once the modal connected', async () => {
+      it('Ctrl+E only warns once: no connect modal, no backend call', async () => {
         modalMock.mockResolvedValue(true);
         renderDetail('mock-pg-local');
-        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
-        await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('select 1')));
-        expect(callIPCMock).not.toHaveBeenCalledWith(ConnectDb, expect.anything());
-      });
 
-      it('Ctrl+E behaves the same: modal closed means no ExecuteSql', async () => {
-        modalMock.mockResolvedValue(false);
-        renderDetail('mock-pg-local');
-        props().onExecute();
-        await waitFor(() => expect(modalMock).toHaveBeenCalledTimes(1));
-        await flush();
+        await act(async () => props().onExecute());
+
+        expect(toast.warning).toHaveBeenCalledTimes(1);
+        expect(toast.warning).toHaveBeenCalledWith('Profile Local PostgreSQL is not connected. Connect it first.');
+        expect(modalMock).not.toHaveBeenCalled();
         expect(callIPCMock).not.toHaveBeenCalled();
       });
     });
@@ -500,6 +496,7 @@ describe('SqlTabDetail', () => {
     });
 
     it('is shown for a PostgreSQL profile with the login database selected and as the only option before the list loads', async () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
       renderDetail('mock-pg-local');
 
       expect(pickers()).toHaveLength(2);
@@ -509,6 +506,7 @@ describe('SqlTabDetail', () => {
 
     it('lists every database of the tree and shows the database of the tab', async () => {
       useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
       seedPgTree(['app', 'postgres', 'sales'], ['postgres', 'sales']);
       renderDetail();
 
@@ -536,16 +534,12 @@ describe('SqlTabDetail', () => {
       );
     });
 
-    it('picking a database does not open it when the profile is not connected', async () => {
+    it('locks the database picker while the profile is not connected', () => {
       seedPgTree(['app', 'postgres', 'sales']);
-      const user = userEvent.setup();
       renderDetail('mock-pg-local');
 
-      await user.click(pickers()[1]);
-      await user.click(await screen.findByRole('option', { name: 'sales', hidden: true }));
-
-      expect(tabDatabase()).toBe('sales');
-      expect(callIPCMock).not.toHaveBeenCalledWith(OpenDatabase, expect.anything(), expect.anything());
+      expect(pickers()[1]).toBeDisabled();
+      expect(pickers()[0]).toBeEnabled();
     });
 
     it('picking the database already in use changes nothing', async () => {

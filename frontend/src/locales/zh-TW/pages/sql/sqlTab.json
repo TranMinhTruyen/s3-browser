@@ -9,7 +9,9 @@
     "cancel": "取消執行",
     "openFile": "開啟 SQL 檔案 (Ctrl+O)",
     "saveFile": "儲存 (Ctrl+S)",
-    "saveMenu": "更多儲存選項"
+    "saveMenu": "更多儲存選項",
+    "fontDecrease": "縮小編輯器字型大小 (Ctrl+-)",
+    "fontIncrease": "放大編輯器字型大小 (Ctrl++)"
   },
   "search": {
     "placeholderProfile": "搜尋設定檔",
@@ -43,7 +45,8 @@
     "tabLimit": "最多只能開啟 {{max}} 個 SQL 索引標籤。請先關閉一個索引標籤再開啟新的。",
     "tooManyTabs": "最多只能開啟 {{max}} 個 SQL 索引標籤。有 {{count}} 個檔案未開啟。",
     "malformed": "{{name}} 包含不符合 {{encoding}} 的位元組。如果文字顯示異常，請使用「以編碼重新開啟」。",
-    "filesMissing": "{{count}} 個檔案已不存在。其索引標籤保留最後的內容：{{names}}"
+    "filesMissing": "{{count}} 個檔案已不存在。其索引標籤保留最後的內容：{{names}}",
+    "notConnected": "設定檔 {{name}} 尚未連線。請先連線。"
   },
   "fileFilter": {
     "all": "所有查詢檔案",

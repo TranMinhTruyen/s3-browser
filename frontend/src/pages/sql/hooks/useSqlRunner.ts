@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 import { callIPC } from '@/common/utils/ipcUtils';
 import i18n from '@/locales/i18n';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
-import { connectProfile } from '@/pages/sql/utils/connectProfile';
 import { streamCursorRows } from '@/pages/sql/utils/dbObjectSource';
 
 /** Các câu lệnh của lần chạy gần nhất. `runId` thay đổi sau mỗi lần chạy để panel có thể reset state riêng. */
@@ -19,7 +18,7 @@ export const canLoadMore = (statement: StatementResult): boolean =>
   statement.kind === 'rows' && !statement.error && statement.cursorId !== null && !statement.done;
 
 /**
- * Chạy SQL của một tab trên backend (kết nối profile trước nếu cần), trong `database` của tab (PostgreSQL).
+ * Chạy SQL của một tab trên backend (profile phải đã kết nối), trong `database` của tab (PostgreSQL).
  * Các hàng được lưu ở đây thay vì zustand store: kết quả có thể chứa hơn 100.000 hàng và immer sẽ sao chép, đóng băng
  * chúng sau mỗi trang. Chỉ câu lệnh cuối cùng giữ con trỏ nên `loadMore` luôn tải thêm dữ liệu cho câu đó.
  */
@@ -63,6 +62,10 @@ export function useSqlRunner(tabId: string) {
       }
       // Profile đang kết nối/ngắt kết nối: nút Run đã bị khóa, chặn luôn cả phím tắt.
       if (busy[profile.id]) return;
+      if (!profile.isConnected) {
+        toast.warning(t('toast.notConnected', { name: profile.name }));
+        return;
+      }
       if (!sql.trim()) {
         toast.warning(t('toast.emptySql'));
         return;
@@ -79,11 +82,6 @@ export function useSqlRunner(tabId: string) {
       setRunning(true);
 
       try {
-        if (!profile.isConnected) {
-          const connected = await connectProfile(profile.id);
-          // Đã hủy (hoặc đã rời tab) trong lúc kết nối: không chạy câu SQL.
-          if (!connected || controller.signal.aborted) return;
-        }
         const output = await callIPC(
           ExecuteSql,
           [{ profileId: profile.id, tabId, sql, ...(database === null ? {} : { database }) }],

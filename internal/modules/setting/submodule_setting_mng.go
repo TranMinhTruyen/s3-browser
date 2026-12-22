@@ -19,6 +19,16 @@ var (
 	sizes     = []string{"small", "medium", "large"}
 )
 
+const (
+	minSqlEditorFontSize = 8
+	maxSqlEditorFontSize = 32
+)
+
+// validSqlEditorFontSize chấp nhận 0 (theo cỡ giao diện) hoặc một cỡ px trong khoảng cho phép.
+func validSqlEditorFontSize(size int) bool {
+	return size == 0 || (size >= minSqlEditorFontSize && size <= maxSqlEditorFontSize)
+}
+
 // defaultSettings là các giá trị ứng dụng dùng khi chưa lưu cài đặt và là phương án thay thế cho giá trị không xác
 // định.
 func defaultSettings() models.AppSettings {
@@ -40,6 +50,9 @@ func sanitize(s models.AppSettings) models.AppSettings {
 	if !slices.Contains(sizes, s.Size) {
 		s.Size = def.Size
 	}
+	if !validSqlEditorFontSize(s.SqlEditorFontSize) {
+		s.SqlEditorFontSize = def.SqlEditorFontSize
+	}
 	return s
 }
 
@@ -54,6 +67,8 @@ func validate(s models.AppSettings) error {
 		return fmt.Errorf("invalid language %q", s.Language)
 	case !slices.Contains(sizes, s.Size):
 		return fmt.Errorf("invalid size %q", s.Size)
+	case !validSqlEditorFontSize(s.SqlEditorFontSize):
+		return fmt.Errorf("invalid SQL editor font size %d", s.SqlEditorFontSize)
 	}
 	return nil
 }
@@ -81,6 +96,19 @@ func (m *submoduleSettingMng) get() (models.AppSettings, error) {
 	return m.file.read()
 }
 
+// setSqlEditorFontSize chỉ đổi cỡ chữ editor, giữ nguyên các cài đặt đã lưu khác.
+func (m *submoduleSettingMng) setSqlEditorFontSize(size int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	settings, err := m.file.read()
+	if err != nil {
+		return err
+	}
+	settings.SqlEditorFontSize = size
+	return m.file.write(settings)
+}
+
 // save lưu cài đặt. Nếu không thay đổi được mục tự khởi động thì các giá trị khác vẫn được lưu,
 // LaunchOnStartup giữ giá trị cũ và lỗi tự khởi động được trả riêng.
 func (m *submoduleSettingMng) save(in models.AppSettings) (saved models.AppSettings, autostartErr, err error) {
@@ -91,6 +119,8 @@ func (m *submoduleSettingMng) save(in models.AppSettings) (saved models.AppSetti
 	if err != nil {
 		return in, nil, err
 	}
+	// Cỡ chữ editor nằm ngoài nháp của Settings nên không được ghi đè.
+	in.SqlEditorFontSize = current.SqlEditorFontSize
 
 	if !autostartSupported() {
 		in.LaunchOnStartup = false

@@ -19,7 +19,7 @@
   - DB thật từ `test-env` (compose profile `db`, port/user test trong `test-env/db/db.env`, seed demo). Spec đọc biến môi trường, mặc định là giá trị test của repo; không có endpoint/secret thật. Không kết nối được service → `test.skip(<reason>)`.
 - `verifier` chỉ chạy khi `s3b-check` và checklist **không có FAIL** (ngược lại `BỎ QUA`, chạy ở lần verify sau): khởi động Docker test-env nếu cần (`docker compose -f test-env/docker-compose.yml --profile <profile> up -d`, chờ healthy), `bun run e2e:build` trong `frontend/`, rồi `E2E_DIR=../sprints/sprint-NN/verify/<slug> node_modules/.bin/playwright test`. Kết quả ghi ra file tạm (testing.md §Chạy lệnh). Chấm mỗi case `ĐẠT`, `KHÔNG ĐẠT`, `BLOCKED` (do môi trường, kèm lý do), `MANUAL`.
 - `KHÔNG ĐẠT` là lỗi của branch như một FAIL của verifier. Code đúng hợp đồng nhưng spec sai → "agent nên sửa: e2e-writer" (chỉ sửa case đó). `BLOCKED` được báo người dùng và không tính là đạt.
-- `verify/` commit cùng PR của branch; phần còn lại commit trên `SP-NN/sprint_docs`. Ảnh lộ tên user hay đường dẫn máy thì không commit.
+- Cả `verify/` commit cùng PR của branch, gồm mọi ảnh `out/*.png` (kể cả `-zoom<n>` và ảnh cũ); phần còn lại commit trên `SP-NN/sprint_docs`. Ảnh lộ tên user hay đường dẫn máy thì không commit.
 
 ## Test case và evidence QA
 - `qa-tester` chạy **chỉ khi người dùng yêu cầu rõ**. Case ở mức người dùng; không thay unit test.

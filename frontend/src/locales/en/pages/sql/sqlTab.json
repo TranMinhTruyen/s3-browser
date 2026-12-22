@@ -9,7 +9,9 @@
     "cancel": "Cancel execution",
     "openFile": "Open SQL file (Ctrl+O)",
     "saveFile": "Save (Ctrl+S)",
-    "saveMenu": "More save options"
+    "saveMenu": "More save options",
+    "fontDecrease": "Decrease editor font size (Ctrl+-)",
+    "fontIncrease": "Increase editor font size (Ctrl++)"
   },
   "search": {
     "placeholderProfile": "Search profile",
@@ -43,7 +45,8 @@
     "tabLimit": "At most {{max}} SQL tabs can be open. Close a tab to open a new one.",
     "tooManyTabs": "At most {{max}} SQL tabs can be open. {{count}} file(s) were not opened.",
     "malformed": "{{name}} contains bytes that are not valid {{encoding}}. If the text looks wrong, use Reopen with encoding.",
-    "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}"
+    "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}",
+    "notConnected": "Profile {{name}} is not connected. Connect it first."
   },
   "fileFilter": {
     "all": "All query files",

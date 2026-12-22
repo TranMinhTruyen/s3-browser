@@ -225,9 +225,9 @@ describe('mongoCompletionSource: value functions', () => {
     expect(at(doc).result).toBeNull();
   });
 
-  it('gives nothing when no letter of the value was typed, even when explicit', () => {
-    expect(at('db.users.find({ a: |', ['users'], true).result).toBeNull();
-    expect(at('db.users.find({ a: [|', ['users'], true).result).toBeNull();
+  it('offers the value functions on an explicit request when no letter was typed', () => {
+    expect(labels(at('db.users.find({ a: |', ['users'], true).result)).toEqual(VALUE_FUNCTIONS);
+    expect(labels(at('db.users.find({ a: [|', ['users'], true).result)).toEqual(VALUE_FUNCTIONS);
   });
 });
 

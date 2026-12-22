@@ -9,7 +9,9 @@
     "cancel": "Ausführung abbrechen",
     "openFile": "SQL-Datei öffnen (Ctrl+O)",
     "saveFile": "Speichern (Ctrl+S)",
-    "saveMenu": "Weitere Speicheroptionen"
+    "saveMenu": "Weitere Speicheroptionen",
+    "fontDecrease": "Schriftgröße im Editor verkleinern (Ctrl+-)",
+    "fontIncrease": "Schriftgröße im Editor vergrößern (Ctrl++)"
   },
   "search": {
     "placeholderProfile": "Profil suchen",
@@ -43,7 +45,8 @@
     "tabLimit": "Es können höchstens {{max}} SQL-Tabs geöffnet sein. Schließen Sie einen Tab, um einen neuen zu öffnen.",
     "tooManyTabs": "Es können höchstens {{max}} SQL-Tabs geöffnet sein. {{count}} Datei(en) wurden nicht geöffnet.",
     "malformed": "{{name}} enthält Bytes, die in {{encoding}} ungültig sind. Wenn der Text falsch aussieht, öffnen Sie die Datei mit einer anderen Kodierung erneut.",
-    "filesMissing": "{{count}} Datei(en) existieren nicht mehr. Ihre Tabs behalten den letzten Inhalt: {{names}}"
+    "filesMissing": "{{count}} Datei(en) existieren nicht mehr. Ihre Tabs behalten den letzten Inhalt: {{names}}",
+    "notConnected": "Das Profil {{name}} ist nicht verbunden. Verbinden Sie es zuerst."
   },
   "fileFilter": {
     "all": "Alle Abfragedateien",

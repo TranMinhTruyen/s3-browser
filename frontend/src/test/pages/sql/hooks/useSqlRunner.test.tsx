@@ -123,59 +123,40 @@ describe('useSqlRunner', () => {
       expect(callsOf(ExecuteSql)[0][1]).toEqual([{ profileId: 'mock-pg-local', tabId: TAB, sql: 'select 1' }]);
     });
 
-    it('connects the profile first when it is not connected', async () => {
-      connectedPg(false, { hasSecret: true });
-      reply({ connect: true, execute: { statements: [] } });
-      const { result } = mountRunner();
-
-      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
-
-      expect(toast.success).toHaveBeenCalledWith('Connected to Local PG');
-      expect(callsOf(ConnectDb)).toHaveLength(1);
-      expect(callsOf(ExecuteSql)).toHaveLength(1);
-      expect(modalMock).not.toHaveBeenCalled();
-    });
-
-    it('does not run when connecting a profile with a saved password fails', async () => {
-      connectedPg(false, { hasSecret: true });
-      reply({ connect: null });
-      const { result } = mountRunner();
-
-      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
-
-      expect(callsOf(ExecuteSql)).toHaveLength(0);
-      expect(result.current.running).toBe(false);
-    });
-
-    it('opens the connect modal for a profile without a saved password and runs after it connected', async () => {
-      connectedPg(false);
+    it.each([
+      ['with a saved password', true],
+      ['without a saved password', false],
+    ])('only warns for a not connected profile %s: no connect, no modal, no run', async (_n, hasSecret) => {
+      connectedPg(false, { hasSecret });
       modalMock.mockResolvedValue(true);
-      reply({ execute: { statements: [] } });
+      reply({ connect: true, execute: { statements: [statement()] } });
       const { result } = mountRunner();
 
       await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
 
-      expect(modalMock).toHaveBeenCalledWith({
-        profile: expect.objectContaining({ id: 'mock-pg-local' }),
-        mode: 'connect',
-      });
-      expect(callsOf(ConnectDb)).toHaveLength(0);
-      expect(callsOf(ExecuteSql)).toHaveLength(1);
-      expect(result.current.running).toBe(false);
+      expect(toast.warning).toHaveBeenCalledTimes(1);
+      expect(toast.warning).toHaveBeenCalledWith('Profile Local PG is not connected. Connect it first.');
+      expect(callIPCMock).not.toHaveBeenCalled();
+      expect(modalMock).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(result.current).toMatchObject({ runId: 0, statements: [], cancelled: false, running: false });
     });
 
-    it('does not run the SQL when the connect modal is closed', async () => {
-      connectedPg(false);
-      modalMock.mockResolvedValue(false);
-      reply({ execute: { statements: [] } });
+    it('keeps the previous result when the profile was disconnected and Run is asked again', async () => {
+      connectedPg(true);
+      const one = statement();
+      reply({ execute: { statements: [one] } });
       const { result } = mountRunner();
+      await act(() => result.current.run('mock-pg-local', null, 'select 1'));
+      callIPCMock.mockClear();
 
-      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
+      act(() => useDbProfileStore.getState().setConnected('mock-pg-local', false));
+      await act(() => result.current.run('mock-pg-local', null, 'select 2'));
 
-      expect(modalMock).toHaveBeenCalledTimes(1);
       expect(callIPCMock).not.toHaveBeenCalled();
-      expect(result.current.statements).toEqual([]);
-      expect(result.current.running).toBe(false);
+      expect(modalMock).not.toHaveBeenCalled();
+      expect(toast.warning).toHaveBeenCalledWith('Profile Local PG is not connected. Connect it first.');
+      expect(result.current).toMatchObject({ runId: 1, statements: [one], running: false });
     });
 
     it('returns early without any call or toast when the profile is busy', async () => {
@@ -245,92 +226,19 @@ describe('useSqlRunner', () => {
       expect(result.current).toMatchObject({ runId: 1, statements: [], running: false });
     });
 
-    it('connects first when the profile is not connected, and toasts it', async () => {
+    it('only warns for a not connected SQLite profile and leaves it disconnected', async () => {
       addSqlite(false);
       reply({ connect: true, execute: { statements: [statement()] } });
       const { result } = mountRunner();
 
       await act(() => result.current.run('sqlite-1', null, 'select 1'));
 
-      expect(toast.success).toHaveBeenCalledWith('Connected to Local SQLite');
-      expect(useDbProfileStore.getState().dbProfiles['sqlite-1']?.isConnected).toBe(true);
-      expect(callsOf(ExecuteSql)).toHaveLength(1);
-      expect(result.current.statements).toHaveLength(1);
-    });
-
-    it('stops without running when the connect fails', async () => {
-      addSqlite(false);
-      reply({ connect: null });
-      const { result } = mountRunner();
-
-      await act(() => result.current.run('sqlite-1', null, 'select 1'));
-
+      expect(toast.warning).toHaveBeenCalledTimes(1);
+      expect(toast.warning).toHaveBeenCalledWith('Profile Local SQLite is not connected. Connect it first.');
+      expect(callsOf(ConnectDb)).toHaveLength(0);
       expect(callsOf(ExecuteSql)).toHaveLength(0);
-      expect(toast.success).not.toHaveBeenCalled();
+      expect(useDbProfileStore.getState().dbProfiles['sqlite-1']?.isConnected).toBe(false);
       expect(result.current).toMatchObject({ runId: 0, statements: [], running: false });
-    });
-
-    it('does not run the SQL nor set state when cancelled while connecting', async () => {
-      addSqlite(false);
-      let finishConnect: (v: unknown) => void = () => {};
-      callIPCMock.mockImplementation(((binding: unknown) =>
-        binding === ExecuteSql
-          ? Promise.resolve({ statements: [statement()] })
-          : new Promise(r => (finishConnect = r))) as never);
-      const { result } = mountRunner();
-
-      let pending!: Promise<void>;
-      act(() => {
-        pending = result.current.run('sqlite-1', null, 'select 1');
-      });
-      expect(result.current.running).toBe(true);
-      act(() => result.current.cancel());
-      await act(async () => {
-        finishConnect(true);
-        await pending;
-      });
-
-      expect(callsOf(ExecuteSql)).toHaveLength(0);
-      expect(result.current).toMatchObject({ runId: 0, statements: [], cancelled: false, running: false });
-    });
-
-    it('does not run the SQL when the tab is left while connecting', async () => {
-      addSqlite(false);
-      let finishConnect: (v: unknown) => void = () => {};
-      callIPCMock.mockImplementation((() => new Promise(r => (finishConnect = r))) as never);
-      const { result, unmount } = mountRunner();
-
-      let pending!: Promise<void>;
-      act(() => {
-        pending = result.current.run('sqlite-1', null, 'select 1');
-      });
-      unmount();
-      finishConnect(true);
-      await pending;
-
-      expect(callsOf(ExecuteSql)).toHaveLength(0);
-    });
-
-    it('still runs the SQL when not aborted while connecting', async () => {
-      addSqlite(false);
-      let finishConnect: (v: unknown) => void = () => {};
-      callIPCMock.mockImplementation(((binding: unknown) =>
-        binding === ExecuteSql
-          ? Promise.resolve({ statements: [statement()] })
-          : new Promise(r => (finishConnect = r))) as never);
-      const { result } = mountRunner();
-
-      let pending!: Promise<void>;
-      act(() => {
-        pending = result.current.run('sqlite-1', null, 'select 1');
-      });
-      await act(async () => {
-        finishConnect(true);
-        await pending;
-      });
-
-      expect(callsOf(ExecuteSql)).toHaveLength(1);
-      expect(result.current).toMatchObject({ runId: 1, running: false });
     });
 
     it('is running until the call settles', async () => {
