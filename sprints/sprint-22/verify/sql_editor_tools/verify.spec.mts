@@ -91,6 +91,24 @@ const box = async (target: Locator) => {
   return b;
 };
 
+/** `.cm-line` rộng hết editor: đặt phần tử trong suốt ôm đúng chữ của dòng đầu để viền đỏ chỉ khoanh chữ. */
+async function lineText(page: Page) {
+  await editor(page)
+    .locator('.cm-line')
+    .first()
+    .evaluate(line => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const { x, y, width, height } = range.getBoundingClientRect();
+      const mark = document.getElementById('vf-line-text') ?? document.body.appendChild(document.createElement('div'));
+      mark.id = 'vf-line-text';
+      // Popup gợi ý có thể lấn lên chữ hơn 1px, khi đó annotate không tách viền: cắt khung chữ tại mép popup.
+      const below = document.querySelector('.cm-tooltip-autocomplete')?.getBoundingClientRect().top ?? innerHeight;
+      mark.style.cssText = `position:fixed;pointer-events:none;left:${x}px;top:${y}px;width:${width}px;height:${Math.min(height, below - y)}px`;
+    });
+  return page.locator('#vf-line-text');
+}
+
 const shot = async (page: Page, id: string, notes: Note[]) => {
   for (const { target } of notes) await expect(target.first()).toBeInViewport({ ratio: 1 });
   await annotatedShot(page, join(OUT, `${id}.png`), notes);
@@ -228,7 +246,12 @@ test('VF-SET-01 chưa kết nối thì Run và ô database khoá, Ctrl+E ra mộ
       place: 'bottom',
       gap: 90,
     },
-    { target: toast, text: '4. Toast sau Ctrl+E', detail: `Mong đợi: đúng 1 toast\nThực tế: ${await toast.count()}` },
+    {
+      target: toast,
+      text: '4. Toast sau Ctrl+E',
+      detail: `Mong đợi: đúng 1 toast\nThực tế: ${await toast.count()}`,
+      dy: 35, // toast sát mép trên: hạ chữ để không chạm thanh tiêu đề
+    },
   ]);
 
   await hideToasts(page);
@@ -257,7 +280,7 @@ test('VF-SET-01 chưa kết nối thì Run và ô database khoá, Ctrl+E ra mộ
       dx: -250,
     },
     {
-      target: cell,
+      target: cell.locator('[data-col="0"]'),
       text: '7. Kết quả SELECT 1 AS vf_col',
       detail: `Thực tế: ${await cell.locator('[data-col="0"]').innerText()}`,
       place: 'bottom',
@@ -280,14 +303,19 @@ test('VF-SET-02 MongoDB: Ctrl+Space gợi ý db, hàm giá trị, method; trong 
     await expect(popup(page)).toBeVisible();
     const option = popup(page).getByText(expected, { exact: true });
     await expect(option).toBeVisible();
+    await option.scrollIntoViewIfNeeded(); // mục ở cuối danh sách bị cắt nửa dòng
     n += 1;
+    const options = popup(page).getByRole('option');
+    const row = options.filter({ has: page.getByText(expected, { exact: true }) }).first();
+    // Chỉ khoanh popup: nó dính ngay dưới dòng đang gõ, thêm viền cho dòng đó thì hai viền đè lên chữ.
     await shot(page, `VF-SET-02-0${n}`, [
-      { target: editor(page).locator('.cm-line').first(), text: `${n}. ${title}`, place: 'bottom', dx: 500 },
       {
         target: popup(page),
-        text: `${n}b. Popup sau Ctrl+Space`,
-        detail: `Mong đợi: có "${expected}"\nThực tế: ${(await popup(page).innerText()).split('\n').slice(0, 4).join(', ')}`,
+        text: `${n}. ${title}`,
+        detail: `Mong đợi: Ctrl+Space gợi ý "${expected}"\nThực tế: "${await row.innerText()}", popup ${await options.count()} mục`,
         zoom: true,
+        place: 'bottom',
+        width: 460,
       },
     ]);
   };
@@ -307,7 +335,7 @@ test('VF-SET-02 MongoDB: Ctrl+Space gợi ý db, hàm giá trị, method; trong 
   await expect(popup(page)).toBeHidden();
   await shot(page, 'VF-SET-02-04', [
     {
-      target: editor(page).locator('.cm-line').first(),
+      target: await lineText(page),
       text: '4. Ctrl+Space trong chuỗi ""',
       place: 'bottom',
       detail: `Mong đợi: không có popup\nThực tế: ${await popup(page).count()} popup`,
@@ -353,18 +381,21 @@ test('VF-SET-03 Ctrl++, Ctrl+lăn, Ctrl+0 đổi cỡ editor; thanh công cụ, 
     expect(await others()).toEqual(othersBefore);
     expect(await selection()).toBe(selected);
     n += 1;
+    const [codePx, gutterPx] = await sizes();
     const notes: Note[] = [
       {
-        target: editor(page).locator('.cm-line').first(),
-        text: `${n}.1 ${action}: nội dung và vùng chọn còn`,
+        // Số dòng và chữ mã chỉ cách nhau khoảng 10px: hai viền rời sẽ che chữ, nên khoanh chung một khung.
+        target: gutter(page)
+          .getByText('1', { exact: true })
+          .or(await lineText(page)),
+        text: `${n}.1 ${action}: số dòng và chữ mã; nội dung, vùng chọn còn`,
         place: 'bottom',
-        dx: 500,
-        detail: `Mong đợi: ${px}\nThực tế: ${(await sizes())[0]}`,
+        detail: `Mong đợi: số dòng ${px}, chữ mã ${px}\nThực tế: số dòng ${gutterPx}, chữ mã ${codePx}`,
+        zoom: true,
       },
-      { target: gutter(page), text: `${n}.2 Số dòng`, detail: `Thực tế: ${(await sizes())[1]}`, zoom: true },
       {
         target: toolbar,
-        text: `${n}.3 Chữ thanh công cụ`,
+        text: `${n}.2 Chữ thanh công cụ`,
         detail: `Mong đợi: không đổi\nThực tế: ${othersBefore[0]}`,
         place: 'bottom',
         gap: 200,
@@ -372,8 +403,8 @@ test('VF-SET-03 Ctrl++, Ctrl+lăn, Ctrl+0 đổi cỡ editor; thanh công cụ, 
     ];
     if (hasDb) {
       notes.push({
-        target: cell,
-        text: `${n}.4 Chữ lưới kết quả`,
+        target: cell.locator('[data-col="0"]'),
+        text: `${n}.3 Chữ lưới kết quả`,
         detail: `Mong đợi: không đổi\nThực tế: ${othersBefore[1]}`,
         place: 'bottom',
       });
@@ -401,9 +432,10 @@ test('VF-SET-03 Ctrl++, Ctrl+lăn, Ctrl+0 đổi cỡ editor; thanh công cụ, 
   await expect(editor(page)).toHaveText(first);
   await shot(page, 'VF-SET-03-05', [
     {
-      target: editor(page).locator('.cm-line').first(),
+      target: await lineText(page),
       text: '5. Ctrl+Z sau khi đổi cỡ',
       place: 'bottom',
+      width: 420,
       detail: `Mong đợi: ${first}\nThực tế: ${await editor(page).innerText()}`,
     },
   ]);
@@ -435,10 +467,11 @@ test('VF-SET-04 cỡ 24: popup gợi ý sát con trỏ, tải lại app vẫn 24
   expect(await style(popup(page), 'fontSize')).toBe('24px');
   await shot(page, 'VF-SET-04-01', [
     {
-      target: editor(page).locator('.cm-line').first(),
+      target: await lineText(page),
       text: '1. Gõ SEL ở cỡ 24',
-      place: 'bottom',
-      dx: 500,
+      place: 'right',
+      gap: 300,
+      dy: 8,
       detail: `Thực tế: ${await style(editor(page), 'fontSize')}`,
     },
     {
@@ -457,7 +490,7 @@ test('VF-SET-04 cỡ 24: popup gợi ý sát con trỏ, tải lại app vẫn 24
   await expect.poll(() => style(editor(page), 'fontSize')).toBe('24px');
   await shot(page, 'VF-SET-04-02', [
     {
-      target: editor(page).locator('.cm-line').first(),
+      target: await lineText(page),
       text: '3. Sau khi tải lại app',
       place: 'bottom',
       detail: `Mong đợi: 24px\nThực tế: ${await style(editor(page), 'fontSize')}`,
@@ -517,7 +550,6 @@ test('VF-SET-05 thanh công cụ ở 3 cỡ, 2 theme: encoding ngay sau Run, cù
           zoom: true,
           place: 'bottom',
           gap: 90,
-          dx: -65,
         },
         { target: smaller, text: '3. Nút giảm cỡ chữ', zoom: true, place: 'bottom', gap: 90, dx: 200 },
         { target: larger, text: '4. Nút tăng cỡ chữ', zoom: true, place: 'bottom', gap: 90, dx: 480 },
@@ -530,13 +562,15 @@ test('VF-SET-05 thanh công cụ ở 3 cỡ, 2 theme: encoding ngay sau Run, cù
       expect(Math.abs(e2.y - r2.y), `${theme}/${size}: một hàng`).toBeLessThanOrEqual(1);
       expect(Math.abs(l2.y - r2.y), `${theme}/${size}: một hàng`).toBeLessThanOrEqual(1);
       await shot(page, `VF-SET-05-0${n}-narrow`, [
-        { target: run, text: `1. "Run SQL" ở 1024px (${theme}, ${size})`, place: 'bottom', gap: 60 },
+        // Chữ trên lệch trái để mũi tên của chữ dưới không cắt ngang.
+        { target: run, text: `1. "Run SQL" ở 1024px (${theme}, ${size})`, place: 'bottom', gap: 60, dx: -80 },
         {
           target: encoding,
           text: '2. Encoding không xuống dòng',
           detail: `Thực tế: cao ${e2.height}px`,
           place: 'bottom',
           gap: 160,
+          dx: -70,
         },
         { target: larger, text: '3. Nút cuối vẫn cùng hàng', detail: 'Mong đợi: một hàng', place: 'bottom', gap: 260 },
       ]);

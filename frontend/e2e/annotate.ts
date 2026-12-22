@@ -36,6 +36,8 @@ export function drawAnnotations({ items, overlayId, lang }: { items: Item[]; ove
   const RED = '#e03131';
   const MARGIN = 8;
   const PAD = 4; // viền rộng hơn phần tử từng này
+  const GAP = 8; // khe giữa hai viền sát nhau, để viền trắng (rộng 7px) không đè nét đỏ bên cạnh
+  const MIN = 12; // thu viền không làm nó hẹp hơn từng này
   const SVG = 'http://www.w3.org/2000/svg';
   const OPPOSITE = { right: 'left', left: 'right', top: 'bottom', bottom: 'top' } as const;
   type Rect = { x: number; y: number; w: number; h: number };
@@ -65,16 +67,46 @@ export function drawAnnotations({ items, overlayId, lang }: { items: Item[]; ove
 
   // Phần tử phủ gần hết màn hình: kéo viền vào trong để vẫn thấy đủ bốn cạnh.
   const EDGE = 4;
-  const frames: Rect[] = items.map(({ box }) => {
-    const x = clamp(box.x - PAD, EDGE, innerWidth - EDGE);
-    const y = clamp(box.y - PAD, EDGE, innerHeight - EDGE);
+  const frames: Rect[] = items.map(({ box: a }) => {
+    const pad = { left: PAD, top: PAD, right: PAD, bottom: PAD };
+    // Phần tử sát bên (không giao, không lồng): thu cạnh giáp nhau, lấn vào phần tử nếu cần.
+    for (const { box: b } of items) {
+      const gapX = Math.max(b.x - a.x - a.width, a.x - b.x - b.width);
+      const gapY = Math.max(b.y - a.y - a.height, a.y - b.y - b.height);
+      const space = Math.max(gapX, gapY);
+      if (a === b || space < -1) continue; // -1: toạ độ lẻ làm hai phần tử liền kề lấn nhau chút ít
+      const side = gapX >= gapY ? (a.x < b.x ? 'right' : 'left') : a.y < b.y ? 'bottom' : 'top';
+      const least = (box: Box) => Math.min(PAD, (MIN - (gapX >= gapY ? box.width : box.height)) / 2);
+      // Chia đôi phần cần thu; bên kia quá nhỏ không thu đủ thì bên này thu bù.
+      const other = Math.max((space - GAP) / 2, least(b));
+      pad[side] = Math.min(pad[side], Math.max(space - GAP - other, least(a)));
+    }
+    const x = clamp(a.x - pad.left, EDGE, innerWidth - EDGE);
+    const y = clamp(a.y - pad.top, EDGE, innerHeight - EDGE);
     return {
       x,
       y,
-      w: clamp(box.x + box.width + PAD, x, innerWidth - EDGE) - x,
-      h: clamp(box.y + box.height + PAD, y, innerHeight - EDGE) - y,
+      w: clamp(a.x + a.width + pad.right, x, innerWidth - EDGE) - x,
+      h: clamp(a.y + a.height + pad.bottom, y, innerHeight - EDGE) - y,
     };
   });
+  // Điểm của `r` gần tâm `of` nhất.
+  const nearest = (r: Rect, of: Rect) => ({
+    x: clamp(of.x + of.w / 2, r.x, r.x + r.w),
+    y: clamp(of.y + of.h / 2, r.y, r.y + r.h),
+  });
+  // Mũi tên từ chữ ở `rect` tới `frame` có đi qua viền khác không (dò từng đoạn 4px).
+  const crosses = (rect: Rect, frame: Rect) => {
+    const from = nearest(rect, frame);
+    const to = nearest(frame, rect);
+    const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 4) || 1;
+    return Array.from({ length: steps + 1 }, (_, i) => ({
+      x: from.x + ((to.x - from.x) * i) / steps,
+      y: from.y + ((to.y - from.y) * i) / steps,
+      w: 0,
+      h: 0,
+    })).some(point => frames.some(other => other !== frame && touches(point, other)));
+  };
   const captions: Rect[] = [];
   // Mọi phía quanh viền đều vướng: quét cả màn hình, tránh chữ khác trước, rồi tránh viền, rồi chọn chỗ gần nhất.
   const scan = (frame: Rect, w: number, h: number): Rect => {
@@ -134,8 +166,10 @@ export function drawAnnotations({ items, overlayId, lang }: { items: Item[]; ove
       ...(['right', 'left', 'top', 'bottom'] as const).filter(s => s !== place && s !== OPPOSITE[place]),
     ];
     const candidates = [gap, gap / 2].flatMap(g => sides.map(side => fit(side, g)));
+    const free = candidates.filter(r => inside(r) && ![...frames, ...captions].some(t => touches(r, t)));
     const rect =
-      candidates.find(r => inside(r) && ![...frames, ...captions].some(t => touches(r, t))) ??
+      free.find(r => !crosses(r, frame)) ??
+      free[0] ??
       (dx || dy ? candidates.find(inside) : undefined) ??
       scan(frame, w, h);
     captions.push(rect);
@@ -146,14 +180,8 @@ export function drawAnnotations({ items, overlayId, lang }: { items: Item[]; ove
     if (touches(rect, frame)) return; // chữ nằm trong chính viền của nó: không cần mũi tên
 
     // Mũi tên: từ cạnh chữ gần tâm viền nhất tới cạnh viền gần tâm chữ nhất.
-    const from = {
-      x: clamp(frame.x + frame.w / 2, rect.x, rect.x + rect.w),
-      y: clamp(frame.y + frame.h / 2, rect.y, rect.y + rect.h),
-    };
-    const to = {
-      x: clamp(rect.x + rect.w / 2, frame.x, frame.x + frame.w),
-      y: clamp(rect.y + rect.h / 2, frame.y, frame.y + frame.h),
-    };
+    const from = nearest(rect, frame);
+    const to = nearest(frame, rect);
     const angle = Math.atan2(to.y - from.y, to.x - from.x);
     const HEAD = 14;
     const base = { x: to.x - Math.cos(angle) * HEAD * 0.8, y: to.y - Math.sin(angle) * HEAD * 0.8 };

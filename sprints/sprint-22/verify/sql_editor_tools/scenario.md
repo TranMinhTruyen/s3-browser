@@ -12,13 +12,13 @@ Spec: `verify.spec.mts`. Docker profile: `db` (PostgreSQL 10032, MongoDB 10034; 
 - Điều kiện: MongoDB; hồ sơ đã kết nối (database đăng nhập `admin`).
 - Bước: Ctrl+Space ở editor trống, sau `d`, `db`; ở `db.users.find({ a: | })`; ở `db.foo.|`; trong chuỗi `db.users.find({ a: "|" })`.
 - Mong đợi: popup lần lượt có `db`, `ObjectId`, `find`; trong chuỗi không có popup.
-- Ảnh: `VF-SET-02-01.png`, `-02.png`, `-03.png` (mỗi ảnh + `-zoom2`), `VF-SET-02-04.png`.
+- Ảnh: `VF-SET-02-01.png`, `-02.png`, `-03.png` (mỗi ảnh + `-zoom1`), `VF-SET-02-04.png`.
 
 ## VF-SET-03 (R9, F3)
 - Điều kiện: cỡ giao diện medium, cỡ editor mặc định. PostgreSQL chỉ dùng để đo chữ lưới; không có thì bỏ phần lưới (annotation `note`).
 - Bước: gõ hai đoạn (hai nhóm undo), chọn cả dòng; Ctrl++ 4 lần; Ctrl+lăn xuống một bậc; Ctrl+0; Ctrl+Z.
 - Mong đợi: chữ nội dung và số dòng 14px, 18px, 17px, 14px; chữ thanh công cụ và lưới không đổi; vùng chọn giữ nguyên; Ctrl+Z bỏ đoạn gõ sau cùng.
-- Ảnh: `VF-SET-03-01.png` đến `-04.png` (mỗi ảnh + `-zoom2`), `VF-SET-03-05.png`.
+- Ảnh: `VF-SET-03-01.png` đến `-04.png` (mỗi ảnh + `-zoom1`; số dòng và chữ mã chung một khung), `VF-SET-03-05.png`.
 
 ## VF-SET-04 (R9, F3)
 - Điều kiện: không cần hồ sơ (dùng gợi ý từ khoá SQL nên không cần DB).
@@ -46,10 +46,10 @@ E2E_DIR=../sprints/sprint-22/verify/sql_editor_tools node_modules/.bin/playwrigh
 ## Kết quả
 | ID | Kết quả | Bằng chứng | Ghi chú |
 |---|---|---|---|
-| VF-SET-01 | ĐẠT | out/VF-SET-01-01.png, out/VF-SET-01-02.png | vòng 2 |
-| VF-SET-02 | ĐẠT | out/VF-SET-02-01.png, out/VF-SET-02-02.png, out/VF-SET-02-03.png, out/VF-SET-02-04.png | vòng 2 |
-| VF-SET-03 | ĐẠT | out/VF-SET-03-01.png, out/VF-SET-03-05.png | vòng 2 |
-| VF-SET-04 | ĐẠT | out/VF-SET-04-01.png, out/VF-SET-04-02.png | vòng 2 |
-| VF-SET-05 | ĐẠT | out/VF-SET-05-06.png, out/VF-SET-05-07.png, out/VF-SET-05-08.png | vòng 2; lần chạy cả bộ trượt 1 lần ở "một hàng" (dark/large, lệch 4,17px, spec dòng 530), chạy riêng lại 2/2 đạt: spec chập chờn |
+| VF-SET-01 | ĐẠT | out/VF-SET-01-01.png, out/VF-SET-01-02.png | vòng 3 |
+| VF-SET-02 | ĐẠT | out/VF-SET-02-01.png, out/VF-SET-02-02.png, out/VF-SET-02-03.png, out/VF-SET-02-04.png | vòng 3 |
+| VF-SET-03 | ĐẠT | out/VF-SET-03-01.png, out/VF-SET-03-02.png, out/VF-SET-03-03.png, out/VF-SET-03-04.png, out/VF-SET-03-05.png | vòng 4 |
+| VF-SET-04 | ĐẠT | out/VF-SET-04-01.png, out/VF-SET-04-02.png | vòng 3 |
+| VF-SET-05 | ĐẠT | out/VF-SET-05-06.png, out/VF-SET-05-07.png, out/VF-SET-05-08.png | vòng 3; lần này đạt 1/1; assert "một hàng" chập chờn (vòng 2) chưa sửa |
 
-Chạy ngày 2026-12-22, log: logs/sql_editor_tools/014-verifier.md
+Chạy ngày 2026-12-22, log: logs/sql_editor_tools/021-verifier.md

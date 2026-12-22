@@ -233,4 +233,15 @@
 - 2026-12-22 sql_editor_tools | 10 | code-reviewer-recheck | 015 | ĐẠT
 - 2026-12-22 sql_editor_tools | 9 | verifier | 014 | ĐẠT, Playwright 5/5 (VF-SET-05 chập chờn)
 - 2026-12-22 sql_editor_tools | 5c | git-flow | - | gọi ship
+- 2026-12-22 sql_editor_tools | 5c | git-flow | - | 79602faf, PR #84 vào SP-22/release
+- 2026-12-22 sql_editor_tools | ANN-1 | react-frontend + e2e-writer | 016, 017 | gọi song song: khung ảnh verify đè nhau
+- 2026-12-22 sql_editor_tools | ANN-1 | react-frontend + e2e-writer | 016, 017 | XONG
+- 2026-12-22 sql_editor_tools | ANN-1 | verifier + code-reviewer-recheck | 018, 019 | gọi song song
+- 2026-12-22 sql_editor_tools | ANN-1 | code-reviewer-recheck | 019 | ĐẠT
+- 2026-12-22 sql_editor_tools | ANN-1 | verifier | 018 | s3b-check ĐẠT, 5/5 pass; KHÔNG ĐẠT V1 (ảnh VF-SET-03-01..04)
+- 2026-12-22 sql_editor_tools | ANN-1 | e2e-writer | 020 | gọi sửa V1
+- 2026-12-22 sql_editor_tools | ANN-1 | e2e-writer | 020 | XONG
+- 2026-12-22 sql_editor_tools | ANN-1 | verifier | 021 | gọi chụp lại VF-SET-03
+- 2026-12-22 sql_editor_tools | ANN-1 | verifier | 021 | ĐẠT, VF-SET 5/5
+- 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | gọi ship thêm commit vào PR #84
 <!-- end -->

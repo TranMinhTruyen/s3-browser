@@ -105,12 +105,13 @@
 | SP-22/design_workspaces | XONG (đã merge PR #81) | review ĐẠT (035); Playwright 7/7 (039) | fe=75e320aa9e94 fetest=4b2a19e29795 | 3/3 | logs/design_workspaces/039-verifier.md | aea5936c | #81 |
 | SP-22/user_bugs | XONG (đã merge PR #82) | review ĐẠT (018); s3b-check ĐẠT (017); Playwright 6/6 ĐẠT (023) | rust=75f75b8f6fcd go=a0b2bc0cdb70 fe=99ee9be921e0 | review 2/3 | logs/user_bugs/023-verifier.md | 3b66ed71 | #82 |
 | SP-22/sql_profile_transfer | XONG (đã merge PR #83) | GT, B, FT, F, E, V, R, C, P | go=8900e933b21b fe=d6bb4a0cf752 gotest=4d583d35d165 fetest=bed3d7987987 | 2/3 | logs/sql_profile_transfer/019-code-reviewer-recheck.md | 774aefc5 | #83 |
-| SP-22/sql_editor_tools | ĐANG LÀM | - | - | 0/3 | - | - | - |
+| SP-22/sql_editor_tools | XONG (chờ merge PR #84) | GT FT B F E V R C P | 79602faf | 2/3 | R8, R9 | PR #84 ready | verifier ĐẠT (5784 test, Playwright 5/5), review ĐẠT. Tiếp: kiểm PR #84 MERGED → git-flow `branch` SP-22/mongo_documents |
 | SP-22/mongo_documents | CHƯA LÀM | - | - | 0/3 | - | - | - |
 | SP-22/layout_audit | CHƯA LÀM | - | - | 0/3 | - | - | - |
 | SP-22/user_docs | CHƯA LÀM | - | - | 0/3 | - | - | - |
 
 ## Việc mở
+- **ĐANG LÀM** ANN-1 (người dùng, 2026-12-22; branch SP-22/sql_editor_tools, PR #84 còn mở): khung đỏ ảnh verify đè nhau (VF-SET-04-01). Đã chốt: sửa hàm chung frontend/e2e/annotate.ts + spec sql_editor_tools, không đụng ảnh branch cũ. react-frontend 016 (annotate.ts) XONG, e2e-writer 017 (spec) XONG. Mốc: go=261d06506b39 fe=20e8698c4c29 gotest=8a50b4a18406 fetest=0c2ccb5f46ce; snapshot review-3.diff. Recheck 019 ĐẠT; verifier 018 KHÔNG ĐẠT chỉ V1 (ảnh VF-SET-03-01..04, khung che chữ S). e2e-writer 020 XONG (sửa V1). verifier 021 ĐẠT (cả bảng 5/5). Đang gọi git-flow ship thêm commit vào PR #84 (được stage annotate.ts; không stage .claude/, *-zoom*.png)
 - (người dùng, 2026-12-21) IDE báo lỗi ở rust/tests/unit/drivers/actor.rs (1 lỗi) và rust/tests/unit/drivers/mod.rs (2 lỗi). Branch sql_profile_transfer không đổi Rust (git status không có file rust). Sau khi xong task branch này: kiểm tra (chạy cargo check/test cho rust/tests/unit) rồi quyết định sửa; ngoài phạm vi branch, cần hỏi người dùng đưa vào branch nào hoặc làm ngoài sprint. **ĐÃ ĐÓNG 2026-12-22**: log sql_profile_transfer/020 không có lỗi biên dịch thật (cargo test --no-run, check, clippy exit 0); người dùng restart rust-analyzer, xác nhận hết lỗi
 - (người dùng, 2026-12-22) Ship mỗi branch kèm file sprint của branch đó vào cùng PR (giao git-flow ghi rõ: stage cả sprints/sprint-22, trừ verify/sql_profile_transfer/out/VF-SPT-02-03.png; không stage .claude/, .codex/, docs/conventions/, frontend/e2e/annotate.ts, frontend/out/). Phần tồn đi cùng PR sql_editor_tools. Quy ước đã sửa 2026-12-22 (git-flow, orchestrator, process, logs, verify-e2e, bản .codex); branch kế chỉ tạo sau khi PR trước merge
 - PR #83 đã MERGED (34497f90)
