@@ -41,7 +41,6 @@
     "redis": "Redis"
   },
   "toast": {
-    "noBackend": "This feature needs the database backend, which is not available yet.",
     "connected": "Connected to {{name}}",
     "disconnected": "Disconnected from {{name}}",
     "deleted": "Deleted {{name}}"

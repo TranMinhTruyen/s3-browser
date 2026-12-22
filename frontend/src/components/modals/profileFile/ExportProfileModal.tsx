@@ -1,21 +1,22 @@
 import { Divider, Group, Modal, Paper, Stack } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { ExportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
+import type { ExportProfileInput } from '@wails/S3Browser/models';
 import { FileDown } from 'lucide-react';
 import { SyntheticEvent, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUnmountSignal } from '@/common/hooks/useUnmountSignal';
-import { callIPC } from '@/common/utils/ipcUtils';
 import { createMantineModal } from '@/common/utils/modalUtils';
 import Button from '@/components/buttons/Button';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import FieldInput from '@/components/inputs/FieldInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import ModalHeader from '@/components/modals/header/ModalHeader';
-import type { ConnectionProfile } from '@/pages/s3/stores/profileStore';
 
 type ExportProfileModalProps = {
-  profile: Pick<ConnectionProfile, 'id' | 'name' | 'savedSecrets'>;
+  profile: { id: string; name: string };
+  hasSecret: boolean;
+  /** Ghi file; trả về đường dẫn đã ghi, chuỗi rỗng nếu hủy hộp thoại lưu, null/undefined nếu thất bại. */
+  onExport: (input: ExportProfileInput, signal: AbortSignal) => Promise<string | null | undefined>;
 };
 
 type ExportProfileForm = {
@@ -33,11 +34,10 @@ const MIN_PASSWORD_LENGTH = 8;
  */
 export default createMantineModal<ExportProfileModalProps, boolean>(
   props => {
-    const { profile, mantine } = props;
+    const { profile, hasSecret, onExport, mantine } = props;
     const { t } = useTranslation('exportProfileModal');
     const getSignal = useUnmountSignal();
     const { resolve, hide } = mantine.handler;
-    const hasSecret = !!profile.savedSecrets?.length;
 
     const form = useForm<ExportProfileForm>({
       initialValues: { includeSecret: false, password: '', confirmPassword: '' },
@@ -63,17 +63,16 @@ export default createMantineModal<ExportProfileModalProps, boolean>(
           });
           if (!confirmed) return;
         }
-        const path = await callIPC(
-          ExportProfile,
-          [{ id: profile.id, includeSecret, password: includeSecret ? password : undefined }],
-          { signal: getSignal() }
+        const path = await onExport(
+          { id: profile.id, includeSecret, password: includeSecret ? password : undefined },
+          getSignal() as AbortSignal
         );
         // Đường dẫn rỗng nghĩa là đã hủy hộp thoại lưu, null nghĩa là thất bại: cả hai trường hợp đều giữ modal mở.
         if (!path) return;
         resolve(true);
         hide();
       },
-      [profile.id, profile.name, hasSecret, getSignal, resolve, hide]
+      [profile.id, profile.name, hasSecret, onExport, getSignal, resolve, hide]
     );
 
     const onSubmitForm = useCallback(

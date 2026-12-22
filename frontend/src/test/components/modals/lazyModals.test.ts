@@ -65,8 +65,8 @@ const CHUNKS: [string, ModalKey][] = [
   ['pages/s3/modals/bucket/CreateBucketModal', 'createBucket'],
   ['pages/s3/modals/bucket/BucketPolicyModal', 'bucketPolicy'],
   ['pages/s3/modals/bucket/DeleteBucketModal', 'deleteBucket'],
-  ['pages/s3/modals/profile/ExportProfileModal', 'exportProfile'],
-  ['pages/s3/modals/profile/ImportPasswordModal', 'importPassword'],
+  ['components/modals/profileFile/ExportProfileModal', 'exportProfile'],
+  ['components/modals/profileFile/ImportPasswordModal', 'importPassword'],
 ];
 
 const PROPS = {

@@ -1,0 +1,17 @@
+{
+  "format": "s3browser-profile",
+  "version": 1,
+  "profile": {
+    "name": "minioLdap",
+    "color": "#d0ebff",
+    "provider": "minio",
+    "endpoint": "https://localhost:9000",
+    "pathStyle": true,
+    "autoConnect": true,
+    "authType": "minioLdap",
+    "authConfig": {
+      "durationSeconds": 3600,
+      "ldapUsername": "bob"
+    }
+  }
+}

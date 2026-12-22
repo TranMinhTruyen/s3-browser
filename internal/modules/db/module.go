@@ -93,6 +93,27 @@ var (
 	// DBE026 - Không thể xóa hàng [{key}]: {detail}
 	DBE026 = "DBE026"
 
+	// DBE027 - Không thể xuất hồ sơ [{name}].
+	DBE027 = "DBE027"
+
+	// DBE028 - Không thể đọc file hồ sơ (có thể lớn hơn 1 MiB).
+	DBE028 = "DBE028"
+
+	// DBE029 - File không phải file hồ sơ cơ sở dữ liệu hợp lệ của S3Browser.
+	DBE029 = "DBE029"
+
+	// DBE030 - Phiên bản {version} của file hồ sơ không được hỗ trợ.
+	DBE030 = "DBE030"
+
+	// DBE031 - File chứa hồ sơ S3. Hãy nhập ở chế độ S3.
+	DBE031 = "DBE031"
+
+	// DBE032 - Sai mật khẩu hoặc file bị hỏng.
+	DBE032 = "DBE032"
+
+	// DBE033 - Nhập mật khẩu từ 8 ký tự trở lên.
+	DBE033 = "DBE033"
+
 	// DBW001 - {applied} thay đổi trước đó đã được lưu vì MongoDB này không phải replica set nên không thể hoàn tác.
 	DBW001 = "DBW001"
 
@@ -101,6 +122,15 @@ var (
 
 	// DBS002 - Đã tạo khóa ngoại [{name}].
 	DBS002 = "DBS002"
+
+	// DBS003 - Đã xuất hồ sơ [{name}].
+	DBS003 = "DBS003"
+
+	// DBS004 - Đã nhập hồ sơ [{name}].
+	DBS004 = "DBS004"
+
+	// DBW002 - Đã nhập hồ sơ [{name}] nhưng các đường dẫn file sau không tồn tại trên máy này: {fields}.
+	DBW002 = "DBW002"
 )
 
 const (
@@ -125,12 +155,13 @@ type Module struct {
 	logger *slog.Logger
 	app    *application.App
 
-	profileMng *submoduleProfileMng
-	connMng    *submoduleConnMng
-	queryMng   *submoduleQueryMng
-	nativeMng  *submoduleNativeMng
-	sqlFileMng *submoduleSqlFileMng
-	erdMng     *submoduleErdMng
+	profileMng     *submoduleProfileMng
+	profileFileMng *submoduleProfileFileMng
+	connMng        *submoduleConnMng
+	queryMng       *submoduleQueryMng
+	nativeMng      *submoduleNativeMng
+	sqlFileMng     *submoduleSqlFileMng
+	erdMng         *submoduleErdMng
 }
 
 // NewModule tạo module cơ sở dữ liệu. Hai thư viện native (s3b_db, s3b_file) đều chỉ được nạp ở lần gọi đầu tiên.
@@ -140,16 +171,18 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
 	fileNative := newSubmoduleNativeMng(logger.With("dll", fileDllName), loadFileNative)
 	q := sqlc.New(db)
 	conns := newSubmoduleConnMng(app, logger, native, q, km)
+	profiles := newSubmoduleProfileMng(app, logger, q, conns, km)
 
 	return &Module{
-		logger:     log,
-		app:        app,
-		profileMng: newSubmoduleProfileMng(app, logger, q, conns, km),
-		connMng:    conns,
-		queryMng:   newSubmoduleQueryMng(app, logger, native, conns),
-		nativeMng:  native,
-		sqlFileMng: newSubmoduleSqlFileMng(app, logger, fileNative),
-		erdMng:     newSubmoduleErdMng(app, logger),
+		logger:         log,
+		app:            app,
+		profileMng:     profiles,
+		profileFileMng: newSubmoduleProfileFileMng(app, logger, q, profiles, km),
+		connMng:        conns,
+		queryMng:       newSubmoduleQueryMng(app, logger, native, conns),
+		nativeMng:      native,
+		sqlFileMng:     newSubmoduleSqlFileMng(app, logger, fileNative),
+		erdMng:         newSubmoduleErdMng(app, logger),
 	}
 }
 
@@ -212,6 +245,23 @@ func (m *Module) DeleteDbProfileById(input models.DbProfileInput) models.Output[
 // ChooseDbFile mở hộp thoại của hệ điều hành để chọn file SQLite và trả về đường dẫn; body rỗng nếu người dùng hủy.
 func (m *Module) ChooseDbFile() models.Output[string] {
 	return m.profileMng.chooseFile()
+}
+
+// ExportDbProfile mở hộp thoại lưu rồi ghi hồ sơ ra file JSON; secret chỉ có khi IncludeSecret, mã hóa bằng Password.
+// Body là đường dẫn file, rỗng nếu người dùng hủy.
+func (m *Module) ExportDbProfile(input models.ExportProfileInput) models.Output[string] {
+	return m.profileFileMng.exportAction(input)
+}
+
+// ChooseDbImportFile mở hộp thoại chọn file hồ sơ, kiểm tra file và cho biết file có mã hóa secret hay không;
+// body rỗng nếu người dùng hủy.
+func (m *Module) ChooseDbImportFile() models.Output[models.ImportFileOutput] {
+	return m.profileFileMng.chooseImport()
+}
+
+// ImportDbProfile tạo hồ sơ mới từ file hồ sơ đã chọn mà không kết nối. Tên trùng được thêm " (2)".
+func (m *Module) ImportDbProfile(input models.ImportProfileInput) models.Output[models.DbProfileOutput] {
+	return m.profileFileMng.importFile(input)
 }
 
 // ConnectDb mở kết nối chính của hồ sơ đã lưu (SQLite hoặc server mạng; dùng cho cây đối tượng và thông tin bảng).

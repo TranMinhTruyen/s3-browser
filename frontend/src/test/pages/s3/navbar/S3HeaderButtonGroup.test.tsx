@@ -122,7 +122,11 @@ describe('S3HeaderButtonGroup', () => {
       await userEvent.click(importBtn());
 
       await waitFor(() => expect(updateConnectionProfiles).toHaveBeenCalledWith('p9', profile));
-      expect(modalMock).toHaveBeenCalledWith({ path: 'C:/in/e.json', name: 'e.json' });
+      expect(modalMock).toHaveBeenCalledWith({
+        path: 'C:/in/e.json',
+        name: 'e.json',
+        onImport: expect.any(Function),
+      });
       expect(callIPCMock).toHaveBeenCalledTimes(1);
     });
 

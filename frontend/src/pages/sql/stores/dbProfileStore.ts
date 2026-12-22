@@ -70,6 +70,8 @@ interface DbProfileAction {
   /** Xóa profile ở backend trước. Trả về false nếu profile không bị xóa. */
   removeDbProfile: (key: string) => Promise<boolean>;
   setConnected: (key: string, connected: boolean) => void;
+  /** Thêm profile vừa nhập từ file vào cuối danh sách, chưa kết nối. */
+  addImported: (output: DbProfileOutput) => void;
   /** Kết nối profile ở backend. Trả về false nếu thất bại hoặc đang bận. */
   connectDbProfile: (key: string) => Promise<boolean>;
   /**
@@ -194,6 +196,16 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
         },
         undefined,
         `${SCOPE}/setConnected`
+      );
+    },
+
+    addImported: output => {
+      set(
+        state => {
+          state.dbProfiles[output.id] = fromOutput(output, false);
+        },
+        undefined,
+        `${SCOPE}/addImported`
       );
     },
 

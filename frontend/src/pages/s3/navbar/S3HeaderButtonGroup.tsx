@@ -1,5 +1,6 @@
 import { Group, Stack } from '@mantine/core';
 import { ChooseImportFile, ImportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
+import type { ImportProfileInput } from '@wails/S3Browser/models';
 import { FileUp, ListPlus, PlugZap, RefreshCw } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,14 +30,19 @@ function S3HeaderButtonGroup() {
     [updateConnectionProfiles]
   );
 
+  const onImport = useCallback(
+    (input: ImportProfileInput, signal?: AbortSignal) => callIPC(ImportProfile, [input], { signal }),
+    []
+  );
+
   // Chọn file hồ sơ và thêm vào danh sách như một hồ sơ mới; không kết nối (kể cả khi bật autoConnect).
   const importProfileFromFile = useCallback(async () => {
     const file = await callIPC(ChooseImportFile, []);
     if (!file?.path) return null;
     return file.encrypted
-      ? showImportPasswordModal({ path: file.path, name: file.name })
+      ? showImportPasswordModal({ path: file.path, name: file.name, onImport })
       : callIPC(ImportProfile, [{ path: file.path, password: '' }]);
-  }, []);
+  }, [onImport]);
 
   const onClickImportProfile = useCallback(async () => {
     if (importing.current) return;

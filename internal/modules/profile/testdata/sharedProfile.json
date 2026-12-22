@@ -1,0 +1,19 @@
+{
+  "format": "s3browser-profile",
+  "version": 1,
+  "profile": {
+    "name": "sharedProfile",
+    "color": "#d0ebff",
+    "provider": "aws",
+    "endpoint": "",
+    "region": "eu-west-1",
+    "pathStyle": false,
+    "autoConnect": true,
+    "authType": "sharedProfile",
+    "authConfig": {
+      "profileName": "dev",
+      "configFile": "s3b-fixture-missing/config",
+      "credentialsFile": "s3b-fixture-missing/credentials"
+    }
+  }
+}

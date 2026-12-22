@@ -1,0 +1,15 @@
+{
+  "format": "s3browser-profile",
+  "version": 1,
+  "profile": {
+    "name": "defaultChain",
+    "color": "#d0ebff",
+    "provider": "aws",
+    "endpoint": "",
+    "region": "eu-west-1",
+    "pathStyle": false,
+    "autoConnect": true,
+    "authType": "defaultChain",
+    "authConfig": {}
+  }
+}
