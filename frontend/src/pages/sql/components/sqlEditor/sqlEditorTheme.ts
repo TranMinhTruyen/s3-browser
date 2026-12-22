@@ -7,7 +7,10 @@ const color = (light: string, dark: string) =>
   `light-dark(var(--mantine-color-${light}), var(--mantine-color-${dark}))`;
 
 // Phông chữ theo thiết lập (--mantine-font-family), ghi đè phông monospace mặc định của CodeMirror.
-const FONT = { fontFamily: 'var(--mantine-font-family)', fontSize: 'var(--mantine-font-size-sm)' };
+const FONT = {
+  fontFamily: 'var(--mantine-font-family)',
+  fontSize: 'var(--sql-editor-font-size, var(--mantine-font-size-sm))',
+};
 
 const editorTheme = EditorView.theme({
   // Dùng `&.cm-editor`, không dùng `&`: container tooltip được gắn vào <body> cũng nhận class theme,

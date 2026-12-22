@@ -9,7 +9,9 @@
     "cancel": "取消执行",
     "openFile": "打开 SQL 文件 (Ctrl+O)",
     "saveFile": "保存 (Ctrl+S)",
-    "saveMenu": "更多保存选项"
+    "saveMenu": "更多保存选项",
+    "fontDecrease": "减小编辑器字号 (Ctrl+-)",
+    "fontIncrease": "增大编辑器字号 (Ctrl++)"
   },
   "search": {
     "placeholderProfile": "搜索配置文件",
@@ -43,7 +45,8 @@
     "tabLimit": "最多只能打开 {{max}} 个 SQL 标签页。请先关闭一个标签页再打开新的。",
     "tooManyTabs": "最多只能打开 {{max}} 个 SQL 标签页。有 {{count}} 个文件未打开。",
     "malformed": "{{name}} 包含不符合 {{encoding}} 的字节。如果文字显示异常，请使用“使用编码重新打开”。",
-    "filesMissing": "{{count}} 个文件已不存在。其标签页保留最后的内容：{{names}}"
+    "filesMissing": "{{count}} 个文件已不存在。其标签页保留最后的内容：{{names}}",
+    "notConnected": "配置文件 {{name}} 尚未连接。请先连接。"
   },
   "fileFilter": {
     "all": "所有查询文件",

@@ -53,11 +53,12 @@ Căn cứ: `investigation.md` §8, §9; `investigation/bs-3.md` mục 4.
 ## Task frontend (react-frontend)
 ### F1: Khoá Run và ô database khi chưa kết nối (R8, Q5)
 - Mục tiêu: không chạy, không chọn database trước khi kết nối xong.
-- File (sửa): `frontend/src/pages/sql/components/SqlTabActionBar.tsx`, `frontend/src/pages/sql/hooks/useSqlRunner.ts`, `frontend/src/pages/sql/components/SqlTabDetail.tsx`, `frontend/src/locales/<7 ngôn ngữ>/pages/sql/sqlTab.json`
+- File (sửa): `frontend/src/pages/sql/components/SqlTabActionBar.tsx`, `frontend/src/pages/sql/hooks/useSqlRunner.ts`, `frontend/src/pages/sql/components/SqlTabDetail.tsx`, `frontend/src/locales/<7 ngôn ngữ>/pages/sql/sqlTab.json`, `frontend/e2e/sql.spec.ts` (chỉ hàm `openSqlTab`, bước 4)
 - Bước thực hiện:
-  1. `SqlTabActionBar`: Run `disabled={!isConnected || running || busy}`; Combobox database `disabled={!isConnected}`. `isConnected` lấy từ profile đang chọn (đã có cho nút Connect).
+  1. `SqlTabActionBar`: Run `disabled={!isConnected || running || busy}`; Combobox database `disabled={!isConnected}`. `isConnected` lấy từ profile đang chọn (đã có cho nút Connect). Xoá comment dòng 135 "Running only needs a chosen profile, not a connection."
   2. `useSqlRunner.run`: sau kiểm `busy`, thêm: `!profile.isConnected` → `toast.warning(t('toast.notConnected', { name: profile.name }))` rồi trả về, trước mọi thay đổi state. Bỏ khối gọi `connectProfile` và import.
   3. `SqlTabDetail`: Ctrl+E vẫn gọi `run`, nên hiện toast trên.
+  4. `frontend/e2e/sql.spec.ts:38-43`, hàm `openSqlTab` (hai case "run SQL and page through a large result", "cancel a running query" đang dựa vào tự kết nối): sau `toBeVisible()` của card thêm `await card(page).dblclick();`; cuối hàm thêm `await expect(page.getByRole('button', { name: t(TAB, 'tooltip.execute'), exact: true })).toBeEnabled();`. Sửa JSDoc của hàm: hồ sơ đã kết nối. Không đổi assert hay case nào.
 - Hành vi cũ phải giữ: RG-F1-01, RG-F1-02. Nút Connect của tab vẫn dùng `connectProfile`.
 - Tiêu chí xong: profile chưa kết nối: Run và ô database khoá; Ctrl+E ra đúng một toast; đang kết nối vẫn khoá; kết nối xong thì mở.
 
@@ -106,17 +107,28 @@ Căn cứ: `investigation.md` §8, §9; `investigation/bs-3.md` mục 4.
 | RG-B1-02 | go-tester | `module.GetSettings` | file cũ không có trường mới, file hỏng | đọc | giá trị cũ; mặc định |
 | RG-F1-01 | react-tester | `SqlTabActionBar` | profile đã kết nối | Connect, Run, Huỷ, chọn database | gọi đúng handler |
 | RG-F1-02 | react-tester | `useSqlRunner` | đã kết nối | chạy, huỷ, chạy chồng, tải thêm | như test sẵn có |
-| RG-F2-01 | react-tester | `mongoCompletionSource`, `redisCompletionSource` | test sẵn có | gõ tự nhiên | như cũ |
+| RG-F2-01 | react-tester | `mongoCompletionSource`, `redisCompletionSource` | test sẵn có, trừ case dòng 228-231 | gõ tự nhiên | như cũ |
 | RG-F3-01 | react-tester | `SqlEditor` | test sẵn có | Ctrl+E, F, Q, Tab, Enter | như cũ |
 | RG-F3-02 | react-tester | `SqlTabActionBar.file` | tab có và không có file | mở menu encoding | "Mở lại với encoding" chỉ khi có file; gọi đúng encoding |
 | RG-F3-03 | react-tester | `settingStore`, `SettingModal` | cỡ editor 20 | Reset, Save, Cancel | cỡ editor không đổi, không báo chưa lưu |
 
-- Test cũ phải pass nguyên trạng: `editorCompletions.test.ts`, `SqlEditor.test.tsx`, `SettingModal*.test.tsx`, `settingStore*.test.ts`, `connectProfile.test.ts`.
-- Test cũ được phép sửa theo plan (R8, Q5): `SqlTabActionBar.test.tsx:87-100` "connects and executes from the buttons", "keeps Run SQL enabled" → Run khoá khi chưa kết nối; `useSqlRunner.test.tsx`, `SqlTabDetail*.test.tsx`: case tự kết nối rồi chạy → toast, không chạy. `sqlEditorTheme.test.ts`: `fontSize` mới (R9).
+- Test cũ phải pass nguyên trạng: `editorCompletions.test.ts` (trừ case dòng 228-231), `SqlEditor.test.tsx`, `SettingModal*.test.tsx`, `settingStore*.test.ts`, `connectProfile.test.ts`.
+- Test cũ được phép sửa theo plan; react-tester sửa, riêng spec e2e do react-frontend sửa:
+  - `SqlTabActionBar.test.tsx:87-100` (R8, Q5) "connects and executes from the buttons", "keeps Run SQL enabled" → Run khoá khi chưa kết nối.
+  - `useSqlRunner.test.tsx` (R8, Q5): case tự kết nối rồi chạy → toast, không chạy.
+  - `SqlTabDetail.test.tsx` (R8, Q5), các case dùng Run, Ctrl+E hoặc ô database khi chưa kết nối:
+    - "stores the profile picked in the dropdown on this tab" → Run khoá, Connect bật.
+    - nhóm "network profile without a saved password" → nhóm "profile that is not connected": Run khoá tới khi kết nối; Ctrl+E ra một toast, không modal, không IPC.
+    - "is shown for a PostgreSQL profile...", "lists every database of the tree..." → chỉ thêm chuẩn bị profile đã kết nối, giữ nguyên assert.
+    - "picking a database does not open it when the profile is not connected" → "locks the database picker while the profile is not connected".
+  - `editorCompletions.test.ts:228-231` (R8) "gives nothing when no letter of the value was typed, even when explicit": hai assert `explicit = true` ở `db.users.find({ a: |` và `[|` đổi từ `null` sang danh sách `VALUE_FUNCTIONS`; đổi tên case thành "offers the value functions on an explicit request when no letter was typed". Sửa trước khi làm F2, đỏ tới khi F2 xong. Case không explicit (dòng 223) giữ nguyên.
+  - `sqlEditorTheme.test.ts` (R9): `fontSize` mới.
+  - `frontend/e2e/sql.spec.ts` (R8, Q5): chỉ `openSqlTab`, theo F1 bước 4.
 
 ## Checklist verifier
 - [ ] package Go: `internal/modules/setting`; binding `SetSqlEditorFontSize`, `AppSettings.sqlEditorFontSize`.
-- [ ] coverage include: các file FE ở F1–F3.
+- [ ] coverage include: các file FE ở F1–F3 (không gồm `frontend/e2e/sql.spec.ts`).
+- [ ] suite e2e sẵn có: sau `bun run e2e:build`, trong `frontend/` chạy `node_modules/.bin/playwright test sql.spec.ts`, không đặt `E2E_DIR` → mọi case đạt.
 
 ## Verify Playwright
 | Case | Yêu cầu | Thao tác chính → kết quả phải thấy | Cách chạy | Docker profile |

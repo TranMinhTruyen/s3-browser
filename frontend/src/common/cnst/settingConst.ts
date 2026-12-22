@@ -52,6 +52,11 @@ export type UiSizeKey = (typeof UI_SIZES)[number];
 /** Cỡ phông gốc ứng với từng cỡ giao diện; `medium` là mặc định của trình duyệt nên giao diện giữ nguyên như trước. */
 export const UI_SIZE_FONT_PX: Record<UiSizeKey, number> = { small: 14, medium: 16, large: 18 };
 
+/** Cỡ chữ (px) của SQL editor; khi người dùng chưa chỉnh thì theo cỡ giao diện. */
+export const SQL_EDITOR_FONT_MIN = 8;
+export const SQL_EDITOR_FONT_MAX = 32;
+export const SQL_EDITOR_DEFAULT_PX: Record<UiSizeKey, number> = { small: 12, medium: 14, large: 17 };
+
 export type ThemeKey = (typeof THEMES)[number];
 export type LanguageKey = (typeof LANGUAGES)[number];
 export interface AppSettingValues {

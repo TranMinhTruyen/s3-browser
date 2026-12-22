@@ -7,6 +7,7 @@ import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, tooltips } from '@codemirror/view';
 import { memo, type RefObject, useEffect, useMemo, useRef } from 'react';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+import { useSettingStore } from '@/common/stores/settingStore';
 import { sqlEditorTheme } from '@/pages/sql/components/sqlEditor/sqlEditorTheme';
 
 export type EditorMode = 'sql' | 'mongodb' | 'redis';
@@ -45,6 +46,47 @@ const getLanguage = ({ mode, dialect, schema, defaultSchema, completionSource }:
   if (mode === 'redis') return EditorState.languageData.of(() => [{ autocomplete: completionSource }]);
   return sql({ dialect: dialect ? DIALECTS[dialect] : StandardSQL, schema, defaultSchema });
 };
+
+/** `deltaY` cộng dồn của Ctrl+lăn chuột ứng với một bậc cỡ chữ. */
+const WHEEL_STEP = 50;
+
+const changeFontSize = (step: 1 | -1 | 0) => useSettingStore.getState().changeSqlEditorFontSize(step);
+
+const zoom = (step: 1 | -1 | 0) => () => {
+  changeFontSize(step);
+  return true;
+};
+
+/**
+ * Cỡ chữ người dùng chọn: đặt thành biến CSS trên `<html>` (popup gợi ý nằm ở body cũng đọc được) và đổi bằng
+ * Ctrl+lăn chuột trên editor.
+ */
+function useEditorFontSize(containerRef: RefObject<HTMLDivElement | null>, viewRef: RefObject<EditorView | null>) {
+  const fontSize = useSettingStore(s => s.sqlEditorFontSize);
+
+  useEffect(() => {
+    const { style } = document.documentElement;
+    if (fontSize) style.setProperty('--sql-editor-font-size', `${fontSize}px`);
+    else style.removeProperty('--sql-editor-font-size');
+    viewRef.current?.requestMeasure();
+  }, [fontSize, viewRef]);
+
+  useEffect(() => {
+    const container = containerRef.current as HTMLDivElement;
+    let delta = 0;
+    const onWheelContainer = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      delta += event.deltaY;
+      // Lăn lên (âm) thì tăng cỡ.
+      const step = delta < 0 ? 1 : -1;
+      for (; Math.abs(delta) >= WHEEL_STEP; delta += step * WHEEL_STEP) changeFontSize(step);
+    };
+    // `passive: false` để chặn được việc WebView phóng to cả trang.
+    container.addEventListener('wheel', onWheelContainer, { passive: false });
+    return () => container.removeEventListener('wheel', onWheelContainer);
+  }, [containerRef]);
+}
 
 /** Trình soạn thảo SQL (CodeMirror 6). View chỉ tạo một lần; đổi phương ngữ/schema chỉ cấu hình lại ngôn ngữ. */
 function SqlEditor({
@@ -93,13 +135,17 @@ function SqlEditor({
               { key: 'Ctrl-q', mac: 'Cmd-q', run: run('onFormat'), preventDefault: true },
               { key: 'Ctrl-f', mac: 'Cmd-f', run: run('onFind'), preventDefault: true },
               { key: 'Ctrl-e', mac: 'Cmd-e', run: run('onExecute'), preventDefault: true },
+              { key: 'Ctrl-=', mac: 'Cmd-=', run: zoom(1), preventDefault: true },
+              { key: 'Ctrl-+', mac: 'Cmd-+', run: zoom(1), preventDefault: true },
+              { key: 'Ctrl--', mac: 'Cmd--', run: zoom(-1), preventDefault: true },
+              { key: 'Ctrl-0', mac: 'Cmd-0', run: zoom(0), preventDefault: true },
             ])
           ),
           // historyKeymap không có Ctrl-Shift-z trên Windows; nếu thiếu phím này, WebView tự redo và làm hỏng tài liệu.
           keymap.of([{ key: 'Mod-Shift-z', run: redo, preventDefault: true }, ...defaultKeymap, ...historyKeymap]),
           // Popup được gắn vào body vì khung tab có overflow hidden và sẽ cắt popup.
           tooltips({ parent: document.body }),
-          // Keymap gợi ý mặc định (Enter, Esc, phím mũi tên, Ctrl-Space) chỉ hoạt động khi popup mở,
+          // Keymap gợi ý mặc định: Ctrl-Space mở popup; Enter, Esc, phím mũi tên chỉ hoạt động khi popup mở,
           // nên Enter vẫn xuống dòng và Esc không làm gì khi popup đóng. Tab cũng chấp nhận gợi ý.
           autocompletion({ activateOnTyping: true }),
           Prec.high(keymap.of([{ key: 'Tab', run: acceptCompletion }])),
@@ -142,6 +188,7 @@ function SqlEditor({
   const scale = useUiScale();
   const measurer = useMemo(() => ({ measure: () => viewRef.current?.requestMeasure() }), [viewRef]);
   useRemeasureOnScale(measurer, scale);
+  useEditorFontSize(containerRef, viewRef);
 
   return <div ref={containerRef} style={{ height: '100%', minHeight: 0 }} />;
 }

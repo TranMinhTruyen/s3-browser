@@ -205,4 +205,32 @@
 - 2026-12-22 sql_profile_transfer | 5c | git-flow | - | commit 774aefc5, PR #83; chưa tạo branch kế (cây còn thay đổi ngoài sprint)
 - 2026-12-22 (tiếp tục) | việc mở | rust-tester | 020 | gọi lại, chẩn đoán lỗi IDE ở rust/tests/unit/drivers
 - 2026-12-22 (tiếp tục) | việc mở | orchestrator | - | lỗi Rust IDE: đã đóng, người dùng xác nhận hết lỗi
+- 2026-12-22 sql_editor_tools | 5a | git-flow | - | tạo branch từ 784a44b1
+- 2026-12-22 sql_editor_tools | 5b | go-tester, react-tester | 001, 002 | gọi tester đỏ
+- 2026-12-22 sql_editor_tools | 5b | go-tester | 001 | đỏ XONG (B1)
+- 2026-12-22 sql_editor_tools | 5b | react-tester | 002 | đỏ XONG, báo planner 1 mâu thuẫn
+- 2026-12-22 sql_editor_tools | 3b | investigator | 003 | điều tra mâu thuẫn test cũ
+- 2026-12-22 sql_editor_tools | 3b | investigator | 003 | xác nhận mâu thuẫn, thêm e2e/sql.spec.ts
+- 2026-12-22 sql_editor_tools | 3b | planner | 004 | sửa plan
+- 2026-12-22 sql_editor_tools | 3b | planner | - | SẴN SÀNG
+- 2026-12-22 sql_editor_tools | 5b | react-tester | 005 | sửa case editorCompletions theo plan
+- 2026-12-22 sql_editor_tools | 5b | react-tester | 005 | đỏ XONG
+- 2026-12-22 sql_editor_tools | 7 | go-backend | 006 | gọi B1
+- 2026-12-22 sql_editor_tools | 7 | go-backend | 006 | XONG, bindings sinh
+- 2026-12-22 sql_editor_tools | 8b | react-frontend | 007 | gọi F1–F3
+- 2026-12-22 sql_editor_tools | 8b | react-frontend | 007 | bị ngắt giữa chừng, gọi lại
+- 2026-12-22 sql_editor_tools | 8b | react-frontend | 007 | XONG F1–F3
+- 2026-12-22 sql_editor_tools | 8c | e2e-writer | 008 | gọi viết kịch bản verify
+- 2026-12-22 sql_editor_tools | 8d | orchestrator | - | e2e-writer 008 XONG; dừng chờ /clear
+- 2026-12-22 sql_editor_tools | 9–10 | verifier, code-reviewer | 009, 010 | gọi song song vòng 1
+- 2026-12-22 sql_editor_tools | 10 | code-reviewer | 010 | CHƯA ĐẠT, B1 high
+- 2026-12-22 sql_editor_tools | 9 | verifier | 009 | s3b-check ĐẠT; Playwright 1/5 (lỗi spec)
+- 2026-12-22 sql_editor_tools | 11 | react-tester, e2e-writer | 011, 012 | vòng sửa 1
+- 2026-12-22 sql_editor_tools | 11 | react-tester | 011 | đỏ 3 case (B1), 107 pass
+- 2026-12-22 sql_editor_tools | 8c | e2e-writer | 012 | XONG sửa spec (chưa chạy)
+- 2026-12-22 sql_editor_tools | 11 | react-frontend | 013 | XONG sửa B1, 110/110
+- 2026-12-22 sql_editor_tools | 9–10 | verifier, code-reviewer-recheck | 014, 015 | gọi song song vòng 2
+- 2026-12-22 sql_editor_tools | 10 | code-reviewer-recheck | 015 | ĐẠT
+- 2026-12-22 sql_editor_tools | 9 | verifier | 014 | ĐẠT, Playwright 5/5 (VF-SET-05 chập chờn)
+- 2026-12-22 sql_editor_tools | 5c | git-flow | - | gọi ship
 <!-- end -->

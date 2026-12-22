@@ -4,10 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import SqlTabActionBar from '@/pages/sql/components/SqlTabActionBar';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
-const combo = vi.hoisted(() => ({ props: {} as Record<string, any> }));
+const combo = vi.hoisted(() => ({ props: {} as Record<string, any>, byValue: {} as Record<string, any> }));
 vi.mock('@/components/inputs/combobox/Combobox', () => ({
   default: (props: Record<string, any>) => {
     combo.props = props;
+    combo.byValue[props.value] = props;
     return (
       <button type="button" onClick={() => props.onChange('p2')}>
         {`picker:${props.value}`}
@@ -84,14 +85,54 @@ describe('SqlTabActionBar', () => {
     expect(onChangeSelectDatabase).toHaveBeenCalledWith('p2');
   });
 
-  it('connects and executes from the buttons when a profile is chosen and not connected', async () => {
+  it('connects from the button but keeps Run SQL locked when a profile is chosen and not connected', async () => {
     const { onClickConnect, onClickExecute } = setup();
 
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
 
     expect(onClickConnect).toHaveBeenCalledTimes(1);
-    expect(onClickExecute).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
+    expect(onClickExecute).not.toHaveBeenCalled();
+  });
+
+  describe('lock until connected (F1)', () => {
+    const databaseOptions = [{ name: 'app', value: 'app' }];
+
+    it.each([
+      ['not connected', { isConnected: false, busy: false }, true],
+      ['still connecting', { isConnected: false, busy: true }, true],
+      ['connected', { isConnected: true, busy: false }, false],
+    ])('locks Run SQL and the database picker while the profile is %s', (_n, state, locked) => {
+      setup({ ...state, databaseOptions, selectedDatabase: 'app' });
+
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run SQL' }).disabled).toBe(locked);
+      expect(Boolean(combo.byValue.app.disabled)).toBe(locked || !state.isConnected);
+      expect(Boolean(combo.byValue.p1.disabled)).toBe(false);
+    });
+  });
+
+  it('RG-F1-01: a connected profile can run and change profile and database', async () => {
+    const databaseOptions = [{ name: 'app', value: 'app' }];
+    const handlers = setup({ isConnected: true, databaseOptions, selectedDatabase: 'app' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+    await userEvent.click(screen.getByText('picker:app'));
+    await userEvent.click(screen.getByText('picker:p1'));
+
+    expect(handlers.onClickExecute).toHaveBeenCalledTimes(1);
+    expect(handlers.onChangeSelectDatabase).toHaveBeenCalledWith('p2');
+    expect(handlers.onChangeSelectProfile).toHaveBeenCalledWith('p2');
+    expect(handlers.onClickCancel).not.toHaveBeenCalled();
+  });
+
+  it('RG-F1-01: a connected profile can cancel the running statement', async () => {
+    const handlers = setup({ isConnected: true, running: true });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel execution' }));
+
+    expect(handlers.onClickCancel).toHaveBeenCalledTimes(1);
+    expect(handlers.onClickExecute).not.toHaveBeenCalled();
   });
 
   it('disables Connect when already connected but keeps Run SQL enabled', () => {

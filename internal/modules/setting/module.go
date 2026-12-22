@@ -5,6 +5,7 @@ package setting
 import (
 	"S3Browser/internal/pkg/cnst"
 	"S3Browser/models"
+	"fmt"
 	"log/slog"
 )
 
@@ -96,6 +97,22 @@ func (m *Module) SetLaunchOnStartup(enabled bool) models.Output[models.SettingsO
 	}
 	current.LaunchOnStartup = enabled
 	return m.SaveSettings(models.SaveSettingInput(current))
+}
+
+// SetSqlEditorFontSize chỉ ghi cỡ chữ editor SQL (px, 0 là theo cỡ giao diện).
+func (m *Module) SetSqlEditorFontSize(size int) models.Output[bool] {
+	output := models.NewOutput[bool]()
+
+	if !validSqlEditorFontSize(size) {
+		detail := fmt.Sprintf("invalid SQL editor font size %d", size)
+		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Setting, STE004, detail))
+	}
+	if err := m.setting.setSqlEditorFontSize(size); err != nil {
+		m.logger.Error("save SQL editor font size failed", "error", err)
+		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Setting, STE002, err.Error()))
+	}
+	output.Body = true
+	return output
 }
 
 // GetTabState trả về các tab đã ghi nhớ. Nếu file không tồn tại, sai định dạng hoặc không hợp lệ, hàm trả về trạng thái

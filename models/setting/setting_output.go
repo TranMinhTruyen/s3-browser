@@ -9,6 +9,8 @@ type AppSettings struct {
 	LaunchOnStartup bool   `json:"launchOnStartup"`
 	AutoUpdate      bool   `json:"autoUpdate"`
 	BetaUpdate      bool   `json:"betaUpdate"`
+	// SqlEditorFontSize tính bằng px; 0 là theo cỡ giao diện.
+	SqlEditorFontSize int `json:"sqlEditorFontSize,omitempty"`
 }
 
 // SettingsOutput chứa cài đặt và thông tin tùy chọn "khởi chạy cùng hệ thống" có dùng được trên bản dựng, hệ điều hành
