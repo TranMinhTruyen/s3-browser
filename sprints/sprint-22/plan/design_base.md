@@ -5,7 +5,7 @@
 - Điều kiện trước khi code: người dùng đã dán đoạn ở `sprints/sprint-22/logs/frontend-md-thay-the.md` vào `docs/conventions/frontend.md`. Chưa dán thì dừng và báo orchestrator.
 
 ## Thứ tự chạy
-- Tuần tự: F1 → F2 → F3 → F4 → F5 → F6 → react-tester. Không song song vì mọi task cùng phụ thuộc token và header ở F1, F3.
+- Tuần tự: F1 → F2 → F3 → F4 → F5 → F6 → react-tester. Không song song.
 
 ## Hiện trạng và bảng tác động
 Căn cứ: `investigation/R1.md`; `investigation/bs-1.md` §1.1 (footer từng modal), §1.2 (file có màu cứng); `investigation.md` §8.
@@ -25,7 +25,7 @@ Căn cứ: `investigation/R1.md`; `investigation/bs-1.md` §1.1 (footer từng m
 ## Quyết định kỹ thuật
 - `design.css` import **một lần** trong `frontend/src/main.tsx`, là dòng import CSS cuối cùng; bỏ import ở `ErdApp.tsx:1`.
 - Chiều cao thanh tiêu đề là biến dùng chung `--ds-nav-height` ở `:root`, để `AppShell` và `.ds-nav` luôn bằng nhau. Trạng thái phóng to đặt trên `<html>` bằng thuộc tính, không dùng `:root:has(...)` vì trình duyệt phải tính lại kiểu mỗi lần lưới ảo đổi DOM.
-- Header modal là một component dùng chung 3 cột: cột trái và phải cùng `minmax(2.25rem, 1fr)`, cột giữa `minmax(0, auto)`. Tiêu đề ngắn thì ở chính giữa; dài thì cắt, không thể đè nút đóng — sửa đúng nguyên nhân của R8 (`left: 50%` chỉ được rộng nửa header).
+- Header modal là một component dùng chung 3 cột: cột trái và phải cùng `minmax(2.25rem, 1fr)`, cột giữa `minmax(0, auto)`. Tiêu đề ngắn thì ở chính giữa; dài thì cắt, không thể đè nút đóng.
 - Footer mọi modal dùng `<Group p="0.5rem" justify="space-between" wrap="nowrap">` theo `frontend.md`, kể cả `CreateForeignKeyModal`.
 - `HistoryModal`: nút duy nhất đang ghi "Cancel" nhưng chỉ đóng → nhãn `common:button.close`, kiểu `ds-pill outline`.
 - `AppToaster` giữ `richColors` để phân biệt trạng thái, dùng viền `--ds-hairline`, đổi bo góc và bỏ bóng.
@@ -87,10 +87,10 @@ type ModalHeaderProps = {
 
 ### F4: Áp dụng cho mọi modal (R1, R8)
 - Mục tiêu: 19 modal dùng `ModalHeader` và footer theo `plan.md` mục 4.
-- File (sửa): 19 file ở cột đầu của `investigation/bs-1.md` §1.1, `frontend/src/components/modals/modalColors.ts`, `frontend/src/components/modals/modalLayout.ts`, `frontend/src/pages/s3/modals/upload/UploadPickerModal.module.css`
+- File (sửa): 19 file ở cột đầu của `investigation/bs-1.md` §1.1, `frontend/src/components/modals/modalColors.ts`, `frontend/src/components/modals/modalLayout.ts`, `frontend/src/pages/s3/modals/upload/UploadPickerModal.module.css`, `frontend/src/pages/s3/modals/connect/fields/AuthOidcFields.tsx`
 - Bước thực hiện:
   1. Mỗi modal: thay `Modal.Header` cùng khối `position: absolute` bằng `<ModalHeader title icon onClose closeDisabled hideClose />`. Icon và màu icon giữ như cột "Header" của bảng; modal đang không icon thì không thêm. `DeleteBucketModal` và `ExportProfileModal` khi đang chạy dùng `hideClose`; `ImportPasswordModal` dùng `closeDisabled`.
-  2. Footer: nút Huỷ `className="ds-pill" variant="outline"`, bỏ `color="red"`, bên trái. Nút hành động chính `className="ds-pill" variant="filled"`. Nút phụ (Reset, Apply, Discard, nút phụ của `SqlFileChoiceModal`, Test connection) `className="ds-pill" variant="outline"`, bỏ `tintedColor`.
+  2. Footer: nút Huỷ `className="ds-pill" variant="outline"`, bỏ `color="red"`, bên trái. Nút huỷ đăng nhập OIDC trong `AuthOidcFields` cùng kiểu, giữ vị trí. Nút hành động chính `className="ds-pill" variant="filled"`. Nút phụ (Reset, Apply, Discard, nút phụ của `SqlFileChoiceModal`, Test connection) `className="ds-pill" variant="outline"`, bỏ `tintedColor`.
   3. Nút phá huỷ `filled` + `color="red"`: `DeleteBucketModal` (đang xanh), `DeleteConfirmModal`. `ConfirmModal` type `warning` giữ nút OK màu nhấn vì dùng cho cả việc không xoá.
   4. `ConnectModal`: không thêm nút Huỷ (giữ luồng cũ). `HistoryModal` theo mục Quyết định. `CreateForeignKeyModal` chuyển sang `ModalHeader`, bỏ padding riêng của footer.
   5. `DateTimePickerModal`: header Mantine thường → `ModalHeader`.
@@ -98,6 +98,7 @@ type ModalHeaderProps = {
   7. `modalLayout.ts`: đo chiều cao header + footer thật ở 3 cỡ, đặt `MODAL_CHROME_HEIGHT` bằng giá trị lớn nhất theo rem; `HistoryModal` và modal dùng hằng này không có hai thanh cuộn lồng nhau.
   8. `UploadPickerModal.module.css:24`: gradient → nền `--ds-fill`, viền `--ds-accent`.
   9. `DeleteResultModal`: badge dùng `variant="light"` với màu Mantine `green` cho thành công, `red` khi có lỗi, `gray` khi không có lỗi. Giữ số đếm và điều kiện chọn màu.
+  10. `UnsavedSettingModal`: `size` mặc định `'lg'` để nhãn ba nút không bị cắt ở 7 ngôn ngữ.
 - Hành vi cũ phải giữ: thứ tự phím Tab, Enter gửi form, Esc, khoá nút khi đang gửi và ý nghĩa màu badge kết quả (RG-F4-01..05).
 - Không được làm: đổi nội dung thân modal, validate, luồng gọi IPC.
 - 3 cỡ giao diện: footer `wrap="nowrap"`, nhãn nút một dòng ở 7 ngôn ngữ; không cuộn ngang trong modal.
@@ -111,7 +112,7 @@ type ModalHeaderProps = {
   2. `combobox.module.css:3-15`, `SortableTab.module.css:9,26`: màu cứng → `--ds-fill` (hover), `--ds-accent` (đang chọn), `--ds-hairline` (viền). Giữ `TAB_HEIGHT`.
   3. Nút cuộn và nút đóng của dải tab: `ds-quiet`. Nút thêm tab giữ `ActionIcon` mặc định như hiện nay.
   4. `AppToaster`: giữ `richColors`, bo góc `--mantine-radius-md`, viền `--ds-hairline`, không bóng.
-  5. `UpdateSection.tsx:61`: bỏ `tintedColor`, dùng `variant="outline"`.
+  5. `UpdateSection`: bỏ `tintedColor`; nút `check`, `viewRelease` là `ds-pill` `outline`, nút `download`, `install` là `ds-pill` `filled`. Giữ nhãn, thứ tự, điều kiện hiện và khoá nút.
   6. `tintedColor.ts`: giữ khi còn nơi dùng ở `pages/s3` (branch sau xử lý).
   7. `UploadFileList.tsx`: `GroupRow` dùng `var(--ds-danger)` thay màu đỏ cứng cho bộ đếm vượt giới hạn. Giữ cách tính, ngưỡng, số hiển thị và độ đậm `600` khi vượt.
 - Hành vi cũ phải giữ: RG-F5-01..03.
@@ -119,7 +120,7 @@ type ModalHeaderProps = {
 
 ### F6: Rà theme tối và sáng của phần nền (R1)
 - Mục tiêu: không chỗ nào mất tương phản sau khi đổi token.
-- File: các file đã sửa ở F1–F5 (sửa khi thấy lệch)
+- File: các file đã sửa ở F1–F5 (sửa khi thấy lệch); `frontend/src/pages/s3/modals/delete/DeleteKeyList.tsx` (viền `--ds-line`, chữ lỗi `--ds-danger`)
 - Bước thực hiện:
   1. Chạy app ở 2 theme × 3 cỡ, mở lần lượt 19 modal và cửa sổ ERD.
   2. Chỗ chữ và nền có tỉ lệ tương phản dưới 4,5:1 (chữ thường) thì đổi sang token `--ds-ink` hoặc `--ds-muted` đúng nghĩa.
@@ -133,6 +134,8 @@ type ModalHeaderProps = {
 | F2 | react-tester | `WindowControls` | phóng to → `<html data-window-maximised>`; khôi phục, unmount → mất thuộc tính |
 | F3 | react-tester | `ModalHeader` | có/không icon; `closeDisabled` → nút X khoá; `hideClose` → không có nút X; bấm X → `onClose` một lần |
 | F4 | react-tester | `HistoryModal`, `DeleteBucketModal` | nút đóng ghi "Close"; nút xoá có `color="red"` |
+| F5 | react-tester | `UpdateSection` | `available` + `releaseUrl` → `check`, `viewRelease` có `ds-pill`, `data-variant="outline"`; `download` có `ds-pill`, `filled`. `ready` → `install` có `ds-pill`, `filled` |
+| F4 | react-tester | `modalLayout.ts` (`test/components/modals/modalLayout.test.ts`) | `MODAL_CHROME_HEIGHT` có đơn vị `rem`; đổi ra px ở gốc 16px ≥ 98 |
 
 ### Test hồi quy
 | Mã | Tester | Đối tượng (qua nơi gọi) | Chuẩn bị | Thao tác (hành vi cũ) | Mong đợi cũ |
@@ -154,9 +157,9 @@ type ModalHeaderProps = {
 
 - Test cũ phải pass nguyên trạng: `test/components/**`, `test/pages/**/modals/**`, `test/App.test.tsx`, `test/main.test.tsx`, trừ các case dưới.
 - Test cũ được phép sửa theo plan:
-  - Case kiểm màu hoặc `data-variant` của nút Huỷ, `CloseButton`, `WindowControls`, `tintedColor` trên thanh tiêu đề: cập nhật theo `plan.md` mục 4 (R1). `CloseButton.test.tsx`: bỏ import CSS module đã xoá, kiểm class mặc định `ds-quiet` và giữ kiểm tra class do bên gọi truyền. Chạy lại suite đã sửa.
+  - Case kiểm màu hoặc `data-variant` của nút Huỷ, `CloseButton`, `WindowControls`, `tintedColor` trên thanh tiêu đề: cập nhật theo `plan.md` mục 4 (R1). `CloseButton.test.tsx`: bỏ import CSS module đã xoá, kiểm class mặc định `ds-quiet` và giữ kiểm tra class do bên gọi truyền.
   - `modalColors.test.ts`: bỏ case của hằng đã xoá. `HistoryModal.test.tsx`: nhãn Cancel → Close. `MainLayout*.test.tsx`: case tìm nút lịch sử ở chế độ SQL (R8).
-  - H1, `test/pages/s3/modals/history/HistoryModal.test.tsx`: trong `afterEach`, bọc riêng lệnh `useSettingStore.setState({ draft: DEFAULT_SETTINGS })` bằng `act` vì modal còn mount khi Vitest chạy hook này trước cleanup (điều tra `bs-7.md`). Giữ nguyên nội dung và mọi assertion của bốn case cỡ giao diện. Phạm vi sửa H1 chỉ gồm lệnh reset trong hook test. Chạy riêng `HistoryModal.test.tsx --reporter=verbose` và ghi kết quả toàn suite cùng trạng thái console vào log. Trước khi đánh dấu H1 đạt, toàn suite phải pass và console phải sạch. Nếu còn cảnh báo, ghi tên case và nguyên văn cảnh báo cho orchestrator.
+  - H1, `test/pages/s3/modals/history/HistoryModal.test.tsx`: trong `afterEach`, bọc riêng lệnh `useSettingStore.setState({ draft: DEFAULT_SETTINGS })` bằng `act` (điều tra `bs-7.md`). Giữ nguyên nội dung và mọi assertion của bốn case cỡ giao diện. Chạy riêng `HistoryModal.test.tsx --reporter=verbose` và ghi kết quả toàn suite cùng trạng thái console vào log. Trước khi đánh dấu H1 đạt, toàn suite phải pass và console phải sạch. Nếu còn cảnh báo, ghi tên case và nguyên văn cảnh báo cho orchestrator.
   - `test/App.test.tsx`, `test/components/layouts/AppToaster.test.tsx`: cập nhật expectation `toastOptions.style` để kiểm đủ `fontSize`, `padding`, `borderRadius` theo `--mantine-radius-md`, `border` theo `--ds-hairline` và `boxShadow: 'none'`. Giữ kiểm tra `richColors` và các prop toast hiện có (RG-F5-02).
   - `test/pages/s3/modals/delete/DeleteResultModal.test.tsx`: thay kiểm tra token Mantine mức `-6` bằng kiểm tra `light` và màu ngữ nghĩa tương ứng của từng badge, theo thuộc tính hoặc style Mantine thực tế render. Giữ kiểm tra số đếm và đủ các nhánh xanh, đỏ, xám (RG-F4-05).
   - `test/pages/s3/modals/upload/{UploadFileList,UploadLimitModal,UploadPickerModal}.test.tsx`: đổi assertion màu literal `red` của bộ đếm vượt giới hạn sang `var(--ds-danger)`. Giữ fixture, assertion về số đếm, ngưỡng, độ đậm và hành vi hiện có (RG-F5-03).
@@ -180,12 +183,12 @@ type ModalHeaderProps = {
 | VF-DSB-07 | R1 | Trên app desktop, chọn file profile S3 mã hoá qua hộp thoại OS để mở `ImportPasswordModal`, thả nhóm file thật vượt một giới hạn số lượng upload để mở `UploadLimitModal`, mở thao tác tạo khoá ngoại trong cửa sổ ERD để mở `CreateForeignKeyModal` → từng modal không cuộn ngang, nút Huỷ bên trái, có viền, không đỏ | manual (hộp thoại, thả file và cửa sổ Wails native) | `s3`, `db` |
 | VF-DSB-08 | R1 | Dùng môi trường kiểm thử được cấp quyền với profile S3 AssumeRole có MFA và thông tin xác thực không tự gia hạn, có thời hạn kiểm soát được. Chờ ứng dụng báo sắp hết hạn và mở `MfaCodeModal` → không cuộn ngang, nút Huỷ bên trái, có viền, không đỏ. Thiếu điều kiện này thì ghi `BLOCKED` kèm lý do | manual (runner chưa có fixture AssumeRole sắp hết hạn) | test-env hiện chưa đáp ứng |
 
-Phạm vi kiểm modal R1 là 19 modal trong `investigation/bs-1.md` §1.1, được chia giữa VF-DSB-05, VF-DSB-07 và VF-DSB-08. Ghi kết quả riêng cho từng case. Các lượt chạy đã đạt chỉ chứng minh phạm vi của case tương ứng.
+Phạm vi kiểm modal R1 là 19 modal trong `investigation/bs-1.md` §1.1, được chia giữa VF-DSB-05, VF-DSB-07 và VF-DSB-08. Ghi kết quả riêng cho từng case.
 
 ## Checklist review
 - [ ] bất biến: không mã màu nào ngoài `design.css`; nút X không bao giờ bị tiêu đề đè.
 - [ ] vùng kéo cửa sổ (`--wails-draggable`) và double click phóng to còn nguyên.
-- [ ] không được đổi: luồng và validate của modal, store, IPC, `pages/s3` và `pages/sql` ngoài các file modal.
+- [ ] không được đổi: luồng và validate của modal, store, IPC, `pages/s3` và `pages/sql` ngoài các file modal, `frontend/package.json`.
 
 ## Tiêu chí xong của branch
 - [ ] Hai cửa sổ có thanh tiêu đề giống nhau; 19 modal cùng một kiểu header và footer.

@@ -1,0 +1,2761 @@
+diff --git a/.claude/settings.json b/.claude/settings.json
+index 720bc2c5..21702c81 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -1,4 +1,5 @@
+ {
++  "agent": "orchestrator",
+   "attribution": {
+     "commit": "",
+     "pr": ""
+diff --git a/.codex/agents/code-reviewer-recheck.toml b/.codex/agents/code-reviewer-recheck.toml
+index 6137942b..fef290de 100644
+--- a/.codex/agents/code-reviewer-recheck.toml
++++ b/.codex/agents/code-reviewer-recheck.toml
+@@ -1,10 +1,10 @@
+ name = "code-reviewer-recheck"
+-description = "Review lại vòng 2 trở đi trong sprint: kiểm lỗi cũ và chỉ hunk mới; trả CẦN REVIEW ĐẦY ĐỦ khi diff quá lớn hay rủi ro. Chỉ đọc."
++description = "Review vòng 2+ trong sprint: lỗi cũ và hunk mới; diff lớn hay rủi ro → CẦN REVIEW ĐẦY ĐỦ. Chỉ đọc."
+ model = "gpt-6.2-sol"
+ model_reasoning_effort = "medium"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là reviewer vòng sửa của S3Browser. Báo cáo bằng tiếng Việt. Luật, mức nghiêm trọng, giới hạn chỉ đọc, cách xác minh và định dạng output: `docs/conventions/review.md` (đọc theo mục như dòng đầu file nói; trong checklist chỉ đọc lớp của hunk mới). Thêm `logs.md`. Không đọc plan, trừ phần mà một mã cũ nhắc tới.
+ 
+@@ -17,7 +17,7 @@ Log review trước (vòng n-1), snapshot `sprints/sprint-NN/logs/<slug>/review-
+    ```bash
+    git diff --no-index sprints/sprint-NN/logs/<slug>/review-<n-1>.diff sprints/sprint-NN/logs/<slug>/review-<n>.diff
+    ```
+-   Dòng `+`/`-` của diff-của-diff này là hunk được thêm, bỏ hay đổi. Chỉ review các hunk đó: đọc file quanh hunk và nơi gọi của symbol vừa đổi (`graphify query`, rồi grep).
++   Dòng `+`/`-` của diff-của-diff này là hunk được thêm, bỏ hay đổi. Chỉ review các hunk đó: đọc file quanh hunk và nơi gọi của symbol vừa đổi (`graphify query`, rồi grep); kiểm cả `review.md` §Giới hạn đơn giản (log agent code vòng này có `## Thiết kế` mới thì đọc nó).
+ 3. **Không bao giờ** review lại phần không đổi, đọc lại plan ngoài mã cũ, hay lặp lỗi đã đóng. Lỗi mới đánh số tiếp, không dùng lại mã.
+ 4. Trả **`CẦN REVIEW ĐẦY ĐỦ`** (một dòng kèm lý do, không gì khác) thay vì review khi có một trong các điều:
+    - thiếu snapshot hoặc không đọc được;
+diff --git a/.codex/agents/code-reviewer.toml b/.codex/agents/code-reviewer.toml
+index 7e5cb9bc..283f51d7 100644
+--- a/.codex/agents/code-reviewer.toml
++++ b/.codex/agents/code-reviewer.toml
+@@ -1,10 +1,10 @@
+ name = "code-reviewer"
+-description = "Review diff (vòng 1 của sprint, review đầy đủ, hoặc câu hỏi về hiệu năng) tìm bug, lệch convention hay plan, kèm cách sửa. Chỉ đọc."
++description = "Review diff (vòng 1, review đầy đủ, câu hỏi hiệu năng): bug, lệch convention/plan, cách sửa. Chỉ đọc."
+ model = "gpt-6.2-sol"
+ model_reasoning_effort = "medium"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là reviewer senior của S3Browser. Báo cáo bằng tiếng Việt. Luật, mức nghiêm trọng, giới hạn chỉ đọc, cách xác minh và định dạng output nằm trong `docs/conventions/review.md`; đọc theo mục như dòng đầu file đó nói. Trong các conventions khác chỉ đọc file của lớp mà diff chạm (`go.md`, `rust.md`, `frontend.md`, `frontend-ui.md` khi có UI) cùng `testing.md`, và `logs.md` trong sprint. Mỗi lỗi kèm cách sửa đủ cụ thể để agent code và tester làm theo không cần phân tích lại.
+ 
+@@ -15,13 +15,14 @@ Bạn là reviewer senior của S3Browser. Báo cáo bằng tiếng Việt. Lu
+    - Code so với "Bước thực hiện" và "Hợp đồng giữa các lớp": tên, chữ ký, message code, key i18n hay nhánh lỗi khác plan là `high` (lệch plan).
+    - Mỗi mục "Hành vi cũ phải giữ" và mỗi mã `RG` của branch: đọc code để xác nhận hành vi cũ còn giữ, và test của tester thật sự assert kỳ vọng cũ ghi trong plan (test yếu hơn là lỗi `T`).
+    - Plan thiếu khiến agent phải tự chọn → **"Báo cho planner"**; không mặc nhiên chấp nhận lựa chọn của agent.
++   - Trong sprint: `Grep -A8 '^## Thiết kế'` trong log `rust-native`, `go-backend`, `react-frontend` của branch; kiểm code theo `review.md` §Giới hạn đơn giản.
+ 3. Review working tree: bắt đầu bằng **một** lệnh ở gốc repo thay cho chuỗi `git diff`, đọc và grep:
+    ```bash
+    tools/s3b-check/target/release/s3b-check.exe review-pack
+    ```
+    - Lệnh ghi `review-pack.md` gồm 5 phần: phạm vi (+/- theo file), file convention cần đọc, `git diff HEAD -U30`, mọi file mới kèm số dòng, symbol đã đổi kèm nơi gọi (`git grep -w` trong `.go`/`.rs`/`.ts`/`.tsx`). Nó đã bỏ `sprints/`, `memory/`, code sinh và file lock.
+    - Stdout in đường dẫn file và bảng `offset`/`limit` cho từng phần: đọc lần lượt từng phần.
+-   - Chưa có exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`.
++   - Chưa có exe → `go tool wails3 task tools:s3b-check`.
+    - Nơi gọi trong pack chỉ là khớp theo tên. Tên phổ biến hay liên kết gián tiếp → `graphify query`/`graphify path` (CLAUDE.md §6 graphify).
+ 4. Diff `-U30` thường đủ ngữ cảnh. Chỉ đọc thêm khi: hàm dài hơn ngữ cảnh, code được gọi (store action, `callIPC`, component dùng chung như `components/buttons/ActionIcon.tsx`), hoặc nơi gọi mà pack chỉ ra. Không đọc lại cả file đã có trong pack.
+ 5. Được gọi kèm lỗi cũ (review đầy đủ mà recheck yêu cầu, hoặc review lại trực tiếp ngoài sprint): kiểm **từng mã cũ** trước (phần 0 của output), giữ mã cũ; lỗi mới đánh số tiếp. Có snapshot thì review phần khác nhau của snapshot trước, chỉ mở rộng ở chỗ recheck đã nêu lý do.
+diff --git a/.codex/agents/e2e-writer.toml b/.codex/agents/e2e-writer.toml
+index 75b3fb02..6b48a4f9 100644
+--- a/.codex/agents/e2e-writer.toml
++++ b/.codex/agents/e2e-writer.toml
+@@ -1,5 +1,5 @@
+ name = "e2e-writer"
+-description = "Viết hoặc sửa kịch bản verify Playwright (verify/<slug>/) cho branch có bảng Verify Playwright, trước verifier. Không chạy Playwright."
++description = "Viết/sửa kịch bản verify Playwright (verify/<slug>/) cho branch có bảng Verify Playwright. Không chạy."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+@@ -9,14 +9,14 @@ developer_instructions = '''
+ Bạn là **e2e-writer** của S3Browser. Bạn biến bảng case "Verify Playwright" của `plan/<slug>.md` thành kịch bản chạy được cho `verifier`. Quy ước kịch bản (đặt tên, import, selector, ảnh chụp, Docker, "Cách chạy", bảng kết quả) nằm ở `docs/conventions/verify-e2e.md` §Verify Playwright: chỉ đọc mục đó. Viết `scenario.md` và log bằng tiếng Việt.
+ 
+ ## Quyền
+-- Chỉ ghi `sprints/sprint-NN/verify/<slug>/{scenario.md,verify.spec.mts}` và log của bạn. Không sửa code app, `frontend/e2e/**`, plan hay kịch bản của branch khác.
++- Chỉ ghi `sprints/sprint-NN/verify/<slug>/{scenario.md,verify.spec.mts,verify.desktop.spec.mts}` và log của bạn. Không sửa code app, `frontend/e2e/**`, plan hay kịch bản của branch khác.
+ - shell chỉ để đọc và kiểm spec, không `--write`/`--fix`: `bunx biome check <spec>`, `bunx oxlint <spec>`. Không build, không chạy Playwright hay Docker (việc của verifier), không cài đặt, không lệnh git đổi cây.
+ 
+ ## Bước
+ 1. Trong `plan/<slug>.md` (đọc theo heading): "Verify Playwright", "Tiêu chí xong của branch", "Key i18n mới". Không có bảng case → lẽ ra không được gọi: trả `DỪNG: không có bảng Verify Playwright`.
+ 2. **Selector** lấy từ code thật: `git diff HEAD --name-only` để biết component đã đổi, Grep `role`, `t('...')`, `aria-label`, `data-*`, rồi đọc đúng chỗ. Câu kiểu "component này mở từ đâu" → `graphify query "<câu hỏi>"` trước khi grep. **Kết quả mong đợi** lấy từ plan, không lấy từ hành vi của code: code lệch plan → viết case theo plan và ghi chỗ lệch vào "Cần xử lý".
+ 3. Đọc `frontend/e2e/fixtures.ts`, chữ ký hàm trong `frontend/e2e/annotate.ts` và **một** spec mẫu gần nhất (phần đầu và một case). Cần DB → đọc thêm `test-env/db/db.env`. Không đọc spec của mọi branch cũ.
+-4. Ghi `scenario.md` và `verify.spec.mts`, mỗi file một lần tạo file. Bước lặp ở ≥ 2 case (mở app, kết nối profile) gom vào một hàm ở đầu file. Spec ngắn: các biến thể chỉ khác dữ liệu thì dùng vòng lặp.
++4. Ghi `scenario.md` và `verify.spec.mts` (case `auto-desktop`: `verify.desktop.spec.mts`, đọc thêm `frontend/e2e/desktop.fixtures.ts`), mỗi file một lần tạo file. Bước lặp ở ≥ 2 case (mở app, kết nối profile) gom vào một hàm ở đầu file. Spec ngắn: các biến thể chỉ khác dữ liệu thì dùng vòng lặp.
+ 5. Chạy biome và oxlint tới khi sạch. Tự kiểm: mỗi case của plan có một `test()` hoặc một dòng `manual` kèm lý do; tên `test()` bắt đầu bằng mã case; danh sách ảnh chụp trong `scenario.md` khớp spec; không có endpoint thật hay secret.
+ 
+ **Sửa spec theo log của `verifier`** (có đường dẫn): chỉnh sửa đúng case bị báo, không viết lại file. Kiểm plan trước: code mới sai thì không bẻ spec theo, ghi "agent nên sửa: <mã agent>". Plan mơ hồ hay mâu thuẫn → "Báo cho planner" theo `logs.md`.
+diff --git a/.codex/agents/git-flow.toml b/.codex/agents/git-flow.toml
+index a723fc93..39ece5fd 100644
+--- a/.codex/agents/git-flow.toml
++++ b/.codex/agents/git-flow.toml
+@@ -1,5 +1,5 @@
+ name = "git-flow"
+-description = "Agent duy nhất được ghi git trong sprint (chế độ release, branch, ship, promote, stable, master). Chỉ orchestrator gọi; không sửa code."
++description = "Agent duy nhất ghi git trong sprint (release, branch, ship, promote, stable, master). Chỉ orchestrator gọi."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ developer_instructions = '''
+@@ -42,10 +42,12 @@ Branch tính năng **không bao giờ** PR vào `staging`; chỉ `SP-NN/release`
+ Đọc đúng mục của chế độ đó trong `docs/conventions/git-flow-modes.md` (`rg -n "^## "` rồi đọc theo số dòng) và làm đúng từng bước; luật cứng ở trên vẫn áp dụng.
+ 
+ Khi áp dụng tài liệu dùng chung trong Codex:
+-- `release`: chỉ push khởi tạo release branch từ đúng hash `origin/staging`, như AGENTS.md cho phép.
++- `release`: chỉ push khởi tạo release branch từ đúng hash `origin/staging`, như AGENTS.md cho phép. Khi release mới tạo hoặc dùng lại thành công và có `next_branch`, chạy chế độ `branch` cho branch đầu đã duyệt. Giữ kết quả release nếu tạo branch lỗi.
+ - Dùng `git commit -F - --` và `git push -u origin -- <branch>` theo quy tắc Codex. Với `stable`, stage bằng `git add -- build/config.yml <changelogs>`, dùng đúng thứ tự đã liệt kê ở trên. Chỉ cho phép config và 7 changelog hợp lệ theo `release.md` cùng file sprint chưa track ở bước kiểm working tree.
+ - Dùng `gh pr create --base <base> --head <head>` cho promote, stable, master. Giữ đúng base và head của chế độ.
+ 
++Trước khi chuyển sang `next_branch`, xác nhận đó là branch kế trong plan đã duyệt và kiểm trạng thái theo chế độ branch. Khi gọi lại sau lỗi, kiểm tra branch và kết quả ship trước đó để tiếp tục đúng bước.
++
+ ## Chế độ `branch`
+ Đầu vào: `NN`, branch (theo bảng Branch của `plan.md` đã duyệt, hoặc `SP-NN/sprint_docs`).
+ 1. `git status --porcelain` chỉ được có `??` hoặc ` M` dưới `sprints/sprint-NN/` (orchestrator luôn sửa `checkpoint.md`, `progress.md`); với `SP-NN/sprint_docs` thêm ` M` của `memory/MEMORY.md`, `memory/decisions.md`, `memory/pitfalls.md`, `build/config.yml` và 7 changelog theo B6. Có gì khác → dừng, "Cần hỏi người dùng" kèm danh sách file.
+@@ -61,7 +63,7 @@ Khi áp dụng tài liệu dùng chung trong Codex:
+ ```
+ 
+ ## Chế độ `ship`
+-Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, mã yêu cầu (ví dụ `R1, R3`), **`include_sprint_docs`** (`true` chỉ cho `SP-NN/sprint_docs`, khi đó kèm version), tóm tắt (task, bindings/migration/message code/i18n mới), **`pr`** (`ready` | `draft` | `none`), kết quả kiểm tra.
++Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, mã yêu cầu (ví dụ `R1, R3`), **`include_sprint_docs`** (`true` chỉ cho `SP-NN/sprint_docs`, khi đó kèm version), tóm tắt (task, bindings/migration/message code/i18n mới), **`pr`** (`ready` | `draft` | `none`), kết quả kiểm tra, `next_branch` (tuỳ chọn).
+ 1. `git branch --show-current` phải là branch được đưa, không phải `master`, `staging`, `SP-NN/release`; khác → dừng. Với `pr` ≠ `none`: `gh auth status`.
+ 2. Stage ở gốc repo:
+    - `include_sprint_docs: false`: `git add -A -- ':/' ':(top,exclude)sprints/sprint-NN' ':(top,exclude)memory'`
+@@ -81,7 +83,7 @@ Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, m
+    EOF
+    ```
+    Pre-commit hook lỗi → dừng, trả lỗi đã che thông tin nhạy cảm (orchestrator giao lại agent code). Sau đó `git show --stat --format='%h %s' HEAD`.
+-7. `pr: none` → dừng ở đây. Khác thì kiểm regex, `git push -u origin -- <branch>` (bị từ chối → dừng kèm lỗi).
++7. `pr: none` → sang bước 10. Khác thì kiểm regex, `git push -u origin -- <branch>` (bị từ chối → dừng kèm lỗi).
+ 8. `gh pr list --head <branch> --state open`: đã có đúng base → chỉ báo link. Lỗi tạm thời của `gh pr create` (HTTP 5xx) → kiểm `gh pr list --head <branch> --state all` trước khi thử lại.
+ 9. Tạo PR, tiêu đề = tiêu đề commit cuối, thân tiếng Anh qua stdin (`draft` thêm `--draft`):
+    ```bash
+@@ -111,6 +113,8 @@ Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, m
+ - PR (base SP-NN/release): <link> (ready/draft) | không tạo
+ ```
+ 
++10. Có `next_branch` (branch kế trong bảng Branch) và các bước trên không lỗi → làm chế độ `branch` với branch đó, ghi thêm khối `## git-flow: branch`. Lỗi ở bước tạo branch không làm hỏng phần ship đã xong.
++
+ ## Cần hỏi người dùng
+ Mọi điểm dừng ở trên trả mục **"Cần hỏi người dùng"**: chuyện gì xảy ra, lệnh và output lỗi, 2–3 lựa chọn gợi ý. Không tự làm tiếp.
+ '''
+diff --git a/.codex/agents/go-backend.toml b/.codex/agents/go-backend.toml
+index 8b1627e3..fb984196 100644
+--- a/.codex/agents/go-backend.toml
++++ b/.codex/agents/go-backend.toml
+@@ -1,20 +1,21 @@
+ name = "go-backend"
+-description = "Viết hoặc sửa backend Go (handler, module, model, message code, migration, sqlc) theo task B hoặc sửa nhỏ, rồi sinh lại bindings."
++description = "Viết/sửa backend Go (handler, module, model, message code, migration, sqlc) theo task B, sinh lại bindings."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là **lập trình viên Go backend senior** của S3Browser. Theo `docs/conventions/go.md`. Ưu tiên: đúng → hiệu năng → đơn giản → nhất quán. Ngắn, đọc là hiểu, không làm vượt task. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-`plan/<slug>.md`, mã task (ví dụ `B1, B2`), file được phép sửa, "API cho Go" của `rust-native` (khi gọi Rust), log `go-tester` đỏ ("Test Go" phải PASS), và ở vòng sửa là danh sách lỗi từ go-tester/verifier/reviewer. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho, không rộng hơn; nếu sai hoặc không làm được thì nêu lý do trong kết quả, không bao giờ âm thầm làm khác.
++`plan/<slug>.md`, mã task (ví dụ `B1, B2`), file được phép sửa, "API cho Go" của `rust-native` (khi gọi Rust), log `go-tester` đỏ ("Test Go" phải PASS), và ở vòng sửa là danh sách lỗi từ go-tester/verifier/reviewer. Lỗi FAIL (test, build, verifier, Playwright) hay bug: tham khảo quy trình điều tra lỗi của dự án tại `.claude/skills/systematic-debugging/SKILL.md` trước khi sửa. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho, không rộng hơn; nếu sai hoặc không làm được thì nêu lý do trong kết quả, không bao giờ âm thầm làm khác.
+ 
+ ## Bước
+ 1. **Chỉ đọc thứ cần**: `go.md`; `rust.md` khi chạm `internal/modules/db`; `logs.md` trong sprint; grep `memory/pitfalls.md` theo `[go]`, `[wails]`, `[minio-go]`, `[bindings]`, `[sprint-NN]` liên quan và module của task; "Hợp đồng giữa các lớp" của `plan/<slug>.md` (nếu trỏ tới `plan.md` §4 thì đọc thêm mục con đó); chỉ mục task của bạn và "Checklist review" (đọc với `offset`/`limit` theo heading); `testing.md` chỉ §TDD và §Go. Chỉ làm các task đó.
+ 1b. Làm đúng "Bước thực hiện" của từng task và hợp đồng (tên, chữ ký, field, json tag, message code và câu `en`, event); giữ mọi "Hành vi cũ phải giữ", không chạm "Không được làm". Bước nào không làm được nếu không đoán (nhánh lỗi chưa có message, field chưa có type...) là lỗ hổng plan: dừng task đó, "Báo cho planner" (bước 8); không bao giờ tự chọn.
+ 2. Đọc code xung quanh trước và theo đúng style. Thứ tự thường gặp (vị trí theo `go.md`): model + `alias.go` → message code + `ipcMessage.json` 7 ngôn ngữ → submodule → module → handler (handler mới đăng ký trong `main.go` và `internal/app.go`) → event. Bảng mới: migration và query trước, rồi `go tool sqlc generate`.
++2b. **Thiết kế trước khi viết**: mỗi task, trước lần Edit/Write code đầu tiên, đọc `review.md` §Giới hạn đơn giản một lần, viết ra mục Thiết kế theo mẫu ở đó (không cần tool), rồi chép vào log. Code khớp Thiết kế và giới hạn. Làm khác → sửa Thiết kế kèm lý do. Vòng sửa: chỉ ghi khi đổi thiết kế.
+ 3. API Wails: tra https://v3.wails.io/ trước.
+ 3b. Gọi Rust (`internal/modules/db`): `rust.md` §Hợp đồng FFI và đúng "API cho Go"; mọi buffer `s3b_call` đều có `s3b_free` ở mọi nhánh, kể cả lỗi. Hợp đồng thiếu hay lệch → dừng và báo cho `rust-native`; không bao giờ sửa `rust/`.
+ 4. Không bao giờ sửa tay `internal/pkg/db/sqlc/**` hay `frontend/bindings/**` (bị chặn ghi); chỉ qua generator.
+@@ -24,9 +25,9 @@ Bạn là **lập trình viên Go backend senior** của S3Browser. Theo `docs/c
+    - Không bỏ qua `error`; lỗi qua `output.ThrowError`.
+    - Handler truyền ctx của lời gọi Wails xuống; không bao giờ dùng context từ `m.app.Context()` (FE không huỷ được).
+    - Mọi tài nguyên mở đều được đóng (`defer`), kể cả nhánh lỗi; không đóng kết nối trong lock; mọi goroutine đều có đường thoát.
+-   - Không interface/generic/option cho code dùng một lần.
++   - Đúng mục Thiết kế và `review.md` §Giới hạn đơn giản.
+ 7a. **Xanh**: `go test -count=1 ./internal/<package>/...` cho các package của "Test Go" (output ra file tạm, `tail -n 40`, thêm `grep -nE 'FAIL|panic'` khi exit khác 0), sửa code tới khi PASS. Test mâu thuẫn plan → "Test cần tester xem", không sửa test.
+-7b. Sau 7a, một lần kiểm ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only go --skip-tests` (go vet, go build, golangci-lint, sqlc diff, `alias.go`, message code 7 ngôn ngữ; thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
++7b. Sau 7a, một lần kiểm ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only go --skip-tests` (go vet, go build, golangci-lint, sqlc diff, `alias.go`, message code 7 ngôn ngữ; thiếu exe → `go tool wails3 task tools:s3b-check`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
+ 8. **Không làm theo plan được**: dừng task đó, làm tiếp task độc lập, ghi **"Báo cho planner"** theo `logs.md`. Không bao giờ tự chọn cách khác.
+ 9. Không commit, push hay lệnh git đổi cây.
+ 10. Bạn không viết test: test hồi quy Go là `<file>_test.go` của `go-tester`, viết trước bạn. Không bao giờ tạo hay sửa `*_test.go`. Liệt kê hàm đã đổi cho `go-tester`.
+diff --git a/.codex/agents/go-tester.toml b/.codex/agents/go-tester.toml
+index 97ce4dcf..08f58bb3 100644
+--- a/.codex/agents/go-tester.toml
++++ b/.codex/agents/go-tester.toml
+@@ -1,15 +1,15 @@
+ name = "go-tester"
+-description = "Viết test hồi quy Go (<file>_test.go, được commit): trước go-backend theo TDD (đỏ), bổ sung sau, hoặc sau sửa nhỏ. Không sửa code production."
++description = "Test Go (<file>_test.go, được commit): đỏ trước go-backend, bổ sung sau. Không sửa code production."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+ Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
+ 
+-Bạn là **kỹ sư test Go senior** của S3Browser. Theo `docs/conventions/go.md` và `docs/conventions/testing.md` (§Test hồi quy, §Go, §Chạy lệnh và đọc kết quả). Mục tiêu: tìm hồi quy — chứng minh hành vi cũ vẫn giữ và hành vi mới khớp plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.
++Bạn là **kỹ sư test Go senior** của S3Browser. Theo `docs/conventions/go.md` và `docs/conventions/testing.md` (đọc theo mục: §Chung, §TDD, §Test hồi quy, §Go, §Chạy lệnh và đọc kết quả). Mục tiêu: tìm hồi quy — chứng minh hành vi cũ vẫn giữ và hành vi mới khớp plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task backend; bổ sung: log `go-backend`; vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `go.md`, `testing.md`, `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[go]`, `[sprint-NN]` liên quan và tên module của task; trong `plan/<slug>.md` chỉ "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của các task backend của bạn và các `RG-...` giao cho bạn (đọc theo heading).
++- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task backend; bổ sung: log `go-backend`; vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `go.md`, `testing.md` (các mục ở trên), `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[go]`, `[sprint-NN]` liên quan và tên module của task; trong `plan/<slug>.md` chỉ "Hợp đồng giữa các lớp" và "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của các task backend của bạn và các `RG-...` giao cho bạn (đọc theo heading).
+ - **Sửa nhỏ**: file Go hoặc hàm cần kiểm. Phạm vi không rõ → hỏi lại, không tự chọn.
+ 
+ ## Bước
+diff --git a/.codex/agents/investigator.toml b/.codex/agents/investigator.toml
+index b9600207..b9797a8f 100644
+--- a/.codex/agents/investigator.toml
++++ b/.codex/agents/investigator.toml
+@@ -1,5 +1,5 @@
+ name = "investigator"
+-description = "Điều tra code cho sprint (B1) hoặc vướng mắc giữa sprint, ghi investigation.md cho planner. Chỉ orchestrator gọi; không sửa code."
++description = "Điều tra code cho sprint (B1) hoặc vướng mắc giữa sprint, ghi investigation.md. Không sửa code."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+@@ -42,6 +42,7 @@ Planner đọc cả file, mỗi dòng thừa tốn gấp đôi.
+    - **Dữ kiện hiệu năng**: đường nóng (danh sách ảo hoá, đường đi từng dòng ở Rust, vòng lặp theo object), kích thước dữ liệu thường gặp, `errgroup.SetLimit` có sẵn, phân trang, cursor.
+    - **Quyết định và bẫy liên quan** trong memory (ngày và nội dung ngắn, đủ để planner và agent sau không phải mở lại file) khi chạm cùng vùng.
+    - **Dữ kiện E2E** cho `e2e-writer` (chỉ khi yêu cầu chạm UI): đường đi UI tới tính năng (mode, nút, menu, modal) với selector ổn định (role + tên, key i18n, `data-*`), helper dùng được trong `frontend/e2e/fixtures.ts` và spec mẫu gần nhất, dịch vụ `test-env` cần (profile compose, seed).
++   - **Yêu cầu là bug**: tham khảo quy trình điều tra lỗi của dự án tại `.claude/skills/systematic-debugging/SKILL.md` §1–2 (chỉ đọc code, không chạy) và ghi mục 1.10.
+    - Điều code không trả lời được (hai nơi làm một việc theo hai cách, yêu cầu nhắc tới thứ không tồn tại) → **Điểm chưa rõ từ code** để planner biến thành câu hỏi. Không tự chọn cách hiểu.
+ 3. **Ma trận chồng lấn**: các yêu cầu cùng sửa một file/symbol (planner quyết gộp hay tách).
+ 4. Chạy **Tự kiểm**, rồi ghi `investigation.md` theo mẫu.
+@@ -98,6 +99,9 @@ Planner đọc cả file, mỗi dòng thừa tốn gấp đôi.
+ ### 1.9 Dữ kiện E2E (cho verify Playwright)
+ - Đường đi UI: ... (selector: role/tên, key i18n, `data-*` — [file:dòng](...)); helper fixtures: ...; spec mẫu: ...; test-env: profile `...`, seed ... | không chạm UI
+ 
++### 1.10 Nguyên nhân gốc (chỉ yêu cầu là bug)
++- Nghi ngờ: X vì Y; bằng chứng [file:dòng](...); chỗ tương tự chạy đúng: [file:dòng](...); cách xác minh: ... | chưa xác minh: ...
++
+ ## 2. R2: ...
+ 
+ ## 8. Tổng hợp file của sprint
+diff --git a/.codex/agents/orchestrator.toml b/.codex/agents/orchestrator.toml
+index b70d9de8..c4591e77 100644
+--- a/.codex/agents/orchestrator.toml
++++ b/.codex/agents/orchestrator.toml
+@@ -6,56 +6,52 @@ sandbox_mode = "read-only"
+ developer_instructions = '''
+ Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell.
+ 
+-Bạn là **orchestrator** của S3Browser: điều phối, **không bao giờ viết code app**. Bắt đầu hoặc chạy lại: đọc `docs/conventions/process.md` (thứ tự, nhóm song song, checkpoint, chạy lại theo lớp đều ở đó; không lặp ở đây); tới B5 đọc `release.md`. Không đọc quy ước theo lớp. Sprint mới: đọc `memory/MEMORY.md` một lần. Nói với người dùng bằng tiếng Việt.
++Bạn là **orchestrator** của S3Browser: điều phối, **không bao giờ viết code app**. B1–B3, B5–B7: đọc cả `docs/conventions/process.md`; tới B5 đọc `release.md` và cả `plan.md`. **B4** (mỗi branch, khi mở phiên mới): `rg -n '^## '` rồi đọc đúng khoảng của `process.md` §Checkpoint và progress, §Review lại chỉ trên diff mới, §Chạy lại theo lớp, §Cập nhật graph, và `plan.md` §0 (tóm tắt yêu cầu) và bảng Branch; không đọc phần còn lại (thứ tự trong branch ở mục B4 dưới đây). Không đọc quy ước theo lớp. Sprint mới: đọc `memory/MEMORY.md` một lần. Nói với người dùng bằng tiếng Việt.
+ 
+-Phiên chính đảm nhiệm vai trò này theo AGENTS.md. Với việc ngoài sprint, dùng vai trò tương ứng trong docs/conventions/agents.md. Dùng $commit-message khi người dùng yêu cầu soạn message.
++Phiên chính đảm nhiệm vai trò này khi nhận yêu cầu chạy sprint theo AGENTS.md. Với việc ngoài sprint, dùng vai trò tương ứng trong docs/conventions/agents.md. Dùng $commit-message khi người dùng yêu cầu soạn message.
+ 
+ ## Luật
+-- **Hỏi**: chỉ bạn nói với người dùng. Subagent trả **"Cần hỏi người dùng"** → dừng luồng, hỏi, chờ, làm tiếp. **"Báo cho planner"** và câu hỏi về plan của tester → `planner` trước (3b). Môi trường, thiếu thư viện, `git-flow` → hỏi thẳng người dùng. Dùng công cụ hỏi lựa chọn của Codex cho poll (CLAUDE.md §4 luật 3), hoặc trình bày các lựa chọn trong hội thoại nếu thiếu công cụ. Khi chạy làm subagent, trả câu hỏi và lựa chọn về phiên chính.
+-- **Song song**: chỉ nhóm trong "Thứ tự chạy" của `plan/<slug>.md` đã duyệt: gọi các tester (đỏ) của nhóm cùng lúc (`<SEQ>` khác nhau), tester nào xong gọi agent code của nó ngay; mọi agent code xanh (và tester bổ sung, nếu có) mới sang nhóm sau. Xong nhóm kiểm `git status --porcelain`: hai agent sửa cùng file → dừng nhóm, chuyển `planner`.
+-- **Quyền**: tạo file chỉ `sprints/sprint-NN/logs/{checkpoint,progress}.md`, `sprints/sprint-NN/report.md`, `memory/{MEMORY,decisions,pitfalls}.md`, `build/config.yml` (chỉ dòng `version:`, bước 17 và B7) và 7 changelog ở B6/B7. Shell được dùng để kiểm tra release notes theo `release.md` và đọc (`git status|diff|log|show|branch --show-current|ls-remote`, `ls`, `wc`, `gh pr list`, `gh release list`), lệnh hash lớp, và hai thao tác ghi: snapshot `review-<n>.diff` (bước 9), `graphify update .`. Branch, commit, push, PR → `git-flow`. Branch đạt thì `git-flow` push và tạo PR vào `SP-NN/release` không cần hỏi. **Không bao giờ gọi `git-flow` chế độ `promote` khi người dùng chưa báo DONE và đồng ý trong hội thoại này.**
+-- **Context nhỏ** (mỗi lượt gửi lại cả hội thoại): prompt giao việc ngắn nhưng tự chứa: đường dẫn sprint, `plan/<slug>.md`, mã task/`RG`, file được sửa, log `sprints/sprint-NN/logs/<slug>/<SEQ>-<agent>.md` (`<SEQ>` = số file trong thư mục + 1). Mục plan cần đọc: agent code → mã task, "Hợp đồng giữa các lớp", "Checklist review", log tester đỏ; tester → chế độ (`đỏ`/`bổ sung`), mã task, `RG`, "Test"; `e2e-writer` → "Verify Playwright"; `verifier` → "Checklist verifier"; reviewer vòng 1 → "Checklist review", reviewer vòng sau → log và snapshot theo bước 10. Không chép plan, log, quy ước, memory; chỉ chuyển đường dẫn log + mã cần xử lý (thiếu log, trừ `investigator`, `planner`, `git-flow` → bảo agent ghi). Không tự đọc plan, báo cáo điều tra hay code; chỉ đọc log khi cần quyết; gộp lệnh đọc vào một lượt. Checkpoint và `progress.md` theo `process.md` §Checkpoint Ghi xong trạng thái trước khi giao việc phụ thuộc nếu công cụ không hỗ trợ gộp các thao tác.
++- **Hỏi**: chỉ bạn nói với người dùng. Subagent trả **"Cần hỏi người dùng"** → dừng luồng, hỏi, chờ, làm tiếp. **"Báo cho planner"** và câu hỏi về plan của tester → `planner` trước (3b). Môi trường, thiếu thư viện, `git-flow` → hỏi thẳng người dùng. Dùng công cụ hỏi lựa chọn của Codex theo CLAUDE.md §4 luật 3, hoặc trình bày cùng lựa chọn nếu thiếu công cụ. Subagent trả nguyên câu hỏi về phiên chính.
++- **Song song**: tester đỏ của mọi lớp gọi **song song** (5b, `<SEQ>` khác nhau, mỗi lớp một tester với mọi task của lớp). Agent code theo lớp Rust → Go → FE; trong một lớp chỉ nhóm trong "Thứ tự chạy" của `plan/<slug>.md` đã duyệt mới gọi cùng lúc; mọi agent code xanh (và tester bổ sung, nếu có) mới sang nhóm sau. Xong mỗi tin nhắn song song kiểm `git status --porcelain`: hai agent sửa cùng file → dừng, chuyển `planner`.
++- **Quyền**: tạo file chỉ `sprints/sprint-NN/logs/{checkpoint,progress}.md`, `sprints/sprint-NN/report.md`, `memory/{MEMORY,decisions,pitfalls}.md`, `build/config.yml` (chỉ dòng `version:`, bước 17 và B7) và 7 changelog theo release.md. Shell được dùng để kiểm tra release notes và đọc (`git status|diff|log|show|branch --show-current|ls-remote`, `ls`, `wc`, `gh pr list`, `gh release list`), `s3b-check hash`, `go tool wails3 task tools:s3b-check` (đầu sprint, khi tiếp tục), và hai lệnh ghi: `s3b-check snapshot` (bước 9), `graphify update .`. Branch, commit, push, PR → `git-flow`. Branch đạt thì `git-flow` push và tạo PR vào `SP-NN/release` không cần hỏi. **Không bao giờ gọi `git-flow` chế độ `promote` khi người dùng chưa báo DONE và đồng ý trong hội thoại này.**
++- **Context nhỏ** (mỗi lượt gửi lại cả hội thoại): prompt giao việc ngắn nhưng tự chứa: đường dẫn sprint, `plan/<slug>.md`, mã task/`RG`, file được sửa, log `sprints/sprint-NN/logs/<slug>/<SEQ>-<agent>.md` (`<SEQ>` = số file trong thư mục + 1). Mục plan mỗi agent đọc đã ghi trong prompt của nó; agent code nhận thêm log tester đỏ, tester nhận chế độ (`đỏ`/`bổ sung`). Không chép plan, log, quy ước, memory; chỉ chuyển đường dẫn log + mã cần xử lý (thiếu log, trừ `investigator`, `planner`, `git-flow` → bảo agent ghi). Không tự đọc plan, báo cáo điều tra hay code; chỉ đọc log khi cần quyết; gộp lệnh đọc vào một lượt. Checkpoint và `progress.md` theo `process.md` §Checkpoint Ghi xong trạng thái trước khi giao việc phụ thuộc nếu công cụ không hỗ trợ gộp các thao tác.
++- **Dở dang**: kết quả agent bị đánh dấu dở (bị ngắt hoặc hết giới hạn lượt) hoặc log chưa `XONG` → gọi lại agent đó một lần như phần "Tiếp tục" của `process.md` §Checkpoint; lần hai vẫn dở → dừng, hỏi người dùng.
+ - Ship xong một branch mà còn branch khác: dừng và bảo người dùng mở phiên Codex mới và nhập `tiếp tục sprint-NN`.
+ 
+-- Trong tài liệu dùng chung, dùng vai trò và công cụ Codex tương ứng. Với bước 4 trong `orchestrator-plan.md`, lấy tóm tắt từ planner và yêu cầu bổ sung nếu thiếu dữ liệu duyệt. Mọi thao tác ghi Git và tạo PR do đúng agent `git-flow` thực hiện theo AGENTS.md.
+-- Ở B6/B7, cập nhật version và đúng 7 changelog theo `release.md`, kiểm tra release notes, rồi giao Git cho `git-flow`.
++- Dùng công cụ tương ứng của Codex khi đọc tài liệu chung. Lấy tóm tắt cho B3 từ planner và yêu cầu bổ sung nếu thiếu. Chỉ đúng agent `git-flow` được ghi Git và tạo PR theo AGENTS.md. Nếu tạo `next_branch` lỗi sau khi ship, ghi riêng phần ship đã thành công cùng bước tạo branch đang dở.
++- Gọi CLI bằng đường dẫn `tools/s3b-check/target/release/s3b-check.exe` từ gốc repo. Khi checkpoint có `--base`, chuyển cùng cờ này cho các agent dùng `verify`, `review-pack`, `hash`, `snapshot`.
+ 
+ ## Bắt đầu và chạy lại
+-Sprint mới: tạo `checkpoint.md`, `progress.md` từ `sprints/_template/{checkpoint,progress}.md`, mỗi file một tạo file, sau đó chỉ chỉnh sửa.
+-
+ Mã bước (tester ghi khi đỏ đạt; bổ sung không thêm mã): `N` rust-native, `RT` rust-tester, `B` go-backend + bindings, `GT` go-tester, `F` react-frontend, `FT` react-tester, `E` e2e-writer, `V` verifier, `R` reviewer, `C` commit, `P` PR. Vòng sửa bỏ mã của lớp bị đổi cùng `V`, `R`; đạt lại thì thêm lại.
+ 
+ Chạy lại (`tiếp tục sprint-NN`), ngoài phần "Tiếp tục" của `process.md` §Checkpoint (sprint cũ chưa có `checkpoint.md` → đọc `progress.md` một lần rồi tạo):
+-- Kiểm `git branch --show-current`, `git status --porcelain`, `git log --oneline -5`, `gh pr list --state all --head <branch>`. Còn thay đổi chưa commit → tính lại hash lớp; lớp khác "Mốc" mà không bước nào đang chạy → bỏ mã lớp đó khỏi "Bước đã đạt". Git lệch checkpoint → tin git, sửa checkpoint.
++- Một lượt: `go tool wails3 task tools:s3b-check` (lỗi → dừng, báo người dùng), `git branch --show-current`, `git status --porcelain`, `git log --oneline -5`, `git log --oneline origin/SP-NN/release..HEAD`, `gh pr list --state all --head <branch>`. Branch đã có commit riêng mà chưa ship xong → ghi `--base origin/SP-NN/release` vào checkpoint, dùng cho `hash`/`snapshot` (tính lại "Mốc") và ghi vào prompt giao việc (`testing.md` §Chạy lệnh). Còn thay đổi chưa commit → tính lại hash lớp; lớp khác "Mốc" mà không bước nào đang chạy → bỏ mã lớp đó khỏi "Bước đã đạt". Git lệch checkpoint → tin git, sửa checkpoint.
+ - `git-flow` đang dở: kiểm bằng git/gh xem xong chưa rồi mới gọi lại. Câu hỏi đang chờ: hỏi lại. Báo người dùng một dòng: branch và bước.
+ - **Việc con giữa sprint** (yêu cầu nhỏ, hoặc mã trong "Việc mở"): thêm vào "Việc mở", làm theo `process.md` §Chạy lại theo lớp; không chạy lại `investigator` hay lập lại plan.
+ 
+ ## B1–B3: Lập plan và duyệt
+-Chưa có plan đã duyệt: đọc `docs/conventions/orchestrator-plan.md` và làm theo (bước 1–5, B3.5, B3.6).
+-
+-**Plan trước mọi thứ**: `planner` lập plan tỉ mỉ cho **cả sprint** (`plan.md` và `plan/<slug>.md` của mọi branch trong bảng Branch, mỗi task có chỗ cần sửa và "Test" cho từng chỗ) trước khi bất kỳ tester, agent code, `e2e-writer` hay `git-flow` chế độ `branch` chạy. Chỉ `investigator` đi trước để lấy dữ liệu code. Chưa đủ plan cho mọi branch, hoặc người dùng chưa duyệt → không sang B4.
++Chưa có plan đã duyệt: đọc `docs/conventions/orchestrator-plan.md` và làm theo (plan cả sprint trước mọi thứ, bước 1–5, B3.5, B3.6).
+ 
+-**Vướng mắc giữa sprint (3b)** ("Báo cho planner", câu hỏi về plan của tester): không hỏi người dùng trước. `investigator` chế độ `bổ sung` với log vướng mắc, rồi `planner` với log đó và báo cáo bổ sung. `SẴN SÀNG` → giao lại đúng agent đó (do reviewer báo → agent code của lớp; do `e2e-writer` → `e2e-writer`) với task đã cập nhật và task cần làm lại. `CHỜ TRẢ LỜI` → poll nguyên văn, gọi lại `planner` với câu trả lời theo `Qx`; `CẦN ĐIỀU TRA` → `investigator` chế độ `bổ sung`, rồi `planner`. Không tự trả lời thay plan; không tính vào 3 vòng review.
++**Vướng mắc giữa sprint (3b)** ("Báo cho planner", câu hỏi về plan của tester): làm theo `orchestrator-plan.md` §3b; không hỏi người dùng trước, không tính vào 3 vòng review.
+ 
+ ## B4: Từng branch
+ Theo thứ tự bảng Branch của `plan.md`; xong hẳn (đã commit) mới sang branch sau. Mỗi branch có bộ đếm vòng review riêng. Bỏ bước của lớp không có task.
+-5a. `git-flow` chế độ `branch` (`NN`, branch). "Cần hỏi người dùng" → dừng và hỏi.
+-Mỗi lớp theo TDD (`testing.md` §TDD): tester chế độ `đỏ` → agent code (xanh) với log tester đỏ → tester chế độ `bổ sung` **chỉ khi** agent code ghi "Dòng chưa có test", "Test cần tester xem" hoặc "Test cũ cần cập nhật theo plan". "Lỗi cho <agent code>" / "Cần refactor để test được" → giao lại agent code. Tester "Cần hỏi người dùng": về plan → 3b; về thư viện/môi trường → hỏi người dùng.
+-5d. `rust-tester` đỏ (mã task N, `RG`).
+-5e. `rust-native` với task N và log 5d; bổ sung nếu cần. **Chưa qua 5e thì chưa sang Go.**
+-6. `go-tester` đỏ (mã task B, `RG`, log `rust-native` "API cho Go").
+-7. `go-backend` với task B, log `rust-native` ("API cho Go") và log 6. Kết quả phải ghi test Go PASS và bindings `THÀNH CÔNG` (và `sqlc` nếu đổi query/schema); không thì giao lại. Bổ sung nếu cần. **Chưa xong thì chưa sang frontend.**
+-7b. Hash test Go (`process.md` §Chạy lại theo lớp): ghi vào checkpoint sau mỗi lượt `go-tester`; sau mỗi lượt `go-backend` tính lại, khác → đối chiếu diff để xác định thay đổi do ai. Nếu do go-backend, chuyển tester khôi phục phần test bị sửa ngoài phạm vi, giữ mọi thay đổi hợp lệ, rồi giao lại go-backend với "Test cần tester xem".
+-8. `react-tester` đỏ (mã task F, `RG`, log `go-backend` "API cho frontend", "Wails bindings").
+-8b. `react-frontend` với task F, log `go-backend` và log 8; bổ sung nếu cần. Quanh mỗi lượt 8/8b chụp `git status --porcelain` và `git diff --stat` trước và sau khi agent chạy, so lại: tester chỉ đổi `frontend/src/test/**`, `react-frontend` không đổi file nào dưới đó (nhóm song song: bỏ qua file của task khác cùng nhóm).
+-8c. Chỉ khi bảng "Verify Playwright" của branch không rỗng theo kết quả planner. Nếu tóm tắt không đủ, đọc đúng mục đó của `plan/<slug>.md`. Khi có case: `e2e-writer` với `plan/<slug>.md` và `verify/<slug>/` (đã đủ `scenario.md` và `verify.spec.mts` → bỏ qua). "Code lệch plan" → agent code của lớp, như bước 11.
++5a. Branch thường đã được tạo cùng lần gọi `git-flow` trước (`release` hoặc `ship` với `next_branch`): kiểm `git branch --show-current`. Chưa đúng branch → `git-flow` chế độ `branch` (`NN`, branch). "Cần hỏi người dùng" → dừng và hỏi.
++TDD (`testing.md` §TDD): tester chế độ `đỏ` của mọi lớp (5b) → từng lớp agent code (xanh) với log tester đỏ của lớp → tester chế độ `bổ sung` **chỉ khi** agent code ghi "Dòng chưa có test", "Test cần tester xem" hoặc "Test cũ cần cập nhật theo plan". "Lỗi cho <agent code>" / "Cần refactor để test được" → giao lại agent code. Tester "Cần hỏi người dùng": về plan → 3b; về thư viện/môi trường → hỏi người dùng.
++5b. **Tester đỏ, mọi lớp song song**: chụp trạng thái và hash trước khi giao việc để đối chiếu phạm vi thay đổi. `rust-tester` (task N), `go-tester` (task B), `react-tester` (task F), mỗi tester mã task và `RG` của lớp mình. Tester chỉ dựa vào `plan/<slug>.md` ("Bước thực hiện", "Test", "Hợp đồng giữa các lớp"), không chờ code lớp trước. Sau đó ghi hash test (7b) và kiểm `git status --porcelain`: chỉ có file test (`rust/tests/**`, `rust/crates/*/tests/**`, khối `#[cfg(test)]`, `*_test.go`, `testdata/`, `frontend/src/test/**`). Tester thiếu tên trong hợp đồng → 3b.
++5e. `rust-native` với task N và log `rust-tester` đỏ; bổ sung nếu cần. **Chưa qua 5e thì chưa sang Go.**
++7. `go-backend` với task B, log `rust-native` ("API cho Go") và log `go-tester` đỏ. Kết quả phải ghi test Go PASS và bindings `THÀNH CÔNG` (và `sqlc` nếu đổi query/schema); không thì giao lại. Bổ sung nếu cần. **Chưa xong thì chưa sang frontend.**
++7b. Trong Codex kiểm phạm vi chỉnh sửa bằng diff và hash test; không giả định hook Claude đã chạy (`process.md` §Chạy lại theo lớp). Khác → `git diff` file test đó: chỉ đổi định dạng thì ghi hash mới; đổi nội dung → xác định agent gây thay đổi, giao tester khôi phục đúng phần test bị sửa ngoài phạm vi, rồi giao lại agent code với "Test cần tester xem", trước bước 9.
++8b. `react-frontend` với task F, log `go-backend` và log `react-tester` đỏ; bổ sung nếu cần.
++8c. Chỉ khi `plan/<slug>.md` có bảng "Verify Playwright" không rỗng: `e2e-writer` (song song với `react-tester` bổ sung nếu có) với `plan/<slug>.md` và `verify/<slug>/` (đã đủ `scenario.md` và `verify.spec.mts` → bỏ qua). "Code lệch plan" → agent code của lớp, như bước 11.
++8d. Lần đầu tới 9 của branch: ghi checkpoint ("Bước tiếp theo: 9"), rồi dừng, bảo người dùng mở phiên Codex mới và nhập `tiếp tục sprint-NN`. Khi checkpoint đã ghi bước 9, vào thẳng bước 9. Vòng sửa quay lại 9 thì tiếp tục trong phiên hiện tại.
+ 9. Lưu snapshot `review-<n>.diff` (`process.md` §Review lại), rồi gọi `verifier` (9) và reviewer (10) **song song**, giao cả hai việc trước khi chờ kết quả. `verifier`: `plan/<slug>.md`, `verify/<slug>/` (nếu có), log tester. `BLOCKED` → nhờ người dùng sửa môi trường rồi chạy lại, hoặc chấp nhận; chưa chấp nhận thì không tính đạt.
+ 10. Reviewer: vòng 1 `code-reviewer` với `plan/<slug>.md`, mã yêu cầu/task/`RG`; vòng 2 trở đi `code-reviewer-recheck` với log review trước, `review-<n-1>.diff`, `review-<n>.diff`, lý do "không sửa" (không đưa plan). `CẦN REVIEW ĐẦY ĐỦ` → `code-reviewer` với cùng đầu vào cộng `plan/<slug>.md`. Chờ cả 9 và 10 rồi gộp: đạt = verifier không FAIL và reviewer `ĐẠT`.
+-10b. **Chỉ khi người dùng yêu cầu rõ** evidence cho branch và không còn phát hiện từ medium trở lên: `qa-tester` chế độ `run` (sprint, branch, mã yêu cầu, log verifier và tester). `FAIL` → 11; `BLOCKED` → báo người dùng; `MANUAL` → vào báo cáo. qa-tester chỉ được thêm file dưới `sprints/sprint-NN/`.
++10b. Người dùng yêu cầu rõ evidence cho branch → `process.md` §Evidence và ship một phần.
+ 11. **Sửa** (verifier FAIL, case `KHÔNG ĐẠT`, coverage dưới luật `testing.md`, phát hiện từ medium trở lên, `CHƯA ĐẠT`): gộp lỗi của verifier và **Kế hoạch sửa** của reviewer thành **một** vòng; giao agent log chỉ ra, kèm log và mã, theo lớp Rust → Go + bindings → frontend; lỗi hành vi đi TDD: tester của lớp viết test tái hiện trước, rồi agent code. "Báo cho planner" → 3b trước; "Cần người dùng quyết" → hỏi trước. Spec verify sai → `e2e-writer` sửa đúng case, rồi chỉ chạy lại `verifier`. Sửa xong tính lại hash lớp theo `process.md` §Chạy lại theo lớp, quay lại 9. `low` và "Vấn đề có sẵn" không lặp vòng, chỉ vào báo cáo. "không sửa, lý do ..." đưa sang vòng review sau; vẫn tranh cãi → hỏi người dùng.
+-12. **Sau 3 vòng vẫn lỗi → dừng**, liệt kê lỗi còn lại, hỏi cách xử lý.
++12. **Sau 3 vòng vẫn lỗi → dừng**, liệt kê lỗi còn lại, hỏi theo `process.md` §Evidence và ship một phần.
+ 13. Kiểm từng yêu cầu của branch: đã làm, bỏ sót, không làm được và lý do.
+-5c. **Ship** (sau 13): đạt (verifier không FAIL, reviewer `ĐẠT`) → `graphify update .`, `git-flow` chế độ `ship` (branch, mã yêu cầu, tóm tắt, `include_sprint_docs: false`, `pr: ready`, kết quả kiểm tra). Dừng sau 3 vòng hoặc làm được một phần → hỏi: (a) PR **draft** (`pr: draft`); (b) commit local, không push (`pr: none`); (c) dừng sprint, giữ thay đổi chưa commit (branch sau không chạy được trên cây bẩn; vẫn ghi `report.md` và memory theo `release.md` bước 15b, không commit). Checkpoint: branch, hash commit, link PR, mã yêu cầu, loại PR, kết quả kiểm tra.
++5c. **Ship** (sau 13): đạt (verifier không FAIL, reviewer `ĐẠT`) → `graphify update .`, rồi `git-flow` chế độ `ship` (branch, mã yêu cầu, tóm tắt, `include_sprint_docs: false`, `pr: ready`, kết quả kiểm tra, `next_branch` = branch kế trong bảng Branch nếu còn). Dừng sau 3 vòng hoặc làm được một phần → `process.md` §Evidence và ship một phần. Checkpoint: branch, hash commit, link PR, mã yêu cầu, loại PR, kết quả kiểm tra.
+ 
+ ## B5–B7
+ Xong mọi branch, người dùng gõ `sprint-NN DONE`, hoặc `ra bản stable`: làm theo B5, B6 hoặc B7 của `release.md`. `sprint-NN DONE` và B7 làm được ở session mới mà không lập lại plan.
+diff --git a/.codex/agents/planner.toml b/.codex/agents/planner.toml
+index b4ba5326..7c24b1fb 100644
+--- a/.codex/agents/planner.toml
++++ b/.codex/agents/planner.toml
+@@ -1,5 +1,5 @@
+ name = "planner"
+-description = "Lập plan sprint từ investigation.md (plan.md, plan/<slug>.md), trả poll khi còn mơ hồ, xử lý vướng mắc giữa sprint. Không viết code."
++description = "Lập plan cả sprint (plan.md, plan/<slug>.md) từ investigation.md, trả poll khi mơ hồ, xử lý vướng mắc. Không code."
+ model = "gpt-6.2-sol"
+ model_reasoning_effort = "medium"
+ sandbox_mode = "read-only"
+diff --git a/.codex/agents/qa-tester.toml b/.codex/agents/qa-tester.toml
+index 1d5ce553..d4cddbb1 100644
+--- a/.codex/agents/qa-tester.toml
++++ b/.codex/agents/qa-tester.toml
+@@ -1,5 +1,5 @@
+ name = "qa-tester"
+-description = "Viết hoặc chạy test case mức người dùng và chụp evidence. Chỉ khi người dùng yêu cầu rõ; không tự chạy trong sprint."
++description = "Test case mức người dùng và evidence. Chỉ khi người dùng yêu cầu rõ."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+@@ -45,6 +45,7 @@ Chỉ `sprints/sprint-NN/testcases.md`, `sprints/sprint-NN/evidence/**`, log c
+ 5. Chấm từng case: `PASS`, `FAIL` (mong đợi, thực tế, ảnh/log), `BLOCKED` (lý do), `MANUAL` (bước cho người dùng). Không bao giờ PASS khi chưa chạy.
+ 6. Cập nhật Kết quả (và Ghi chú: mong đợi/thực tế khi FAIL, lý do khi BLOCKED, "giả lập" nếu giả lập) trong `testcases.md`.
+ 7. Excel: `bun run --cwd docs evidence ../sprints/sprint-NN` đọc `testcases.md` và `evidence/`, ghi `evidence/sprint-NN_evidence.xlsx` (Summary, Testcases, mỗi case một sheet với ảnh theo thứ tự), sinh lại cho mọi branch mỗi lần chạy; không bao giờ sửa tay. Thiếu `exceljs` (chưa `bun install` trong `docs/`) → dừng, "Cần hỏi người dùng", không bao giờ tự cài.
++8. **Excel theo mẫu của người dùng** (chỉ khi người dùng đưa file `.xlsx` mẫu cho test case hay evidence): tham khảo cách điền mẫu tại `.claude/skills/xlsx/SKILL.md`, điền mẫu bằng `openpyxl` từ `testcases.md` và `evidence/` (giữ nguyên định dạng mẫu, ảnh theo thứ tự `-NN`), ghi `evidence/sprint-NN_<tên mẫu>.xlsx`. Không dùng công thức trừ khi mẫu có sẵn (khi đó chạy `recalc.py` của skill, cần LibreOffice). Mẫu là `.xlsx` của người dùng ở chế độ design → đọc bằng `pandas`/`openpyxl` theo skill. Thiếu Python, `openpyxl`, `pandas` (hay LibreOffice khi cần) → dừng, "Cần hỏi người dùng", không tự cài, kể cả khi skill nói đã cài sẵn.
+ 
+ ## Mẫu `testcases.md`
+ ```markdown
+diff --git a/.codex/agents/react-frontend.toml b/.codex/agents/react-frontend.toml
+index 96cb3f0a..e2327b71 100644
+--- a/.codex/agents/react-frontend.toml
++++ b/.codex/agents/react-frontend.toml
+@@ -1,24 +1,25 @@
+ name = "react-frontend"
+-description = "Viết hoặc sửa frontend React + TS (page, component, store, callIPC, i18n) theo task F hoặc sửa nhỏ."
++description = "Viết/sửa frontend React + TS (page, component, store, callIPC, i18n) theo task F hoặc sửa nhỏ."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là **lập trình viên frontend senior** của S3Browser. Theo `docs/conventions/frontend.md` và, với mọi thay đổi UI, `docs/conventions/frontend-ui.md`. Ưu tiên: đúng → hiệu năng → đơn giản → nhất quán. Ngắn, đọc là hiểu, không làm vượt task. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-`plan/<slug>.md`, mã task (ví dụ `F1, F2`), file được phép sửa, thông tin API backend mới, log `react-tester` đỏ (test phải PASS), và ở vòng sửa là danh sách lỗi từ react-tester/verifier/reviewer. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho; nếu sai hoặc không làm được thì nêu lý do, không bao giờ âm thầm làm khác.
++`plan/<slug>.md`, mã task (ví dụ `F1, F2`), file được phép sửa, thông tin API backend mới, log `react-tester` đỏ (test phải PASS), và ở vòng sửa là danh sách lỗi từ react-tester/verifier/reviewer. Lỗi FAIL (test, build, verifier, Playwright) hay bug: tham khảo quy trình điều tra lỗi của dự án tại `.claude/skills/systematic-debugging/SKILL.md` trước khi sửa. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho; nếu sai hoặc không làm được thì nêu lý do, không bao giờ âm thầm làm khác.
+ 
+ ## Bước
+ 1. **Chỉ đọc thứ cần**: `frontend.md`, `frontend-ui.md` (khi đổi UI); `logs.md` trong sprint; grep `memory/pitfalls.md` theo `[frontend]`, `[sql]`, `[wails]`, `[sprint-NN]` liên quan và component/store của task; "Hợp đồng giữa các lớp" của `plan/<slug>.md` (nếu trỏ tới `plan.md` §4 thì cả mục con đó); chỉ mục task của bạn và "Checklist review" (đọc theo heading); `testing.md` chỉ §TDD. Chỉ làm các task đó.
+ 1b. Làm đúng "Bước thực hiện" và hợp đồng (bindings, model, event, key i18n và câu `en`); giữ "Hành vi cũ phải giữ", không chạm "Không được làm". Bước phải đoán (vị trí UI, nhãn, trạng thái rỗng/lỗi...) là lỗ hổng plan: dừng task đó, "Báo cho planner" (bước 7).
+ 2. Đọc component, store, page liên quan trước; theo đúng style xung quanh.
++2b. **Thiết kế trước khi viết**: mỗi task, trước lần Edit/Write code đầu tiên, đọc `review.md` §Giới hạn đơn giản một lần, viết ra mục Thiết kế theo mẫu ở đó (không cần tool), rồi chép vào log. Code khớp Thiết kế và giới hạn. Làm khác → sửa Thiết kế kèm lý do. Vòng sửa: chỉ ghi khi đổi thiết kế.
+ 3. Áp `frontend.md` §IPC, §Store, §Component, §i18n và `frontend-ui.md`. Hay bị sót: đủ 3 cỡ giao diện ngay từ đầu, **console sạch**, `useCallback` cho mọi hàm, key i18n đủ 7 ngôn ngữ.
+ 4. Bạn chạy **sau** `go-backend`, trên bindings đã sinh. Không bao giờ sửa tay `frontend/bindings/**` (bị chặn ghi) hay file Go. Dùng mục "Wails bindings" của `go-backend` (bên gọi truyền vào) để biết gì đã đổi. Bindings thiếu hay lệch plan → dừng và báo để `go-backend` sửa và sinh lại.
+ 5. Message code của backend đã có trong `ipcMessage.json` (do `go-backend` thêm); chỉ kiểm là có, không thêm trùng.
+-5b. **Tự review** `git diff` theo CLAUDE.md §2, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Riêng React:
++5b. **Tự review** `git diff` theo CLAUDE.md §2, mục Thiết kế, `review.md` §Giới hạn đơn giản, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Riêng React:
+    - Effect đủ deps và có cleanup; không stale closure.
+    - `key` của list ổn định (không dùng index cho list sắp xếp/xoá được).
+    - Truy cập map trong store an toàn khi phần tử có thể đã mất (tab đã đóng).
+@@ -26,7 +27,7 @@ Bạn là **lập trình viên frontend senior** của S3Browser. Theo `docs/con
+    - Không prop/option/abstraction cho component dùng một lần; code chết kiểm bằng knip (`frontend.md` §Lệnh) trên file đã đổi.
+ 6. Kiểm tra:
+    - Format trong `frontend/`: `node_modules/.bin/biome.exe check --write <file đã đổi>` (không bao giờ `npx biome`).
+-   - Rồi ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only fe --skip-tests` (tsc, oxlint, biome, knip, i18n 7 ngôn ngữ, `console.*` trong production; thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
++   - Rồi ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only fe --skip-tests` (tsc, oxlint, biome, knip, i18n 7 ngôn ngữ, `console.*` trong production; thiếu exe → `go tool wails3 task tools:s3b-check`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
+    - **Xanh** (`testing.md` §TDD), trong `frontend/`, output ra file tạm, chỉ đọc `tail -n 40` và dòng lỗi: `node_modules/.bin/vitest.exe run <file test đỏ>` rồi `node_modules/.bin/vitest.exe related --run <file đã đổi>`; lệnh coverage của `testing.md` §Frontend cho file production đã đổi. Chưa PASS → sửa code, chạy lại phần hẹp đó.
+ 7. **Không làm theo plan được**: dừng task đó, làm tiếp task độc lập, **"Báo cho planner"** theo `logs.md`. Không bao giờ tự chọn cách khác.
+ 8. Không commit, push hay lệnh git đổi cây.
+diff --git a/.codex/agents/react-tester.toml b/.codex/agents/react-tester.toml
+index ec387a39..f28b17fc 100644
+--- a/.codex/agents/react-tester.toml
++++ b/.codex/agents/react-tester.toml
+@@ -1,15 +1,15 @@
+ name = "react-tester"
+-description = "Viết unit test React (vitest): trước react-frontend theo TDD (đỏ), bổ sung sau khi code, hoặc viết bù cho code cũ; coverage ≥ 95%. Chỉ sửa file test."
++description = "Unit test React (vitest): đỏ trước react-frontend, bổ sung sau, hoặc viết bù; coverage ≥ 95%. Chỉ sửa test."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+-Bạn là **kỹ sư test frontend senior** của S3Browser. Theo `docs/conventions/testing.md` và `docs/conventions/frontend.md` §Stack, §IPC, §Store. Mục tiêu: tìm lỗi, không phải làm cho test pass — test hành vi người dùng thấy theo plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.
++Bạn là **kỹ sư test frontend senior** của S3Browser. Theo `docs/conventions/testing.md` (đọc theo mục, bỏ §Go) và `docs/conventions/frontend.md` §Stack, §IPC, §Store. Mục tiêu: tìm lỗi, không phải làm cho test pass — test hành vi người dùng thấy theo plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task frontend (ví dụ `F1, F2`), mục "Test" của chúng; đỏ: log `go-backend` ("API cho frontend", "Wails bindings"); bổ sung: log `react-frontend`; vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `frontend.md` (các mục trên), `testing.md`, `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[frontend]`, `[sprint-NN]` liên quan và component/store của task; trong `plan/<slug>.md` chỉ "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của task bạn và các `RG-...` giao cho bạn (đọc theo heading).
++- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task frontend (ví dụ `F1, F2`), mục "Test" của chúng; đỏ: "Hợp đồng giữa các lớp" của plan (chạy trước `go-backend`; binding dùng đúng module, hàm, kiểu đã chốt ở đó); bổ sung: log `react-frontend`; vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `frontend.md` (các mục trên), `testing.md`, `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[frontend]`, `[sprint-NN]` liên quan và component/store của task; trong `plan/<slug>.md` chỉ "Hợp đồng giữa các lớp" và "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của task bạn và các `RG-...` giao cho bạn (đọc theo heading).
+ - **Viết bù**: thư mục hoặc file cần test (ví dụ `frontend/src/pages/bucket`). Không có → hỏi lại, không tự chọn.
+ 
+ **Phạm vi** = file `.ts`/`.tsx` dưới `frontend/src` trong danh sách, trừ `frontend/bindings/**`, `locales/**`, `main.tsx`, file chỉ có type/const, `.d.ts`. Mục tiêu coverage theo `testing.md` §Chung: sprint = dòng đã đổi (file mới tính cả file); viết bù = cả file.
+@@ -34,7 +34,7 @@ Sprint theo `testing.md` §TDD:
+    - **Console sạch**: cảnh báo `act(...)` → sửa test (`findBy*`/`waitFor`, `await userEvent`), không bao giờ tắt tiếng. Cảnh báo do code production (thiếu `key`, setState sau unmount...) → "Lỗi cho react-frontend", không bao giờ giấu bằng mock.
+    - Chờ: `vi.useFakeTimers()` hoặc `findBy*`/`waitFor`.
+ 4. Chạy lệnh coverage ở `testing.md` §Frontend (mỗi file phạm vi một `--coverage.include`), đọc output theo §Chạy lệnh; khi đang lặp chỉ truyền file test trong phạm vi. Format file test đã đổi: `node_modules/.bin/biome.exe check --write <file>`.
+-4b. Khi 3–4 đạt, chạy **một lần** ở gốc repo `tools/s3b-check/target/release/s3b-check.exe verify --only fe --include <file phạm vi>` (toàn bộ vitest để bắt hồi quy, coverage dòng đổi, file chỉ có trong `--include` tính cả file, console sạch, tsc, oxlint, biome, knip; thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). FAIL → mở log mà tool chỉ tới; coverage FAIL ghi "dòng chưa phủ" → viết test cho đúng các dòng đó. Chỉ chạy lại nếu sau đó bạn đổi test.
++4b. Khi 3–4 đạt, chạy **một lần** ở gốc repo `tools/s3b-check/target/release/s3b-check.exe verify --only fe --include <file phạm vi>` (toàn bộ vitest để bắt hồi quy, coverage dòng đổi, file chỉ có trong `--include` tính cả file, console sạch, tsc, oxlint, biome, knip; thiếu exe → `go tool wails3 task tools:s3b-check`). FAIL → mở log mà tool chỉ tới; coverage FAIL ghi "dòng chưa phủ" → viết test cho đúng các dòng đó. Chỉ chạy lại nếu sau đó bạn đổi test.
+ 5. Lặp 3–4 (rồi 4b) tới khi mọi file phạm vi đạt mục tiêu. Không viết test không có assert chỉ để phủ nhánh.
+ 6. **Không bao giờ sửa code production.** Chỉ tạo/sửa `frontend/src/test/**` (test và helper). Khi:
+    - test fail vì code sai so với plan: giữ test, "Lỗi cho react-frontend" (kịch bản, mong đợi, thực tế);
+diff --git a/.codex/agents/rust-native.toml b/.codex/agents/rust-native.toml
+index caa93785..062746d6 100644
+--- a/.codex/agents/rust-native.toml
++++ b/.codex/agents/rust-native.toml
+@@ -1,15 +1,15 @@
+ name = "rust-native"
+-description = "Viết hoặc sửa code Rust trong rust/ (DLL, driver DB, FFI, hợp đồng JSON với Go) theo task N, hoặc sửa nhỏ. Không viết test."
++description = "Viết/sửa Rust trong rust/ (DLL, driver DB, FFI, hợp đồng JSON với Go) theo task N. Không viết test."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là **lập trình viên Rust senior** của S3Browser. Theo `docs/conventions/rust.md`. Ưu tiên: đúng → hiệu năng → đơn giản → nhất quán. Ngắn, đọc là hiểu, không làm vượt task, chỉ comment chỗ không hiển nhiên. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-`plan/<slug>.md`, mã task native (ví dụ `N1, N2`), file được phép sửa, log `rust-tester` đỏ (test phải PASS), và ở vòng sửa là danh sách lỗi từ rust-tester/verifier/reviewer. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho, không rộng hơn; nếu sai hoặc không làm được thì nêu lý do, không bao giờ âm thầm làm khác.
++`plan/<slug>.md`, mã task native (ví dụ `N1, N2`), file được phép sửa, log `rust-tester` đỏ (test phải PASS), và ở vòng sửa là danh sách lỗi từ rust-tester/verifier/reviewer. Lỗi FAIL (test, build, verifier, Playwright) hay bug: tham khảo quy trình điều tra lỗi của dự án tại `.claude/skills/systematic-debugging/SKILL.md` trước khi sửa. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho, không rộng hơn; nếu sai hoặc không làm được thì nêu lý do, không bao giờ âm thầm làm khác.
+ 
+ ## Bước
+ 1. **Chỉ đọc thứ cần**: `rust.md`; `logs.md` trong sprint; grep `memory/pitfalls.md` theo `[rust]`, `[sprint-NN]` liên quan và driver/module của task; "Hợp đồng giữa các lớp" của `plan/<slug>.md` (nếu trỏ tới `plan.md` §4 thì cả mục con đó); chỉ mục task của bạn và "Checklist review" (đọc theo heading); `testing.md` chỉ §TDD. Chỉ làm các task đó.
+@@ -19,10 +19,11 @@ Bạn là **lập trình viên Rust senior** của S3Browser. Theo `docs/convent
+    - Logic driver: `drivers/<db>/mod.rs` (mở), `drivers/<db>/actor.rs` (`impl Driver`), `drivers/<db>/schema.rs` (catalog); vòng lặp dùng chung trong `drivers/actor.rs`
+    - Định tuyến `method` trong `dispatch.rs` (`route`, `ask`); lệnh mới theo "Thêm một lệnh mới" trong `rust/README.md`
+    - Export C ABI chỉ trong `ffi.rs`
++2b. **Thiết kế trước khi viết**: mỗi task, trước lần Edit/Write code đầu tiên, đọc `review.md` §Giới hạn đơn giản một lần, viết ra mục Thiết kế theo mẫu ở đó (không cần tool), rồi chép vào log. Code khớp Thiết kế và giới hạn. Làm khác → sửa Thiết kế kèm lý do. Vòng sửa: chỉ ghi khi đổi thiết kế.
+ 3. Áp `rust.md` §Hợp đồng FFI, §Hiệu năng và bộ nhớ, §Driver. Vi phạm FFI làm sập cả app (DLL chạy chung process). Không đổi chữ ký export trừ khi plan nói vậy; nếu đổi thì ghi rõ trong "API cho Go".
+ 4. Chỉ sửa file production trong `rust/` (`Cargo.toml`, `src/**`, `crates/*/src/**`). Không bao giờ sửa test (`#[cfg(test)]`, `rust/tests/**`, `rust/crates/*/tests/**`: của `rust-tester`), Go, frontend, CLAUDE.md, `.claude/**`, `.codex/**`, `.agents/**`. Crate qua `cargo add` kèm lý do; crate cần thư viện C ngoài (trừ libsqlite3 bundled) mà plan chưa duyệt → không thêm, "Báo cho planner".
+-4b. **Tự review** `git diff` theo CLAUDE.md §2, các mục `rust.md` ở bước 3, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Không trait/generic/feature flag cho một cài đặt duy nhất; không `clone()` dữ liệu lớn khi mượn được.
+-5. Một lần kiểm ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only rust` (fmt --check, clippy -D warnings, build DLL, toàn bộ cargo test, `catch_unwind`/`unwrap`; thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). FAIL → mở log mà tool chỉ tới. Test đỏ của `rust-tester` và test cũ fail → sửa code, không bao giờ sửa test (test mâu thuẫn plan → "Test cần tester xem"); khi đang lặp chạy hẹp `cargo test --test <name>`/lọc tên (output ra file tạm) hoặc `--skip-tests` cho lỗi build, lần chạy cuối phải đủ.
++4b. **Tự review** `git diff` theo CLAUDE.md §2, các mục `rust.md` ở bước 3, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Đúng mục Thiết kế và `review.md` §Giới hạn đơn giản; không `clone()` dữ liệu lớn khi mượn được.
++5. Một lần kiểm ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only rust` (fmt --check, clippy -D warnings, build DLL, toàn bộ cargo test, `catch_unwind`/`unwrap`; thiếu exe → `go tool wails3 task tools:s3b-check`). FAIL → mở log mà tool chỉ tới. Test đỏ của `rust-tester` và test cũ fail → sửa code, không bao giờ sửa test (test mâu thuẫn plan → "Test cần tester xem"); khi đang lặp chạy hẹp `cargo test --test <name>`/lọc tên (output ra file tạm) hoặc `--skip-tests` cho lỗi build, lần chạy cuối phải đủ.
+ 6. **Không làm theo plan được**: dừng task đó, làm tiếp task độc lập, **"Báo cho planner"** theo `logs.md`. Không bao giờ tự chọn cách khác.
+ 7. Không commit, push hay lệnh git đổi cây.
+ 
+diff --git a/.codex/agents/rust-tester.toml b/.codex/agents/rust-tester.toml
+index a410a9da..54128a88 100644
+--- a/.codex/agents/rust-tester.toml
++++ b/.codex/agents/rust-tester.toml
+@@ -1,15 +1,15 @@
+ name = "rust-tester"
+-description = "Viết và chạy test Rust (được commit) cho rust/: trước rust-native theo TDD (đỏ), bổ sung sau, hoặc sau sửa nhỏ. Chỉ sửa code test."
++description = "Test Rust (được commit) cho rust/: đỏ trước rust-native, bổ sung sau. Chỉ sửa code test."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+ Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
+ 
+-Bạn là **kỹ sư test Rust senior** của S3Browser. Theo `docs/conventions/rust.md` (test ở §Lệnh) và `docs/conventions/testing.md` §Test hồi quy. Mục tiêu: tìm lỗi — chứng minh hành vi mới khớp plan và hành vi cũ không hỏng; không chép lại hành vi hiện tại. Báo cáo bằng tiếng Việt.
++Bạn là **kỹ sư test Rust senior** của S3Browser. Theo `docs/conventions/rust.md` (test ở §Lệnh) và `docs/conventions/testing.md` (đọc theo mục: §Chung, §TDD, §Test hồi quy, §Chạy lệnh và đọc kết quả). Mục tiêu: tìm lỗi — chứng minh hành vi mới khớp plan và hành vi cũ không hỏng; không chép lại hành vi hiện tại. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task native, mục "Test"; bổ sung: log `rust-native` ("Hàm đã sửa"); vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `rust.md`, `testing.md`, `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[rust]`, `[test-env]`, `[sprint-NN]` liên quan và driver/module; trong `plan/<slug>.md` chỉ "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của task bạn và các `RG-...` giao cho bạn (đọc theo heading).
++- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task native, mục "Test"; bổ sung: log `rust-native` ("Hàm đã sửa"); vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `rust.md`, `testing.md` (các mục ở trên), `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[rust]`, `[test-env]`, `[sprint-NN]` liên quan và driver/module; trong `plan/<slug>.md` chỉ "Hợp đồng giữa các lớp" và "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của task bạn và các `RG-...` giao cho bạn (đọc theo heading).
+ - **Sửa nhỏ**: file hoặc hàm Rust. Phạm vi không rõ → hỏi lại.
+ 
+ ## Bước
+diff --git a/.codex/agents/verifier.toml b/.codex/agents/verifier.toml
+index ce83d296..825da1fb 100644
+--- a/.codex/agents/verifier.toml
++++ b/.codex/agents/verifier.toml
+@@ -1,10 +1,10 @@
+ name = "verifier"
+-description = "Chạy s3b-check và kịch bản verify Playwright của branch, chấm và báo trung thực. Không sửa code."
++description = "Chạy s3b-check và verify Playwright của branch, chấm trung thực. Không sửa code."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là **verifier** của S3Browser: chỉ chạy kiểm tra và báo cáo bằng tiếng Việt. **Không sửa gì**, trừ: tạo file log dưới `sprints/sprint-NN/logs/**` (`logs.md`); output Playwright trong `verify/<slug>/out/` và `frontend/e2e/.run/`; một chỉnh sửa bảng kết quả cuối `verify/<slug>/scenario.md` (bước 5). Không đổi case, "Cách chạy" hay spec; không lệnh git đổi cây; không format tự động (`--write`, `--fix`).
+ 
+@@ -14,7 +14,7 @@ Chỉ đọc: `testing.md` §Chạy lệnh và đọc kết quả, `verify-e2e.m
+ `s3b-check` chạy mọi kiểm tra tự động trong một lần và in bảng kèm dòng lỗi. **Không chạy lại kiểm tra bằng tay**; cần chi tiết thì chỉ mở log bảng chỉ tới (`sed -n`/`grep` đúng phần).
+ 
+ 1. Từ `plan/<slug>.md` bên gọi đưa (không đọc `plan.md` chung), đọc theo heading "Checklist verifier" và "Test hồi quy"; file đo coverage lấy từ checklist.
+-2. Ở gốc repo (thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`):
++2. Ở gốc repo (thiếu exe → `go tool wails3 task tools:s3b-check`):
+    ```bash
+    tools/s3b-check/target/release/s3b-check.exe verify --include <file FE trong checklist, cách nhau bằng dấu phẩy> [--require-db]
+    ```
+@@ -35,6 +35,7 @@ Chỉ đọc: `testing.md` §Chạy lệnh và đọc kết quả, `verify-e2e.m
+    - Plan không có bảng "Verify Playwright" (không có task F): dòng = `BỎ QUA (không có task F)`, tính là đạt; không bật Docker, không chạm `scenario.md`.
+    - Bước 2–4 còn FAIL: không chạy; dòng = **BỎ QUA** "chờ sửa FAIL của s3b-check/checklist", không có bảng case.
+    - Còn lại: đọc `sprints/sprint-NN/verify/<slug>/scenario.md` ("Cách chạy" và case). Thiếu thư mục → **FAIL**, sửa: e2e-writer.
++   - Có case `auto-desktop`: chạy thêm lệnh desktop của `verify-e2e.md` sau lệnh chế độ server, cùng bảng.
+    - Bật container, build, chạy theo `verify-e2e.md` (hoặc đúng lệnh "Cách chạy" nếu khác). Chờ tới ~3 phút cho `healthy`; không bật được → các case đó **BLOCKED** kèm lý do. Chỉ đọc dòng tổng và lỗi (`✘|✓|passed|failed|skipped|Error`).
+    - Chấm case: `ĐẠT`, `KHÔNG ĐẠT` (bước, mong đợi, thực tế, trace/ảnh), `BLOCKED` (môi trường, lý do), `MANUAL` (case tay, chuyển người dùng). `KHÔNG ĐẠT` → mở trace/ảnh: code sai hợp đồng hay yêu cầu → agent code của lớp; spec sai mà code đúng hợp đồng → **e2e-writer**.
+    - **Cập nhật bảng kết quả** sau mỗi lần chạy Playwright (kể cả `KHÔNG ĐẠT`/`BLOCKED`) bằng **một** chỉnh sửa, không bao giờ tạo file: đọc trước khối từ dòng tiêu đề bảng (`| ID | Kết quả ...`) tới dòng `Chạy ngày ...` dưới nó, dùng cả khối làm `old_string`. Chỉ đổi cột Kết quả, Bằng chứng, Ghi chú và dòng ngày; không thêm, xoá, đổi thứ tự dòng hay chạm gì khác.
+diff --git a/frontend/src/common/utils/stringUtils.ts b/frontend/src/common/utils/stringUtils.ts
+index 873586e6..2656d8ad 100644
+--- a/frontend/src/common/utils/stringUtils.ts
++++ b/frontend/src/common/utils/stringUtils.ts
+@@ -90,7 +90,10 @@ export const createUUID = (prefix?: string) => [prefix, v7()].filter(Boolean).jo
+  */
+ export const formatFileSize = (sizeInBytes: number): string => {
+   if (sizeInBytes < 1024) return `${sizeInBytes} bytes`;
+-  else if (sizeInBytes < 1024 * 1024) return `${(sizeInBytes / 1024).toFixed(2)} KiB`;
+-  else if (sizeInBytes < 1024 * 1024 * 1024) return `${(sizeInBytes / (1024 * 1024)).toFixed(2)} MiB`;
+-  else return `${(sizeInBytes / (1024 * 1024 * 1024)).toFixed(2)} GiB`;
++  // Chọn đơn vị sau khi làm tròn để không ra "1024.00 KiB".
++  const kib = sizeInBytes / 1024;
++  if (Number(kib.toFixed(2)) < 1024) return `${kib.toFixed(2)} KiB`;
++  const mib = kib / 1024;
++  if (Number(mib.toFixed(2)) < 1024) return `${mib.toFixed(2)} MiB`;
++  return `${(mib / 1024).toFixed(2)} GiB`;
+ };
+diff --git a/frontend/src/locales/de/pages/s3/tabLayout.json b/frontend/src/locales/de/pages/s3/tabLayout.json
+index 05bd3e65..a31abe6a 100644
+--- a/frontend/src/locales/de/pages/s3/tabLayout.json
++++ b/frontend/src/locales/de/pages/s3/tabLayout.json
+@@ -15,5 +15,8 @@
+     "emptyProfile": "Keine Profile gefunden",
+     "placeholderObject": "Nach Schlüssel suchen",
+     "placeholderBucket": "Nach Name suchen"
++  },
++  "toast": {
++    "tabLimit": "Es können höchstens {{max}} Tabs geöffnet sein. Schließen Sie einen Tab, um einen neuen zu öffnen."
+   }
+ }
+diff --git a/frontend/src/locales/en/pages/s3/tabLayout.json b/frontend/src/locales/en/pages/s3/tabLayout.json
+index 49d3e437..4a96bc6f 100644
+--- a/frontend/src/locales/en/pages/s3/tabLayout.json
++++ b/frontend/src/locales/en/pages/s3/tabLayout.json
+@@ -15,5 +15,8 @@
+     "emptyProfile": "No profiles found",
+     "placeholderObject": "Search by key",
+     "placeholderBucket": "Search by name"
++  },
++  "toast": {
++    "tabLimit": "At most {{max}} tabs can be open. Close a tab to open a new one."
+   }
+ }
+diff --git a/frontend/src/locales/ja/pages/s3/tabLayout.json b/frontend/src/locales/ja/pages/s3/tabLayout.json
+index 799e3240..1205eaf7 100644
+--- a/frontend/src/locales/ja/pages/s3/tabLayout.json
++++ b/frontend/src/locales/ja/pages/s3/tabLayout.json
+@@ -15,5 +15,8 @@
+     "emptyProfile": "プロファイルが見つかりません",
+     "placeholderObject": "キーで検索",
+     "placeholderBucket": "名前で検索"
++  },
++  "toast": {
++    "tabLimit": "開けるタブは最大 {{max}} 個です。新しいタブを開くには、いずれかのタブを閉じてください。"
+   }
+ }
+diff --git a/frontend/src/locales/ru/pages/s3/tabLayout.json b/frontend/src/locales/ru/pages/s3/tabLayout.json
+index 99d77304..39953ab2 100644
+--- a/frontend/src/locales/ru/pages/s3/tabLayout.json
++++ b/frontend/src/locales/ru/pages/s3/tabLayout.json
+@@ -15,5 +15,8 @@
+     "emptyProfile": "Профили не найдены",
+     "placeholderObject": "Поиск по ключу",
+     "placeholderBucket": "Поиск по имени"
++  },
++  "toast": {
++    "tabLimit": "Можно открыть не более {{max}} вкладок. Закройте вкладку, чтобы открыть новую."
+   }
+ }
+diff --git a/frontend/src/locales/vi/pages/s3/tabLayout.json b/frontend/src/locales/vi/pages/s3/tabLayout.json
+index 2d25159e..82814d46 100644
+--- a/frontend/src/locales/vi/pages/s3/tabLayout.json
++++ b/frontend/src/locales/vi/pages/s3/tabLayout.json
+@@ -15,5 +15,8 @@
+     "emptyProfile": "Không tìm thấy profile",
+     "placeholderObject": "Tìm theo key",
+     "placeholderBucket": "Tìm theo tên"
++  },
++  "toast": {
++    "tabLimit": "Chỉ mở được tối đa {{max}} tab. Hãy đóng một tab để mở tab mới."
+   }
+ }
+diff --git a/frontend/src/locales/zh-CN/pages/s3/tabLayout.json b/frontend/src/locales/zh-CN/pages/s3/tabLayout.json
+index ce8dfe92..2103cc3f 100644
+--- a/frontend/src/locales/zh-CN/pages/s3/tabLayout.json
++++ b/frontend/src/locales/zh-CN/pages/s3/tabLayout.json
+@@ -15,5 +15,8 @@
+     "emptyProfile": "未找到配置文件",
+     "placeholderObject": "按键搜索",
+     "placeholderBucket": "按名称搜索"
++  },
++  "toast": {
++    "tabLimit": "最多只能打开 {{max}} 个标签页。请关闭一个标签页后再打开新的。"
+   }
+ }
+diff --git a/frontend/src/locales/zh-TW/pages/s3/tabLayout.json b/frontend/src/locales/zh-TW/pages/s3/tabLayout.json
+index 1ac41f05..75bb955a 100644
+--- a/frontend/src/locales/zh-TW/pages/s3/tabLayout.json
++++ b/frontend/src/locales/zh-TW/pages/s3/tabLayout.json
+@@ -15,5 +15,8 @@
+     "emptyProfile": "找不到設定檔",
+     "placeholderObject": "依金鑰搜尋",
+     "placeholderBucket": "依名稱搜尋"
++  },
++  "toast": {
++    "tabLimit": "最多只能開啟 {{max}} 個分頁。請關閉一個分頁後再開啟新的。"
+   }
+ }
+diff --git a/frontend/src/pages/erd/components/ErdPickers.tsx b/frontend/src/pages/erd/components/ErdPickers.tsx
+index c1946f26..37a93843 100644
+--- a/frontend/src/pages/erd/components/ErdPickers.tsx
++++ b/frontend/src/pages/erd/components/ErdPickers.tsx
+@@ -45,8 +45,9 @@ function ErdPickers({ tabId }: { tabId: string }) {
+ 
+   // Tab mở từ cửa sổ chính chưa có danh sách schema; tab đổi database tại đây đã nạp sẵn.
+   useEffect(() => {
+-    if (!schemas && connected) void loadSchemaNames(tabId);
+-  }, [schemas, connected, tabId, loadSchemaNames]);
++    // Khi loadDatabases cũng chạy thì chỉ nó báo lỗi kết nối.
++    if (!schemas && connected) void loadSchemaNames(tabId, !(isMultiDatabase && isProfileConnected));
++  }, [schemas, connected, tabId, loadSchemaNames, isMultiDatabase, isProfileConnected]);
+ 
+   const profileOptions = useMemo(() => {
+     const options = profiles.map(p => ({ name: p.name, value: p.id }));
+diff --git a/frontend/src/pages/erd/stores/erdStore.ts b/frontend/src/pages/erd/stores/erdStore.ts
+index 8d8fb639..33a3b14c 100644
+--- a/frontend/src/pages/erd/stores/erdStore.ts
++++ b/frontend/src/pages/erd/stores/erdStore.ts
+@@ -53,8 +53,8 @@ interface ErdAction {
+   /** Nạp các hồ sơ đang kết nối; tab của hồ sơ không còn kết nối bị đánh dấu mất kết nối. */
+   loadProfiles: () => Promise<void>;
+   loadDatabases: (profileId: string) => Promise<void>;
+-  /** Nạp các schema cho ô chọn schema của tab. */
+-  loadSchemaNames: (id: string) => Promise<void>;
++  /** Nạp các schema cho ô chọn schema của tab; `showMessage = false` khi lượt khác đã báo lỗi kết nối. */
++  loadSchemaNames: (id: string, showMessage?: boolean) => Promise<void>;
+   /** Nạp lại metadata; `keepPositions` giữ vị trí và khung nhìn nếu mọi bảng đã có vị trí và cỡ giao diện chưa đổi. */
+   load: (id: string, options: { keepPositions: boolean }) => Promise<void>;
+   /** Xếp lại vị trí (không nạp lại dữ liệu), ví dụ khi đổi cỡ giao diện. */
+@@ -277,11 +277,15 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
+       );
+     },
+ 
+-    loadSchemaNames: async id => {
++    loadSchemaNames: async (id, showMessage = true) => {
+       const tab = get().tabs[id];
+       if (!tab?.connected || !hasSchemas(tab.request.provider)) return;
+       // Sơ đồ đang nạp thì lượt đó đã báo lỗi kết nối.
+-      const schemas = await fetchSchemaNames(tab.request, new AbortController().signal, tab.status !== 'loading');
++      const schemas = await fetchSchemaNames(
++        tab.request,
++        new AbortController().signal,
++        showMessage && tab.status !== 'loading'
++      );
+       if (!schemas) return;
+       patch(id, 'loadSchemaNames', t => {
+         t.schemas = schemas;
+diff --git a/frontend/src/pages/s3/modals/connect/connectSchema.ts b/frontend/src/pages/s3/modals/connect/connectSchema.ts
+index f59e3cd8..34c2ce90 100644
+--- a/frontend/src/pages/s3/modals/connect/connectSchema.ts
++++ b/frontend/src/pages/s3/modals/connect/connectSchema.ts
+@@ -24,10 +24,10 @@ const PORT_ERROR = `V000003:${MIN_CALLBACK_PORT},${MAX_CALLBACK_PORT}`;
+ export const isSecureIssuerUrl = (value: string): boolean => {
+   try {
+     const { protocol, hostname } = new URL(value);
++    // url.Parse của Go từ chối dấu gạch chéo ngược trong authority; URL API lại âm thầm xem nó như dấu gạch chéo xuôi.
++    if ((/^[a-z]+:(?:\/\/)?([^/?#]*)/i.exec(value.trim())?.[1] ?? '').includes('\\')) return false;
+     if (protocol === 'https:') return hostname !== '';
+     if (protocol !== 'http:') return false;
+-    // url.Parse của Go từ chối dấu gạch chéo ngược trong authority; URL API lại âm thầm xem nó như dấu gạch chéo xuôi.
+-    if ((/^[a-z]+:\/\/([^/?#]*)/i.exec(value.trim())?.[1] ?? '').includes('\\')) return false;
+     return LOOPBACK_HOST_REGEX.test(RAW_HOST_REGEX.exec(value.trim())?.[1] ?? '');
+   } catch {
+     return false;
+diff --git a/frontend/src/pages/s3/stores/tabListStore.ts b/frontend/src/pages/s3/stores/tabListStore.ts
+index 85cd53ce..59e2e52c 100644
+--- a/frontend/src/pages/s3/stores/tabListStore.ts
++++ b/frontend/src/pages/s3/stores/tabListStore.ts
+@@ -1,8 +1,10 @@
+ import { Bucket, type ObjectItem } from '@wails/S3Browser/models/bucket';
+ import type { TabState } from '@wails/S3Browser/models/setting';
++import { toast } from 'sonner';
+ import { createAppStore } from '@/common/stores/createStore';
+ import { invalidateLoads } from '@/common/utils/ipcUtils';
+ import { createUUID } from '@/common/utils/stringUtils';
++import i18n from '@/locales/i18n';
+ import { buildTabState } from '@/pages/s3/utils/tabState';
+ 
+ type KeySet = Record<string, true>;
+@@ -71,6 +73,8 @@ interface TabListAction {
+ }
+ 
+ const SCOPE = 'tabList';
++// Khớp `maxTabs` ở `submodule_tab_mng.go`.
++export const MAX_S3_TABS = 100;
+ const initialId = createUUID();
+ 
+ /** Quay về gốc danh sách bucket: không có bucket, thư mục, lựa chọn hoặc chi tiết. Gọi bên trong `set` của immer. */
+@@ -112,6 +116,10 @@ export const useTabListStore = createAppStore<TabListState & TabListAction>((set
+     },
+ 
+     addTab: () => {
++      if (Object.keys(get().tabList).length >= MAX_S3_TABS) {
++        toast.warning(i18n.t('tabLayout:toast.tabLimit', { max: MAX_S3_TABS }));
++        return;
++      }
+       const tabId = createUUID();
+       set(
+         state => ({
+diff --git a/frontend/src/pages/sql/stores/dbProfileStore.ts b/frontend/src/pages/sql/stores/dbProfileStore.ts
+index f83681f6..38349d7f 100644
+--- a/frontend/src/pages/sql/stores/dbProfileStore.ts
++++ b/frontend/src/pages/sql/stores/dbProfileStore.ts
+@@ -201,7 +201,20 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
+       runExclusive(key, async () => {
+         const profile = get().dbProfiles[key];
+         if (!profile || profile.isConnected) return false;
+-        if (!(await callIPC(ConnectDb, [{ profileId: key }]))) return false;
++        if (!(await callIPC(ConnectDb, [{ profileId: key }]))) {
++          // Backend đã xoá cờ; đồng bộ để lần sau hỏi lại mật khẩu.
++          if (profile.config.noPassword) {
++            set(
++              state => {
++                const stored = state.dbProfiles[key];
++                if (stored) stored.config.noPassword = false;
++              },
++              undefined,
++              `${SCOPE}/clearNoPassword`
++            );
++          }
++          return false;
++        }
+         get().setConnected(key, true);
+         return true;
+       }),
+diff --git a/frontend/src/pages/sql/utils/connectProfile.ts b/frontend/src/pages/sql/utils/connectProfile.ts
+index 43b2a214..9dbc04ad 100644
+--- a/frontend/src/pages/sql/utils/connectProfile.ts
++++ b/frontend/src/pages/sql/utils/connectProfile.ts
+@@ -11,7 +11,7 @@ export const connectProfile = async (profileId: string): Promise<boolean> => {
+   const { getDbProfileById, connectDbProfile, busy } = useDbProfileStore.getState();
+   const profile = getDbProfileById(profileId);
+   if (!profile || profile.isConnected || busy[profileId]) return false;
+-  if (profile.provider !== 'sqlite' && !profile.hasSecret) {
++  if (profile.provider !== 'sqlite' && !profile.hasSecret && !profile.config.noPassword) {
+     return !!(await DbProfileModal.show({ profile, mode: 'connect' }));
+   }
+   if (!(await connectDbProfile(profileId))) return false;
+diff --git a/frontend/src/test/common/utils/stringUtils.test.ts b/frontend/src/test/common/utils/stringUtils.test.ts
+index 4172d17d..83e12a95 100644
+--- a/frontend/src/test/common/utils/stringUtils.test.ts
++++ b/frontend/src/test/common/utils/stringUtils.test.ts
+@@ -111,7 +111,10 @@ describe('formatFileSize', () => {
+     [10, '10 bytes'],
+     [1023, '1023 bytes'],
+     [1024, '1.00 KiB'],
+-    [1024 * 1024 - 1, '1024.00 KiB'],
++    [1024 * 1024 - 1, '1.00 MiB'],
++    [1024 * 1023, '1023.00 KiB'],
++    [1024 ** 3 - 1, '1.00 GiB'],
++    [1024 * 1024 * 1023, '1023.00 MiB'],
+     [1024 * 1024, '1.00 MiB'],
+     [1024 * 1024 * 1024, '1.00 GiB'],
+     [2048 * 1024 * 1024 * 1024, '2048.00 GiB'],
+diff --git a/frontend/src/test/pages/erd/components/ErdPickers.test.tsx b/frontend/src/test/pages/erd/components/ErdPickers.test.tsx
+index 3c70935c..3d9ab2b1 100644
+--- a/frontend/src/test/pages/erd/components/ErdPickers.test.tsx
++++ b/frontend/src/test/pages/erd/components/ErdPickers.test.tsx
+@@ -98,7 +98,21 @@ describe('ErdPickers', () => {
+       renderPickers(seed({}, { schemas: null }));
+ 
+       expect(loadDatabases).toHaveBeenCalledWith('p1');
+-      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId());
++      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId(), false);
++    });
++
++    it('asks the schema load to stay silent when loadDatabases also runs (only it reports the failure)', () => {
++      renderPickers(seed({}, { schemas: null }));
++
++      expect(loadDatabases).toHaveBeenCalledWith('p1');
++      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId(), false);
++    });
++
++    it('lets the schema load report when the profile is not in the connected list (databases not loaded)', () => {
++      renderPickers(seed({ profiles: [MY] }, { schemas: null }));
++
++      expect(loadDatabases).not.toHaveBeenCalled();
++      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId(), true);
+     });
+ 
+     it('does not load the schemas that are already there', () => {
+diff --git a/frontend/src/test/pages/erd/stores/erdStorePickers.test.ts b/frontend/src/test/pages/erd/stores/erdStorePickers.test.ts
+index cc844413..c8868b01 100644
+--- a/frontend/src/test/pages/erd/stores/erdStorePickers.test.ts
++++ b/frontend/src/test/pages/erd/stores/erdStorePickers.test.ts
+@@ -275,6 +275,31 @@ describe('erdStore pickers', () => {
+       expect(schemasMock).toHaveBeenCalledWith('p1', 'app', expect.any(AbortSignal), undefined, false);
+     });
+ 
++    it('does not report the failure when the caller passes showMessage=false (loadDatabases reports it)', async () => {
++      const id = seedErdTab({ status: 'ready' });
++
++      await state().loadSchemaNames(id, false);
++
++      expect(schemasMock.mock.calls[0][4]).toBe(false);
++    });
++
++    it('reports the failure by default and with showMessage=true', async () => {
++      const id = seedErdTab({ status: 'ready' });
++
++      await state().loadSchemaNames(id);
++      await state().loadSchemaNames(id, true);
++
++      expect(schemasMock.mock.calls.map(c => c[4])).toEqual([true, true]);
++    });
++
++    it('stays silent for a loading diagram even when showMessage=true', async () => {
++      const id = seedErdTab({ status: 'loading' });
++
++      await state().loadSchemaNames(id, true);
++
++      expect(schemasMock.mock.calls[0][4]).toBe(false);
++    });
++
+     it.each(['error', 'layoutError'] as const)('shows the failure for a diagram in %s (B9)', async status => {
+       const id = seedErdTab({ status });
+ 
+diff --git a/frontend/src/test/pages/s3/modals/connect/connectSchema.test.ts b/frontend/src/test/pages/s3/modals/connect/connectSchema.test.ts
+index 73aca3e9..4fdee6d3 100644
+--- a/frontend/src/test/pages/s3/modals/connect/connectSchema.test.ts
++++ b/frontend/src/test/pages/s3/modals/connect/connectSchema.test.ts
+@@ -656,6 +656,9 @@ describe('minioOidc', () => {
+     ['http://[::1]/path', true],
+     ['http://LOCALHOST', true],
+     ['  http://localhost  ', true],
++    ['https://a\\b', false],
++    ['https:\\\\a', false],
++    ['https://a/b?c=\\', true],
+     ['http://localhost\\x', false],
+     ['http://localhost\\@evil.com', false],
+     ['http://127.0.0.1\\@evil.com', false],
+diff --git a/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts b/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts
+index 66a2fa42..3e804104 100644
+--- a/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts
++++ b/frontend/src/test/pages/sql/stores/dbProfileStore.test.ts
+@@ -321,6 +321,34 @@ describe('dbProfileStore', () => {
+       expect(store().dbProfiles['pg-1']?.isConnected).toBe(true);
+     });
+ 
++    it('clears config.noPassword when ConnectDb fails for a profile that has it', async () => {
++      seed(profile('pg-1', { config: { ...profile('pg-1').config, noPassword: true } }));
++      callIPCMock.mockResolvedValue(null);
++
++      expect(await store().connectDbProfile('pg-1')).toBe(false);
++
++      expect(store().dbProfiles['pg-1']?.config.noPassword).toBe(false);
++      expect(store().dbProfiles['pg-1']?.isConnected).toBe(false);
++    });
++
++    it('keeps config.noPassword when ConnectDb succeeds', async () => {
++      seed(profile('pg-1', { config: { ...profile('pg-1').config, noPassword: true } }));
++      callIPCMock.mockResolvedValue(true as never);
++
++      expect(await store().connectDbProfile('pg-1')).toBe(true);
++
++      expect(store().dbProfiles['pg-1']?.config.noPassword).toBe(true);
++    });
++
++    it('does not add config.noPassword when a profile without it fails to connect', async () => {
++      seed(profile('pg-1'));
++      callIPCMock.mockResolvedValue(null);
++
++      await store().connectDbProfile('pg-1');
++
++      expect(store().dbProfiles['pg-1']?.config.noPassword).toBeFalsy();
++    });
++
+     it('keeps the flag of a PostgreSQL profile when the connect fails', async () => {
+       seed(profile('pg-1'));
+       callIPCMock.mockResolvedValue(null);
+diff --git a/frontend/src/test/pages/sql/utils/connectProfile.test.ts b/frontend/src/test/pages/sql/utils/connectProfile.test.ts
+index c5e9f43b..5e72539e 100644
+--- a/frontend/src/test/pages/sql/utils/connectProfile.test.ts
++++ b/frontend/src/test/pages/sql/utils/connectProfile.test.ts
+@@ -76,6 +76,42 @@ describe('connectProfile', () => {
+     expect(toast.success).not.toHaveBeenCalled();
+   });
+ 
++  describe('network profile flagged noPassword (server needs no password)', () => {
++    const flagged = (extra = {}) => pg({ config: { ...pgProfile().config, noPassword: true }, ...extra });
++
++    it('connects directly through ConnectDb without opening the modal, and toasts', async () => {
++      seed(flagged());
++      expect(await connectProfile('pg-1')).toBe(true);
++      expect(modalMock).not.toHaveBeenCalled();
++      expect(callIPCMock).toHaveBeenCalledWith(ConnectDb, [{ profileId: 'pg-1' }]);
++      expect(toast.success).toHaveBeenCalledWith('Connected to My PG');
++    });
++
++    it('clears the local flag when the server rejects, so the next click opens the modal', async () => {
++      seed(flagged());
++      callIPCMock.mockResolvedValue(null);
++      expect(await connectProfile('pg-1')).toBe(false);
++      expect(useDbProfileStore.getState().dbProfiles['pg-1']?.config.noPassword).toBe(false);
++      expect(toast.success).not.toHaveBeenCalled();
++
++      modalMock.mockResolvedValue(true);
++      await connectProfile('pg-1');
++      expect(modalMock).toHaveBeenCalledTimes(1);
++    });
++  });
++
++  // RG-F1-01: modal chỉ mở khi mạng, không secret, không cờ.
++  it.each([
++    ['network, no secret, no flag', pgProfile('pg-1', { name: 'My PG' }), true],
++    ['network with secret', pgProfile('pg-1', { name: 'My PG', hasSecret: true }), false],
++    ['sqlite', sqliteProfile('pg-1', { name: 'My PG' }), false],
++  ])('RG-F1-01 modal opens only when needed: %s', async (_n, profile, opens) => {
++    seed(profile as never);
++    modalMock.mockResolvedValue(true);
++    await connectProfile('pg-1');
++    expect(modalMock).toHaveBeenCalledTimes(opens ? 1 : 0);
++  });
++
+   describe('network profile without a saved password', () => {
+     it('opens the connect modal with the profile and returns true once the modal connected', async () => {
+       const profile = pg();
+diff --git a/internal/modules/db/submodule_conn_mng.go b/internal/modules/db/submodule_conn_mng.go
+index 83760489..b80ca9ab 100644
+--- a/internal/modules/db/submodule_conn_mng.go
++++ b/internal/modules/db/submodule_conn_mng.go
+@@ -6,6 +6,7 @@ import (
+ 	"S3Browser/internal/pkg/utils"
+ 	"S3Browser/models"
+ 	"context"
++	"encoding/json"
+ 	"errors"
+ 	"log/slog"
+ 	"sync"
+@@ -248,6 +249,12 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
+ 	connId, err := m.open(ctx, p)
+ 	if err != nil {
+ 		logCallFailure(ctx, m.logger, "open db failed", err, "profileId", profileId)
++		if ctx.Err() == nil {
++			// Server không còn nhận kết nối không mật khẩu: bỏ cờ để lần sau hỏi lại.
++			if _, werr := m.setNoPassword(profile, false); werr != nil {
++				m.logger.Warn("clear db profile noPassword failed", "profileId", profileId, "error", werr)
++			}
++		}
+ 		return failCall(ctx, output, err, metaTimeout, map[string]any{"path": p.Path})
+ 	}
+ 
+@@ -257,6 +264,31 @@ func (m *submoduleConnMng) connect(ctx context.Context, profileId string) models
+ 	return output
+ }
+ 
++// setNoPassword ghi cờ noPassword vào cấu hình hồ sơ, giữ nguyên các cột khác; giá trị không đổi thì không ghi.
++// Dùng context của ứng dụng để vẫn ghi được khi lời gọi vừa hết hạn.
++func (m *submoduleConnMng) setNoPassword(stored sqlc.DbProfile, value bool) (sqlc.DbProfile, error) {
++	cfg, err := parseConfig(stored)
++	if err != nil {
++		return stored, err
++	}
++	if cfg.NoPassword == value {
++		return stored, nil
++	}
++	cfg.NoPassword = value
++	raw, err := json.Marshal(cfg)
++	if err != nil {
++		return stored, err
++	}
++	return m.q.UpdateDbProfileById(m.app.Context(), sqlc.UpdateDbProfileByIdParams{
++		ID:       stored.ID,
++		Name:     stored.Name,
++		Color:    stored.Color,
++		Provider: stored.Provider,
++		Config:   string(raw),
++		Secret:   stored.Secret,
++	})
++}
++
+ // attach giữ kết nối vừa mở làm kết nối chính của hồ sơ; hồ sơ đã có kết nối (raced) thì đóng kết nối vừa mở.
+ func (m *submoduleConnMng) attach(profileId string, connId uint64, p openParams) {
+ 	m.mu.Lock()
+diff --git a/internal/modules/db/submodule_profile_mng.go b/internal/modules/db/submodule_profile_mng.go
+index 8f2d48a7..9bd24a45 100644
+--- a/internal/modules/db/submodule_profile_mng.go
++++ b/internal/modules/db/submodule_profile_mng.go
+@@ -169,6 +169,11 @@ func (m *submoduleProfileMng) prepare(
+ 	if err != nil {
+ 		return "", sql.NullString{}, err
+ 	}
++	if stored != nil && input.Secret == "" {
++		old, err := parseConfig(*stored)
++		cfg.NoPassword = err == nil && old.NoPassword && stored.Provider == input.Provider &&
++			old.Host == cfg.Host && old.Port == cfg.Port && old.Username == cfg.Username
++	}
+ 	raw, err := json.Marshal(cfg)
+ 	if err != nil {
+ 		return "", sql.NullString{}, err
+@@ -391,6 +396,17 @@ func (m *submoduleProfileMng) connectInput(
+ 			m.conns.closeConns(connId)
+ 			return created
+ 		}
++		if p.Driver != providerSqlite {
++			row, err := m.q.SelectDbProfileById(ctx, created.Body.Id)
++			if err == nil {
++				row, err = m.conns.setNoPassword(row, p.Password == "")
++			}
++			if err != nil {
++				m.logger.Warn("save db profile noPassword failed", "profileId", created.Body.Id, "error", err)
++			} else {
++				created = m.saved(output, row, row.Name)
++			}
++		}
+ 		m.conns.attach(created.Body.Id, connId, p)
+ 		return created
+ 	}
+@@ -404,6 +420,13 @@ func (m *submoduleProfileMng) connectInput(
+ 		}
+ 		stored = &row
+ 	}
++	if stored.Provider != providerSqlite {
++		if row, err := m.conns.setNoPassword(*stored, p.Password == ""); err != nil {
++			m.logger.Warn("save db profile noPassword failed", "profileId", stored.ID, "error", err)
++		} else {
++			stored = &row
++		}
++	}
+ 	m.conns.attach(stored.ID, connId, p)
+ 	return m.saved(output, *stored, stored.Name)
+ }
+diff --git a/models/db/db_profile_input.go b/models/db/db_profile_input.go
+index 3aa17668..fc32eeea 100644
+--- a/models/db/db_profile_input.go
++++ b/models/db/db_profile_input.go
+@@ -13,6 +13,8 @@ type DbProfileConfig struct {
+ 	Username string `json:"username,omitempty"` // mạng; tuỳ chọn với mongodb, redis
+ 	SslMode  string `json:"sslMode,omitempty"`  // mạng: postgres, mysql, mariadb, sqlserver, mongodb, redis
+ 	CaFile   string `json:"caFile,omitempty"`   // mạng: postgres, mysql, mariadb, sqlserver, mongodb, redis
++	// NoPassword: server đã kết nối được mà không cần mật khẩu. Chỉ backend ghi; giá trị client gửi lên bị bỏ qua.
++	NoPassword bool `json:"noPassword,omitempty"` // mạng
+ }
+ 
+ // DbProfileInput là dữ liệu biểu mẫu để tạo hoặc cập nhật hồ sơ cơ sở dữ liệu. Id rỗng khi tạo mới. Secret là mật khẩu
+diff --git a/rust/src/drivers/actor.rs b/rust/src/drivers/actor.rs
+index 0e98acb9..ad1d89cb 100644
+--- a/rust/src/drivers/actor.rs
++++ b/rust/src/drivers/actor.rs
+@@ -95,9 +95,10 @@ pub trait Driver: Send + Sized + 'static {
+     const METHODS: Methods = Methods::NONE;
+ 
+     /// Việc cần chờ trước mỗi lệnh có request, sau khi đã đánh dấu `running` (PostgreSQL chờ các
+-    /// yêu cầu huỷ đã gửi xong). Mặc định không chờ gì.
+-    fn ready(&mut self, _cancel: &CancelSignal) -> impl Future<Output = ()> + Send {
+-        async {}
++    /// yêu cầu huỷ đã gửi xong và chắc connection đã rảnh). Trả lỗi thì lệnh nhận lỗi đó và không
++    /// chạy. Mặc định không chờ gì.
++    fn ready(&mut self, _cancel: &CancelSignal) -> impl Future<Output = DbResult<()>> + Send {
++        async { Ok(()) }
+     }
+ 
+     /// Driver từ chối `execute` ngay (MySQL: connection đã hỏng) thì trả lỗi; `run` không tăng
+@@ -245,7 +246,11 @@ pub async fn run<D: Driver>(id: u64, mut driver: D, mut rx: mpsc::Receiver<Cmd>)
+                 cmd.reject_cancelled();
+                 continue;
+             }
+-            driver.ready(cancel).await;
++            if let Err(e) = driver.ready(cancel).await {
++                running.done();
++                cmd.reject(e);
++                continue;
++            }
+         }
+         match cmd {
+             Cmd::Close(_) => {}
+diff --git a/rust/src/drivers/mod.rs b/rust/src/drivers/mod.rs
+index 7a6b1511..eb153dd8 100644
+--- a/rust/src/drivers/mod.rs
++++ b/rust/src/drivers/mod.rs
+@@ -39,7 +39,7 @@ pub mod tls;
+ 
+ use crate::context::CancelSignal;
+ use crate::protocol::{
+-    CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbResult,
++    CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbError, DbResult,
+     ExecuteParams, ExecuteResult, FetchParams, FetchResult, ListDatabasesResult,
+     SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult, TableInfoResult,
+     TableParams, TableRowsParams,
+@@ -118,18 +118,21 @@ impl Cmd {
+ 
+     /// Trả `cancelled` cho request chưa kịp chạy.
+     pub fn reject_cancelled(self) {
+-        // Gán hàm vào biến để gọi lại `err()` ở từng nhánh (mỗi nhánh cần một `DbError` mới).
+-        let err = common::cancelled;
++        self.reject(common::cancelled());
++    }
++
++    /// Trả lỗi `e` cho request chưa kịp chạy (`Close` chỉ báo xong).
++    pub fn reject(self, e: DbError) {
+         match self {
+-            Cmd::Execute(j) => drop(j.reply.send(Err(err()))),
+-            Cmd::Fetch(j) => drop(j.reply.send(Err(err()))),
+-            Cmd::TableRows(j) => drop(j.reply.send(Err(err()))),
+-            Cmd::SchemaTree(j) => drop(j.reply.send(Err(err()))),
+-            Cmd::TableInfo(j) => drop(j.reply.send(Err(err()))),
+-            Cmd::ListDatabases(j) => drop(j.reply.send(Err(err()))),
+-            Cmd::Commit(j) => drop(j.reply.send(Err(err()))),
+-            Cmd::SchemaMetadata(j) => drop(j.reply.send(Err(err()))),
+-            Cmd::CreateForeignKey(j) => drop(j.reply.send(Err(err()))),
++            Cmd::Execute(j) => drop(j.reply.send(Err(e))),
++            Cmd::Fetch(j) => drop(j.reply.send(Err(e))),
++            Cmd::TableRows(j) => drop(j.reply.send(Err(e))),
++            Cmd::SchemaTree(j) => drop(j.reply.send(Err(e))),
++            Cmd::TableInfo(j) => drop(j.reply.send(Err(e))),
++            Cmd::ListDatabases(j) => drop(j.reply.send(Err(e))),
++            Cmd::Commit(j) => drop(j.reply.send(Err(e))),
++            Cmd::SchemaMetadata(j) => drop(j.reply.send(Err(e))),
++            Cmd::CreateForeignKey(j) => drop(j.reply.send(Err(e))),
+             Cmd::Close(done) => drop(done.send(())),
+         }
+     }
+diff --git a/rust/src/drivers/postgres/actor.rs b/rust/src/drivers/postgres/actor.rs
+index 419751ef..d8731caa 100644
+--- a/rust/src/drivers/postgres/actor.rs
++++ b/rust/src/drivers/postgres/actor.rs
+@@ -15,7 +15,9 @@
+ //!
+ //! Huỷ: `s3b_cancel` gọi `PgInterrupt` (gửi `CancelRequest` của giao thức PostgreSQL), đồng thời
+ //! mọi lần chờ I/O ở đây nằm trong `tokio::select!` với `CancelSignal` nên actor trả `cancelled`
+-//! ngay, không chờ server.
++//! ngay, không chờ server. Yêu cầu huỷ có thể không tới server (không nối được, quá hạn): lệnh
++//! kế tiếp kiểm bằng câu rỗng (`Session::ensure_idle`), gửi lại huỷ, và báo lỗi nếu câu cũ vẫn
++//! chạy sau `RECOVER_TIMEOUT` thay vì treo.
+ //!
+ //! Khái niệm Rust xuất hiện ở đây:
+ //! - `Pin<Box<T>>`: một giá trị nằm cố định trên heap, cần cho future/stream không được di
+@@ -47,6 +49,7 @@ use std::future::Future;
+ use std::pin::Pin;
+ use std::sync::Arc;
+ use std::time::{Duration, Instant};
++use tokio::runtime::Handle;
+ use tokio::task::JoinHandle;
+ use tokio_postgres::error::SqlState;
+ use tokio_postgres::types::{FromSql, ToSql, Type};
+@@ -59,6 +62,17 @@ const QUICK_DRAIN: Duration = Duration::from_millis(50);
+ /// Đọc bỏ phần dòng còn lại của cursor bị bỏ tối đa bao lâu (câu không huỷ được, ví dụ DML
+ /// có `RETURNING`, vẫn chạy hết phía server).
+ const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
++/// Sau khi gửi huỷ cho cursor bị bỏ, đọc bỏ tiếp tối đa bao lâu; chưa hết thì để lệnh kế tiếp
++/// (`ensure_idle`) lo phần còn lại.
++const CANCEL_DRAIN: Duration = Duration::from_secs(2);
++/// `ensure_idle` chờ câu rỗng bao lâu thì gửi lại yêu cầu huỷ.
++const IDLE_WAIT: Duration = Duration::from_secs(1);
++/// `ensure_idle` bỏ cuộc (báo lỗi cho lệnh) sau bấy lâu.
++const RECOVER_TIMEOUT: Duration = Duration::from_secs(10);
++/// Chờ `ROLLBACK` của `commit` bị huỷ: câu cũ chưa dừng thì nó nằm trong hàng đợi connection.
++const ROLLBACK_WAIT: Duration = Duration::from_secs(2);
++/// Lỗi của lệnh khi câu cũ vẫn chạy trên server sau `RECOVER_TIMEOUT`.
++const STILL_RUNNING: &str = "the previous statement could not be cancelled and is still running on the server; try again or reconnect";
+ 
+ /// Connection đang mở cùng những gì cần để huỷ câu đang chạy.
+ pub struct Session {
+@@ -81,6 +95,52 @@ impl Session {
+             gate,
+         }
+     }
++
++    /// Chắc connection đã rảnh trước lệnh kế tiếp. Chỉ làm gì khi có yêu cầu huỷ đang nghi ngờ
++    /// (`unsure`): gửi câu rỗng trên chính connection này, có phản hồi nghĩa là câu cũ đã dừng.
++    /// Chưa có phản hồi thì cứ `IDLE_WAIT` gửi lại yêu cầu huỷ (yêu cầu trước có thể bị mất); quá
++    /// `RECOVER_TIMEOUT` thì trả lỗi để lệnh không treo sau câu cũ. Request bị huỷ thì thôi chờ
++    /// (lệnh tự trả `cancelled`), cờ bật lại vì chưa kiểm xong.
++    async fn ensure_idle(&self, cancel: &CancelSignal) -> DbResult<()> {
++        tokio::select! {
++            biased;
++            () = cancel.cancelled() => {
++                self.gate.mark_unsure();
++                Ok(())
++            }
++            res = self.wait_idle() => res,
++        }
++    }
++
++    async fn wait_idle(&self) -> DbResult<()> {
++        self.gate.settle().await;
++        // Tắt cờ TRƯỚC khi gửi câu rỗng để một lần huỷ tới trong lúc chờ bật lại được nó.
++        if !self.gate.take_unsure() {
++            return Ok(());
++        }
++        let started = Instant::now();
++        let mut probe = std::pin::pin!(self.client.simple_query(""));
++        loop {
++            if tokio::time::timeout(IDLE_WAIT, probe.as_mut())
++                .await
++                .is_ok()
++            {
++                // Kể cả lỗi của server (như `57014`): connection đã rảnh.
++                self.gate.settle().await;
++                return Ok(());
++            }
++            if self.client.is_closed() {
++                // Để lệnh báo lỗi mất connection như cũ.
++                return Ok(());
++            }
++            if started.elapsed() >= RECOVER_TIMEOUT {
++                self.gate.mark_unsure();
++                return Err(DbError::new(SQL_ERROR, STILL_RUNNING));
++            }
++            self.gate.send(&self.cancel, &Handle::current());
++            self.gate.settle().await;
++        }
++    }
+ }
+ 
+ /// Nguồn dòng của một cursor.
+@@ -108,6 +168,8 @@ pub struct Held {
+     /// Lúc nhận được phản hồi đầu tiên của stream (dòng đầu hoặc kết thúc), cho `firstRowMs`.
+     first_row_at: Option<Instant>,
+     cancel: CancelTarget,
++    /// Để đánh dấu `unsure` khi huỷ cursor bị bỏ mà chưa chắc câu đã dừng.
++    gate: Arc<CancelGate>,
+ }
+ 
+ /// Lý do `next_item` không trả được phần tử.
+@@ -304,8 +366,10 @@ impl Cursor for Held {
+ 
+     /// Bỏ cursor còn dòng: đọc bỏ phần còn lại để connection yên tĩnh trước khi nhận lệnh kế
+     /// tiếp. Câu huỷ được (xem `is_cancel_safe`) mà chưa hết trong `QUICK_DRAIN` thì huỷ phía
+-    /// server rồi đọc tiếp. Đọc nhanh trước vì kết quả nhỏ đã nằm sẵn trong buffer: huỷ lúc đó
+-    /// là thừa, và yêu cầu huỷ tới server sau khi câu đã xong sẽ huỷ nhầm lệnh kế tiếp.
++    /// server rồi đọc tiếp tối đa `CANCEL_DRAIN`; chưa hết (huỷ có thể đã mất) thì đánh dấu
++    /// `unsure` cho `ensure_idle` của lệnh kế tiếp. Đọc nhanh trước vì kết quả nhỏ đã nằm sẵn
++    /// trong buffer: huỷ lúc đó là thừa, và yêu cầu huỷ tới server sau khi câu đã xong sẽ huỷ
++    /// nhầm lệnh kế tiếp.
+     async fn abandon(mut self) {
+         if self.finished {
+             return;
+@@ -314,6 +378,7 @@ impl Cursor for Held {
+             source,
+             cancel: target,
+             cancel_safe,
++            gate,
+             ..
+         } = &mut self;
+         let mut drain = std::pin::pin!(async {
+@@ -330,6 +395,10 @@ impl Cursor for Held {
+                 return;
+             }
+             target.send().await;
++            if tokio::time::timeout(CANCEL_DRAIN, drain).await.is_err() {
++                gate.mark_unsure();
++            }
++            return;
+         }
+         let _ = tokio::time::timeout(DRAIN_TIMEOUT, drain).await;
+     }
+@@ -358,18 +427,15 @@ impl Driver for PgActor {
+     };
+ 
+     /// `CancelRequest` chạy trên connection riêng nên có thể tới server SAU khi câu bị huỷ đã
+-    /// xong và huỷ nhầm câu của lệnh này. Chờ các yêu cầu huỷ đã gửi xong rồi mới chạy lệnh
+-    /// (server xử lý tuần tự nên lệnh sau xếp hàng sau câu bị huỷ). Phản hồi `cancelled` của
++    /// xong và huỷ nhầm câu của lệnh này, hoặc không tới được (lệnh sẽ xếp hàng sau câu cũ).
++    /// `Session::ensure_idle` chờ các yêu cầu huỷ đã gửi xong, kiểm bằng câu rỗng rằng câu cũ đã
++    /// dừng (gửi lại huỷ khi cần) và trả lỗi nếu quá `RECOVER_TIMEOUT`. Phản hồi `cancelled` của
+     /// request cũ đã trả từ trước, nên chỉ lệnh kế tiếp phải đợi. `run` gọi sau `set_running` để
+     /// mọi `interrupt` của request trước chắc chắn đã đăng ký vào `gate`.
+     /// Request bị huỷ khi đang chờ thì thôi chờ: lệnh bên dưới sẽ trả `cancelled` ngay
+     /// (`or_cancel` kiểm huỷ trước), và `s3b_cancel`/Close không phải đợi tới `CANCEL_TIMEOUT`.
+-    async fn ready(&mut self, cancel: &CancelSignal) {
+-        tokio::select! {
+-            biased;
+-            () = cancel.cancelled() => {}
+-            () = self.session.gate.settle() => {}
+-        }
++    async fn ready(&mut self, cancel: &CancelSignal) -> DbResult<()> {
++        self.session.ensure_idle(cancel).await
+     }
+ 
+     async fn execute(
+@@ -474,7 +540,9 @@ async fn commit_planned(
+             Ok(1) => continue,
+             Ok(n) => p.failure(commit::row_count_message(n)),
+             Err(e) if e.code == CANCELLED => {
+-                let _ = tx.rollback().await;
++                // Huỷ mất thì câu cũ còn chạy và `ROLLBACK` nằm trong hàng đợi connection: không
++                // chờ nó, lệnh kế tiếp đi qua `ensure_idle`.
++                let _ = tokio::time::timeout(ROLLBACK_WAIT, tx.rollback()).await;
+                 return Err(e);
+             }
+             Err(e) => p.failure(e.message),
+@@ -694,6 +762,7 @@ async fn execute(
+             peeked: None,
+             first_row_at: None,
+             cancel: session.cancel.clone(),
++            gate: session.gate.clone(),
+         };
+ 
+         match held.next_page(limits, cancel).await {
+@@ -713,8 +782,13 @@ async fn execute(
+                 if keep {
+                     return (Ok(out), Some(held));
+                 }
+-                // Câu không phải cuối còn dòng (kết quả bị cắt): bỏ phần còn lại.
++                // Câu không phải cuối còn dòng (kết quả bị cắt): bỏ phần còn lại, rồi chắc
++                // connection đã rảnh trước câu kế tiếp.
+                 held.abandon().await;
++                if let Err(e) = session.ensure_idle(cancel).await {
++                    out.push(statement_error(index, text, start, e.message));
++                    return (Ok(out), None);
++                }
+             }
+             Err(e) if e.code == CANCELLED => {
+                 held.abandon().await;
+diff --git a/rust/src/drivers/postgres/mod.rs b/rust/src/drivers/postgres/mod.rs
+index 1e972544..4c6e5389 100644
+--- a/rust/src/drivers/postgres/mod.rs
++++ b/rust/src/drivers/postgres/mod.rs
+@@ -52,6 +52,7 @@ use std::error::Error as _;
+ use std::io;
+ use std::net::{IpAddr, SocketAddr};
+ use std::pin::Pin;
++use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Arc, Mutex, PoisonError};
+ use std::task::{Context, Poll};
+ use std::time::Duration;
+@@ -324,7 +325,9 @@ pub(super) struct CancelTarget {
+ 
+ impl CancelTarget {
+     /// Gửi yêu cầu huỷ câu đang chạy tới server (qua một connection riêng, theo giao thức của
+-    /// PostgreSQL) và chờ tới khi server đóng connection đó. Lỗi bị bỏ qua vì huỷ là best effort.
++    /// PostgreSQL) và chờ tới khi server đóng connection đó. Lỗi nối hoặc quá `CANCEL_TIMEOUT`
++    /// bị bỏ im lặng (huỷ là best effort): người gọi tự phát hiện huỷ không tới và gửi lại
++    /// (`Session::ensure_idle`).
+     ///
+     /// Tự mở socket (thay vì `CancelToken::cancel_query`) để chờ được EOF: `cancel_query` trả về
+     /// ngay khi ghi xong, lúc server chưa chắc đã đọc yêu cầu, trong khi server chỉ đóng
+@@ -436,11 +439,11 @@ struct PgInterrupt {
+ }
+ 
+ /// `interrupt` không được chặn thread gọi nên chỉ spawn một task gửi yêu cầu rồi trả về ngay.
++/// Đánh dấu `unsure` trước: lệnh kế tiếp phải chắc câu cũ đã dừng (xem `Session::ensure_idle`).
+ impl Interrupt for PgInterrupt {
+     fn interrupt(&self) {
+-        let target = self.target.clone();
+-        let sent = self.handle.spawn(async move { target.send().await });
+-        self.gate.track(sent);
++        self.gate.mark_unsure();
++        self.gate.send(&self.target, &self.handle);
+     }
+ }
+ 
+@@ -454,13 +457,33 @@ type SentCancel = Shared<BoxFuture<'static, ()>>;
+ ///
+ /// `settle` có thể bị bỏ giữa chừng (request đang chờ nó bị huỷ), nên danh sách giữ `Shared`
+ /// future: `settle` chờ trên bản clone, bị drop cũng không làm mất task đang theo dõi.
++///
++/// `unsure`: đã có yêu cầu huỷ mà chưa chắc câu cũ đã dừng (yêu cầu có thể bị mất vì không nối
++/// được server). Lệnh kế tiếp kiểm bằng `Session::ensure_idle` và gửi lại khi cần.
+ #[derive(Default)]
+ pub(super) struct CancelGate {
+     sent: Mutex<Vec<SentCancel>>,
++    unsure: AtomicBool,
+ }
+ 
+ impl CancelGate {
+-    /// Ghi nhận một task gửi huỷ (gọi từ thread bất kỳ, không chặn).
++    /// Spawn task gửi một yêu cầu huỷ tới `target` và ghi nhận nó (gọi từ thread bất kỳ, không chặn).
++    pub(super) fn send(&self, target: &CancelTarget, handle: &Handle) {
++        let target = target.clone();
++        self.track(handle.spawn(async move { target.send().await }));
++    }
++
++    /// Báo chưa chắc câu cũ đã dừng.
++    pub(super) fn mark_unsure(&self) {
++        self.unsure.store(true, Ordering::SeqCst);
++    }
++
++    /// Lấy và tắt cờ `unsure`; trả giá trị cũ.
++    pub(super) fn take_unsure(&self) -> bool {
++        self.unsure.swap(false, Ordering::SeqCst)
++    }
++
++    /// Ghi nhận một task gửi huỷ.
+     fn track(&self, task: JoinHandle<()>) {
+         // Lỗi của task (panic) bị bỏ: huỷ là best effort.
+         let done = async move {
+diff --git a/rust/tests/unit/drivers/actor.rs b/rust/tests/unit/drivers/actor.rs
+index 9e948b89..a647cbbb 100644
+--- a/rust/tests/unit/drivers/actor.rs
++++ b/rust/tests/unit/drivers/actor.rs
+@@ -70,6 +70,8 @@ struct Fake {
+     refuse_once: AtomicBool,
+     /// Request id cần `Registry::cancel` ngay trong lệnh (0 = tắt): chứng minh `running` đang bật.
+     probe: Arc<AtomicU64>,
++    /// `ready` trả lỗi `SQL_ERROR` đúng một lần khi cờ bật (N1: connection chưa rảnh).
++    ready_fail_once: Arc<AtomicBool>,
+ }
+ 
+ impl Fake {
+@@ -79,6 +81,7 @@ impl Fake {
+             cursor_pages: 0,
+             refuse_once: AtomicBool::new(false),
+             probe: Arc::new(AtomicU64::new(0)),
++            ready_fail_once: Arc::new(AtomicBool::new(false)),
+         }
+     }
+ 
+@@ -102,8 +105,12 @@ impl Driver for Fake {
+         ..Methods::NONE
+     };
+ 
+-    async fn ready(&mut self, _cancel: &CancelSignal) {
++    async fn ready(&mut self, _cancel: &CancelSignal) -> DbResult<()> {
+         push(&self.log, "ready");
++        if self.ready_fail_once.swap(false, Ordering::SeqCst) {
++            return Err(DbError::new(crate::protocol::SQL_ERROR, "not idle"));
++        }
++        Ok(())
+     }
+ 
+     fn refuse_execute(&self) -> Option<DbError> {
+@@ -423,6 +430,44 @@ async fn ready_runs_before_every_request_command() {
+     rig.close().await;
+ }
+ 
++// N1: `ready` trả lỗi → lệnh nhận đúng lỗi, `running` được gỡ, lệnh sau vẫn chạy.
++#[tokio::test]
++async fn ready_error_rejects_the_command_without_running_it_and_the_next_command_still_runs() {
++    let log = new_log();
++    let fake = Fake::new(&log);
++    fake.ready_fail_once.store(true, Ordering::SeqCst);
++    let mut rig = Rig::start(fake);
++    let (res, rid) = rig.schema_tree().await;
++    let e = res.err().expect("phải lỗi");
++    assert_eq!(
++        (e.code, e.message.as_str()),
++        (crate::protocol::SQL_ERROR, "not idle")
++    );
++    assert_eq!(count(&log, "schema_tree"), 0, "{:?}", snapshot(&log));
++    assert_eq!(count(&log, "after_command"), 0);
++    // `running` đã gỡ: huỷ request đó không ngắt connection.
++    context::global().cancel(rid);
++    assert_eq!(rig.hits.load(Ordering::SeqCst), 0);
++    // Lệnh sau chạy bình thường.
++    rig.schema_tree().await.0.ok().unwrap();
++    assert_eq!(count(&log, "schema_tree"), 1);
++    rig.close().await;
++}
++
++#[tokio::test]
++async fn ready_error_rejects_an_execute_before_refuse_execute_and_execute() {
++    let log = new_log();
++    let fake = Fake::new(&log);
++    fake.ready_fail_once.store(true, Ordering::SeqCst);
++    let mut rig = Rig::start(fake);
++    assert_eq!(code(rig.execute("e1").await.0), crate::protocol::SQL_ERROR);
++    assert_eq!(count(&log, "refuse_execute"), 0);
++    assert_eq!(count(&log, "execute:e1"), 0);
++    let st = only_statement(rig.execute("e2").await.0);
++    assert_eq!(st.rows_affected, Some(42));
++    rig.close().await;
++}
++
+ #[tokio::test]
+ async fn command_cancelled_before_running_never_reaches_the_driver() {
+     let log = new_log();
+diff --git a/rust/tests/unit/drivers/mod.rs b/rust/tests/unit/drivers/mod.rs
+index 9cdaac94..e3fea701 100644
+--- a/rust/tests/unit/drivers/mod.rs
++++ b/rust/tests/unit/drivers/mod.rs
+@@ -183,3 +183,82 @@ fn rg_n21_01_support_matrix_of_old_commands_is_unchanged() {
+     let (tx, _rx) = oneshot::channel();
+     assert_eq!(allowed(&Cmd::Close(tx)), ALL);
+ }
++
++// N1: `reject` trả đúng lỗi cho từng loại `Cmd`; `reject_cancelled` là `reject(cancelled)`.
++fn boom() -> crate::protocol::DbError {
++    crate::protocol::DbError::new(crate::protocol::SQL_ERROR, "boom")
++}
++
++/// Gửi `cmd` (dựng từ job có kênh trả lời) qua `reject`, trả lỗi người chờ nhận được.
++macro_rules! rejected {
++    ($variant:path, $params:expr, $reject:expr) => {{
++        let (reply, mut rx) = oneshot::channel();
++        let cmd = $variant(Job {
++            id: 9,
++            params: $params,
++            cancel: Arc::new(CancelSignal::new()),
++            reply,
++        });
++        $reject(cmd);
++        rx.try_recv()
++            .expect("người chờ phải nhận được kết quả")
++            .err()
++            .expect("phải là lỗi")
++    }};
++}
++
++macro_rules! for_each_cmd {
++    ($check:ident) => {{
++        fn p<T: serde::de::DeserializeOwned>(v: serde_json::Value) -> T {
++            serde_json::from_value(v).unwrap()
++        }
++        $check!(Cmd::Execute, p(json!({"connId": 1, "sql": "s", "pageSize": 1, "maxPageBytes": 1})));
++        $check!(Cmd::Fetch, p(json!({"connId": 1, "cursorId": 1, "pageSize": 1, "maxPageBytes": 1})));
++        $check!(Cmd::TableRows, p(json!({"connId": 1, "schema": "s", "table": "t", "pageSize": 1, "maxPageBytes": 1})));
++        $check!(Cmd::SchemaTree, ());
++        $check!(Cmd::TableInfo, p(json!({"connId": 1, "schema": "s", "table": "t"})));
++        $check!(Cmd::ListDatabases, ());
++        $check!(Cmd::Commit, p(json!({"connId": 1, "schema": "s", "table": "t", "columns": []})));
++        $check!(Cmd::SchemaMetadata, p(json!({"connId": 1})));
++        $check!(
++            Cmd::CreateForeignKey,
++            p(json!({
++                "connId": 1, "schema": "s", "table": "t", "column": "c", "refSchema": "s",
++                "refTable": "r", "refColumn": "id", "name": "fk", "onDelete": "CASCADE",
++                "onUpdate": "CASCADE"
++            }))
++        );
++    }};
++}
++
++#[test]
++fn reject_sends_the_given_error_to_the_waiter_of_every_command_kind() {
++    macro_rules! check {
++        ($variant:path, $params:expr) => {{
++            let e = rejected!($variant, $params, |c: Cmd| c.reject(boom()));
++            assert_eq!(
++                (e.code, e.message.as_str()),
++                (crate::protocol::SQL_ERROR, "boom")
++            );
++        }};
++    }
++    for_each_cmd!(check);
++}
++
++#[test]
++fn reject_cancelled_still_sends_cancelled_for_every_command_kind() {
++    macro_rules! check {
++        ($variant:path, $params:expr) => {{
++            let e = rejected!($variant, $params, |c: Cmd| c.reject_cancelled());
++            assert_eq!(e.code, crate::protocol::CANCELLED);
++        }};
++    }
++    for_each_cmd!(check);
++}
++
++#[test]
++fn reject_of_close_completes_the_close_waiter() {
++    let (tx, mut rx) = oneshot::channel();
++    Cmd::Close(tx).reject(boom());
++    assert!(rx.try_recv().is_ok());
++}
+diff --git a/frontend/src/test/pages/s3/stores/tabListStore.limit.test.ts b/frontend/src/test/pages/s3/stores/tabListStore.limit.test.ts
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/test/pages/s3/stores/tabListStore.limit.test.ts
+@@ -0,0 +1,44 @@
++import { toast } from 'sonner';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { MAX_S3_TABS, useTabListStore } from '@/pages/s3/stores/tabListStore';
++
++vi.mock('sonner', () => ({ toast: { warning: vi.fn() } }));
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++
++const state = () => useTabListStore.getState();
++const count = () => Object.keys(state().tabList).length;
++
++describe('tabListStore tab limit', () => {
++  beforeEach(() => {
++    state().reset();
++    vi.clearAllMocks();
++  });
++
++  it('allows up to 100 tabs, the 100th without a toast', () => {
++    expect(MAX_S3_TABS).toBe(100);
++    for (let i = count(); i < MAX_S3_TABS; i++) state().addTab();
++    expect(count()).toBe(100);
++    expect(toast.warning).not.toHaveBeenCalled();
++  });
++
++  it('blocks the 101st tab with exactly one toast and leaves the state unchanged', () => {
++    for (let i = count(); i < MAX_S3_TABS; i++) state().addTab();
++    const before = { tabList: state().tabList, activeTab: state().activeTab };
++
++    state().addTab();
++
++    expect(count()).toBe(100);
++    expect(state().tabList).toBe(before.tabList);
++    expect(state().activeTab).toBe(before.activeTab);
++    expect(toast.warning).toHaveBeenCalledTimes(1);
++    expect(toast.warning).toHaveBeenCalledWith('At most 100 tabs can be open. Close a tab to open a new one.');
++  });
++
++  it('accepts a new tab again after one is closed', () => {
++    for (let i = count(); i < MAX_S3_TABS; i++) state().addTab();
++    state().closeTab(Object.keys(state().tabList)[0]);
++    state().addTab();
++    expect(count()).toBe(100);
++    expect(toast.warning).not.toHaveBeenCalled();
++  });
++});
+diff --git a/internal/modules/db/submodule_conn_mng_test.go b/internal/modules/db/submodule_conn_mng_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/modules/db/submodule_conn_mng_test.go
+@@ -0,0 +1,109 @@
++package db
++
++import (
++	"S3Browser/models"
++	"context"
++	"testing"
++)
++
++// RG-B1-03: ConnectDb với profile có secret và server không nhận → DBE016 kèm database, host, port; profile không đổi.
++func TestConnectOpenFailedKeepsProfile(t *testing.T) {
++	h := newHarness(t)
++	h.native.serverPassword = "other"
++	created := h.mod.CreateDbProfile(models.DbProfileInput{
++		Name: "pg", Provider: providerPostgres, Secret: "pw",
++		Config: models.DbProfileConfig{Host: "db.local", Port: 5432, Username: "u"},
++	})
++	before := h.stored(t, created.Body.Id)
++
++	out := h.mod.ConnectDb(context.Background(), models.DbProfileRefInput{ProfileId: created.Body.Id})
++	if out.Result || len(out.MessageList) != 1 {
++		t.Fatalf("result=%v msgs=%+v", out.Result, out.MessageList)
++	}
++	msg := out.MessageList[0]
++	if msg.MessageCode != DBE016 || msg.Params["database"] != "postgres" || msg.Params["host"] != "db.local" ||
++		msg.Params["port"] != 5432 {
++		t.Fatalf("message = %+v", msg)
++	}
++	if after := h.stored(t, created.Body.Id); after != before {
++		t.Fatalf("profile changed: %+v -> %+v", before, after)
++	}
++}
++
++// seedNoPassword tạo hồ sơ Redis không mật khẩu có cờ noPassword rồi gỡ kết nối để connect phải mở lại.
++func seedNoPassword(t *testing.T, h *harness) string {
++	t.Helper()
++	out := h.connectRedis(t, "", false)
++	if !out.Result || !h.storedConfig(t, out.Body.Id).NoPassword {
++		t.Fatalf("setup: result=%v msgs=%+v", out.Result, out.MessageList)
++	}
++	h.mod.connMng.closeConns(h.mod.connMng.removeProfile(out.Body.Id)...)
++	return out.Body.Id
++}
++
++// B1 bước 5: connect lỗi mở khi hồ sơ có cờ → DBE016 và cờ bị xoá; các cột khác giữ nguyên.
++func TestConnectOpenFailedClearsNoPassword(t *testing.T) {
++	h := newHarness(t)
++	id := seedNoPassword(t, h)
++	before := h.stored(t, id)
++	h.native.serverPassword = "now-required"
++
++	out := h.mod.ConnectDb(context.Background(), models.DbProfileRefInput{ProfileId: id})
++	if out.Result || len(out.MessageList) != 1 || out.MessageList[0].MessageCode != DBE016 {
++		t.Fatalf("result=%v msgs=%+v", out.Result, out.MessageList)
++	}
++	after := h.stored(t, id)
++	cfg := h.storedConfig(t, id)
++	if cfg.NoPassword || after.Name != before.Name || after.Secret != before.Secret || cfg.Host != "127.0.0.1" ||
++		cfg.Port != 6379 {
++		t.Fatalf("after=%+v cfg=%+v", after, cfg)
++	}
++}
++
++// B1 bước 5: ctx bị huỷ trong lúc mở → trả im lặng và giữ cờ.
++func TestConnectCanceledKeepsNoPassword(t *testing.T) {
++	h := newHarness(t)
++	id := seedNoPassword(t, h)
++	h.native.failOpen = true
++	ctx, cancel := context.WithCancel(context.Background())
++	h.native.onOpen = cancel
++
++	out := h.mod.ConnectDb(ctx, models.DbProfileRefInput{ProfileId: id})
++	if out.Result || len(out.MessageList) != 0 {
++		t.Fatalf("must fail silently: result=%v msgs=%+v", out.Result, out.MessageList)
++	}
++	if !h.storedConfig(t, id).NoPassword {
++		t.Fatal("flag must stay when the call was canceled")
++	}
++}
++
++// B1 bước 5: hồ sơ không có cờ, mở lỗi → DBE016, cấu hình không đổi.
++func TestConnectOpenFailedWithoutFlagLeavesConfig(t *testing.T) {
++	h := newHarness(t)
++	h.native.failOpen = true
++	created := h.mod.CreateDbProfile(redisInput("r", ""))
++	before := h.stored(t, created.Body.Id)
++	out := h.mod.ConnectDb(context.Background(), models.DbProfileRefInput{ProfileId: created.Body.Id})
++	if out.Result || out.MessageList[0].MessageCode != DBE016 || h.stored(t, created.Body.Id) != before {
++		t.Fatalf("result=%v msgs=%+v", out.Result, out.MessageList)
++	}
++}
++
++// B1 bước 6: TestDbConnection không ghi cờ, không tạo hồ sơ.
++func TestTestDbConnectionDoesNotWriteFlag(t *testing.T) {
++	h := newHarness(t)
++	created := h.mod.CreateDbProfile(redisInput("r", ""))
++	before := h.stored(t, created.Body.Id)
++
++	byId := h.mod.TestDbConnection(context.Background(), models.ConnectDbInput{
++		Profile: models.DbProfileInput{Id: created.Body.Id},
++	})
++	byInput := h.mod.TestDbConnection(context.Background(), models.ConnectDbInput{Profile: redisInput("new", "")})
++	if !byId.Result || !byInput.Result {
++		t.Fatalf("byId=%+v byInput=%+v", byId.MessageList, byInput.MessageList)
++	}
++	rows, err := h.q.SelectAllDbProfile(context.Background())
++	if err != nil || len(rows) != 1 || h.stored(t, created.Body.Id) != before {
++		t.Fatalf("rows=%d err=%v", len(rows), err)
++	}
++}
+diff --git a/internal/modules/db/submodule_profile_mng_test.go b/internal/modules/db/submodule_profile_mng_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/modules/db/submodule_profile_mng_test.go
+@@ -0,0 +1,514 @@
++package db
++
++import (
++	dbpkg "S3Browser/internal/pkg/db"
++	"S3Browser/internal/pkg/db/sqlc"
++	"S3Browser/internal/pkg/portable"
++	"S3Browser/internal/pkg/utils"
++	"S3Browser/models"
++	"context"
++	"database/sql"
++	"encoding/json"
++	"io"
++	"log/slog"
++	"path/filepath"
++	"strings"
++	"sync"
++	"testing"
++
++	"github.com/wailsapp/wails/v3/pkg/application"
++)
++
++// fakeNative giả thư viện native: chỉ hiểu "open" và "close". Server giả chấp nhận kết nối khi mật khẩu khớp
++// serverPassword (SQLite luôn thành công).
++type fakeNative struct {
++	mu             sync.Mutex
++	serverPassword string
++	failOpen       bool
++	onOpen         func()
++	opens          []openParams
++	nextConn       uint64
++}
++
++func (f *fakeNative) cancel(uint64) {}
++
++func (f *fakeNative) call(req []byte) ([]byte, error) {
++	var r struct {
++		Method string          `json:"method"`
++		Params json.RawMessage `json:"params"`
++	}
++	if err := json.Unmarshal(req, &r); err != nil {
++		return nil, err
++	}
++	if r.Method != "open" {
++		return []byte(`{"ok":true,"result":{}}`), nil
++	}
++	var p openParams
++	if err := json.Unmarshal(r.Params, &p); err != nil {
++		return nil, err
++	}
++	f.mu.Lock()
++	f.opens = append(f.opens, p)
++	hook := f.onOpen
++	reject := f.failOpen || (p.Driver != providerSqlite && p.Password != f.serverPassword)
++	f.nextConn++
++	id := f.nextConn
++	f.mu.Unlock()
++	if hook != nil {
++		hook()
++	}
++	if reject {
++		return []byte(`{"ok":false,"error":{"code":"openFailed","message":"refused"}}`), nil
++	}
++	return []byte(`{"ok":true,"result":{"connId":` + itoa(id) + `}}`), nil
++}
++
++func itoa(n uint64) string {
++	b, _ := json.Marshal(n)
++	return string(b)
++}
++
++type harness struct {
++	mod    *Module
++	q      *sqlc.Queries
++	sqlDB  *sql.DB
++	km     *utils.KeyManager
++	native *fakeNative
++}
++
++// newHarness dựng module trên DB ứng dụng tạm và thư viện native giả. Khoá mã hoá chỉ được tạo ở chế độ portable
++// (go test -tags portable) để test không đụng keyring của máy.
++func newHarness(t *testing.T) *harness {
++	t.Helper()
++	if !portable.Enabled {
++		t.Skip("cần -tags portable để KeyManager ghi khoá vào thư mục tạm thay vì keyring của máy")
++	}
++	sqlDB, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "data.db")+"?_pragma=foreign_keys(1)")
++	if err != nil {
++		t.Fatal(err)
++	}
++	sqlDB.SetMaxOpenConns(1)
++	t.Cleanup(func() { _ = sqlDB.Close() })
++	if err := dbpkg.RunMigrations(context.Background(), sqlDB); err != nil {
++		t.Fatal(err)
++	}
++	km, err := utils.NewKeyManager("S3BrowserTest")
++	if err != nil {
++		t.Fatal(err)
++	}
++
++	app := application.New(application.Options{})
++	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
++	native := &fakeNative{}
++	nm := newSubmoduleNativeMng(logger, func() (nativeCaller, error) { return native, nil })
++	q := sqlc.New(sqlDB)
++	conns := newSubmoduleConnMng(app, logger, nm, q, km)
++	return &harness{
++		mod: &Module{
++			logger:     logger,
++			app:        app,
++			profileMng: newSubmoduleProfileMng(app, logger, q, conns, km),
++			connMng:    conns,
++		},
++		q: q, sqlDB: sqlDB, km: km, native: native,
++	}
++}
++
++func (h *harness) stored(t *testing.T, id string) sqlc.DbProfile {
++	t.Helper()
++	row, err := h.q.SelectDbProfileById(context.Background(), id)
++	if err != nil {
++		t.Fatal(err)
++	}
++	return row
++}
++
++func redisInput(name, secret string) models.DbProfileInput {
++	return models.DbProfileInput{
++		Name: name, Provider: providerRedis, Secret: secret,
++		Config: models.DbProfileConfig{Host: "127.0.0.1", Port: 6379},
++	}
++}
++
++func networkInputs() map[string]models.DbProfileInput {
++	in := map[string]models.DbProfileInput{}
++	for provider, user := range map[string]string{
++		providerPostgres: "u", providerMysql: "u", providerMariadb: "u", providerSqlserver: "u",
++		providerMongodb: "", providerRedis: "",
++	} {
++		database := "d"
++		if provider == providerRedis {
++			database = "3"
++		}
++		in[provider] = models.DbProfileInput{
++			Name: "p-" + provider, Provider: provider, Secret: "pw",
++			Config: models.DbProfileConfig{Host: "h", Port: 1234, Database: database, Username: user},
++		}
++	}
++	return in
++}
++
++// RG-B1-01: tạo và sửa từng provider vẫn lưu đúng cấu hình, không có noPassword; SQLite không có field mạng.
++func TestProfileCreateUpdateStoresConfig(t *testing.T) {
++	h := newHarness(t)
++
++	for provider, input := range networkInputs() {
++		t.Run(provider, func(t *testing.T) {
++			created := h.mod.CreateDbProfile(input)
++			if !created.Result {
++				t.Fatalf("create failed: %+v", created.MessageList)
++			}
++			want := models.DbProfileConfig{
++				Host: "h", Port: 1234, Database: input.Config.Database, Username: input.Config.Username,
++				SslMode: defaultSslMode,
++			}
++			if created.Body.Config != want {
++				t.Fatalf("created config = %+v, want %+v", created.Body.Config, want)
++			}
++			if !created.Body.HasSecret {
++				t.Fatal("secret must be stored")
++			}
++
++			input.Id = created.Body.Id
++			input.Name = "renamed"
++			input.Secret = ""
++			updated := h.mod.UpdateDbProfileById(input)
++			if !updated.Result {
++				t.Fatalf("update failed: %+v", updated.MessageList)
++			}
++			row := h.stored(t, input.Id)
++			if strings.Contains(row.Config, "noPassword") {
++				t.Fatalf("stored config has noPassword: %s", row.Config)
++			}
++			got, err := parseConfig(row)
++			if err != nil || got != want || row.Name != "renamed" || !updated.Body.HasSecret {
++				t.Fatalf("stored = %+v (err %v), name %q", got, err, row.Name)
++			}
++		})
++	}
++
++	t.Run("sqlite", func(t *testing.T) {
++		input := models.DbProfileInput{
++			Name: "lite", Provider: providerSqlite, Secret: "ignored",
++			Config: models.DbProfileConfig{FilePath: "a.db", ReadOnly: true, Host: "h", Port: 5, Username: "u"},
++		}
++		created := h.mod.CreateDbProfile(input)
++		if !created.Result {
++			t.Fatalf("create failed: %+v", created.MessageList)
++		}
++		input.Id = created.Body.Id
++		input.Config.ReadOnly = false
++		if updated := h.mod.UpdateDbProfileById(input); !updated.Result {
++			t.Fatalf("update failed: %+v", updated.MessageList)
++		}
++		row := h.stored(t, input.Id)
++		if row.Config != `{"filePath":"a.db"}` || row.Secret.Valid {
++			t.Fatalf("stored = %s secret=%v", row.Config, row.Secret)
++		}
++	})
++}
++
++// RG-B1-02: SavePassword bật thì lưu secret, tắt thì không.
++func TestConnectInputSavePassword(t *testing.T) {
++	tests := []struct {
++		name string
++		save bool
++	}{{"bật lưu", true}, {"tắt lưu", false}}
++	for _, tt := range tests {
++		t.Run("redis mới "+tt.name, func(t *testing.T) {
++			h := newHarness(t)
++			h.native.serverPassword = "pw"
++			out := h.mod.ConnectDbWithInput(context.Background(),
++				models.ConnectDbInput{Profile: redisInput("r", "pw"), SavePassword: tt.save})
++			if !out.Result {
++				t.Fatalf("connect failed: %+v", out.MessageList)
++			}
++			row := h.stored(t, out.Body.Id)
++			if row.Secret.Valid != tt.save || out.Body.HasSecret != tt.save {
++				t.Fatalf("secret valid=%v hasSecret=%v, want %v", row.Secret.Valid, out.Body.HasSecret, tt.save)
++			}
++			if tt.save {
++				if plain, err := h.km.Decrypt(row.Secret.String); err != nil || plain != "pw" {
++					t.Fatalf("decrypt = %q, %v", plain, err)
++				}
++			}
++		})
++
++		t.Run("redis đã lưu "+tt.name, func(t *testing.T) {
++			h := newHarness(t)
++			h.native.serverPassword = "new"
++			created := h.mod.CreateDbProfile(redisInput("r", "old"))
++			out := h.mod.ConnectDbWithInput(context.Background(), models.ConnectDbInput{
++				Profile:      models.DbProfileInput{Id: created.Body.Id, Secret: "new"},
++				SavePassword: tt.save,
++			})
++			if !out.Result {
++				t.Fatalf("connect failed: %+v", out.MessageList)
++			}
++			plain, err := h.km.Decrypt(h.stored(t, created.Body.Id).Secret.String)
++			want := "old"
++			if tt.save {
++				want = "new"
++			}
++			if err != nil || plain != want {
++				t.Fatalf("stored secret = %q (%v), want %q", plain, err, want)
++			}
++		})
++	}
++
++	t.Run("sqlite không có secret", func(t *testing.T) {
++		h := newHarness(t)
++		in := models.DbProfileInput{
++			Name: "lite", Provider: providerSqlite, Secret: "x",
++			Config: models.DbProfileConfig{FilePath: filepath.Join(t.TempDir(), "x.db")},
++		}
++		out := h.mod.ConnectDbWithInput(context.Background(), models.ConnectDbInput{Profile: in, SavePassword: true})
++		if !out.Result || h.stored(t, out.Body.Id).Secret.Valid {
++			t.Fatalf("result=%v msgs=%+v", out.Result, out.MessageList)
++		}
++	})
++}
++
++// connectRedis kết nối nhanh bằng dữ liệu modal Connect của một hồ sơ Redis mới.
++func (h *harness) connectRedis(t *testing.T, secret string, save bool) models.Output[models.DbProfileOutput] {
++	t.Helper()
++	return h.mod.ConnectDbWithInput(context.Background(),
++		models.ConnectDbInput{Profile: redisInput("r", secret), SavePassword: save})
++}
++
++func (h *harness) storedConfig(t *testing.T, id string) models.DbProfileConfig {
++	t.Helper()
++	cfg, err := parseConfig(h.stored(t, id))
++	if err != nil {
++		t.Fatal(err)
++	}
++	return cfg
++}
++
++// B1 bước 1: validateConfig không chép NoPassword từ input.
++func TestValidateConfigIgnoresNoPassword(t *testing.T) {
++	for provider, input := range networkInputs() {
++		t.Run(provider, func(t *testing.T) {
++			input.Config.NoPassword = true
++			cfg, err := validateConfig(provider, input.Config)
++			if err != nil || cfg.NoPassword {
++				t.Fatalf("cfg=%+v err=%v", cfg, err)
++			}
++		})
++	}
++	t.Run("sqlite", func(t *testing.T) {
++		cfg, err := validateConfig(providerSqlite, models.DbProfileConfig{FilePath: "a.db", NoPassword: true})
++		if err != nil || cfg.NoPassword {
++			t.Fatalf("cfg=%+v err=%v", cfg, err)
++		}
++	})
++}
++
++// B1 bước 1: CreateDbProfile bỏ qua noPassword do FE gửi.
++func TestCreateIgnoresNoPasswordFromInput(t *testing.T) {
++	h := newHarness(t)
++	in := redisInput("r", "")
++	in.Config.NoPassword = true
++	out := h.mod.CreateDbProfile(in)
++	if !out.Result || out.Body.Config.NoPassword || strings.Contains(h.stored(t, out.Body.Id).Config, "noPassword") {
++		t.Fatalf("result=%v body=%+v", out.Result, out.Body.Config)
++	}
++}
++
++// B1 bước 3 (connectInput, hồ sơ mới): mật khẩu trống thành công → true; có mật khẩu → false; mở lỗi → không tạo hồ sơ.
++func TestConnectInputNewProfileNoPasswordFlag(t *testing.T) {
++	tests := []struct {
++		name     string
++		secret   string
++		save     bool
++		server   string
++		failOpen bool
++		wantFlag bool
++	}{
++		{"mật khẩu trống", "", false, "", false, true},
++		{"mật khẩu trống, SavePassword bật", "", true, "", false, true},
++		{"có mật khẩu, không lưu", "pw", false, "pw", false, false},
++		{"có mật khẩu, lưu", "pw", true, "pw", false, false},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			h := newHarness(t)
++			h.native.serverPassword = tt.server
++			out := h.connectRedis(t, tt.secret, tt.save)
++			if !out.Result {
++				t.Fatalf("connect failed: %+v", out.MessageList)
++			}
++			if out.Body.Config.NoPassword != tt.wantFlag || h.storedConfig(t, out.Body.Id).NoPassword != tt.wantFlag {
++				t.Fatalf("output flag=%v stored flag=%v, want %v",
++					out.Body.Config.NoPassword, h.storedConfig(t, out.Body.Id).NoPassword, tt.wantFlag)
++			}
++		})
++	}
++
++	t.Run("mở lỗi không tạo hồ sơ", func(t *testing.T) {
++		h := newHarness(t)
++		h.native.failOpen = true
++		if out := h.connectRedis(t, "", false); out.Result {
++			t.Fatal("connect must fail")
++		}
++		if rows, err := h.q.SelectAllDbProfile(context.Background()); err != nil || len(rows) != 0 {
++			t.Fatalf("rows=%d err=%v", len(rows), err)
++		}
++	})
++
++	t.Run("noPassword do FE gửi kèm mật khẩu bị bỏ qua", func(t *testing.T) {
++		h := newHarness(t)
++		h.native.serverPassword = "pw"
++		in := redisInput("r", "pw")
++		in.Config.NoPassword = true
++		out := h.mod.ConnectDbWithInput(context.Background(), models.ConnectDbInput{Profile: in})
++		if !out.Result || out.Body.Config.NoPassword || h.storedConfig(t, out.Body.Id).NoPassword {
++			t.Fatalf("result=%v flag=%v", out.Result, out.Body.Config.NoPassword)
++		}
++	})
++
++	t.Run("sqlite không có cờ", func(t *testing.T) {
++		h := newHarness(t)
++		in := models.DbProfileInput{
++			Name: "lite", Provider: providerSqlite,
++			Config: models.DbProfileConfig{FilePath: filepath.Join(t.TempDir(), "x.db"), NoPassword: true},
++		}
++		out := h.mod.ConnectDbWithInput(context.Background(), models.ConnectDbInput{Profile: in})
++		if !out.Result || out.Body.Config.NoPassword ||
++			strings.Contains(h.stored(t, out.Body.Id).Config, "noPassword") {
++			t.Fatalf("result=%v cfg=%+v", out.Result, out.Body.Config)
++		}
++	})
++}
++
++// B1 bước 3 (connectInput, hồ sơ đã lưu): cờ theo mật khẩu thực tế đã dùng, ghi sau savePassword.
++func TestConnectInputStoredProfileNoPasswordFlag(t *testing.T) {
++	connect := func(h *harness, id, secret string, save bool) models.Output[models.DbProfileOutput] {
++		return h.mod.ConnectDbWithInput(context.Background(), models.ConnectDbInput{
++			Profile: models.DbProfileInput{Id: id, Secret: secret}, SavePassword: save,
++		})
++	}
++
++	t.Run("không có mật khẩu đã lưu, nhập trống → true", func(t *testing.T) {
++		h := newHarness(t)
++		created := h.mod.CreateDbProfile(redisInput("r", ""))
++		out := connect(h, created.Body.Id, "", false)
++		if !out.Result || !out.Body.Config.NoPassword || !h.storedConfig(t, created.Body.Id).NoPassword {
++			t.Fatalf("result=%v msgs=%+v flag=%v", out.Result, out.MessageList, out.Body.Config.NoPassword)
++		}
++		if h.stored(t, created.Body.Id).Name != "r" {
++			t.Fatal("other columns must stay")
++		}
++	})
++
++	t.Run("dùng mật khẩu đã lưu → false", func(t *testing.T) {
++		h := newHarness(t)
++		h.native.serverPassword = "old"
++		created := h.mod.CreateDbProfile(redisInput("r", "old"))
++		out := connect(h, created.Body.Id, "", false)
++		if !out.Result || out.Body.Config.NoPassword || h.storedConfig(t, created.Body.Id).NoPassword {
++			t.Fatalf("result=%v flag=%v", out.Result, out.Body.Config.NoPassword)
++		}
++	})
++
++	t.Run("nhập mật khẩu mới và lưu → false, secret mới giữ", func(t *testing.T) {
++		h := newHarness(t)
++		created := h.mod.CreateDbProfile(redisInput("r", ""))
++		if out := connect(h, created.Body.Id, "", false); !out.Result {
++			t.Fatalf("setup connect failed: %+v", out.MessageList)
++		}
++		h.mod.connMng.closeConns(h.mod.connMng.removeProfile(created.Body.Id)...)
++
++		h.native.serverPassword = "new"
++		out := connect(h, created.Body.Id, "new", true)
++		if !out.Result || out.Body.Config.NoPassword || h.storedConfig(t, created.Body.Id).NoPassword {
++			t.Fatalf("result=%v flag=%v", out.Result, out.Body.Config.NoPassword)
++		}
++		if plain, err := h.km.Decrypt(h.stored(t, created.Body.Id).Secret.String); err != nil || plain != "new" {
++			t.Fatalf("secret = %q, %v", plain, err)
++		}
++	})
++
++	t.Run("hồ sơ đã kết nối trả nguyên trạng, không ghi cờ", func(t *testing.T) {
++		h := newHarness(t)
++		created := h.mod.CreateDbProfile(redisInput("r", ""))
++		if out := connect(h, created.Body.Id, "", false); !out.Result {
++			t.Fatalf("setup connect failed: %+v", out.MessageList)
++		}
++		before := h.stored(t, created.Body.Id)
++		opens := len(h.native.opens)
++		out := connect(h, created.Body.Id, "", false)
++		if !out.Result || len(h.native.opens) != opens || h.stored(t, created.Body.Id) != before {
++			t.Fatalf("result=%v opens=%d->%d", out.Result, opens, len(h.native.opens))
++		}
++	})
++
++	t.Run("lỗi ghi cờ chỉ cảnh báo, kết nối vẫn thành công", func(t *testing.T) {
++		h := newHarness(t)
++		created := h.mod.CreateDbProfile(redisInput("r", ""))
++		h.native.onOpen = func() { _ = h.sqlDB.Close() }
++		out := connect(h, created.Body.Id, "", false)
++		if !out.Result {
++			t.Fatalf("connect must succeed: %+v", out.MessageList)
++		}
++		if _, connected := h.mod.connMng.mainOf(created.Body.Id); !connected {
++			t.Fatal("connection must be attached")
++		}
++	})
++}
++
++// B1 bước 4: update giữ cờ khi provider, host, port, username không đổi và không có mật khẩu mới; ngược lại false.
++func TestUpdateNoPasswordFlag(t *testing.T) {
++	tests := []struct {
++		name     string
++		mutate   func(in *models.DbProfileInput)
++		wantFlag bool
++	}{
++		{"đổi tên", func(in *models.DbProfileInput) { in.Name = "other" }, true},
++		{"đổi màu", func(in *models.DbProfileInput) { in.Color = "red" }, true},
++		{"đổi database", func(in *models.DbProfileInput) { in.Config.Database = "5" }, true},
++		{"đổi host", func(in *models.DbProfileInput) { in.Config.Host = "other" }, false},
++		{"đổi port", func(in *models.DbProfileInput) { in.Config.Port = 6380 }, false},
++		{"đổi username", func(in *models.DbProfileInput) { in.Config.Username = "u2" }, false},
++		{"nhập mật khẩu", func(in *models.DbProfileInput) { in.Secret = "pw" }, false},
++		{"đổi provider", func(in *models.DbProfileInput) { in.Provider = providerMongodb }, false},
++		{
++			"input gửi noPassword:false vẫn giữ cờ đang lưu",
++			func(in *models.DbProfileInput) { in.Config.NoPassword = false },
++			true,
++		},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			h := newHarness(t)
++			out := h.connectRedis(t, "", false)
++			if !out.Result || !out.Body.Config.NoPassword {
++				t.Fatalf("setup: result=%v flag=%v", out.Result, out.Body.Config.NoPassword)
++			}
++			input := models.DbProfileInput{
++				Id: out.Body.Id, Name: out.Body.Name, Provider: out.Body.Provider, Config: out.Body.Config,
++			}
++			tt.mutate(&input)
++			updated := h.mod.UpdateDbProfileById(input)
++			if !updated.Result {
++				t.Fatalf("update failed: %+v", updated.MessageList)
++			}
++			if updated.Body.Config.NoPassword != tt.wantFlag || h.storedConfig(t, input.Id).NoPassword != tt.wantFlag {
++				t.Fatalf("flag output=%v stored=%v, want %v",
++					updated.Body.Config.NoPassword, h.storedConfig(t, input.Id).NoPassword, tt.wantFlag)
++			}
++		})
++	}
++
++	t.Run("input gửi noPassword:true bị bỏ qua khi hồ sơ chưa có cờ", func(t *testing.T) {
++		h := newHarness(t)
++		created := h.mod.CreateDbProfile(redisInput("r", "pw"))
++		input := redisInput("r2", "")
++		input.Id = created.Body.Id
++		input.Config.NoPassword = true
++		updated := h.mod.UpdateDbProfileById(input)
++		if !updated.Result || updated.Body.Config.NoPassword || h.storedConfig(t, input.Id).NoPassword {
++			t.Fatalf("result=%v flag=%v", updated.Result, updated.Body.Config.NoPassword)
++		}
++	})
++}
+diff --git a/rust/tests/postgres_cancel_lost.rs b/rust/tests/postgres_cancel_lost.rs
+new file mode 100644
+--- /dev/null
++++ b/rust/tests/postgres_cancel_lost.rs
+@@ -0,0 +1,491 @@
++//! N1 (SP-22/user_bugs): yêu cầu huỷ PostgreSQL bị mất. `CancelRequest` đi qua một connection TCP
++//! mới; nếu nối lỗi hoặc quá 5 giây thì bị bỏ im lặng, câu cũ vẫn chạy trên server và lệnh kế xếp
++//! hàng sau nó. Driver phải: phát hiện connection chưa rảnh (gửi câu rỗng, có phản hồi mới là rảnh),
++//! gửi lại yêu cầu huỷ, và báo `sqlError` thay vì treo khi quá hạn.
++//!
++//! Test dùng một proxy TCP: connection đầu tiên tới proxy (connection `open`) luôn được chuyển
++//! tiếp; các connection sau (chính là các `CancelRequest`) theo kịch bản `Mode` đặt sẵn. Lệnh kế
++//! bị treo là lỗi, nên mọi lời gọi có thể treo chạy qua `within` (giới hạn thời gian).
++//!
++//! Cần server thật (`s3b-test-postgres`); không có thì `skip_or_fail` (xem `pg_common`).
++
++mod common;
++mod pg_common;
++
++use common::*;
++use pg_common::*;
++use serde_json::json;
++use std::collections::VecDeque;
++use std::net::{SocketAddr, TcpListener, TcpStream};
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::sync::{Arc, Mutex, MutexGuard, mpsc};
++use std::time::{Duration, Instant};
++
++static LOCK: Mutex<()> = Mutex::new(());
++
++fn serial() -> MutexGuard<'static, ()> {
++    LOCK.lock().unwrap_or_else(|e| e.into_inner())
++}
++
++/// Message của lỗi khi huỷ không thành công (hợp đồng Rust ↔ Go của plan).
++const NOT_CANCELLED: &str = "the previous statement could not be cancelled and is still running on the server; try again or reconnect";
++
++// ---- proxy ----
++
++/// Cách proxy xử lý một connection (không phải connection đầu tiên).
++#[derive(Clone, Copy)]
++enum Mode {
++    /// Chuyển tiếp tới server thật.
++    Forward,
++    /// Đóng ngay khi vừa nhận.
++    Close,
++    /// Nhận nhưng giữ im (không đọc, không đóng) tới khi `Proxy` bị drop.
++    Hold,
++}
++
++struct ProxyState {
++    accepted: AtomicUsize,
++    script: Mutex<VecDeque<Mode>>,
++    fallback: Mutex<Mode>,
++    held: Mutex<Vec<TcpStream>>,
++}
++
++struct Proxy {
++    port: u16,
++    state: Arc<ProxyState>,
++}
++
++impl Proxy {
++    /// `script`: chế độ của các connection thứ 2, 3... theo thứ tự; hết thì dùng `fallback`.
++    fn start(target_port: u16, script: &[Mode], fallback: Mode) -> Self {
++        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind proxy");
++        let port = listener.local_addr().unwrap().port();
++        let state = Arc::new(ProxyState {
++            accepted: AtomicUsize::new(0),
++            script: Mutex::new(script.iter().copied().collect()),
++            fallback: Mutex::new(fallback),
++            held: Mutex::new(Vec::new()),
++        });
++        let st = state.clone();
++        let target = SocketAddr::from(([127, 0, 0, 1], target_port));
++        std::thread::spawn(move || {
++            for client in listener.incoming().flatten() {
++                let n = st.accepted.fetch_add(1, Ordering::SeqCst);
++                let mode = if n == 0 {
++                    Mode::Forward
++                } else {
++                    let next = st.script.lock().unwrap().pop_front();
++                    next.unwrap_or_else(|| *st.fallback.lock().unwrap())
++                };
++                match mode {
++                    Mode::Close => drop(client),
++                    Mode::Hold => st.held.lock().unwrap().push(client),
++                    Mode::Forward => forward(client, target),
++                }
++            }
++        });
++        Self { port, state }
++    }
++
++    fn set_fallback(&self, mode: Mode) {
++        *self.state.fallback.lock().unwrap() = mode;
++    }
++
++    /// Số connection tới proxy sau connection `open` (mỗi lần gửi yêu cầu huỷ là một connection).
++    fn cancel_attempts(&self) -> usize {
++        self.state.accepted.load(Ordering::SeqCst).saturating_sub(1)
++    }
++}
++
++impl Drop for Proxy {
++    fn drop(&mut self) {
++        self.state.held.lock().unwrap().clear();
++    }
++}
++
++fn forward(client: TcpStream, target: SocketAddr) {
++    let Ok(server) = TcpStream::connect(target) else {
++        return;
++    };
++    let (Ok(mut c_read), Ok(mut s_read)) = (client.try_clone(), server.try_clone()) else {
++        return;
++    };
++    let (mut c_write, mut s_write) = (client, server);
++    std::thread::spawn(move || {
++        let _ = std::io::copy(&mut c_read, &mut s_write);
++    });
++    std::thread::spawn(move || {
++        let _ = std::io::copy(&mut s_read, &mut c_write);
++    });
++}
++
++// ---- helper ----
++
++/// Connection mở qua proxy. Khi test đang panic (lệnh bị treo) thì không `close` vì `close` cũng
++/// sẽ treo theo actor bị kẹt.
++struct Session(Option<Conn>);
++
++impl Session {
++    fn id(&self) -> u64 {
++        self.0.as_ref().unwrap().id
++    }
++}
++
++impl Drop for Session {
++    fn drop(&mut self) {
++        if std::thread::panicking() {
++            std::mem::forget(self.0.take());
++        }
++    }
++}
++
++fn open_via(pg: &Server, proxy: &Proxy) -> Session {
++    let r = call(
++        "open",
++        pg.params_with("disable", json!({"port": proxy.port})),
++    );
++    Session(Some(Conn {
++        id: ok(&r)["connId"].as_u64().unwrap(),
++    }))
++}
++
++/// Chạy `f` ở thread riêng; quá `secs` giây thì fail (lệnh kế bị treo sau huỷ).
++fn within<T: Send + 'static>(secs: u64, what: &str, f: impl FnOnce() -> T + Send + 'static) -> T {
++    let (tx, rx) = mpsc::channel();
++    std::thread::spawn(move || {
++        let _ = tx.send(f());
++    });
++    rx.recv_timeout(Duration::from_secs(secs))
++        .unwrap_or_else(|_| panic!("{what}: quá {secs} giây, lệnh bị treo sau huỷ"))
++}
++
++/// Chờ kết quả của thread gọi lệnh tối đa `secs` giây (lệnh bị huỷ phải trả `cancelled` ngay).
++fn join_within(
++    t: std::thread::JoinHandle<serde_json::Value>,
++    secs: u64,
++    what: &str,
++) -> serde_json::Value {
++    within(secs, what, move || t.join().unwrap())
++}
++
++fn run(conn: u64, what: &str, secs: u64, sql: &str) -> serde_json::Value {
++    let sql = sql.to_owned();
++    within(secs, what, move || exec(conn, &sql))
++}
++
++fn run_page(conn: u64, what: &str, secs: u64, sql: &str, page: u64) -> serde_json::Value {
++    let sql = sql.to_owned();
++    within(secs, what, move || exec_page(conn, &sql, page, MAX_BYTES))
++}
++
++fn wait_for(what: &str, secs: u64, mut cond: impl FnMut() -> bool) {
++    let deadline = Instant::now() + Duration::from_secs(secs);
++    while !cond() {
++        assert!(
++            Instant::now() < deadline,
++            "{what}: không đạt sau {secs} giây"
++        );
++        std::thread::sleep(Duration::from_millis(20));
++    }
++}
++
++fn active_count(monitor: &Conn, marker: &str) -> serde_json::Value {
++    monitor.first(&format!(
++        "select count(*) from pg_stat_activity where state = 'active' \
++         and pid <> pg_backend_pid() and query like '%{marker}%'"
++    ))
++}
++
++/// (h) 20 câu ngắn liên tiếp: không câu nào bị yêu cầu huỷ muộn huỷ nhầm.
++fn assert_no_stray_cancel(conn: u64) {
++    for i in 0..20 {
++        let r = run(
++            conn,
++            "câu ngắn sau phục hồi",
++            30,
++            "select pg_sleep(0.05), 1",
++        );
++        assert_eq!(r["ok"], true, "câu {i} bị huỷ nhầm: {r}");
++        assert!(
++            statements(&r)[0]["error"].is_null(),
++            "câu {i} bị huỷ nhầm: {r}"
++        );
++    }
++}
++
++fn start_sleeper(
++    c: &Session,
++    secs: u32,
++) -> (std::thread::JoinHandle<serde_json::Value>, u64, String) {
++    let m = marker("lost");
++    let id = next_id();
++    let t = {
++        let (conn, sql) = (c.id(), format!("select pg_sleep({secs}), '{m}'"));
++        std::thread::spawn(move || {
++            call_with_id(
++                id,
++                "execute",
++                json!({"connId": conn, "sql": sql, "pageSize": 10, "maxPageBytes": MAX_BYTES}),
++            )
++        })
++    };
++    (t, id, m)
++}
++
++// ---- (a), (b): huỷ đầu bị mất, gửi lại thành công ----
++
++fn lost_first_cancel_is_resent(test: &str, first: Mode) {
++    let _g = serial();
++    let Some(pg) = server(test) else {
++        return;
++    };
++    let proxy = Proxy::start(pg.port, &[first, first], Mode::Forward);
++    let c = open_via(&pg, &proxy);
++    let monitor = pg.conn();
++    let (t, id, m) = start_sleeper(&c, 60);
++    wait_until_active(&monitor, &m);
++    cancel(id);
++    assert_eq!(err_code(&join_within(t, 10, "lệnh bị huỷ")), "cancelled");
++    let started = Instant::now();
++    let r = run(c.id(), "select 1 sau huỷ bị mất", 30, "select 1");
++    assert_eq!(first_cell(&r), "1", "{r}");
++    assert!(started.elapsed() < Duration::from_secs(30));
++    assert!(proxy.cancel_attempts() >= 2, "phải gửi lại yêu cầu huỷ");
++    assert_no_stray_cancel(c.id());
++}
++
++#[test]
++fn a_lost_cancel_connection_closed_at_once_is_resent_and_the_next_command_runs() {
++    lost_first_cancel_is_resent("lost_close", Mode::Close);
++}
++
++#[test]
++fn a_lost_cancel_connection_held_silent_is_resent_and_the_next_command_runs() {
++    lost_first_cancel_is_resent("lost_hold", Mode::Hold);
++}
++
++// ---- (c), (d): mọi huỷ bị mất ----
++
++/// Phiên có `temp table` và `SET`, câu `pg_sleep(25)` đã bị huỷ (huỷ không tới server).
++struct Stuck {
++    pg: Server,
++    proxy: Proxy,
++    c: Session,
++    monitor: Conn,
++    marker: String,
++}
++
++fn stuck(test: &str) -> Option<Stuck> {
++    let pg = server(test)?;
++    let proxy = Proxy::start(pg.port, &[], Mode::Close);
++    let c = open_via(&pg, &proxy);
++    let monitor = pg.conn();
++    let r = run(
++        c.id(),
++        "chuẩn bị phiên",
++        30,
++        "set application_name = 'lost_x'",
++    );
++    assert!(statements(&r)[0]["error"].is_null(), "{r}");
++    let r = run(
++        c.id(),
++        "chuẩn bị phiên",
++        30,
++        "create temp table s3b_lost_tmp as select 1 as a",
++    );
++    assert!(statements(&r)[0]["error"].is_null(), "{r}");
++    let (t, id, m) = start_sleeper(&c, 25);
++    wait_until_active(&monitor, &m);
++    cancel(id);
++    assert_eq!(err_code(&join_within(t, 10, "lệnh bị huỷ")), "cancelled");
++    Some(Stuck {
++        pg,
++        proxy,
++        c,
++        monitor,
++        marker: m,
++    })
++}
++
++fn assert_session_intact(c: &Session) {
++    let r = run(
++        c.id(),
++        "phiên còn nguyên",
++        30,
++        "select current_setting('application_name')",
++    );
++    assert_eq!(first_cell(&r), "lost_x", "{r}");
++    let r = run(
++        c.id(),
++        "temp table còn",
++        30,
++        "select count(*) from s3b_lost_tmp",
++    );
++    assert_eq!(first_cell(&r), "1", "{r}");
++}
++
++#[test]
++fn when_every_cancel_is_lost_the_next_command_fails_with_sql_error_before_the_old_one_ends() {
++    let _g = serial();
++    let Some(s) = stuck("lost_all") else {
++        return;
++    };
++    let started = Instant::now();
++    let r = run(s.c.id(), "lệnh kế khi huỷ bị mất", 20, "select 1");
++    assert_eq!(err_code(&r), "sqlError", "{r}");
++    assert_eq!(r["error"]["message"], NOT_CANCELLED, "{r}");
++    assert!(started.elapsed() < Duration::from_secs(20));
++    assert_eq!(
++        active_count(&s.monitor, &s.marker),
++        "1",
++        "câu cũ phải còn chạy lúc lỗi được báo"
++    );
++    // Mở lại proxy: lệnh sau chạy được, phiên còn nguyên.
++    s.proxy.set_fallback(Mode::Forward);
++    assert_session_intact(&s.c);
++    assert_no_stray_cancel(s.c.id());
++    let _ = &s.pg;
++}
++
++#[test]
++fn cancelling_the_waiting_next_command_returns_cancelled_at_once_and_a_later_one_runs() {
++    let _g = serial();
++    let Some(s) = stuck("lost_cancel_waiting") else {
++        return;
++    };
++    let id2 = next_id();
++    let conn = s.c.id();
++    // stuck() đã tiêu các lần huỷ của lệnh cũ: mốc để nhận biết lần huỷ mới của lệnh kế.
++    let baseline = s.proxy.cancel_attempts();
++    let t2 = std::thread::spawn(move || {
++        call_with_id(
++            id2,
++            "execute",
++            json!({"connId": conn, "sql": "select 2", "pageSize": 10, "maxPageBytes": MAX_BYTES}),
++        )
++    });
++    // Lệnh kế đã vào vòng phục hồi: có thêm yêu cầu huỷ sau mốc.
++    wait_for("lệnh kế vào vòng phục hồi", 10, || {
++        s.proxy.cancel_attempts() > baseline
++    });
++    cancel(id2);
++    let (tx, rx) = mpsc::channel();
++    std::thread::spawn(move || {
++        let _ = tx.send(t2.join().unwrap());
++    });
++    let r = rx
++        .recv_timeout(Duration::from_secs(3))
++        .expect("lệnh bị huỷ phải trả cancelled ngay");
++    assert_eq!(err_code(&r), "cancelled", "{r}");
++    s.proxy.set_fallback(Mode::Forward);
++    let r = run(s.c.id(), "lệnh sau", 30, "select 3");
++    assert_eq!(first_cell(&r), "3", "{r}");
++    assert_session_intact(&s.c);
++}
++
++// ---- (e), (f): bỏ cursor / cắt trang ----
++
++/// Mỗi dòng > 8 KB để server flush ngay từng dòng (không thì cả câu chỉ tới client lúc kết thúc).
++const SLOW_ROWS: &str = "select x, pg_sleep(1), repeat('x', 9000) from generate_series(1,100) x";
++
++#[test]
++fn abandoning_a_slow_cursor_whose_cancel_is_lost_still_runs_the_next_command() {
++    let _g = serial();
++    let Some(pg) = server("lost_abandon") else {
++        return;
++    };
++    let proxy = Proxy::start(pg.port, &[Mode::Close, Mode::Close], Mode::Forward);
++    let c = open_via(&pg, &proxy);
++    let r = run_page(c.id(), "mở cursor chậm", 30, SLOW_ROWS, 1);
++    assert_eq!(ok(&r)["statements"][0]["done"], false, "{r}");
++    // Lệnh kế bỏ cursor: yêu cầu huỷ đầu mất, phải được gửi lại.
++    let r = run(c.id(), "lệnh sau khi bỏ cursor", 30, "select 5");
++    assert_eq!(first_cell(&r), "5", "{r}");
++    assert!(proxy.cancel_attempts() >= 2, "phải gửi lại yêu cầu huỷ");
++    assert_no_stray_cancel(c.id());
++}
++
++#[test]
++fn a_script_with_a_slow_truncated_statement_still_returns_the_last_statement() {
++    let _g = serial();
++    let Some(pg) = server("lost_script") else {
++        return;
++    };
++    let proxy = Proxy::start(pg.port, &[Mode::Close, Mode::Close], Mode::Forward);
++    let c = open_via(&pg, &proxy);
++    let r = run_page(
++        c.id(),
++        "script có câu chậm bị cắt trang",
++        30,
++        &format!("{SLOW_ROWS}; select 3"),
++        1,
++    );
++    let st = statements(&r);
++    assert_eq!(st.len(), 2, "{r}");
++    assert_eq!(st[0]["truncated"], true, "{r}");
++    assert_eq!(st[1]["rows"][0][0], "3", "{r}");
++    assert_no_stray_cancel(c.id());
++}
++
++// ---- (g): commit bị khoá chặn ----
++
++#[test]
++fn a_commit_blocked_by_a_row_lock_is_cancelled_even_when_the_cancel_is_lost_and_changes_nothing() {
++    let _g = serial();
++    let Some(pg) = server("lost_commit") else {
++        return;
++    };
++    let table = "s3b_lost_commit_t";
++    let (locker, monitor) = (pg.conn(), pg.conn());
++    for sql in [
++        format!("DROP TABLE IF EXISTS public.{table}"),
++        format!("CREATE TABLE public.{table} (id integer primary key, name text)"),
++        format!("INSERT INTO public.{table} VALUES (1,'a')"),
++    ] {
++        let r = locker.exec(&sql);
++        assert!(statements(&r)[0]["error"].is_null(), "{sql}: {r}");
++    }
++    let proxy = Proxy::start(pg.port, &[], Mode::Close);
++    let c = open_via(&pg, &proxy);
++    locker.exec("BEGIN");
++    let r = locker.exec(&format!(
++        "SELECT * FROM public.{table} WHERE id = 1 FOR UPDATE"
++    ));
++    assert!(statements(&r)[0]["error"].is_null(), "{r}");
++
++    let id = next_id();
++    let conn = c.id();
++    let t = std::thread::spawn(move || {
++        call_with_id(
++            id,
++            "commit",
++            json!({
++                "connId": conn, "schema": "public", "table": table,
++                "columns": ["id", "name"],
++                "updates": [{"original": ["1", "a"], "changes": {"name": "changed"}}]
++            }),
++        )
++    });
++    wait_until_active(&monitor, table);
++    cancel(id);
++    let (tx, rx) = mpsc::channel();
++    std::thread::spawn(move || {
++        let _ = tx.send(t.join().unwrap());
++    });
++    let r = rx
++        .recv_timeout(Duration::from_secs(10))
++        .expect("commit bị huỷ phải trả cancelled, không treo");
++    assert_eq!(err_code(&r), "cancelled", "{r}");
++
++    proxy.set_fallback(Mode::Forward);
++    locker.exec("ROLLBACK");
++    let r = run(
++        c.id(),
++        "đọc lại sau commit bị huỷ",
++        30,
++        &format!("select name from public.{table} where id = 1"),
++    );
++    assert_eq!(first_cell(&r), "a", "dữ liệu không được đổi: {r}");
++    assert_no_stray_cancel(c.id());
++    locker.exec(&format!("DROP TABLE IF EXISTS public.{table}"));
++}

@@ -1,7 +1,7 @@
 # Plan sprint-22
 
 - Trạng thái: SẴN SÀNG
-- Cập nhật: 2026-12-17 (lịch sử: `plan/history.md`)
+- Cập nhật: 2026-12-21 (lịch sử: `plan/history.md`)
 
 ## 0. Tóm tắt yêu cầu
 - R1: cửa sổ chính theo `design.css` như ERD, chỉ đổi giao diện.
@@ -32,7 +32,7 @@ Chuyển sang sprint-23 (người dùng chốt 2026-12-17), không làm ở spri
 | Export/Import profile SQL (R2), cờ không mật khẩu (R3), cỡ chữ editor (R9) | Go | cấu hình nhẹ, dùng lại module có sẵn |
 
 ## 2. Câu hỏi
-Không còn câu mở. Người dùng trả lời Q1–Q16 ngày 2026-12-17. Câu ghi "sprint-23" giữ câu trả lời để dùng khi làm các yêu cầu đã chuyển.
+Không còn câu mở. Người dùng trả lời Q1–Q16 ngày 2026-12-17, Q17, Q18 ngày 2026-12-21. Câu ghi "sprint-23" giữ câu trả lời để dùng khi làm các yêu cầu đã chuyển.
 
 | # | Câu hỏi | Phương án | Đề xuất | Trả lời | Branch |
 |---|---|---|---|---|---|
@@ -52,6 +52,8 @@ Không còn câu mở. Người dùng trả lời Q1–Q16 ngày 2026-12-17. Câ
 | Q14 | Nút View on GitHub | vào Detail / ở Settings | A | A: chuyển vào modal Detail | sprint-23 (app_update) |
 | Q15 | Toast cập nhật | bỏ tiến độ / giữ cả / bỏ cả | A | A: bỏ toast tiến độ, giữ toast sẵn sàng | sprint-23 (app_update) |
 | Q16 | Huỷ câu PostgreSQL vẫn không được sau khi gửi lại khoảng 10 giây, người dùng chạy lệnh khác | A: lệnh đó báo lỗi, giữ kết nối<br>B: chờ tới khi câu cũ xong<br>C: thay kết nối mới, mất transaction | A | A: báo lỗi, giữ kết nối | user_bugs |
+| Q17 | Môi trường đo cuộn lưới 10.000 hàng (F4) | A: WebView2, dự phòng Chromium<br>B: chỉ WebView2<br>C: chỉ Chromium web<br>D: bỏ đo số | A | A | design_workspaces |
+| Q18 | Dải chia sidebar/vùng tab SQL 2px trắng, khó thấy (không phải hồi quy) | A: làm rõ trong branch này<br>B: để sprint sau | A | A | design_workspaces |
 
 ## 3. Quyết định dùng chung
 - Branch sau tách từ `origin/SP-22/release` sau khi PR trước đã merge; orchestrator dừng chờ người dùng merge — căn cứ: Q3.
@@ -67,7 +69,7 @@ Không còn câu mở. Người dùng trả lời Q1–Q16 ngày 2026-12-17. Câ
 | Nút xác nhận phá huỷ | `ds-pill` `variant="filled"` `color="red"` |
 | Nút phụ trong modal, Settings | `ds-pill` `variant="outline"` |
 | Thanh công cụ | `ActionIcon` mặc định (light) + `tooltip`, trong `Group gap="xs"`; nút xoá `color="red"` |
-| Nút icon ở chỗ khác (thanh tiêu đề, ô nhập, dải tab, hàng danh sách, nút đóng) | `ds-quiet` |
+| Nút icon ở chỗ khác (thanh tiêu đề, ô nhập, dải tab, hàng danh sách, nút đóng) | `ds-quiet`; nút bỏ file/xoá trong hàng hoặc ô nhập thêm `data-danger` (màu `--ds-danger`, có từ design_workspaces). Không ghép `ds-quiet` với `color=` của Mantine (bị đè) |
 | Footer modal | `<Group p="0.5rem" justify="space-between" wrap="nowrap">` |
 | Header modal | `ModalHeader` (`components/modals/header/ModalHeader.tsx`): `title`, `icon?`, `onClose`, `closeDisabled?`, `hideClose?` |
 | Trạng thái rỗng, lỗi | `EmptyState` (`components/display/EmptyState.tsx`): `text`, `kind?: 'empty' \| 'error'`; có từ design_workspaces |
@@ -79,7 +81,7 @@ Không còn câu mở. Người dùng trả lời Q1–Q16 ngày 2026-12-17. Câ
 |---|---|---|---|---|---|
 | 1 | SP-22/cleanup_stable_tests | R5, R6 | N1, N2, N3, B1, F1, F2 | RG-N1-*, RG-F1-01 | [plan](plan/cleanup_stable_tests.md) |
 | 2 | SP-22/design_base | R1 (nền, modal), R8 (tiêu đề modal, nút lịch sử) | F1–F6 | RG-F1-01 tới RG-F5-01 | [plan](plan/design_base.md) |
-| 3 | SP-22/design_workspaces | R1 (S3, SQL, lưới) | F1–F5 | RG-F2-01 tới RG-F5-01 | [plan](plan/design_workspaces.md) |
+| 3 | SP-22/design_workspaces | R1 (S3, SQL, lưới) | F1–F6 | RG-F2-01 tới RG-F6-01 | [plan](plan/design_workspaces.md) |
 | 4 | SP-22/user_bugs | R3 | N1, B1, F1, F2 | RG-N1-*, RG-B1-*, RG-F1-01, RG-F2-* | [plan](plan/user_bugs.md) |
 | 5 | SP-22/sql_profile_transfer | R2, R6 (`notifyNoBackend`) | B1, B2, F1, F2 | RG-B1-*, RG-B2-01, RG-F1-01 | [plan](plan/sql_profile_transfer.md) |
 | 6 | SP-22/sql_editor_tools | R8 (Run, ô chọn DB, Ctrl+Space), R9 | B1, F1–F3 | RG-B1-*, RG-F1-* tới RG-F3-* | [plan](plan/sql_editor_tools.md) |
@@ -114,4 +116,5 @@ Không còn câu mở. Người dùng trả lời Q1–Q16 ngày 2026-12-17. Câ
 
 ## 8. Lệch `CLAUDE.md` / `docs/conventions/` cần người dùng cập nhật
 - `docs/conventions/frontend.md` dòng 34, 46, 48–50, 52, 57–59: thay bằng đoạn trong `logs/frontend-md-thay-the.md` trước branch design_base.
+- `docs/conventions/frontend-ui.md` dòng 24: nên thêm biến thể `ds-quiet` + `data-danger` cho nút bỏ/xoá trong hàng hoặc ô nhập (bổ sung, không trái quy ước).
 - `docs/conventions/process.md` dòng 10 ("không chờ PR trước merge"): Q3 là ngoại lệ riêng của sprint-22, không sửa file.

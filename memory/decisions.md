@@ -76,6 +76,7 @@
 - 2026-12-08 [rust] [frontend] [sprint-21] MongoDB trả canonical EJSON, FE tự rút gọn khi hiển thị — giữ đúng kiểu BSON khi sửa và Commit.
 - 2026-12-08 [rust] [sprint-21] SQLite bật WAL khi mở, trừ read-only và đường dẫn UNC; không bật được thì im lặng giữ như cũ.
 - 2026-12-04 [frontend] [go] [sprint-21] Kết nối nhập tay luôn lưu thành profile, mật khẩu chỉ lưu khi tick Save password (mặc định bỏ tick); profile mạng chưa lưu mật khẩu thì hỏi qua modal Connect ở mọi nơi kết nối.
+- 2026-12-22 [sprint-22] [git] Xong branch nào thì commit luôn file sprint của branch đó (log, plan, verify) vào PR của branch, không dồn tới sprint_docs; phần đang tồn đi cùng PR của SP-22/sql_editor_tools; không commit ảnh lộ tên user máy (verify/sql_profile_transfer/out/VF-SPT-02-03.png) — người dùng chốt, áp dụng cả về sau. Branch kế chỉ tạo sau khi PR trước đã merge (đã ghi vào quy ước 2026-12-22).
 
 ## Tóm tắt cũ
 

@@ -30,6 +30,7 @@ const OBJECT = 'pages/s3/object/page';
 const DELETE_BUCKET = 'pages/s3/modals/deleteBucketModal';
 const DELETE_CONFIRM = 'pages/s3/modals/deleteConfirmModal';
 const HISTORY = 'pages/s3/modals/historyModal';
+const MFA = 'pages/s3/modals/credentialExpiring';
 const SQL_NAV = 'pages/sql/sqlNavbar';
 const DB_MODAL = 'pages/sql/modals/dbProfileModal';
 const TABLE = 'pages/sql/tableStructure';
@@ -43,6 +44,10 @@ const button = (scope: Scope, namespace: string, key: string, lang = 'en') =>
   scope.getByRole('button', { name: t(namespace, key, {}, lang), exact: true });
 
 const dialog = (page: Page) => page.getByRole('dialog').last();
+
+// Nút xác nhận có nhãn "Delete (n)"; neo đầu chuỗi để không khớp tiêu đề hay nút khác.
+const deleteConfirmButton = (scope: Scope) =>
+  scope.getByRole('button', { name: new RegExp(`^${t(DELETE_CONFIRM, 'delete')} \\(\\d+\\)$`) });
 
 const shot = (page: Page, id: string, target: Locator, text: string) =>
   annotatedShot(page, join(OUT, `${id}.png`), [{ target, text: `1. ${text}` }]);
@@ -166,17 +171,16 @@ const createS3Profile = async (page: Page, name: string) => {
   const current = dialog(page);
   await page.getByText('MinIO', { exact: true }).click();
   await current.getByLabel(t(CONNECT, 'form.label.name'), { exact: true }).fill(name);
-  await current
-    .getByRole('textbox', { name: t(CONNECT, 'form.label.endpoint'), exact: false })
-    .fill(s3Env.endpoint);
+  await current.getByRole('textbox', { name: t(CONNECT, 'form.label.endpoint'), exact: false }).fill(s3Env.endpoint);
   const authType = current.getByRole('combobox', { name: t(CONNECT, 'form.label.authType') });
   await authType.click();
   await page.getByRole('option', { name: t(CONNECT, 'authType.static.label'), exact: true }).click();
   await current.getByRole('button', { name: t(S3_INPUTS, 'regionCombobox.label'), exact: false }).click();
-  await page.getByRole('option').filter({ hasText: `[${s3Env.region}]` }).click();
-  await current
-    .getByRole('textbox', { name: t(CONNECT, 'form.label.accessKey'), exact: false })
-    .fill(s3Env.accessKey);
+  await page
+    .getByRole('option')
+    .filter({ hasText: `[${s3Env.region}]` })
+    .click();
+  await current.getByRole('textbox', { name: t(CONNECT, 'form.label.accessKey'), exact: false }).fill(s3Env.accessKey);
   await current.getByLabel(t(CONNECT, 'form.label.secretKey'), { exact: true }).fill(s3Env.secretKey);
   await current.getByRole('checkbox', { name: t(CONNECT, 'form.label.savePassword') }).check();
   await button(current, CONNECT, 'form.button.createProfile').click();
@@ -193,9 +197,7 @@ const connectS3Profile = async (page: Page, profileName: string, bucketName: str
   const profileCard = s3ProfileCard(page, profileName);
   await expect(profileCard).toHaveCount(1);
   await profileCard.dblclick();
-  const connectButton = page
-    .getByRole('main')
-    .getByRole('button', { name: t(TAB, 'tooltip.connect'), exact: true });
+  const connectButton = page.getByRole('main').getByRole('button', { name: t(TAB, 'tooltip.connect'), exact: true });
   const tabActionGroup = connectButton.locator('..').locator('..');
   const profilePicker = tabActionGroup.locator('button[aria-haspopup="listbox"]');
   await expect(profilePicker).toHaveCount(1);
@@ -227,16 +229,41 @@ const createDbProfile = async (page: Page, name: string) => {
   const expandTree = profileCard.getByRole('button', { name: t(SQL_NAV, 'tree.expand'), exact: true });
   await expect(expandTree).toBeVisible();
   await expandTree.click();
-  await expect(page.getByText('demo', { exact: true })).toBeVisible();
-  await page.getByText('demo', { exact: true }).dblclick();
-  await page.getByText(t(SQL_NAV, 'tree.tables'), { exact: true }).dblclick();
-  await page.getByText('orders', { exact: true }).dblclick();
-  await expect(page.locator('[data-row="0"][data-col="3"]')).toBeVisible();
+  // Thẻ và hàng cây là các div ngang cấp trong cùng danh sách ảo (DbProfiles.tsx): thẻ -> div bọc -> danh sách.
+  const profileKey = await profileCard.getAttribute('data-profile-key');
+  expect(profileKey).toBeTruthy();
+  const treeList = profileCard.locator('xpath=../..');
+  const database = treeList.locator(`[data-profile-key="${profileKey}"][data-database="demo"]`);
+  const tables = treeList.getByText(t(SQL_NAV, 'tree.tables'), { exact: true });
+  const orders = treeList.getByText('orders', { exact: true });
+  await expect(database).toBeVisible();
+  // Double-click lần đầu chỉ mở database (DbTreeRow); khi đã ready, double-click tiếp mới bung nhánh.
+  await expect(async () => {
+    if (!(await tables.isVisible())) await database.dblclick();
+    await expect(tables).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(async () => {
+    if (!(await orders.isVisible())) await tables.dblclick();
+    await expect(orders).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+  await orders.dblclick();
+  // Cột seed của orders: id(0), customer_id(1), status(2), ordered_at(3), total(4).
+  await expect(page.locator('[data-row="0"] [data-col="3"]')).toBeVisible();
 };
 
 const openBucket = async (page: Page, name: string) => {
   await page.getByText(name, { exact: true }).click();
   await expect(page.getByText(OBJECT_KEY, { exact: true })).toBeVisible();
+};
+
+// Chỉ chọn checkbox của hàng object cần xoá (div trong cùng chứa cả tên object lẫn checkbox).
+const selectObject = async (page: Page, key: string) => {
+  const row = page
+    .locator('div')
+    .filter({ has: page.getByText(key, { exact: true }) })
+    .filter({ has: page.getByRole('checkbox') })
+    .last();
+  await row.getByRole('checkbox').check();
 };
 
 const openBucketMenu = async (page: Page, actionName: string) => {
@@ -369,9 +396,9 @@ test('VF-DSB-04 hộp thoại cài đặt chưa lưu không chồng tiêu đề 
     expect(headingBox).not.toBeNull();
     expect(iconBox).not.toBeNull();
     expect(closeBox).not.toBeNull();
-    expect(
-      Math.abs(iconBox!.y + iconBox!.height / 2 - (headingBox!.y + headingBox!.height / 2))
-    ).toBeLessThanOrEqual(12);
+    expect(Math.abs(iconBox!.y + iconBox!.height / 2 - (headingBox!.y + headingBox!.height / 2))).toBeLessThanOrEqual(
+      12
+    );
     expect(headingBox!.x + headingBox!.width).toBeLessThan(closeBox!.x);
     await shot(page, `VF-DSB-04-0${index + 1}`, unsaved, `Cài đặt chưa được lưu, cỡ ${sizeName}`);
     await button(unsaved, SETTING, 'unsaved.button.discard', 'vi').click();
@@ -393,13 +420,13 @@ test('VF-DSB-05 15 modal UI không cuộn ngang và dùng footer đúng vị tr�
   // 01 ConfirmModal — xoá profile thử nghiệm rồi huỷ để giữ fixture cho các route tiếp theo.
   await openS3ProfileMenu(page, S3_PROFILE, t(CONNECTIONS, 'contextMenu.delete'));
   let current = dialog(page);
-  let cancel = button(current, COMMON, 'button.cancel');
+  let cancel: Locator | undefined = button(current, COMMON, 'button.cancel');
   await inspectModal(page, 'VF-DSB-05-01', 'ConfirmModal', { cancel });
   await closeWith(page, current, cancel);
 
   // 02 DateTimePickerModal — mở từ ô ordered_at trong bảng MySQL seed.
   await createDbProfile(page, DB_PROFILE);
-  const dateCell = page.locator('[data-row="0"][data-col="3"]');
+  const dateCell = page.locator('[data-row="0"] [data-col="3"]');
   await dateCell.dblclick();
   await button(page, TABLE, 'edit.pickDateTime').click();
   current = dialog(page);
@@ -422,11 +449,13 @@ test('VF-DSB-05 15 modal UI không cuộn ngang và dùng footer đúng vị tr�
   const themePicker = current.getByRole('combobox', { name: t(SETTING, 'label.theme') });
   await themePicker.click();
   await page.getByRole('option', { name: t(SETTING, 'option.theme.dark'), exact: true }).click();
-  await button(page, COMMON, 'button.close').click();
+  await button(current, COMMON, 'button.close').click();
   current = dialog(page);
   cancel = button(current, SETTING, 'unsaved.button.back');
   await inspectModal(page, 'VF-DSB-05-04', 'UnsavedSettingModal', { cancel });
-  await closeWith(page, current, cancel);
+  // `current` là locator lười (dialog cuối), nên kiểm đúng hộp "chưa lưu" theo tiêu đề thay vì closeWith.
+  await cancel.click();
+  await expect(page.getByRole('heading', { name: t(SETTING, 'unsaved.title') })).toBeHidden();
   await button(page, SETTING, 'button.cancel').click();
 
   // 05 BucketPolicyModal.
@@ -452,7 +481,15 @@ test('VF-DSB-05 15 modal UI không cuộn ngang và dùng footer đúng vị tr�
   await closeWith(page, current, cancel);
 
   // 08 ConnectModal.
-  await button(page, CONNECTIONS, 'tooltip.connect').click();
+  // Nút kết nối của thanh profile: div sâu nhất chứa cả nút tạo profile lẫn nút kết nối (tránh nút trong tab).
+  const connectBtn = button(page, CONNECTIONS, 'tooltip.connect');
+  await page
+    .locator('div')
+    .filter({ has: button(page, CONNECTIONS, 'tooltip.createProfile') })
+    .filter({ has: connectBtn })
+    .last()
+    .getByRole('button', { name: t(CONNECTIONS, 'tooltip.connect'), exact: true })
+    .click();
   current = dialog(page);
   cancel = await findCancelOrBack(current);
   await inspectModal(page, 'VF-DSB-05-08', 'ConnectModal', { cancel });
@@ -460,12 +497,12 @@ test('VF-DSB-05 15 modal UI không cuộn ngang và dùng footer đúng vị tr�
 
   // 09 DeleteConfirmModal, then 10 DeleteResultModal.
   await openBucket(page, S3_BUCKET);
-  await page.getByRole('checkbox').first().check();
+  await selectObject(page, OBJECT_KEY);
   await button(page, OBJECT, 'tooltip.deleteSelected').click();
   current = dialog(page);
   cancel = await findCancelOrBack(current);
   await inspectModal(page, 'VF-DSB-05-09', 'DeleteConfirmModal', { cancel });
-  const deleteObject = current.getByRole('button', { name: new RegExp(t(DELETE_CONFIRM, 'delete')) }).last();
+  const deleteObject = deleteConfirmButton(current);
   await deleteObject.click();
   current = dialog(page);
   await inspectModal(page, 'VF-DSB-05-10', 'DeleteResultModal');
@@ -474,7 +511,8 @@ test('VF-DSB-05 15 modal UI không cuộn ngang và dùng footer đúng vị tr�
   // 11 HistoryModal.
   await button(page, HISTORY, 'title').click();
   current = dialog(page);
-  const closeHistory = button(current, COMMON, 'button.close');
+  // Nút Close ở chân modal (nút X của tiêu đề cũng tên Close, đứng trước trong DOM).
+  const closeHistory = button(current, COMMON, 'button.close').last();
   await inspectModal(page, 'VF-DSB-05-11', 'HistoryModal', { close: closeHistory });
   await closeWith(page, current, closeHistory);
 
@@ -523,8 +561,12 @@ test('VF-DSB-06 nút Xoá đỏ và phân biệt rõ với Huỷ', async ({ page
     await openBucketMenu(page, t(BUCKET, 'menu.delete'));
     let current = dialog(page);
     let cancel = await findCancelOrBack(current);
+    const deleteBucket = button(current, DELETE_BUCKET, 'delete');
+    // Nút Delete bị disabled (xám) tới khi nhập đúng tên bucket.
+    await expect(deleteBucket).toBeDisabled();
+    await current.getByRole('textbox').fill(bucket);
+    await expect(deleteBucket).toBeEnabled();
     await inspectModal(page, 'VF-DSB-06-01', 'hộp xác nhận xoá bucket', { cancel });
-    const deleteBucket = current.getByRole('button', { name: new RegExp(t(DELETE_BUCKET, 'delete')) }).last();
     const [deleteStyle, cancelStyle, reds] = await Promise.all([
       deleteBucket.evaluate(el => {
         const css = getComputedStyle(el);
@@ -543,12 +585,13 @@ test('VF-DSB-06 nút Xoá đỏ và phân biệt rõ với Huỷ', async ({ page
 
     // Xác nhận xoá object.
     await openBucket(page, bucket);
-    await page.getByRole('checkbox').first().check();
+    await selectObject(page, OBJECT_KEY);
     await button(page, OBJECT, 'tooltip.deleteSelected').click();
     current = dialog(page);
     cancel = await findCancelOrBack(current);
     await inspectModal(page, 'VF-DSB-06-02', 'hộp xác nhận xoá object', { cancel });
-    const deleteObject = current.getByRole('button', { name: new RegExp(t(DELETE_CONFIRM, 'delete')) }).last();
+    const deleteObject = deleteConfirmButton(current);
+    await expect(deleteObject).toBeEnabled();
     const [objectDeleteStyle, objectCancelStyle, objectReds] = await Promise.all([
       deleteObject.evaluate(el => {
         const css = getComputedStyle(el);
@@ -567,4 +610,31 @@ test('VF-DSB-06 nút Xoá đỏ và phân biệt rõ với Huỷ', async ({ page
   } finally {
     await dropBucket(bucket, [OBJECT_KEY]);
   }
+});
+
+// Giả lập sự kiện backend `bucket:credential-expiring`: chỉ kiểm giao diện MfaCodeModal, không cần S3/DB/MFA thật.
+test('VF-DSB-08 modal nhập mã MFA không cuộn ngang và nút Huỷ đúng kiểu', async ({ page }) => {
+  // useCredentialExpiring gắn listener khi App mount; chờ thanh tiêu đề hiện rồi phát đúng một lần
+  // (sự kiện phát trước khi có listener sẽ bị bỏ, phát lặp sẽ mở hai modal).
+  await expect(page.getByRole('banner')).toBeVisible();
+  await page.evaluate(() => {
+    const wails = (window as unknown as { _wails: { dispatchWailsEvent: (event: unknown) => void } })._wails;
+    wails.dispatchWailsEvent({
+      name: 'bucket:credential-expiring',
+      data: {
+        connectionId: 'vf-dsb-mfa',
+        profileName: 'VF DSB MFA',
+        authType: 'assumeRole',
+        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+      },
+    });
+  });
+
+  const current = dialog(page);
+  await expect(current.getByRole('heading', { name: t(MFA, 'mfa.title') })).toBeVisible();
+  await expect(current.getByLabel(t(MFA, 'mfa.label.mfaCode'), { exact: false })).toBeVisible();
+  const cancel = button(current, COMMON, 'button.cancel');
+  await inspectModal(page, 'VF-DSB-08-01', 'MfaCodeModal', { cancel });
+  await cancel.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

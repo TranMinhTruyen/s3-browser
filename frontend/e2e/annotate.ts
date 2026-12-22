@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 
 /** Một ghi chú trên ảnh: viền đỏ quanh `target`, chữ `text` và mũi tên từ chữ tới viền. */
@@ -6,6 +7,10 @@ export interface Note {
   target: Locator;
   /** Mô tả bước, ví dụ "1. Chọn ngôn ngữ, rồi nhấp Áp dụng". */
   text: string;
+  /** Dòng phụ nhỏ hơn dưới `text`, xuống dòng bằng `\n`, ví dụ "Mong đợi: 2px\nThực tế: 2px". */
+  detail?: string;
+  /** Chụp thêm ảnh phóng to phần tử (không có lớp phủ) vào `<tên>-zoom<số thứ tự ghi chú>.png`. */
+  zoom?: boolean;
   /** Phía đặt chữ so với viền (mặc định `right`); không vừa màn hình hoặc đè ghi chú khác thì thử phía khác. */
   place?: 'right' | 'left' | 'top' | 'bottom';
   /** Khoảng cách chữ tới viền (px, mặc định 56). */
@@ -18,7 +23,7 @@ export interface Note {
 }
 
 type Box = { x: number; y: number; width: number; height: number };
-type Item = Omit<Note, 'target'> & { box: Box };
+type Item = Omit<Note, 'target' | 'zoom'> & { box: Box };
 
 const OVERLAY_ID = 'e2e-annotation';
 
@@ -58,17 +63,48 @@ export function drawAnnotations({ items, overlayId, lang }: { items: Item[]; ove
   const touches = (a: Rect, b: Rect) =>
     a.x < b.x + b.w + 6 && b.x < a.x + a.w + 6 && a.y < b.y + b.h + 6 && b.y < a.y + a.h + 6;
 
-  const frames: Rect[] = items.map(({ box }) => ({
-    x: box.x - PAD,
-    y: box.y - PAD,
-    w: box.width + 2 * PAD,
-    h: box.height + 2 * PAD,
-  }));
-  const taken = [...frames];
-  items.forEach(({ text, place = 'right', gap = 56, dx = 0, dy = 0, width = 300 }, index) => {
+  // Phần tử phủ gần hết màn hình: kéo viền vào trong để vẫn thấy đủ bốn cạnh.
+  const EDGE = 4;
+  const frames: Rect[] = items.map(({ box }) => {
+    const x = clamp(box.x - PAD, EDGE, innerWidth - EDGE);
+    const y = clamp(box.y - PAD, EDGE, innerHeight - EDGE);
+    return {
+      x,
+      y,
+      w: clamp(box.x + box.width + PAD, x, innerWidth - EDGE) - x,
+      h: clamp(box.y + box.height + PAD, y, innerHeight - EDGE) - y,
+    };
+  });
+  const captions: Rect[] = [];
+  // Mọi phía quanh viền đều vướng: quét cả màn hình, tránh chữ khác trước, rồi tránh viền, rồi chọn chỗ gần nhất.
+  const scan = (frame: Rect, w: number, h: number): Rect => {
+    let best: Rect = { x: MARGIN, y: MARGIN, w, h };
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (let y = MARGIN; y + h <= innerHeight - MARGIN; y += 12) {
+      for (let x = MARGIN; x + w <= innerWidth - MARGIN; x += 12) {
+        const r = { x, y, w, h };
+        const score =
+          captions.filter(c => touches(r, c)).length * 1e6 +
+          frames.filter(f => touches(r, f)).length * 1e4 +
+          Math.hypot(x + w / 2 - frame.x - frame.w / 2, y + h / 2 - frame.y - frame.h / 2);
+        if (score < bestScore) {
+          best = r;
+          bestScore = score;
+        }
+      }
+    }
+    return best;
+  };
+  items.forEach(({ text, detail, place = 'right', gap = 56, dx = 0, dy = 0, width = 300 }, index) => {
     const frame = frames[index];
     const caption = document.createElement('div');
     caption.textContent = text;
+    if (detail) {
+      const line = document.createElement('span');
+      line.textContent = `\n${detail}`;
+      line.style.cssText = 'white-space:pre-line;font-size:16px;font-weight:600;color:#212529';
+      caption.append(line);
+    }
     if (lang) caption.lang = lang;
     caption.style.cssText = `position:absolute;left:0;top:0;width:max-content;max-width:${width}px;color:${RED};
       font:700 20px/1.25 var(--mantine-font-family),sans-serif;-webkit-text-stroke:5px #fff;paint-order:stroke fill;
@@ -99,10 +135,15 @@ export function drawAnnotations({ items, overlayId, lang }: { items: Item[]; ove
     ];
     const candidates = [gap, gap / 2].flatMap(g => sides.map(side => fit(side, g)));
     const rect =
-      candidates.find(r => inside(r) && !taken.some(t => touches(r, t))) ?? candidates.find(inside) ?? fit(place, gap);
-    taken.push(rect);
+      candidates.find(r => inside(r) && ![...frames, ...captions].some(t => touches(r, t))) ??
+      (dx || dy ? candidates.find(inside) : undefined) ??
+      scan(frame, w, h);
+    captions.push(rect);
     caption.style.left = `${rect.x}px`;
     caption.style.top = `${rect.y}px`;
+
+    stroked('rect', { x: frame.x, y: frame.y, width: frame.w, height: frame.h, rx: 6, fill: 'none' });
+    if (touches(rect, frame)) return; // chữ nằm trong chính viền của nó: không cần mũi tên
 
     // Mũi tên: từ cạnh chữ gần tâm viền nhất tới cạnh viền gần tâm chữ nhất.
     const from = {
@@ -117,7 +158,6 @@ export function drawAnnotations({ items, overlayId, lang }: { items: Item[]; ove
     const HEAD = 14;
     const base = { x: to.x - Math.cos(angle) * HEAD * 0.8, y: to.y - Math.sin(angle) * HEAD * 0.8 };
     const wing = (side: number) => `${to.x - Math.cos(angle + side) * HEAD},${to.y - Math.sin(angle + side) * HEAD}`;
-    stroked('rect', { x: frame.x, y: frame.y, width: frame.w, height: frame.h, rx: 6, fill: 'none' });
     stroked('line', { x1: from.x, y1: from.y, x2: base.x, y2: base.y });
     stroked('polygon', { points: `${to.x},${to.y} ${wing(0.45)} ${wing(-0.45)}`, fill: RED });
   });
@@ -144,18 +184,39 @@ async function boxOf(target: Locator, text: string): Promise<Box> {
   };
 }
 
+/** Chụp vùng quanh `box` phóng to tối đa 4 lần, vẽ lại ở độ phân giải cao (CDP) nên viền, màu, icon nhỏ vẫn sắc nét. */
+async function zoomShot(page: Page, path: string, box: Box) {
+  const PAD = 16;
+  const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const x = Math.max(0, box.x - PAD);
+  const y = Math.max(0, box.y - PAD);
+  const width = Math.min(viewport.width, box.x + box.width + PAD) - x;
+  const height = Math.min(viewport.height, box.y + box.height + PAD) - y;
+  const scale = Math.max(1, Math.min(4, viewport.width / width, viewport.height / height));
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale } });
+    await writeFile(path, Buffer.from(data, 'base64'));
+  } finally {
+    await cdp.detach();
+  }
+}
+
 /**
  * Chụp ảnh có ghi chú các bước (viền đỏ, mũi tên, chữ) rồi gỡ lớp phủ, để các bước sau của test không bị ảnh hưởng.
  * Ví dụ: `await annotatedShot(page, 'out/VF-X-01.png', [{ target: page.getByRole('combobox', { name: 'Language' }), text: '1. Chọn ngôn ngữ' }])`.
  */
 export async function annotatedShot(page: Page, path: string, notes: Note[]) {
   const items = await Promise.all(
-    notes.map(async ({ target, ...layout }) => ({ ...layout, box: await boxOf(target, layout.text) }))
+    notes.map(async ({ target, zoom: _, ...layout }) => ({ ...layout, box: await boxOf(target, layout.text) }))
   );
   await page.evaluate(drawAnnotations, { items, overlayId: OVERLAY_ID });
   try {
     await page.screenshot({ path });
   } finally {
     await page.evaluate(id => document.getElementById(id)?.remove(), OVERLAY_ID);
+  }
+  for (const [index, { zoom }] of notes.entries()) {
+    if (zoom) await zoomShot(page, path.replace(/\.png$/, `-zoom${index + 1}.png`), items[index].box);
   }
 }

@@ -15,7 +15,7 @@ Căn cứ: `investigation.md` §2; `investigation/bs-2.md` mục 3 (hàm nào th
 | `db.Module`, `db_handler.go` | `internal/modules/db/`, `internal/handlers/` | thêm method | low | RG-B2-01 | §2 |
 | `ExportProfileModal`, `ImportPasswordModal` | `pages/s3/modals/profile/` | đổi props | medium | RG-F1-01 | §2.3 |
 | `S3HeaderButtonGroup`, `ConnectionProfiles` | `pages/s3/navbar/` | nơi gọi modal | low | RG-F1-01 | §2.3 |
-| `notifyNoBackend` | `pages/sql/utils/sqlToast.ts` | xoá | low | không cần: thay bằng chức năng thật | §2.3 |
+| `notifyNoBackend` | `pages/sql/utils/sqlToast.ts` | xoá hàm; file giữ `truncateSql` | low | không cần: thay bằng chức năng thật | §2.3 |
 
 ## Quyết định kỹ thuật
 - Phần mã hoá, đọc file, hộp thoại dùng chung đưa sang `internal/pkg/utils`; hai module gọi cùng một bản — căn cứ: tiêu chí "không viết bản thứ hai", module không gọi module (`go.md`).
@@ -49,6 +49,12 @@ File xuất ra:
 }
 ```
 `secret` chỉ có khi `includeSecret` và profile có mật khẩu đã lưu. `provider` dùng đúng hằng provider của module db.
+
+### Tên symbol Go (test của go-tester đã dùng; giữ đúng)
+- `internal/pkg/utils`: `SafeFileName`, `IsUnsafePath`, `ExpandHome`, `UniqueName(name string, taken map[string]struct{}, maxRunes int) string`, `ReadLimited`, `WriteJSONFile`, `ChooseSaveJSON`, `ChooseOpenJSON`, hằng `MinExportPasswordLen`, `MaxImportFileSize` (chữ ký ở B1 bước 2).
+- Package `db`: field `Module.profileFileMng` (submodule trong `submodule_profile_file_mng.go`); method module `Module.ExportDbProfile(models.ExportProfileInput)`, `Module.ChooseDbImportFile()`, `Module.ImportDbProfile(models.ImportProfileInput)`, kiểu trả như handler; submodule `profileFileMng.exportTo(input models.ExportProfileInput, choosePath func(filename string) (string, error)) models.Output[string]` như `exportTo` của S3; hằng mã message `DBE027`..`DBE033`, `DBS003`, `DBS004`, `DBW002` đặt tên đúng mã.
+- `exportTo` gọi `choosePath(utils.SafeFileName(name) + ".json")`; đường dẫn chọn không có đuôi `.json` (không phân biệt hoa thường) thì thêm `.json` trước khi ghi — như S3 (`submodule_file_mng.go:85-96`).
+- `DBW002.fields`: tên trường dùng đúng chữ `SQLite file`, `CA certificate` (cách nối theo assert trong `submodule_profile_file_mng_test.go`).
 
 ### Message code mới
 | Mã | Loại | Nội dung en | Params |
@@ -85,8 +91,8 @@ Không có. Xoá `sqlNavbar:toast.noBackend` ở 7 ngôn ngữ.
 - File: `internal/modules/db/submodule_profile_file_mng.go` (tạo), `internal/modules/db/module.go` (sửa), `internal/handlers/db_handler.go` (sửa), file mã message của module db (sửa)
 - Bước thực hiện:
   1. Kiểu nội bộ `dbProfileFile{Format, Version, Profile, Secret}` theo JSON ở hợp đồng.
-  2. `exportTo(input, choosePath)`: `IncludeSecret` và mật khẩu dưới 8 ký tự → DBE033. Đọc profile (lỗi → DBE012). Giải mã secret bằng KeyManager như `profileParams`. Chọn đường dẫn, huỷ → body rỗng. Ghi file; lỗi → DBE027; xong → DBS003, body là đường dẫn. Cấu hình xuất ra đặt `NoPassword = false`.
-  3. `chooseImport()`: mở hộp thoại, `ReadLimited` (lỗi hoặc quá lớn → DBE028), đọc phần đầu file: `format` là của S3 → DBE031; khác nữa hoặc JSON hỏng → DBE029; `version` khác 1 → DBE030. Trả `{path, name, encrypted}`.
+  2. `exportTo(input, choosePath)`: `IncludeSecret` và mật khẩu dưới 8 ký tự → DBE033. Đọc profile (lỗi → DBE012). Giải mã secret bằng KeyManager như `profileParams`. Chọn đường dẫn theo mục Tên symbol Go (tên gợi ý, ép đuôi `.json`), huỷ → body rỗng. Ghi file; lỗi → DBE027; xong → DBS003, body là đường dẫn. Cấu hình xuất ra đặt `NoPassword = false`.
+  3. `chooseImport()`: mở hộp thoại (lỗi mở hộp thoại → DBE013 có sẵn "Cannot open the file dialog.", không thêm mã mới; huỷ → body rỗng), `ReadLimited` (lỗi hoặc quá lớn → DBE028), đọc phần đầu file: `format` là của S3 → DBE031; khác nữa hoặc JSON hỏng → DBE029; `version` khác 1 → DBE030. Trả `{path, name, encrypted}`.
   4. `importFile(input)`: đọc và kiểm lại như bước 3. Có `secret`: mật khẩu dưới 8 ký tự → DBE033, giải mã sai → DBE032. Xử lý `CaFile`, `FilePath` theo mục Quyết định. Tên: cắt 100 ký tự, `UniqueName` theo profile SQL đang có. Gọi `create` với `DbProfileInput` (đi qua `validateConfig` nên cấu hình sai → DBE029, không ghi gì). Xong → DBS004, hoặc DBW002 khi có đường dẫn không tồn tại (`fields` là tên trường: `SQLite file`, `CA certificate`).
   5. Không log mật khẩu, secret, nội dung file.
 - Tiêu chí xong: với mỗi provider, xuất có mật khẩu rồi nhập → profile mới bằng cấu hình cũ, kết nối được bằng `ConnectDb`.
@@ -117,12 +123,12 @@ Không có. Xoá `sqlNavbar:toast.noBackend` ở 7 ngôn ngữ.
 
 ### F2: Nối Import, Export vào SQL (R2, R6)
 - Mục tiêu: hai chức năng SQL chạy thật.
-- File: `frontend/src/pages/sql/navbar/{SqlHeaderButtonGroup,DbProfiles}.tsx` (sửa), `frontend/src/pages/sql/stores/dbProfileStore.ts` (sửa), `frontend/src/pages/sql/utils/sqlToast.ts` (xoá), `frontend/src/test/pages/sql/utils/sqlToast.test.tsx` (xoá), `frontend/src/locales/<7 ngôn ngữ>/pages/sql/sqlNavbar.json` và `messages/ipcMessage.json` (sửa)
+- File: `frontend/src/pages/sql/navbar/{SqlHeaderButtonGroup,DbProfiles}.tsx` (sửa), `frontend/src/pages/sql/stores/dbProfileStore.ts` (sửa), `frontend/src/pages/sql/utils/sqlToast.ts` (sửa: xoá `notifyNoBackend` và comment TODO, giữ `truncateSql`), `frontend/src/locales/<7 ngôn ngữ>/pages/sql/sqlNavbar.json` và `messages/ipcMessage.json` (sửa)
 - Bước thực hiện:
   1. `dbProfileStore.addImported(output: DbProfileOutput)`: thêm vào `dbProfiles` với `isConnected: false`.
   2. `SqlHeaderButtonGroup`: nút FileUp gọi `onClickImport`: ref chặn bấm đôi và `loading` khi đang chạy; `ChooseDbImportFile` → đường dẫn rỗng thì dừng; `encrypted` → `showImportPasswordModal`; ngược lại gọi `ImportDbProfile` với `password: ''`; có kết quả → `addImported`.
   3. `DbProfiles`: mục Export gọi `showExportProfileModal({ profile: { id, name }, hasSecret: profile.hasSecret, onExport })`. SQLite có `hasSecret=false` nên modal khoá ô "kèm mật khẩu" như S3 khi không có secret.
-  4. Xoá `notifyNoBackend`, file test và key i18n.
+  4. Xoá `notifyNoBackend` (giữ `truncateSql` cùng file, không đổi, test của nó giữ nguyên) và key i18n.
 - 3 cỡ giao diện: dùng lại modal có sẵn, không thêm khung mới.
 - Tiêu chí xong: nhập xong thẻ mới hiện ngay ở cuối danh sách, chưa kết nối; grep `noBackend|notifyNoBackend` ra 0.
 
@@ -147,8 +153,8 @@ Không có. Xoá `sqlNavbar:toast.noBackend` ở 7 ngôn ngữ.
 | RG-B2-01 | go-tester | `module.CreateDbProfile` | 7 provider | tạo | như cũ |
 | RG-F1-01 | react-tester | `S3HeaderButtonGroup`, `ConnectionProfiles` | mock IPC | export, import S3 | số lần gọi, tham số, toast như cũ |
 
-- Test cũ phải pass nguyên trạng: `S3HeaderButtonGroup.test.tsx`, `ConnectionProfiles*.test.tsx`, `test/pages/sql/navbar/**` trừ case dưới.
-- Test cũ được phép sửa theo plan: `ExportProfileModal.test.tsx`, `ImportPasswordModal.test.tsx`: đường dẫn import và props (R2), assert giữ nguyên; `SqlHeaderButtonGroup.test.tsx`, `DbProfiles.test.tsx`: case toast "noBackend" → gọi handler thật; `lazyModals.test.ts`: đường dẫn.
+- Test cũ phải pass nguyên trạng: `S3HeaderButtonGroup.test.tsx`, `ConnectionProfiles*.test.tsx`, `test/pages/sql/navbar/**` trừ các case dưới.
+- Test cũ được phép sửa theo plan: `ExportProfileModal.test.tsx`, `ImportPasswordModal.test.tsx`: chuyển sang `test/components/modals/profileFile/`, đường dẫn import và props (R2), assert giữ nguyên; `ConnectionProfiles.test.tsx` (assert tham số `showExportProfileModal`), `S3HeaderButtonGroup.test.tsx` (assert tham số `showImportPasswordModal`): chỉ đổi object props theo F1 bước 1 (thêm `hasSecret`, `onExport`/`onImport`), số lần gọi và các assert khác giữ nguyên; `SqlHeaderButtonGroup.test.tsx`, `DbProfiles.test.tsx`: case toast "noBackend" → gọi handler thật; `sqlToast.test.tsx`: chỉ bỏ case `notifyNoBackend`, case `truncateSql` giữ nguyên; `lazyModals.test.ts`: đường dẫn.
 
 ## Checklist verifier
 - [ ] package Go: `internal/modules/profile`, `internal/modules/db`, `internal/pkg/utils`.

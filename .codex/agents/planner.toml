@@ -1,5 +1,5 @@
 name = "planner"
-description = "Lập plan sprint từ investigation.md (plan.md, plan/<slug>.md), trả poll khi còn mơ hồ, xử lý vướng mắc giữa sprint. Không viết code."
+description = "Lập plan cả sprint (plan.md, plan/<slug>.md) từ investigation.md, trả poll khi mơ hồ, xử lý vướng mắc. Không code."
 model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 sandbox_mode = "read-only"

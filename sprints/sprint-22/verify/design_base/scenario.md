@@ -78,11 +78,12 @@
 
 ### VF-DSB-08 — Modal nhập mã MFA khi profile AssumeRole sắp hết hạn
 - Yêu cầu: R1.
-- Điều kiện trước: môi trường thử nghiệm cấp quyền cho profile S3 AssumeRole có MFA, thông tin xác thực không tự gia hạn và thời hạn kiểm soát được.
-- Checklist manual: chờ ứng dụng báo sắp hết hạn và mở `MfaCodeModal`.
-- Kết quả mong đợi: modal không cuộn ngang; nút Huỷ bên trái, có viền, không đỏ. Nếu thiếu fixture/điều kiện, ghi `BLOCKED` kèm lý do.
-- Chế độ: `manual` — runner hiện chưa có fixture AssumeRole sắp hết hạn.
-- Bằng chứng manual cần chụp riêng: ảnh `MfaCodeModal`, hoặc ghi lý do `BLOCKED`.
+- Điều kiện trước: ứng dụng mở bằng Playwright server mode; không cần S3, DB, MFA hay Docker.
+- Các bước: sau khi app tải, spec gọi `window._wails.dispatchWailsEvent` phát đúng một lần sự kiện `bucket:credential-expiring` (profile giả, `authType` `assumeRole`, `expiresAt` sau 5 phút) để `useCredentialExpiring` mở `MfaCodeModal`; kiểm modal, chụp ảnh, bấm Huỷ.
+- Kết quả mong đợi: tiêu đề `mfa.title` và ô mã MFA hiện; modal không cuộn ngang; nút Huỷ bên trái, có viền, không đỏ; bấm Huỷ thì modal đóng.
+- Chế độ: `auto-ui` (giả lập sự kiện).
+- Giới hạn: chỉ kiểm giao diện modal. Không kiểm backend phát hiện thông tin xác thực sắp hết hạn, không bấm gia hạn và không gia hạn bằng mã MFA thật.
+- Ảnh do spec tạo: `out/VF-DSB-08-01.png`.
 
 ## Cách chạy
 
@@ -93,19 +94,19 @@ $env:E2E_DIR = '../sprints/sprint-22/verify/design_base'
 node_modules/.bin/playwright test
 ```
 
-VF-DSB-05 cần profile `s3` và `db`; VF-DSB-06 cần `s3`; VF-DSB-02 và VF-DSB-07 cần `db` và/hoặc `s3` như điều kiện từng case. VF-DSB-01, 03, 04 không cần Docker. Thiếu cấu hình S3 hoặc DB thì case tự động liên quan sẽ được skip với lý do.
+VF-DSB-05 cần profile `s3` và `db`; VF-DSB-06 cần `s3`; VF-DSB-02 và VF-DSB-07 cần `db` và/hoặc `s3` như điều kiện từng case. VF-DSB-01, 03, 04, 08 không cần Docker. Các test chạy serial: VF-DSB-05 lỗi thì các test sau không chạy; chạy riêng bằng `-g VF-DSB-06` hoặc `-g VF-DSB-08`. Thiếu cấu hình S3 hoặc DB thì case tự động liên quan sẽ được skip với lý do.
 
 ## Kết quả
 
 | ID | Kết quả | Bằng chứng | Ghi chú |
 |---|---|---|---|
-| VF-DSB-01 | ĐẠT | out/VF-DSB-01-01.png, out/VF-DSB-01-02.png, out/VF-DSB-01-03.png, out/VF-DSB-01-04.png, out/VF-DSB-01-05.png, out/VF-DSB-01-06.png | vòng 17 |
+| VF-DSB-01 | ĐẠT | out/VF-DSB-01-01.png, out/VF-DSB-01-02.png, out/VF-DSB-01-03.png, out/VF-DSB-01-04.png, out/VF-DSB-01-05.png, out/VF-DSB-01-06.png | vòng 20 |
 | VF-DSB-02 | MANUAL | | Cần cửa sổ Wails native. |
-| VF-DSB-03 | ĐẠT | out/VF-DSB-03-01.png, out/VF-DSB-03-02.png | vòng 17 |
-| VF-DSB-04 | ĐẠT | out/VF-DSB-04-01.png, out/VF-DSB-04-02.png, out/VF-DSB-04-03.png | vòng 17 |
-| VF-DSB-05 | KHÔNG ĐẠT | out/VF-DSB-05-01.png | Bước 2 `createDbProfile`: profile đã connected nhưng cây DB còn đóng; helper mong đợi `demo` hiện ra nhưng không thấy. Cần mở/expand profile DB trước khi mở `demo.orders`; case dừng trước DateTimePickerModal. Ảnh lỗi và trace không công bố vì chứa thông tin kết nối. Agent nên sửa: e2e-writer. |
-| VF-DSB-06 | BLOCKED | | Chưa chạy: Playwright bỏ qua case này sau khi VF-DSB-05 thất bại. |
+| VF-DSB-03 | ĐẠT | out/VF-DSB-03-01.png, out/VF-DSB-03-02.png | vòng 20 |
+| VF-DSB-04 | ĐẠT | out/VF-DSB-04-01.png, out/VF-DSB-04-02.png, out/VF-DSB-04-03.png | vòng 20 |
+| VF-DSB-05 | ĐẠT | out/VF-DSB-05-01.png, out/VF-DSB-05-02.png, out/VF-DSB-05-03.png, out/VF-DSB-05-04.png, out/VF-DSB-05-05.png, out/VF-DSB-05-06.png, out/VF-DSB-05-07.png, out/VF-DSB-05-08.png, out/VF-DSB-05-09.png, out/VF-DSB-05-10.png, out/VF-DSB-05-11.png, out/VF-DSB-05-12.png, out/VF-DSB-05-13.png, out/VF-DSB-05-14.png, out/VF-DSB-05-15.png | vòng 20; đủ 15 modal không cuộn ngang, nút Huỷ/Đóng bên trái, có viền, không đỏ |
+| VF-DSB-06 | ĐẠT | out/VF-DSB-06-01.png, out/VF-DSB-06-02.png | vòng 20 |
 | VF-DSB-07 | MANUAL | | Cần hộp thoại OS, thả file thật và cửa sổ Wails native. |
-| VF-DSB-08 | BLOCKED | | test-env không có profile AssumeRole MFA sắp hết hạn. |
+| VF-DSB-08 | ĐẠT | out/VF-DSB-08-01.png | vòng 20; giả lập sự kiện `bucket:credential-expiring`, MfaCodeModal không cuộn ngang, Huỷ bên trái, có viền, không đỏ |
 
-Chạy ngày 2026-12-18, log: logs/design_base/042-verifier.md
+Chạy ngày 2026-12-21, log: logs/design_base/053-verifier.md

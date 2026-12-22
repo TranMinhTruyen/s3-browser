@@ -20,10 +20,10 @@ Code tối thiểu cho task: không thêm tính năng, tuỳ chọn thừa, bắ
 1. Trả lời, log, báo cáo, plan, điều tra viết **tiếng Việt**; định danh code tiếng Anh. Giữ nguyên văn chữ cố định của mẫu (`## Cần xử lý`, ĐẠT/KHÔNG ĐẠT/BLOCKED/XONG, "Báo cho planner", "Lỗi cho <agent>", "Cần hỏi người dùng").
 2. **Không** chạy lệnh git đổi branch, index hay lịch sử (`commit`, `push`, `switch`, `reset`, `checkout`, `stash`...); ngoại lệ duy nhất: `git-flow` do `orchestrator` gọi (`docs/conventions/process.md`). Không agent nào push lên `master`, `staging`, `SP-NN/release`, force-push hay merge PR. Ngoài sprint chỉ soạn commit message bằng `/commit-message`.
 3. Không tự quyết điểm chưa rõ; hỏi dạng **poll**: mỗi câu tự đủ nghĩa, 2–4 lựa chọn loại trừ nhau, đề xuất đứng đầu kèm `(Recommended)`, không thêm "Other", ≤ 4 câu mỗi poll. Phiên chính, `orchestrator` dùng `AskUserQuestion`; subagent ghi câu hỏi + lựa chọn vào "Cần hỏi người dùng" cho bên gọi. Hỏi tự do chỉ khi không thể là lựa chọn.
-4. Không sửa tay code sinh: `internal/pkg/db/sqlc/**`, `frontend/bindings/**` (chỉ qua generator). Các file này, `.claude/**`, `CLAUDE.md`, `go.sum`, `.env*` bị chặn ghi trong `.claude/settings.json`.
+4. Không sửa tay code sinh: `internal/pkg/db/sqlc/**`, `frontend/bindings/**` (chỉ qua generator). Các file này, `go.sum`, `.env*` bị chặn ghi trong `.claude/settings.json`. `.claude/**`, `CLAUDE.md`: chỉ sửa sau khi người dùng đồng ý, bằng Edit/Write (luật `ask` sẽ hỏi), không ghi qua lệnh shell.
 5. Format/lint frontend chỉ bằng **biome** và **oxlint**.
 6. Giữa task gặp chỗ chưa rõ → **dừng task đó**, báo.
-7. Thay đổi trái quy ước ở đây hay `docs/conventions/` → báo người dùng cập nhật; agent không sửa các file này.
+7. Thay đổi trái quy ước ở đây hay `docs/conventions/` → báo người dùng; agent chỉ sửa các file này khi người dùng đồng ý.
 8. Test: trong sprint theo **TDD**: tester viết test trước (đỏ), agent code làm cho pass và không sửa test. Mọi hàm bị sửa (FE, BE) có **test hồi quy**. Unit test FE do `react-tester`, coverage ≥ 95% trên dòng đã đổi (file mới: cả file). Test Go do `go-tester`, là `<file>_test.go` cạnh file và **được commit** như test hồi quy. Chi tiết: `docs/conventions/testing.md`.
 9. Tối ưu hiệu năng người dùng cảm nhận.
 10. Code gọn, dễ đọc; chỉ comment chỗ không hiển nhiên.

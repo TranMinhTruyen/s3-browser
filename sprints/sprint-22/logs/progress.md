@@ -100,4 +100,109 @@
 | 2026-12-18 19:09 | design_base | V | verifier | logs/design_base/042-verifier.md | PASS s3b-check/E2E build; 3 case PASS; VF-DSB-05 fail vì cây database thu gọn nên chưa thấy demo; VF-DSB-06 skip. |
 | 2026-12-18 19:16 | design_base | E | e2e-writer | logs/design_base/043-e2e-writer.md | Cập nhật helper mở cây database sau khi kết nối profile DB để truy cập demo.orders; chưa chạy Playwright. |
 | 2026-12-18 19:18 | design_base | V | verifier | logs/design_base/044-verifier.md | Chạy lại sau khi mở cây DB bằng nút tree.expand. |
+| 2026-12-21 | design_base | V, R | verifier, code-reviewer | logs/design_base/044-verifier.md, 045-code-reviewer.md | Tiếp tục sprint; build lại s3b-check; chạy song song verify và review vòng 1. |
+| 2026-12-21 | design_base | R | code-reviewer | logs/design_base/045-code-reviewer.md | Vòng 1 CHƯA ĐẠT: 3 medium (Q1, T1, T2), 2 low (Q2, Q3), 4 mục báo planner. |
+| 2026-12-21 | design_base | V | verifier | logs/design_base/044-verifier.md | s3b-check ĐẠT (5638 test, coverage 33 file); Playwright 01/03/04 đạt, 05/06 lỗi spec, 08 BLOCKED, 02/07 MANUAL. |
+| 2026-12-21 | design_base | T, V | e2e-writer, react-tester | logs/design_base/047-e2e-writer.md, 048-react-tester.md | Đã giao vòng sửa: spec VF-DSB-05/06; test T1, T2. |
+| 2026-12-21 | design_base | P, F | planner, react-frontend | plan/design_base.md, logs/design_base/049-react-frontend.md | Planner chốt 4 mục: sửa kiểu nút UpdateSection, trả script e2e về cũ, chấp nhận 2 mục còn lại. Đã giao Q1-Q3 và script. |
+| 2026-12-21 | design_base | T, V | react-tester, e2e-writer | logs/design_base/048-react-tester.md, 047-e2e-writer.md | T1, T2 xong; 2 case UpdateSection đỏ; spec VF-DSB-05/06 sửa xong (cây DB nằm ngoài thẻ profile). Đã giao UpdateSection.tsx. |
+| 2026-12-21 | design_base | F, R | react-frontend, code-reviewer-recheck | logs/design_base/049-react-frontend.md, 051-code-reviewer-recheck.md | Q1-Q3, script e2e, UpdateSection xong (97 test xanh). Bắt đầu review vòng 2/3. |
+| 2026-12-21 | design_base | T, V | react-tester, verifier | logs/design_base/048-react-tester.md, 050-verifier.md | Thêm modalLayout.test.ts; bắt đầu verify lượt 19. |
+| 2026-12-21 | design_base | R | code-reviewer-recheck | logs/design_base/051-code-reviewer-recheck.md | Vòng 2 ĐẠT: Q1-Q3, T1, T2 đã sửa đúng; còn C1 [low] định dạng plan. |
+| 2026-12-21 | design_base | V | verifier | logs/design_base/050-verifier.md | Lượt 19: s3b-check FE ĐẠT; VF 01, 03, 04, 06 ĐẠT; 05 KHÔNG ĐẠT do 5 chỗ sai trong spec. e2e-writer sửa và tự động hoá VF-DSB-08 (log 052). |
+| 2026-12-21 | design_base | E, V | e2e-writer, verifier | logs/design_base/052-e2e-writer.md, 053-verifier.md | Sửa 5 chỗ VF-DSB-05, thêm VF-DSB-08 auto (sự kiện giả). Bắt đầu verify lượt 20. |
+| 2026-12-21 | design_base | V | verifier | logs/design_base/053-verifier.md | Lượt 20 ĐẠT: Playwright 6/6 (có VF-DSB-08 giả lập). Đủ điều kiện ship; chờ người dùng kéo commit 71fcbfe8 từ remote. |
+| 2026-12-21 | design_base | ship | git-flow | - | Commit 0ce0c308, push, PR #80 vào SP-22/release. Chờ người dùng merge và kiểm tay VF-DSB-02, 07. |
+- 2026-12-21 design_workspaces 5a git-flow: tạo branch từ origin/SP-22/release ef5dfa70 (settings.json mang theo)
+- 2026-12-21 design_workspaces 5b react-tester đỏ F1–F5: giao việc, log 001-react-tester.md
+- 2026-12-21 design_workspaces RT react-tester: đỏ đạt (EmptyState 3 case, màu profile 9 case FAIL), hồi quy PASS; fetest=d74977501cca
+- 2026-12-21 design_workspaces 8b react-frontend F1–F5: giao việc, log 002-react-frontend.md
+- 2026-12-21 design_workspaces 8b react-frontend: F1–F5 làm xong, 15 test cũ FAIL chờ tester, có "Báo cho planner"; log 002-react-frontend.md
+- 2026-12-21 design_workspaces 3b investigator bổ sung: giao việc, log 003-investigator.md
+- 2026-12-21 design_workspaces 3b investigator: xong; tintedColor chỉ còn UploadPickerModal:279; không áp EmptyState cho HistoryModal/SqlResultPanel; đo cuộn F4 khả thi qua WebView2 CDP nhưng chưa ai chạy; log 003-investigator.md
+- 2026-12-21 design_workspaces 3b planner: giao việc, log 004-planner.md
+- 2026-12-21 design_workspaces 3b planner: CHỜ TRẢ LỜI Q17 (đo cuộn F4); đã cập nhật plan (F3 thêm UploadPickerModal, RG-F3-03, 15 test cũ); log 004-planner.md
+- 2026-12-21 design_workspaces 3b: người dùng chọn Q17 = WebView2, dự phòng Chromium; gọi lại planner, log 005-planner.md
+- 2026-12-21 design_workspaces 3b planner: SẴN SÀNG (Q17 chốt; F4 đo WebView2/Chromium); log 005-planner.md
+- 2026-12-21 design_workspaces bổ sung react-tester: giao việc, log 006-react-tester.md
+- 2026-12-21 design_workspaces bổ sung react-tester: sửa 11 test cũ, xoá tintedColor.test.ts (git rm, đã staged), RG-F3-03 đỏ; fetest=160322b18e57; log 006-react-tester.md
+- 2026-12-21 design_workspaces 8b react-frontend F3 bước 6: giao việc, log 007-react-frontend.md
+- 2026-12-21 design_workspaces 8b react-frontend: F3 bước 6 xong, verify FE ĐẠT (5661 test, coverage ≥ 95%), tintedColor.ts xoá; fe=b6a7eaf83cb6; log 007-react-frontend.md
+- 2026-12-21 design_workspaces 8c e2e-writer VF-DSW-01..06: giao việc, log 008-e2e-writer.md
+- 2026-12-21 design_workspaces 8c e2e-writer: dừng ở giới hạn 30 lượt, chưa có báo cáo; gọi lại một lần (tiếp tục), log 008-e2e-writer.md
+- 2026-12-21 design_workspaces 8c e2e-writer: xong lượt hai, 6 case auto-ui VF-DSW-01..06; log 008-e2e-writer.md. Dừng 8d chờ /clear.
+- 2026-12-21 design_workspaces | 9/10 | verifier 009 + code-reviewer 010 | snapshot review-1.diff | đang chạy
+- 2026-12-21 design_workspaces | 10 | code-reviewer | 010-code-reviewer.md | KHÔNG ĐẠT: B1 high, C1 medium (planner), 5 low
+- 2026-12-21 design_workspaces | 9 | verifier | 009-verifier.md | s3b-check FE PASS; đo F4 đạt; Playwright FAIL (spec VF-DSW-01 sai, 02–06 BLOCKED)
+- 2026-12-21 design_workspaces | 3b | investigator C1 | 011-investigator.md | giao việc
+- 2026-12-21 design_workspaces | 3b | investigator | 011-investigator.md | xong; giao planner 012
+- 2026-12-21 design_workspaces | 3b | planner | 012-planner.md | SẴN SÀNG, chọn tách nhóm (data-danger); giao react-tester 013
+- 2026-12-21 design_workspaces | RT (sửa 1) | react-tester | 013-react-tester.md | 4 test đỏ F3; giao react-frontend 014
+- 2026-12-21 design_workspaces | F (sửa 1) | react-frontend | 014-react-frontend.md | xanh: F3.4–5, B1, Q1, C2–C4; Q2 chưa xác minh; giao e2e-writer 015
+- 2026-12-21 design_workspaces | 8c (sửa 1) | e2e-writer | 015-e2e-writer.md | XONG: sửa 01/02/04, độc lập từng case; giao verifier 016 + recheck 017 (vòng 2)
+- 2026-12-21 design_workspaces | 10 (vòng 2) | code-reviewer-recheck | 017-code-reviewer-recheck.md | ĐẠT; Q2 low còn lại
+- 2026-12-21 design_workspaces | 9 (vòng 2) | verifier | 016-verifier.md | s3b-check FE ĐẠT; Playwright 0/6 (lỗi spec); giao e2e-writer 018
+- 2026-12-21 design_workspaces | 8c (sửa 2) | e2e-writer | 018-e2e-writer.md | XONG: 5 selector; giao verifier 019
+- 2026-12-21 design_workspaces | 9 (sửa 2) | verifier | 019-verifier.md | Playwright 3/6; 04/05/06 lỗi spec; giao e2e-writer 020
+- 2026-12-21 design_workspaces | 8c (sửa 3) | e2e-writer | 020-e2e-writer.md | XONG: tên profile, openOrders, key i18n; giao verifier 021
+- 2026-12-21 design_workspaces | 9 (sửa 3) | verifier | 021-verifier.md | Playwright 4/6; 04 (handle selector), 05 (Mongo) lỗi spec; giao e2e-writer 022
+- 2026-12-21 design_workspaces | 8c (sửa 4) | e2e-writer | 022-e2e-writer.md | XONG: handle Splitter, openOrders Mongo; giao verifier 023
+- 2026-12-21 design_workspaces | 9 (sửa 4) | verifier | 023-verifier.md | 04/05 lỗi spec (dải dọc, radio); Q2 nghi thật; giao e2e-writer 024
+- 2026-12-21 design_workspaces | 8c (sửa 5) | e2e-writer | 024-e2e-writer.md | XONG: dải theo hình học, label radio; giao verifier 025
+- 2026-12-21 design_workspaces | 9 (sửa 5) | verifier | 025-verifier.md | Playwright 4/6; 04 (measure), 05 (gutter) lỗi spec; B1/Q2 chưa kiểm; giao e2e-writer 026
+- 2026-12-21 design_workspaces | 8c (sửa 6) | e2e-writer | 026-e2e-writer.md | XONG: measure trong evaluateAll, ô dữ liệu Grid; giao verifier 027
+- 2026-12-21 design_workspaces | 9 (sửa 6) | verifier | 027-verifier.md | Playwright 4/6; 04/05 vẫn lỗi spec; Q2 không phải hồi quy; hỏi người dùng
+- 2026-12-21 design_workspaces | 3b | planner | 028-planner.md | người dùng chọn làm rõ Splitter dọc (Q2) + sửa spec lần 7; giao planner thêm task
+- 2026-12-21 design_workspaces | 3b | planner | 028-planner.md | CẦN ĐIỀU TRA Splitter; giao investigator 029
+- 2026-12-21 design_workspaces | 3b | investigator | 029-investigator.md | XONG: Mantine Splitter 9.9.1, 4 nơi dùng, ERD là mẫu; giao planner 030
+- 2026-12-21 design_workspaces | 3b | planner | 030-planner.md | SẴN SÀNG: thêm F6, RG-F6-01, VF-DSW-07; giao react-tester 031 + e2e-writer 032
+- 2026-12-21 design_workspaces | 5b (F6) | react-tester | 031-react-tester.md | XONG đỏ: 2 test FAIL đúng lý do; giao react-frontend 033
+- 2026-12-21 design_workspaces | 8b (F6) | react-frontend | 033-react-frontend.md | XONG: 3 prop Splitter, test xanh; chờ e2e-writer 032
+- 2026-12-21 design_workspaces | 8c (sửa 7) | e2e-writer | 032-e2e-writer.md | XONG: 04/05 sửa, 07 mới; snapshot review-3; giao verifier 034 + reviewer 035
+- 2026-12-21 design_workspaces | 10 (vòng 3) | code-reviewer-recheck | 035-code-reviewer-recheck.md | ĐẠT; chờ verifier 034
+- 2026-12-21 design_workspaces | 9 (vòng 3) | verifier | 034-verifier.md | FE ĐẠT; Playwright 5/7; 04 (Q2) và 07 lỗi spec (selector); giao e2e-writer 036
+- 2026-12-21 design_workspaces | 8c (sửa 8) | e2e-writer | 036-e2e-writer.md | XONG: pickSeparator theo hình học, dòng 07 scenario; giao verifier 037
+- 2026-12-21 design_workspaces | 9 (sửa 8) | verifier | 037-verifier.md | DỞ DANG (rate limit); gọi lại một lần
+- 2026-12-21 design_workspaces | 9 (sửa 8) | verifier | 037-verifier.md | Playwright 5/7; 04 (Q2 trúng Divider 1563x1), 07 (không chờ tải) lỗi spec; hỏi người dùng
+- 2026-12-21 design_workspaces | 8c (sửa 9) | e2e-writer | 038-e2e-writer.md | người dùng duyệt sửa lần 9; giao e2e-writer
+- 2026-12-21 design_workspaces | 8c (sửa 9) | e2e-writer | 038-e2e-writer.md | XONG: pickSeparator 'wide' y lớn nhất, chờ poll; giao verifier 039
+- 2026-12-21 design_workspaces | 9 (sửa 9) | verifier | 039-verifier.md | Playwright 7/7 ĐẠT; sang graphify và ship
+- 2026-12-21 design_workspaces | 5c | git-flow | 040 | ship xong: commit aea5936c, PR #81; chưa tạo user_bugs (cây còn .claude/.codex), hỏi người dùng
+- 2026-12-21 user_bugs | branch | git-flow | - | tạo SP-22/user_bugs từ origin/SP-22/release, mang theo .claude/.codex; chờ /clear
+- 2026-12-21 user_bugs | 5a | người dùng | - | fast-forward SP-22/user_bugs lên 43f507f3 (gồm #81); gọi tester đỏ N/B/F song song (001–003)
+- 2026-12-21 user_bugs | RT/GT/FT đỏ | rust-tester, go-tester, react-tester | 001–003 | đỏ đạt; hash test ghi checkpoint; gọi planner 004 cho test cũ ErdPickers
+- 2026-12-21 user_bugs | N, GT, B, F, E | rust-native, go-backend, go-tester, react-frontend, e2e-writer | 005–011 | xanh cả ba lớp; spec VF-UBG-01..06 xong; dừng 8d chờ /clear
+- 2026-12-21 user_bugs | 9–11 (vòng 1) | verifier, code-reviewer, planner, react-tester, rust-tester | 012–016 | verifier FAIL (coverage FE nhánh, mysql chập chờn); review CHƯA ĐẠT C1/C2 → planner sửa plan theo code; react-tester bổ sung 100%; mysql không do N1
+- 2026-12-21 user_bugs | 9–10 (vòng 2) | verifier, code-reviewer-recheck | 017–018 | review ĐẠT; s3b-check verify ĐẠT; Playwright 3/6
+- 2026-12-21 user_bugs | 11 | investigator, e2e-writer, planner | 019–022 | VF-UBG-01/04/05 lỗi spec; planner chọn VF-UBG-04 ≤ 1 toast; spec sửa
+- 2026-12-21 user_bugs | 9 | verifier | 023-verifier.md | Playwright 6/6 ĐẠT; hash fe đổi chỉ do frontend/out/ (untracked); graphify update xong; sang ship
+- 2026-12-21 user_bugs | 5c | git-flow | - | ship xong: commit 3b66ed71, PR #82 (ready, base SP-22/release); chưa tạo branch sql_profile_transfer (cây còn .claude/.codex/frontend/out và file design_*); chờ /clear
+- 2026-12-21 sql_profile_transfer | 5a | git-flow | - | PR #82 đã merge; tạo SP-22/sql_profile_transfer từ 4161bf68, mang theo file ngoài sprint; chờ /clear
+- 2026-12-21 sql_profile_transfer | 5b | go-tester, react-tester | 001, 002 | đã /clear, tiếp tục; gọi tester đỏ song song (không có task Rust)
+- 2026-12-21 sql_profile_transfer | 5b | react-tester | 002-react-tester.md | đỏ XONG, 33 test FAIL; 2 câu hỏi về plan → 3b planner
+- 2026-12-21 sql_profile_transfer | 5b | go-tester | 001-go-tester.md | đỏ XONG; ghi hash test; gọi planner 003 (3b)
+- 2026-12-21 sql_profile_transfer | 3b | planner | 003-planner.md | SẴN SÀNG; chốt tên symbol Go, giữ truncateSql; gọi go-backend 004
+- 2026-12-21 sql_profile_transfer | 7 | go-backend | 004-go-backend.md | B1,B2 XONG, test Go PASS, bindings OK; lint 4 lỗi trong file test; gọi planner 005 (DBE013)
+- 2026-12-21 sql_profile_transfer | 3b | planner | 005-planner.md | SẴN SÀNG; DBE013 xác nhận; gọi go-tester bổ sung 006
+- 2026-12-21 sql_profile_transfer | 7 | go-tester | 006-go-tester.md | bổ sung XONG, test PASS, lint test sửa tay (chạy lại ở verifier); gọi react-frontend 007
+- 2026-12-21 sql_profile_transfer | 8b | react-frontend | 007-react-frontend.md | F1,F2 XONG, vitest PASS; gọi react-tester bổ sung 008 + e2e-writer 009
+- 2026-12-21 sql_profile_transfer | 8c | e2e-writer | 009-e2e-writer.md | XONG, auto 3 case + manual 1 (VF-SPT-04); chờ react-tester 008
+- 2026-12-21 sql_profile_transfer | 8b | react-tester | 008-react-tester.md | bổ sung XONG, vitest PASS; coverage nhánh SqlHeaderButtonGroup.tsx 87,5% → hỏi người dùng
+- 2026-12-21 sql_profile_transfer | 8b | react-frontend | 010-react-frontend.md | người dùng chọn đổi cấu trúc try/finally; gọi react-frontend
+- 2026-12-21 sql_profile_transfer | 8b | react-frontend | 010-react-frontend.md | XONG; coverage nhánh vẫn 87,5% do nhánh profile falsy thiếu test; gọi react-tester 011
+- 2026-12-21 sql_profile_transfer | 8b | react-tester | 011-react-tester.md | không thêm test (đủ); nhánh ngầm v8 → lỗi cho react-frontend (early return); gọi 012
+- 2026-12-22 sql_profile_transfer | 8b | react-frontend | 012-react-frontend.md | early return, coverage nhánh vẫn 87,5%
+- 2026-12-22 sql_profile_transfer | 8b | react-tester | 013-react-tester.md | v8 đếm sai nhánh dòng 40, test không phủ được
+- 2026-12-22 sql_profile_transfer | 8d | react-frontend | (014 không có log) | tách addIfImported; chưa verify; người dùng chọn để verifier đo ở bước 9
+- 2026-12-22 sql_profile_transfer | 9 | verifier + code-reviewer | 015, 016 | đang chạy, vòng 1
+- 2026-12-22 sql_profile_transfer | 9 | code-reviewer | 016-code-reviewer.md | CHƯA ĐẠT: T1, T2
+- 2026-12-22 sql_profile_transfer | 9 | verifier | 015-verifier.md | FAIL golangci-lint file test Go; coverage đạt
+- 2026-12-22 sql_profile_transfer | 11 | go-tester | 017-go-tester.md | đang sửa T1, T2, lint
+- 2026-12-22 sql_profile_transfer | 11 | go-tester | 017-go-tester.md | XONG T1, T2, lint
+- 2026-12-22 sql_profile_transfer | 9 | verifier + code-reviewer-recheck | 018, 019 | đang chạy, vòng 2
+- 2026-12-22 sql_profile_transfer | 9 | verifier + code-reviewer-recheck | 018, 019 | ĐẠT cả hai
+- 2026-12-22 sql_profile_transfer | 5c | git-flow | - | đang ship
+- 2026-12-22 sql_profile_transfer | 5c | git-flow | - | commit 774aefc5, PR #83; chưa tạo branch kế (cây còn thay đổi ngoài sprint)
+- 2026-12-22 (tiếp tục) | việc mở | rust-tester | 020 | gọi lại, chẩn đoán lỗi IDE ở rust/tests/unit/drivers
+- 2026-12-22 (tiếp tục) | việc mở | orchestrator | - | lỗi Rust IDE: đã đóng, người dùng xác nhận hết lỗi
 <!-- end -->

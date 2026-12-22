@@ -59,7 +59,7 @@ Binding TS: `config.noPassword?: boolean`. Không đổi handler.
 - Bước thực hiện:
   1. `drivers/mod.rs`: thêm `Cmd::reject(self, e: DbError)` với các nhánh của `reject_cancelled`; `reject_cancelled` gọi `self.reject(common::cancelled())`.
   2. `drivers/actor.rs`: `Driver::ready` trả `DbResult<()>` (mặc định `Ok(())`). `run`: `ready` trả lỗi thì `running.done()`, `cmd.reject(e)`, `continue`.
-  3. `CancelGate` thêm `unsure: AtomicBool` (có yêu cầu huỷ mà chưa chắc câu cũ đã dừng). `track` bật cờ này; thêm `mark_unsure()`. Tách phần spawn của `PgInterrupt::interrupt` thành `CancelGate::send(&self, target: &CancelTarget, handle: &Handle)` để dùng lại ở bước 4.
+  3. `CancelGate` thêm `unsure: AtomicBool` (có yêu cầu huỷ mà chưa chắc câu cũ đã dừng). Thêm `mark_unsure()`, `take_unsure()` (= `swap(false)`). `PgInterrupt::interrupt` gọi `mark_unsure()` trước `send`; `track` **không** bật cờ (lần gửi lại trong `ensure_idle` cũng đi qua `send`, bật ở `track` sẽ thêm một câu rỗng thừa sau mỗi lần phục hồi). Tách phần spawn của `PgInterrupt::interrupt` thành `CancelGate::send(&self, target: &CancelTarget, handle: &Handle)` để dùng lại ở bước 4.
   4. `Session::ensure_idle(&self, cancel) -> DbResult<()>` (đặt trong `postgres/actor.rs`), toàn bộ nằm trong `select!` `biased` với `cancel.cancelled()`:
      - `gate.settle()`; rồi `unsure.swap(false)`: đang `false` thì trả `Ok`.
      - Tạo một future `client.simple_query("")`, giữ và poll lại đúng future đó suốt vòng lặp.
@@ -83,8 +83,8 @@ Binding TS: `config.noPassword?: boolean`. Không đổi handler.
 - File: `models/db/db_profile_input.go` (sửa), `internal/modules/db/submodule_profile_mng.go` (sửa), `internal/modules/db/submodule_conn_mng.go` (sửa)
 - Bước thực hiện:
   1. Thêm field theo hợp đồng. `validateConfig`: nhánh provider mạng **không** chép `NoPassword` từ input (luôn `false`); nhánh sqlite cũng vậy.
-  2. Thêm method `setNoPassword(ctx, stored sqlc.DbProfile, value bool) error`: giải mã cấu hình, trả ngay khi giá trị không đổi, ngược lại ghi bằng `UpdateDbProfileById` với mọi cột khác giữ nguyên (cùng cách `savePassword`).
-  3. `connectInput`, provider khác sqlite, sau khi mở kết nối thành công: `noPassword := p.Password == ""`, với `p.Password` là mật khẩu thực tế đã dùng. Profile mới: sau `create` thì gọi `setNoPassword`. Profile đã lưu: gọi `setNoPassword` sau `savePassword`. Lỗi ghi cờ chỉ log `Warn`, không làm hỏng kết nối. Output trả về mang giá trị cờ mới.
+  2. Thêm method `setNoPassword(stored sqlc.DbProfile, value bool) (sqlc.DbProfile, error)`: giải mã cấu hình, trả `stored` ngay khi giá trị không đổi, ngược lại ghi bằng `UpdateDbProfileById` với `m.app.Context()` (không nhận ctx của lời gọi), mọi cột khác giữ nguyên (cùng cách `savePassword`), và trả row vừa ghi. Bất biến "ctx huỷ không đổi dữ liệu" do nơi gọi giữ: kiểm `isCallCanceled`/`ctx.Err()` trước khi gọi.
+  3. `connectInput`, provider khác sqlite, sau khi mở kết nối thành công: `noPassword := p.Password == ""`, với `p.Password` là mật khẩu thực tế đã dùng. Profile mới: sau `create` thì gọi `setNoPassword`. Profile đã lưu: gọi `setNoPassword` sau `savePassword`. Lỗi ghi cờ chỉ log `Warn`, không làm hỏng kết nối. Output trả về dựng từ row `setNoPassword` trả (mang giá trị cờ mới).
   4. `update` (sửa profile): giữ cờ đang lưu khi provider, host, port, username không đổi và không có mật khẩu mới; ngược lại `false`.
   5. `connect(profileId)`: khi `open` lỗi, profile đang có cờ và `ctx.Err() == nil` thì `setNoPassword(false)` bằng context của app, rồi trả lỗi như cũ.
   6. `TestDbConnection` không ghi cờ.
@@ -112,7 +112,7 @@ Binding TS: `config.noPassword?: boolean`. Không đổi handler.
   3. `erdStore.loadSchemaNames(id, showMessage = true)`: `fetchSchemaNames` nhận `showMessage && tab.status !== 'loading'`. `ErdPickers` effect thứ hai gọi `loadSchemaNames(tabId, !(isMultiDatabase && isProfileConnected))`: khi `loadDatabases` cũng chạy thì chỉ nó báo lỗi kết nối. `ErdToolbar` không đổi vì `load` đã đặt `loading` trước khi `loadSchemaNames` chạy.
   4. `isSecureIssuerUrl`: đưa phép kiểm `\` trong phần authority lên trước nhánh `https:`, áp dụng cho cả hai giao thức.
 - Hành vi cũ phải giữ: RG-F2-01 tới RG-F2-04.
-- Tiêu chí xong: tab thứ 101 → một toast, số tab vẫn 100; `1024*1024-1` → `1.00 MiB`; quay lại tab ERD lỗi → đúng một toast; `https://host\path` → form báo lỗi ngay.
+- Tiêu chí xong: tab thứ 101 → một toast, số tab vẫn 100; `1024*1024-1` → `1.00 MiB`; quay lại tab ERD lỗi khi tab chưa biết mất kết nối → đúng một toast (unit test); đã nhận sự kiện ngắt → không quá một toast (VF-UBG-04); `https://host\path` → form báo lỗi ngay.
 
 ## Test
 ### Case mới
@@ -150,11 +150,12 @@ Binding TS: `config.noPassword?: boolean`. Không đổi handler.
 | RG-F2-04 | react-tester | `connectSchema` | URL hợp lệ https, http localhost | validate | như cũ |
 
 - Test cũ phải pass nguyên trạng: toàn bộ `rust/tests/*.rs`, `test/pages/s3/stores/tabListStore.test.ts`, `test/common/utils/stringUtils.test.ts`, `test/pages/erd/**`, `connectSchema.test.ts`, `test/pages/sql/utils/connectProfile.test.ts`, trừ case dưới.
-- Test cũ được phép sửa theo plan: driver giả trong `rust/tests/unit/drivers/actor.rs` và test gọi `ready` (chỉ kiểu trả về), test dựng `Held` hay `CancelGate` trực tiếp (chỉ field mới); case trong `stringUtils.test.ts` hoặc `connectSchema.test.ts:670-682` đang khoá đúng giá trị lỗi (`1024.00 KiB`, https có `\` hợp lệ): cũ → mới (R3).
+- Test cũ được phép sửa theo plan: driver giả trong `rust/tests/unit/drivers/actor.rs` và test gọi `ready` (chỉ kiểu trả về), test dựng `Held` hay `CancelGate` trực tiếp (chỉ field mới); case trong `stringUtils.test.ts` hoặc `connectSchema.test.ts:670-682` đang khoá đúng giá trị lỗi (`1024.00 KiB`, https có `\` hợp lệ): cũ → mới (R3); `test/pages/erd/components/ErdPickers.test.tsx` case "loads the databases of a connected multi-database profile, and the schemas when unknown": **react-tester** đổi đúng dòng assert `loadSchemaNames` từ `(erdTabId())` thành `(erdTabId(), false)` (theo F2 bước 3), trước khi giao react-frontend; react-frontend không sửa test.
+- Lệnh test Go của `internal/modules/db` (go-tester, go-backend, verifier): `go test -tags portable ./internal/modules/db/...`, không `-race` (theo `memory/pitfalls.md` mục `[test]` về `-tags portable`).
 
 ## Checklist verifier
 - [ ] `cargo test --workspace` với Docker `db`, `mssql`, `S3B_REQUIRE_DB=1`; `postgres_cancel_lost` và `postgres_cancel_race` chạy 10 lần đều đạt.
-- [ ] package Go: `internal/modules/db`; binding `DbProfileConfig` có `noPassword`.
+- [ ] package Go: `internal/modules/db`, chạy kèm `-tags portable` (không `-race`); binding `DbProfileConfig` có `noPassword`.
 - [ ] coverage include: các file FE ở F1, F2.
 
 ## Verify Playwright
@@ -163,7 +164,7 @@ Binding TS: `config.noPassword?: boolean`. Không đổi handler.
 | VF-UBG-01 | R3 | Bấm thêm tab S3 tới 100, bấm thêm lần nữa → toast giới hạn, vẫn 100 tab | auto-ui | không cần |
 | VF-UBG-02 | R3 | MongoDB không mật khẩu: kết nối qua modal với ô trống, ngắt, kết nối lại → nối thẳng, không modal | auto-ui | `db` |
 | VF-UBG-03 | R3 | PostgreSQL không lưu mật khẩu: kết nối lại → modal vẫn hỏi | auto-ui | `db` |
-| VF-UBG-04 | R3 | ERD PostgreSQL: ngắt kết nối ở cửa sổ chính, quay lại tab ERD đang lỗi → đúng một toast | auto-ui | `db` |
+| VF-UBG-04 | R3 | ERD PostgreSQL 2 tab: ngắt kết nối ở cửa sổ chính, chuyển tab rồi quay lại → không quá một toast lỗi; 0 toast kèm dòng "The connection is closed..." là đạt. Đường toast kép (tab chưa biết mất kết nối) không tái hiện được qua UI, do case F2 `ErdPickers`/`erdStore.loadSchemaNames` ở mục Test phủ | auto-ui | `db` |
 | VF-UBG-05 | R3 | Form OIDC nhập issuer có `\` → lỗi ngay dưới ô, nút Connect không gửi | auto-ui | không cần |
 | VF-UBG-06 | R3 | PostgreSQL: chạy `select pg_sleep(60)`, bấm Cancel, chạy ngay `select 1` → kết quả hiện trong vài giây, không toast lỗi; lặp 5 lần | auto-ui | `db` |
 

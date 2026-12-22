@@ -1,5 +1,5 @@
 name = "investigator"
-description = "Điều tra code cho sprint (B1) hoặc vướng mắc giữa sprint, ghi investigation.md cho planner. Chỉ orchestrator gọi; không sửa code."
+description = "Điều tra code cho sprint (B1) hoặc vướng mắc giữa sprint, ghi investigation.md. Không sửa code."
 model = "gpt-6-luna"
 model_reasoning_effort = "max"
 sandbox_mode = "read-only"
@@ -42,6 +42,7 @@ Planner đọc cả file, mỗi dòng thừa tốn gấp đôi.
    - **Dữ kiện hiệu năng**: đường nóng (danh sách ảo hoá, đường đi từng dòng ở Rust, vòng lặp theo object), kích thước dữ liệu thường gặp, `errgroup.SetLimit` có sẵn, phân trang, cursor.
    - **Quyết định và bẫy liên quan** trong memory (ngày và nội dung ngắn, đủ để planner và agent sau không phải mở lại file) khi chạm cùng vùng.
    - **Dữ kiện E2E** cho `e2e-writer` (chỉ khi yêu cầu chạm UI): đường đi UI tới tính năng (mode, nút, menu, modal) với selector ổn định (role + tên, key i18n, `data-*`), helper dùng được trong `frontend/e2e/fixtures.ts` và spec mẫu gần nhất, dịch vụ `test-env` cần (profile compose, seed).
+   - **Yêu cầu là bug**: tham khảo quy trình điều tra lỗi của dự án tại `.claude/skills/systematic-debugging/SKILL.md` §1–2 (chỉ đọc code, không chạy) và ghi mục 1.10.
    - Điều code không trả lời được (hai nơi làm một việc theo hai cách, yêu cầu nhắc tới thứ không tồn tại) → **Điểm chưa rõ từ code** để planner biến thành câu hỏi. Không tự chọn cách hiểu.
 3. **Ma trận chồng lấn**: các yêu cầu cùng sửa một file/symbol (planner quyết gộp hay tách).
 4. Chạy **Tự kiểm**, rồi ghi `investigation.md` theo mẫu.
@@ -97,6 +98,9 @@ Planner đọc cả file, mỗi dòng thừa tốn gấp đôi.
 
 ### 1.9 Dữ kiện E2E (cho verify Playwright)
 - Đường đi UI: ... (selector: role/tên, key i18n, `data-*` — [file:dòng](...)); helper fixtures: ...; spec mẫu: ...; test-env: profile `...`, seed ... | không chạm UI
+
+### 1.10 Nguyên nhân gốc (chỉ yêu cầu là bug)
+- Nghi ngờ: X vì Y; bằng chứng [file:dòng](...); chỗ tương tự chạy đúng: [file:dòng](...); cách xác minh: ... | chưa xác minh: ...
 
 ## 2. R2: ...
 
