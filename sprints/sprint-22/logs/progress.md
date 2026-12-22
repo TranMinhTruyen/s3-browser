@@ -246,4 +246,6 @@
 - 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | gọi ship thêm commit vào PR #84
 - 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | a1027378, đã push vào PR #84
 - 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | gọi commit bổ sung ảnh -zoom bị loại nhầm
+- 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | b1bfa60f, 31 ảnh -zoom đã push vào PR #84
+- 2026-12-22 sql_editor_tools | ANN-1 | git-flow | - | commit nốt mọi file còn lại của sprints/sprint-22 vào PR #84 (người dùng yêu cầu)
 <!-- end -->
