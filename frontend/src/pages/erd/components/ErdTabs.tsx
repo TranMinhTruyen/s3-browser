@@ -77,7 +77,7 @@ function ErdTabs() {
             ))}
           </Tabs.List>
         </TabScroller>
-        <ActionIcon className="ds-quiet" ml="0.25rem" onClick={addTab} tooltip={t('common:tab.add')}>
+        <ActionIcon color="blue" ml="0.25rem" onClick={addTab} tooltip={t('common:tab.add')}>
           <Plus />
         </ActionIcon>
       </div>

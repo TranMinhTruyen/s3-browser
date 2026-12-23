@@ -213,10 +213,10 @@ export default createMantineModal<CreateForeignKeyModalProps, CreateForeignKeyRe
 
         <Divider />
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button className="ds-pill" variant="outline" onClick={onCloseModal}>
+          <Button className="ds-pill" color="red" onClick={onCloseModal}>
             {t('common:button.cancel')}
           </Button>
-          <Button className="ds-pill" variant="filled" disabled={!trimmed} onClick={onClickCreate}>
+          <Button className="ds-pill" color="green" disabled={!trimmed} onClick={onClickCreate}>
             {t('erd.fk.create')}
           </Button>
         </Group>

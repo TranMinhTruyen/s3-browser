@@ -83,17 +83,17 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
 
   return (
     <Group gap="xs" p="0.25rem" wrap="nowrap" style={{ flexShrink: 0 }}>
-      <ActionIcon onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
+      <ActionIcon color="blue" onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
         <FolderOpen />
       </ActionIcon>
 
-      <ActionIcon onClick={onClickSave} tooltip={t('tooltip.saveFile')}>
+      <ActionIcon color="green" onClick={onClickSave} tooltip={t('tooltip.saveFile')}>
         <Save />
       </ActionIcon>
 
       <Menu position="bottom-start" withinPortal>
         <Menu.Target>
-          <ActionIcon tooltip={t('tooltip.saveMenu')}>
+          <ActionIcon color="green" tooltip={t('tooltip.saveMenu')}>
             <ChevronDown />
           </ActionIcon>
         </Menu.Target>
@@ -126,6 +126,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
       )}
 
       <ActionIcon
+        color="blue"
         onClick={onClickConnect}
         tooltip={t('tooltip.connect')}
         loading={busy && !isConnected}
@@ -134,7 +135,12 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         <PlugZap />
       </ActionIcon>
 
-      <ActionIcon onClick={onClickExecute} tooltip={t('tooltip.execute')} disabled={!isConnected || running || busy}>
+      <ActionIcon
+        color="green"
+        onClick={onClickExecute}
+        tooltip={t('tooltip.execute')}
+        disabled={!isConnected || running || busy}
+      >
         <Play />
       </ActionIcon>
 
@@ -147,7 +153,6 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
       <Menu position="bottom-start" withinPortal>
         <Menu.Target>
           <Button
-            variant="light"
             h="2.125rem"
             px="0.625rem"
             style={{ flexShrink: 0 }}

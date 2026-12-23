@@ -5,22 +5,13 @@
   flex-shrink: 0;
 }
 
-/* Chọn chế độ trên nền đen: nền mục đang chọn là chữ trắng, chữ của nó là màu nền thanh. */
+/* Chọn chế độ trên nền đen; mục đang chọn lấy màu mặc định của SegmentedControl. */
 .segment {
   background-color: var(--ds-nav-active);
 }
 
-.segmentIndicator {
-  background-color: var(--ds-nav-ink);
-  box-shadow: none;
-}
-
 .segmentLabel {
   color: var(--ds-nav-ink);
-}
-
-.segmentLabel[data-active] {
-  color: var(--ds-nav);
 }
 
 /* Runtime Wails thêm file-drop-target-active khi file được kéo qua vùng thả; lớp phủ cố định phủ cả cửa sổ,

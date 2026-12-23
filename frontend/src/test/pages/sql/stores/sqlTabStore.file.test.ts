@@ -554,6 +554,7 @@ describe('sqlTabStore file flow', () => {
           message: expect.stringContaining('a.sql was changed by another program'),
           primaryLabel: 'Overwrite',
           secondaryLabel: 'Save as',
+          secondaryColor: 'green',
         });
         expect(saveMock).toHaveBeenCalledTimes(2);
         expect(saveMock.mock.calls[1][0]).toEqual({ ...saveMock.mock.calls[0][0], force: true });
@@ -573,6 +574,7 @@ describe('sqlTabStore file flow', () => {
           message: expect.stringContaining('a.sql was deleted or moved'),
           primaryLabel: 'Save to same path',
           secondaryLabel: 'Save as',
+          secondaryColor: 'green',
         });
       });
 

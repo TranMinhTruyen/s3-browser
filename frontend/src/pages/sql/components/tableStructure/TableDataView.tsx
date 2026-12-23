@@ -171,21 +171,22 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
   return (
     <Stack gap={0} h="100%">
       <Group gap="xs" p="0.25rem" wrap="nowrap" style={{ flexShrink: 0, borderBottom: '1px solid var(--ds-hairline)' }}>
-        <ActionIcon tooltip={t('edit.refresh')} disabled={committing} onClick={onClickRefresh}>
+        <ActionIcon color="blue" tooltip={t('edit.refresh')} disabled={committing} onClick={onClickRefresh}>
           <RefreshCw />
         </ActionIcon>
-        <ActionIcon tooltip={t('edit.addRow')} disabled={committing} onClick={addRow}>
+        <ActionIcon color="blue" tooltip={t('edit.addRow')} disabled={committing} onClick={addRow}>
           <Plus />
         </ActionIcon>
         <ActionIcon
           tooltip={restore ? t('edit.restoreRow') : t('edit.deleteRow')}
-          color="red"
+          color={restore ? 'gray' : 'red'}
           disabled={selectedRows.length === 0 || committing}
           onClick={onClickDelete}
         >
           {restore ? <RotateCcw /> : <Trash2 />}
         </ActionIcon>
         <ActionIcon
+          color="green"
           tooltip={readOnly ? t('edit.commitReadOnly') : t('edit.commit')}
           aria-label={t('edit.commit')}
           disabled={!dirty || readOnly || committing || loadingMore}

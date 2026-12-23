@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ErdTabs from '@/pages/erd/components/ErdTabs';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -151,5 +152,12 @@ describe('ErdTabs', () => {
 
       expect(scrollIntoView).not.toHaveBeenCalled();
     });
+  });
+
+  it('SP-22 F8: the add tab button is filled blue', () => {
+    seedTwo();
+    renderWithProviders(<ErdTabs />);
+
+    expect(fillOf(screen.getByRole('button', { name: 'Add tab' }))).toBe('blue');
   });
 });

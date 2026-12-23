@@ -128,10 +128,10 @@ export default createMantineModal<MfaCodeModalProps, boolean>(
             <Divider />
 
             <Group p="0.5rem" justify="space-between" wrap="nowrap">
-              <Button type="button" className="ds-pill" variant="outline" onClick={onClickCancel}>
+              <Button type="button" className="ds-pill" color="red" onClick={onClickCancel}>
                 {t('common:button.cancel')}
               </Button>
-              <Button type="submit" className="ds-pill" variant="filled" loading={form.submitting}>
+              <Button type="submit" className="ds-pill" color="green" loading={form.submitting}>
                 {t('mfa.button.renew')}
               </Button>
             </Group>

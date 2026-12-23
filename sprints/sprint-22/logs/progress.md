@@ -326,4 +326,40 @@
 - 2026-12-22 mongo_documents | 3b | planner | 026 | gọi xử lý Q1
 - 2026-12-22 mongo_documents | 3b | planner | 026 | SẴN SÀNG (Q1: thêm 4 assert vào danh sách được sửa)
 - 2026-12-22 mongo_documents | WIP | orchestrator | - | ghi checkpoint chuyển máy, chờ đẩy
+- 2026-12-23 mongo_documents | 5b | react-tester | 027 | gọi sửa 4 assert theo 026-planner
+- 2026-12-23 mongo_documents | 5b | react-tester | 027 | XONG, 4 assert đỏ
+- 2026-12-23 mongo_documents | 8b | react-frontend | 028 | gọi làm F7
+- 2026-12-23 mongo_documents | 8b | react-frontend | 028 | XONG F7, 6012 PASS
+- 2026-12-23 mongo_documents | 5b | react-tester | 029 | gọi test đỏ F8
+- 2026-12-23 mongo_documents | 5b | react-tester | 029 | XONG đỏ F8; hỏi về màu nút Restore
+- 2026-12-23 mongo_documents | 3b | planner | 030 | gọi xử lý
+- 2026-12-23 mongo_documents | 3b | planner | - | SẴN SÀNG: Restore gray
+- 2026-12-23 mongo_documents | 5b | react-tester | 031 | gọi sửa test Restore
+- 2026-12-23 mongo_documents | 5b | react-tester | 031 | XONG sửa test Restore
+- 2026-12-23 mongo_documents | 8b | react-frontend | 032 | gọi làm F8
+- 2026-12-23 mongo_documents | 8b | react-frontend | 032 | XONG F8, 6083 PASS
+- 2026-12-23 mongo_documents | 8b | react-frontend | 033 | gọi đo F9
+- 2026-12-23 mongo_documents | 8b | react-frontend | 033 | XONG F9; đo không lặp lại → planner quyết F10
+- 2026-12-23 mongo_documents | 3b | planner | - | Q25: người dùng chọn nút nhẹ; F10 SẴN SÀNG
+- 2026-12-23 mongo_documents | 5b | react-tester | 034 | gọi đỏ F10
+- 2026-12-23 mongo_documents | 5b | react-tester | 034 | XONG đỏ F10, 18 FAIL đúng kỳ vọng
+- 2026-12-23 mongo_documents | 8b | react-frontend | 035 | gọi làm F10 + đo
+- 2026-12-23 mongo_documents | 8b | react-frontend | 035 | XONG F10, đạt ngưỡng, 6107 PASS
+- 2026-12-23 mongo_documents | 8c | e2e-writer | 036 | gọi sửa/viết VF-MGD
+- 2026-12-23 mongo_documents | 8c | e2e-writer | 036 | XONG, 13 case VF-MGD (chưa chạy)
+- 2026-12-23 mongo_documents | 9-10 | verifier + recheck | 037, 038 | gọi, vòng 2/3
+- 2026-12-23 mongo_documents | 10 | code-reviewer | 039 | recheck 038 CẦN REVIEW ĐẦY ĐỦ → gọi review đầy đủ
+- 2026-12-23 mongo_documents | 10 | code-reviewer | 039 | không lỗi code; CHƯA ĐẠT chờ số đo verifier (P1)
+- 2026-12-23 mongo_documents | 9 | verifier | 037 | 3 lớp ĐẠT; VF 11/13, 09 và 11 lỗi spec
+- 2026-12-23 mongo_documents | 11 | e2e-writer + recheck | 040, 041 | gọi sửa spec và đóng P1
+- 2026-12-23 mongo_documents | 11 | e2e-writer + recheck | 040, 041 | spec 09, 11 sửa XONG; recheck ĐẠT
+- 2026-12-23 mongo_documents | 9 | verifier | 042 | gọi chạy lại Playwright
+- 2026-12-23 mongo_documents | 9 | verifier | 042 | VF 12/13, 13 lỗi spec
+- 2026-12-23 mongo_documents | 11 | e2e-writer | 043 | gọi sửa spec 13
+- 2026-12-23 mongo_documents | 9 | verifier | 044 | gọi chạy lại Playwright sau sửa case 13
+- 2026-12-23 mongo_documents | 9 | verifier | 044 | VF 13/13 ĐẠT; hỏi người dùng Q26 (đường dẫn máy trong ảnh)
+- 2026-12-23 mongo_documents | 11 | e2e-writer | 045 | gọi che đường dẫn máy trong ảnh verify (Q26)
+- 2026-12-23 mongo_documents | 9 | verifier | 046 | e2e-writer 045 XONG; gọi chạy cả spec và rà ảnh
+- 2026-12-23 mongo_documents | 9 | verifier | 046 | 13/13 (ghép lượt), ảnh sạch; VF-07 chập chờn, hỏi Q27
+- 2026-12-23 mongo_documents | P | git-flow | - | gọi ship (Q27: ship, ghi rõ lưu ý)
 <!-- end -->

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ErdToolbar from '@/pages/erd/components/ErdToolbar';
 import { FkPickerProvider } from '@/pages/erd/hooks/useFkPicker';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
+import { fillOf, fillsByName } from '@/test/_helpers/buttonFill';
 import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -165,12 +166,60 @@ describe('ErdToolbar', () => {
     });
 
     it.each([
-      [true, 'filled'],
-      [false, 'light'],
-    ])('uses the %s active state as the %s variant', (active, variant) => {
+      [true, 'blue'],
+      [false, 'gray'],
+    ])('SP-22 F8: fills the button by the picking mode (active: %s -> %s)', (active, colour) => {
       renderToolbar({ active });
 
-      expect(fkButton()).toHaveAttribute('data-variant', variant);
+      expect(fillOf(fkButton())).toBe(colour);
+      expect(fkButton()).toHaveAttribute('aria-pressed', String(active));
     });
+  });
+
+  describe('SP-22 F8: button colours', () => {
+    it('fills Refresh blue', () => {
+      renderToolbar();
+
+      expect(fillOf(screen.getByRole('button', { name: 'Refresh' }))).toBe('blue');
+    });
+
+    it.each([
+      [true, 'blue'],
+      [false, 'gray'],
+    ])('fills the panel toggles by their state (open: %s -> %s) and keeps aria-pressed', (open, colour) => {
+      renderToolbar({ objectsOpen: open, propertiesOpen: open });
+
+      expect(fillsByName('Object list', 'Properties')).toEqual({ 'Object list': colour, Properties: colour });
+      for (const name of ['Object list', 'Properties']) {
+        expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', String(open));
+      }
+    });
+
+    it('colours the two panel toggles independently', () => {
+      renderToolbar({ objectsOpen: true, propertiesOpen: false });
+
+      expect(fillsByName('Object list', 'Properties')).toEqual({ 'Object list': 'blue', Properties: 'gray' });
+    });
+  });
+
+  it.each(['Refresh', 'Object list', 'Properties'])('RG-F8-01: "%s" keeps its tooltip', async name => {
+    renderToolbar();
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name }).parentElement as HTMLElement);
+
+    expect(await screen.findByRole('tooltip', { name })).toBeInTheDocument();
+  });
+
+  it('RG-F8-01: one click calls refresh, the panel toggles and New Foreign Key once each', async () => {
+    renderToolbar();
+
+    for (const name of ['Refresh', 'Object list', 'Properties', 'New Foreign Key']) {
+      await userEvent.click(screen.getByRole('button', { name }));
+    }
+
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(onToggleObjects).toHaveBeenCalledTimes(1);
+    expect(onToggleProperties).toHaveBeenCalledTimes(1);
+    expect(onToggleFk).toHaveBeenCalledTimes(1);
   });
 });

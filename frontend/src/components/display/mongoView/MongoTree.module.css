@@ -86,6 +86,35 @@
   text-align: right;
 }
 
+/*
+ * Nút xoá, thêm field: cùng hình dạng `ActionIcon` cỡ xs, variant filled; hộp và icon làm tròn về px chẵn như
+ * `ActionIcon.module.css`.
+ */
+.rowButton {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: round(nearest, calc(1.125rem * var(--mantine-scale)), 2px);
+  height: round(nearest, calc(1.125rem * var(--mantine-scale)), 2px);
+  padding: 0;
+  line-height: 1;
+  color: var(--mantine-color-white);
+  background-color: var(--ai-bg);
+  border: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+  border-radius: var(--mantine-radius-default);
+  cursor: var(--mantine-cursor-type);
+}
+
+.rowButton:hover {
+  background-color: var(--ai-hover);
+}
+
+.rowButton svg {
+  width: round(nearest, 0.875rem, 2px);
+  height: round(nearest, 0.875rem, 2px);
+}
+
 /* Nút xoá field chỉ hiện khi hover hàng hoặc nút được focus; ẩn/hiện bằng CSS nên hover không re-render. */
 .rowAction {
   flex: 0 0 auto;

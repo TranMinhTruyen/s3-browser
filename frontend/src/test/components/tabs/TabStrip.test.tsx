@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
 import TabStrip from '@/components/tabs/TabStrip';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const dnd = vi.hoisted(() => ({ props: {} as Record<string, any> }));
@@ -153,5 +154,11 @@ describe('TabStrip', () => {
       act(() => dnd.props.onDragCancel());
       expect(detect(rect(0, 100), { a: rect(300, 100) })).toEqual([{ id: 'a' }]);
     });
+  });
+
+  it('SP-22 F8: the add tab button is filled blue', () => {
+    renderStrip();
+
+    expect(fillOf(screen.getByRole('button', { name: 'Add tab' }))).toBe('blue');
   });
 });

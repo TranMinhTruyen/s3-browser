@@ -1,10 +1,14 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import controlClasses from '@/components/inputs/segmentedControl.module.css';
 import MainLayout from '@/components/layouts/MainLayout';
+import layoutClasses from '@/components/layouts/MainLayout.module.css';
 import { showHistoryModal, showSettingModal } from '@/components/modals/lazyModals';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { styleRules } from '@/test/_helpers/styleRules';
 
 const rt = vi.hoisted(() => ({ toggleMaximise: vi.fn() }));
 const sql = vi.hoisted(() => ({ fail: false }));
@@ -39,6 +43,23 @@ vi.mock('@wailsio/runtime', async () => {
       Types: { Common: { WindowMaximise: 'max', WindowUnMaximise: 'unmax', WindowRestore: 'restore' } },
     },
   });
+});
+
+const segment = vi.hoisted(() => ({ onChange: vi.fn() }));
+// Giữ SegmentedControl thật, chỉ đếm lời gọi onChange của nơi dùng.
+vi.mock('@/components/inputs/SegmentedControl', async importOriginal => {
+  const { default: Actual } = await importOriginal<typeof import('@/components/inputs/SegmentedControl')>();
+  return {
+    default: (props: React.ComponentProps<typeof Actual>) => (
+      <Actual
+        {...props}
+        onChange={value => {
+          segment.onChange(value);
+          props.onChange?.(value);
+        }}
+      />
+    ),
+  };
 });
 
 const renderLayout = () => renderWithProviders(<MainLayout />);
@@ -176,5 +197,41 @@ describe('MainLayout', () => {
     expect(await screen.findByText('sql workspace')).toBeInTheDocument();
     expect(screen.getByText('s3 workspace')).toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('SP-22 F8: fills Settings and Download history gray', () => {
+    renderLayout();
+
+    expect(fillsByName('Settings', 'Download history')).toEqual({ Settings: 'gray', 'Download history': 'gray' });
+  });
+
+  it('SP-22 F8: the mode switch indicator is filled blue', () => {
+    renderLayout();
+
+    const group = screen.getByRole('radiogroup', { name: 'Mode' });
+    expect(group.style.getPropertyValue('--sc-color')).toBe('var(--mantine-color-blue-filled)');
+  });
+
+  it('SP-22 F8: the layout CSS no longer overrides the indicator or the active label colour', () => {
+    renderLayout();
+
+    expect(styleRules(s => s.includes('segmentIndicator'))).toEqual([]);
+    expect(styleRules(s => s.includes('segmentLabel') && s.includes('[data-active]'))).toEqual([]);
+  });
+
+  it('RG-F8-03: one change of the mode switch calls onChange once and keeps the text classes', async () => {
+    segment.onChange.mockClear();
+    renderLayout();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'SQL' }));
+
+    expect(segment.onChange).toHaveBeenCalledExactlyOnceWith('SQL');
+    expect(screen.getByRole('radio', { name: 'SQL' })).toBeChecked();
+    expect(screen.getByRole('radiogroup', { name: 'Mode' })).toBeInTheDocument();
+    for (const name of ['S3', 'SQL']) {
+      const inner = within(screen.getByRole('radiogroup', { name: 'Mode' })).getByText(name);
+      expect(inner).toHaveClass(controlClasses.innerLabel);
+      expect(inner.closest('label')).toHaveClass(controlClasses.label, layoutClasses.segmentLabel);
+    }
   });
 });

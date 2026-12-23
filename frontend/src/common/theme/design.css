@@ -247,10 +247,6 @@ body {
   color: var(--ds-nav-muted);
 }
 
-.ds-nav .ds-quiet.ds-quiet[aria-pressed="true"] {
-  background-color: var(--ds-nav-active);
-}
-
 .ds-nav .mantine-focus-auto:focus-visible {
   outline-color: var(--mantine-color-blue-4);
 }
@@ -282,6 +278,20 @@ body {
 .ds-panel {
   background-color: var(--ds-surface);
 }
+
+/*
+ * Nút nền đặc: green và gray mặc định không đủ tương phản hoặc chìm vào nền tối, nên ghi đè riêng trên nút để badge và
+ * chữ trạng thái giữ nguyên màu.
+ */
+/* stylelint-disable selector-class-pattern -- tên class tĩnh của Mantine */
+.mantine-Button-root,
+.mantine-ActionIcon-root {
+  --mantine-color-green-filled: #1f7a33;
+  --mantine-color-green-filled-hover: #19662b;
+  --mantine-color-gray-filled: #6e6e73;
+  --mantine-color-gray-filled-hover: #515154;
+}
+/* stylelint-enable selector-class-pattern */
 
 /* Dải kéo của Splitter: trong suốt, hiện màu nhấn khi rê, kéo hoặc focus bằng phím; ::before mở rộng vùng nắm. */
 .ds-split.ds-split {
@@ -320,7 +330,7 @@ body {
   border-radius: var(--ds-radius-pill);
 }
 
-/* Nút icon trung tính; đang bật (aria-pressed) thì dùng màu nhấn. */
+/* Nút icon trung tính. */
 .ds-quiet.ds-quiet {
   background-color: transparent;
   color: var(--ds-ink);
@@ -341,10 +351,6 @@ body {
 
 .ds-quiet.ds-quiet[data-danger]:hover:not(:disabled, [data-disabled]) {
   background-color: color-mix(in srgb, var(--ds-danger) 10%, transparent);
-}
-
-.ds-quiet.ds-quiet[aria-pressed="true"] {
-  color: var(--ds-accent);
 }
 
 /* Hàng chọn được trong danh sách. */

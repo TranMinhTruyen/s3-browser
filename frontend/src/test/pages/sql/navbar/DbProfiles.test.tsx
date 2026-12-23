@@ -541,7 +541,7 @@ describe('DbProfiles', () => {
 
         await waitFor(() => expect(profile('mock-pg-local')).toBeUndefined());
         expect(confirmMock).toHaveBeenCalledTimes(1);
-        expect(confirmMock).toHaveBeenCalledWith({ type: 'warning', confirmCode: 'C000002' });
+        expect(confirmMock).toHaveBeenCalledWith({ type: 'warning', confirmCode: 'C000002', danger: true });
         expect(useSqlTabStore.getState().tabList[tabId].profileId).toBeNull();
         expect(toast.success).toHaveBeenCalledWith('Deleted Local PostgreSQL');
         await waitFor(() => expect(screen.queryByText('Local PostgreSQL')).not.toBeInTheDocument());

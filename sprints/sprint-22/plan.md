@@ -1,7 +1,7 @@
 # Plan sprint-22
 
 - Trạng thái: SẴN SÀNG
-- Cập nhật: 2026-12-22 (lịch sử: `plan/history.md`)
+- Cập nhật: 2026-12-23 (lịch sử: `plan/history.md`)
 
 ## 0. Tóm tắt yêu cầu
 - R1: cửa sổ chính theo `design.css` như ERD, chỉ đổi giao diện.
@@ -32,7 +32,7 @@ Chuyển sang sprint-23 (người dùng chốt 2026-12-17), không làm ở spri
 | Profile SQL (R2, R3), cỡ chữ editor (R9) | Go | cấu hình nhẹ |
 
 ## 2. Câu hỏi
-Không còn câu mở. Đã trả lời: Q1–Q16 ngày 2026-12-17, Q17, Q18 ngày 2026-12-21, Q19–Q24 ngày 2026-12-22. Câu của branch đã merge (Q1, Q2, Q4, Q5, Q7, Q16–Q18), đều trả lời A: bảng ở `plan/history.md`; Q18 đã bị UI-5 thay.
+Câu của branch đã merge (Q1, Q2, Q4, Q5, Q7, Q16–Q18): `plan/history.md`; Q18 đã bị UI-5 thay.
 | # | Câu hỏi | Phương án | Đề xuất | Trả lời | Branch |
 |---|---|---|---|---|---|
 | Q3 | Nối các branch | chờ merge / tách nối / một branch | A | A: chờ merge từng PR rồi mới làm branch sau | mọi branch |
@@ -51,6 +51,7 @@ Không còn câu mở. Đã trả lời: Q1–Q16 ngày 2026-12-17, Q17, Q18 ng�
 | Q22 | X đóng modal, drawer, panel | không nền / nền xám | A | A: không nền | mongo_documents |
 | Q23 | Nút chế độ khi đang bật | xanh dương / xám đậm | A | A: xanh dương, tắt thì xám | mongo_documents |
 | Q24 | Tree 10.000 document giật khi kéo thanh cuộn rất nhanh | chấp nhận / tối ưu tiếp | A | B: tối ưu tiếp (F9, F10) | mongo_documents |
+| Q25 | Tree vẫn khựng khi kéo rất nhanh sau F9 | nút nhẹ trong hàng / chấp nhận / thử tay trước | A | A: nút nhẹ, chỉ ở Tree | mongo_documents |
 
 ## 3. Quyết định dùng chung
 - Branch sau tách từ `origin/SP-22/release` sau khi PR trước đã merge; orchestrator dừng chờ người dùng merge — căn cứ: Q3.
@@ -93,7 +94,7 @@ Không còn câu mở. Đã trả lời: Q1–Q16 ngày 2026-12-17, Q17, Q18 ng�
 | # | Rủi ro | Mức độ (low/medium/high/critical) | Cách giảm thiểu |
 |---|---|---|---|
 | 1 | Sprint có 47 task, vượt mức 10 | medium | Người dùng đã duyệt 9 branch, mỗi branch merge riêng |
-| 3 | Kéo nhanh ở Tree 10.000 document vẫn giật; nguyên nhân mới suy từ code | medium | mongo_documents F9 đo tách trước, F10 chỉ sửa theo số đo, không đạt thì dừng và báo |
+| 3 | Kéo nhanh ở Tree 10.000 document vẫn giật; số đo dao động giữa các đợt, chưa đo ở WebView2 | medium | F10 (nút nhẹ, chưa đo); trượt ngưỡng → hỏi người dùng |
 | 5 | Test ổn định phụ thuộc Docker Desktop (VF-TDC-06, VF-SEH-05) | medium | Khởi động lại Docker trước khi chạy; lỗi hạ tầng ghi riêng |
 | 6 | Hộp thoại Open/Save native, bộ gõ Windows giữ Ctrl+Space, font không có trên máy | low | Ghi "chưa kiểm" và đưa vào danh sách test tay |
 | 7 | Sprint-23 thêm UI sau khi đã rà soát chữ và chụp ảnh | low | Plan ba branch đã ghi phần rà soát và tài liệu phải bổ sung |

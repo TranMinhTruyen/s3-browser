@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import SearchInput from '@/components/inputs/SearchInput';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 function setup(props: Partial<React.ComponentProps<typeof SearchInput>> = {}) {
@@ -83,5 +84,12 @@ describe('SearchInput', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSearch).not.toHaveBeenCalled();
     expect(onClear).not.toHaveBeenCalled();
+  });
+
+  it('SP-22 F8 (guard): search stays filled gray and the clear button keeps no background', () => {
+    setup({ value: 'abc' });
+
+    expect(fillOf(screen.getByRole('button', { name: 'Do search' }))).toBe('gray');
+    expect(screen.getByRole('button', { name: 'Do clear' })).toHaveClass('ds-quiet');
   });
 });

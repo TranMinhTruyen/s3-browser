@@ -125,12 +125,12 @@ export default createMantineModal<CreateBucketModalProps, boolean>(
           <Divider />
 
           <Group p="0.5rem" justify="space-between" wrap="nowrap">
-            <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
+            <Button className="ds-pill" color="red" onClick={onClickCancel}>
               {t('common:button.cancel')}
             </Button>
             <Button
               className="ds-pill"
-              variant="filled"
+              color="green"
               onClick={onClickCreate}
               disabled={!name || !!error || (mode === 'custom' && (!policy || !!validatePolicy(mode, policy)))}
             >

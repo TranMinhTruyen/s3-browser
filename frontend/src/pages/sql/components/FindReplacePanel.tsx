@@ -198,7 +198,7 @@ function FindReplacePanel(props: FindReplacePanelProps) {
                 <ActionIcon
                   key={key}
                   size="sm"
-                  className="ds-quiet"
+                  color={options[key] ? 'blue' : 'gray'}
                   aria-pressed={options[key]}
                   data-option={key}
                   tooltip={t(label)}

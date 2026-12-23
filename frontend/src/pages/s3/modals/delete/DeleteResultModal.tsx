@@ -93,7 +93,7 @@ export default createMantineModal<DeleteResultModalProps, void>(props => {
         <Divider />
 
         <Group p="0.5rem" justify="flex-end" wrap="nowrap">
-          <Button className="ds-pill" variant="filled" onClick={onClickOk}>
+          <Button className="ds-pill" color="green" onClick={onClickOk}>
             {t('common:button.OK')}
           </Button>
         </Group>

@@ -139,18 +139,11 @@ export default createMantineModal<DeleteBucketModalProps, DeleteBucketOutput | n
 
         <Group p="0.5rem" justify={deleting ? 'flex-end' : 'space-between'} wrap="nowrap">
           {deleting ? null : (
-            <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
+            <Button className="ds-pill" color="gray" onClick={onClickCancel}>
               {t('common:button.cancel')}
             </Button>
           )}
-          <Button
-            className="ds-pill"
-            variant="filled"
-            color="red"
-            onClick={onClickDelete}
-            disabled={!canDelete}
-            loading={deleting}
-          >
+          <Button className="ds-pill" color="red" onClick={onClickDelete} disabled={!canDelete} loading={deleting}>
             {t('delete')}
           </Button>
         </Group>

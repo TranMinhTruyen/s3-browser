@@ -108,16 +108,10 @@ export default createMantineModal<ImportPasswordModalProps, unknown>(
             <Divider />
 
             <Group p="0.5rem" justify="space-between" wrap="nowrap">
-              <Button
-                type="button"
-                className="ds-pill"
-                variant="outline"
-                onClick={onClickCancel}
-                disabled={form.submitting}
-              >
+              <Button type="button" className="ds-pill" color="red" onClick={onClickCancel} disabled={form.submitting}>
                 {t('common:button.cancel')}
               </Button>
-              <Button type="submit" className="ds-pill" variant="filled" loading={form.submitting}>
+              <Button type="submit" className="ds-pill" color="green" loading={form.submitting}>
                 {t('button.import')}
               </Button>
             </Group>

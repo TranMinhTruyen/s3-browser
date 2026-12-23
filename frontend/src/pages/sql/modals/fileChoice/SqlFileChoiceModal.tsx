@@ -14,12 +14,23 @@ type SqlFileChoiceModalProps = ModalProps & {
   message: string;
   primaryLabel: string;
   secondaryLabel: string;
+  /** Màu nút phụ: `green` khi nút phụ cũng lưu (Save as), mặc định `gray`. */
+  secondaryColor?: 'gray' | 'green';
 };
 
 /** Modal 3 lựa chọn: hỏi lưu khi đóng tab và xử lý xung đột file khi lưu. */
 export default createMantineModal<SqlFileChoiceModalProps, SqlFileChoice>(
   props => {
-    const { message, primaryLabel, secondaryLabel, mantine, size = 'lg', centered = true, ...restProps } = props;
+    const {
+      message,
+      primaryLabel,
+      secondaryLabel,
+      secondaryColor = 'gray',
+      mantine,
+      size = 'lg',
+      centered = true,
+      ...restProps
+    } = props;
 
     const { t } = useTranslation('confirmModal');
     const { resolve, hide } = mantine.handler;
@@ -56,14 +67,14 @@ export default createMantineModal<SqlFileChoiceModalProps, SqlFileChoice>(
           <Divider />
 
           <Group p="0.5rem" justify="space-between" wrap="nowrap">
-            <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
+            <Button className="ds-pill" color="red" onClick={onClickCancel}>
               {t('common:button.cancel')}
             </Button>
             <Group gap="xs" wrap="nowrap">
-              <Button className="ds-pill" variant="outline" onClick={onClickSecondary}>
+              <Button className="ds-pill" color={secondaryColor} onClick={onClickSecondary}>
                 {secondaryLabel}
               </Button>
-              <Button className="ds-pill" variant="filled" onClick={onClickPrimary}>
+              <Button className="ds-pill" color="green" onClick={onClickPrimary}>
                 {primaryLabel}
               </Button>
             </Group>

@@ -305,4 +305,10 @@ describe('DbProfileItem', () => {
       expect(card().style.color).not.toBe('var(--mantine-color-white)');
     });
   });
+
+  it('SP-22 F8 (guard): the tree arrow keeps no background', () => {
+    renderItem({ isConnected: true });
+
+    expect(screen.getByRole('button', { name: /(Show|Hide) objects/ })).toHaveClass('ds-quiet');
+  });
 });

@@ -100,6 +100,7 @@ function TabActionBar(props: TabActionBarProps) {
         />
 
         <ActionIcon
+          color="blue"
           onClick={onClickConnect}
           tooltip={t('tooltip.connect')}
           disabled={isConnected || !selectedProfileId}
@@ -107,7 +108,7 @@ function TabActionBar(props: TabActionBarProps) {
           <PlugZap />
         </ActionIcon>
 
-        <ActionIcon onClick={onClickRefresh} tooltip={refreshLabel} disabled={!isConnected}>
+        <ActionIcon color="blue" onClick={onClickRefresh} tooltip={refreshLabel} disabled={!isConnected}>
           <RefreshCw />
         </ActionIcon>
 
@@ -122,12 +123,17 @@ function TabActionBar(props: TabActionBarProps) {
           onClear={onClearSearch}
         />
 
-        <ActionIcon onClick={onClickUpload} tooltip={t('tooltip.upload')} disabled={!isConnected}>
+        <ActionIcon color="blue" onClick={onClickUpload} tooltip={t('tooltip.upload')} disabled={!isConnected}>
           <Upload />
         </ActionIcon>
 
         {currentView === 'bucketList' && !isAnonymous ? (
-          <ActionIcon onClick={onClickCreateBucket} tooltip={t('tooltip.createBucket')} disabled={!isConnected}>
+          <ActionIcon
+            color="blue"
+            onClick={onClickCreateBucket}
+            tooltip={t('tooltip.createBucket')}
+            disabled={!isConnected}
+          >
             <FolderPlus />
           </ActionIcon>
         ) : null}
@@ -148,6 +154,7 @@ function TabActionBar(props: TabActionBarProps) {
                   <BroomSparkles />
                 </ActionIcon>
                 <ActionIcon
+                  color="blue"
                   onClick={onClickDownloadSelected}
                   tooltip={tObject('tooltip.downloadSelected')}
                   disabled={hasDeletingSelected}

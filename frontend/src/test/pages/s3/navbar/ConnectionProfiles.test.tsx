@@ -586,7 +586,7 @@ describe('ConnectionProfiles', () => {
 
       await waitFor(() => expect(profiles().a).toBeUndefined());
       expect(confirmMock).toHaveBeenCalledTimes(1);
-      expect(confirmMock).toHaveBeenCalledWith({ type: 'warning', confirmCode: 'C000002' });
+      expect(confirmMock).toHaveBeenCalledWith({ type: 'warning', confirmCode: 'C000002', danger: true });
       expect(callIPCMock).toHaveBeenCalledWith(DeleteProfileById, [
         { id: 'a', name: 'a-name', version: off.version, authConfig: off.authConfig, authSecret: {} },
       ]);

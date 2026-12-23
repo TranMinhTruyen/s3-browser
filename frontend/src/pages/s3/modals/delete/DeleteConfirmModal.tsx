@@ -126,10 +126,10 @@ export default createMantineModal<DeleteConfirmModalProps, string[] | null>(prop
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
+          <Button className="ds-pill" color="gray" onClick={onClickCancel}>
             {t('common:button.cancel')}
           </Button>
-          <Button className="ds-pill" variant="filled" color="red" onClick={onClickDelete} disabled={count === 0}>
+          <Button className="ds-pill" color="red" onClick={onClickDelete} disabled={count === 0}>
             {t('delete')} ({count})
           </Button>
         </Group>

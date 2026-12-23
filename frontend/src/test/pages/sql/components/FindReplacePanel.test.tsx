@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import FindReplacePanel from '@/pages/sql/components/FindReplacePanel';
 import { DEFAULT_FIND_OPTIONS, type FindOptions } from '@/pages/sql/utils/findReplace';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { createView } from '@/test/_helpers/codemirror';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -619,4 +620,18 @@ describe('FindReplacePanel', () => {
     await act(async () => {});
     expect(findInput()).toHaveFocus();
   });
+
+  it.each(['Match case', 'Match whole word', 'Use regular expression'])(
+    'SP-22 F8: "%s" is filled gray when off and blue when on, keeping aria-pressed',
+    async name => {
+      setup();
+      expect(fillOf(btn(name))).toBe('gray');
+      expect(btn(name)).toHaveAttribute('aria-pressed', 'false');
+
+      await userEvent.click(btn(name));
+
+      expect(fillOf(btn(name))).toBe('blue');
+      expect(btn(name)).toHaveAttribute('aria-pressed', 'true');
+    }
+  );
 });

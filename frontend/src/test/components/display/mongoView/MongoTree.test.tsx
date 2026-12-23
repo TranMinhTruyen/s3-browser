@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useCallback, useMemo, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
@@ -7,6 +8,7 @@ import MongoTree from '@/components/display/mongoView/MongoTree';
 import type { MongoEditError } from '@/components/display/mongoView/mongoValue';
 import { useMongoDocs } from '@/components/display/mongoView/useMongoDocs';
 import { showDateTimePickerModal } from '@/components/modals/lazyModals';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { makeGridEdit } from '@/test/_helpers/dataGrid';
 import { expansionOf } from '@/test/_helpers/mongoExpansion';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
@@ -730,6 +732,39 @@ describe('MongoTree', () => {
     });
   });
 
+  describe('SP-22 F8: button colours', () => {
+    const one = (selector: string) => document.querySelector(selector) as HTMLElement;
+
+    it('fills add field blue, then its confirm green and its cancel red', () => {
+      renderTree({ edit: makeGridEdit(), initial: ['L0|[]'] });
+      const plus = one('[data-add-field][data-doc="0"][data-path=""]');
+      expect(fillOf(plus)).toBe('blue');
+
+      fireEvent.click(plus);
+
+      expect({ confirm: fillOf(one('[data-add-confirm]')), cancel: fillOf(one('[data-add-cancel]')) }).toEqual({
+        confirm: 'green',
+        cancel: 'red',
+      });
+    });
+
+    it('fills delete field red', () => {
+      renderTree({ edit: makeGridEdit(), initial: ['L0|[]'] });
+
+      expect(fillOf(node('name').querySelector('[data-remove-field]') as HTMLElement)).toBe('red');
+    });
+
+    it('fills the value picker button gray', () => {
+      const picker: GridPicker = { label: 'Choose date or time', canPick: vi.fn(() => false), onPick: vi.fn() };
+      const rows = [[raw({ _id: oid(0), at: { $date: { $numberLong: '0' } } })]];
+      renderTree({ rows, edit: makeGridEdit({ picker }), initial: ['L0|[]'] });
+
+      fireEvent.doubleClick(valueOf(node('at')));
+
+      expect(fillOf(one('[data-pick-value]'))).toBe('gray');
+    });
+  });
+
   describe('removing a field', () => {
     const remove = (path: string, doc = 0) => node(path, doc).querySelector('[data-remove-field]') as HTMLElement;
 
@@ -1142,5 +1177,243 @@ describe('MongoTree F3: Expand All state', () => {
       view.rerender(<Harness edit={edit} initial={OPEN} wrapDocs={counting} />);
       expect(plus(0)).not.toBeNull();
     });
+  });
+});
+
+describe('RG-F10-01: the row buttons behave as before', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    virtual.visible = undefined;
+    virtual.stale = false;
+    virtual.range = null;
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const addButton = () => document.querySelector('[data-add-field][data-doc="0"][data-path=""]') as HTMLElement;
+  const removeButton = () => node('name').querySelector('[data-remove-field]') as HTMLElement;
+  const selected = () => screen.queryAllByRole('treeitem', { selected: true });
+
+  it.each([
+    ['add field', addButton],
+    ['delete field', removeButton],
+  ])('mouse down, double click and click on %s of the only selected document keep it selected', (_name, button) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const edit = makeGridEdit();
+    renderTree({ edit, initial: ['L0|[]'] });
+    fireEvent.click(root(0), { detail: 1 });
+    act(() => void vi.advanceTimersByTime(1000));
+    vi.mocked(edit.onSelectionChange).mockClear();
+
+    const target = button();
+    fireEvent.mouseDown(target, { detail: 1 });
+    fireEvent.doubleClick(target, { detail: 2 });
+    fireEvent.click(target, { detail: 1 });
+    act(() => void vi.advanceTimersByTime(1000));
+
+    expect(editor()).toBeNull();
+    expect(root(0)).toHaveAttribute('aria-selected', 'true');
+    expect(root(0)).toHaveAttribute('aria-expanded', 'true');
+    expect(edit.onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  it.each(['{Enter}', ' '])('the key "%s" on a focused row button activates it without selecting', async key => {
+    const user = userEvent.setup();
+    const edit = makeGridEdit();
+    renderTree({ edit, initial: ['L0|[]'] });
+
+    act(() => addButton().focus());
+    await user.keyboard(key);
+    expect(screen.getByRole('textbox', { name: 'Field name' })).toHaveFocus();
+
+    act(() => removeButton().focus());
+    await user.keyboard(key);
+    const { name: _n, ...rest } = D0;
+    expect(lastSet(edit)).toEqual([0, 0, raw(rest)]);
+    expect(selected()).toHaveLength(0);
+    expect(edit.onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  it('leaves the arrow and page keys to the browser so that the tree still scrolls', () => {
+    const edit = makeGridEdit();
+    renderTree({ edit, initial: ['L0|[]'] });
+
+    for (const target of [screen.getByRole('tree'), addButton(), removeButton()])
+      for (const key of ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'])
+        expect(fireEvent.keyDown(target, { key })).toBe(true);
+
+    expect(editor()).toBeNull();
+    expect(selected()).toHaveLength(0);
+    expect(edit.onSetCell).not.toHaveBeenCalled();
+  });
+});
+
+describe('SP-22 F10: light row buttons', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    virtual.visible = undefined;
+    virtual.stale = false;
+    virtual.range = null;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const addButton = () => document.querySelector('[data-add-field][data-doc="0"][data-path=""]') as HTMLElement;
+  const removeButton = () =>
+    document.querySelector('[data-doc="0"][data-path="name"] [data-remove-field]') as HTMLElement;
+  const tooltips = () => [...document.querySelectorAll('[role="tooltip"]')].map(t => t.textContent);
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  const render = () => renderTree({ edit: makeGridEdit(), initial: ['L0|[]'] });
+
+  const BUTTONS = [
+    { name: 'add field', button: addButton, label: 'Add field', colour: 'blue', icon: 'lucide-plus' },
+    { name: 'delete field', button: removeButton, label: 'Delete field', colour: 'red', icon: 'lucide-circle-minus' },
+  ];
+
+  it.each(BUTTONS)('$name is a plain button that looks like a filled one', ({ button, label, colour, icon }) => {
+    render();
+    const el = button();
+
+    expect(el.tagName).toBe('BUTTON');
+    expect(el).toHaveAttribute('type', 'button');
+    expect(el).toHaveAttribute('aria-label', label);
+    expect(el).not.toHaveClass('mantine-ActionIcon-root');
+    expect(el).toHaveClass('mantine-focus-auto', 'mantine-active');
+    expect(el.className).toContain('rowButton');
+    expect(el).toHaveAttribute('data-variant', 'filled');
+    expect(el.style.getPropertyValue('--ai-bg')).toBe(`var(--mantine-color-${colour}-filled)`);
+    expect(el.style.getPropertyValue('--ai-hover')).toBe(`var(--mantine-color-${colour}-filled-hover)`);
+    expect(el.querySelector('svg')).toHaveClass(icon);
+    expect(el.querySelector('svg')).toHaveAttribute('width', '0.875rem');
+  });
+
+  it('puts both buttons directly in their row, keeping their data attributes and the hover-only class', () => {
+    render();
+
+    expect(addButton().parentElement).toHaveAttribute('role', 'none');
+    expect(addButton()).toHaveAttribute('data-doc', '0');
+    expect(addButton()).toHaveAttribute('data-path', '');
+    expect(removeButton().parentElement).toBe(node('name'));
+    expect(removeButton().className).toContain('rowAction');
+  });
+
+  it('changes only the two row buttons: confirm, cancel and value picker stay ActionIcon', () => {
+    const picker: GridPicker = { label: 'Choose date or time', canPick: vi.fn(() => false), onPick: vi.fn() };
+    const rows = [[raw({ _id: oid(0), at: { $date: { $numberLong: '0' } } })]];
+    renderTree({ rows, edit: makeGridEdit({ picker }), initial: ['L0|[]'] });
+    expect(document.querySelector('[data-add-field]')).not.toHaveClass('mantine-ActionIcon-root');
+    expect(document.querySelector('[data-remove-field]')).not.toHaveClass('mantine-ActionIcon-root');
+
+    fireEvent.click(addButton());
+    fireEvent.doubleClick(valueOf(node('at')));
+
+    for (const selector of ['[data-add-confirm]', '[data-add-cancel]', '[data-pick-value]'])
+      expect(document.querySelector(selector)).toHaveClass('mantine-ActionIcon-root');
+  });
+
+  it.each(BUTTONS)(
+    'shows the tooltip of $name 300 ms after the pointer enters, on the same button element',
+    ({ button, label }) => {
+      render();
+      const el = button();
+
+      fireEvent.mouseEnter(el);
+      wait(299);
+      expect(tooltips()).toEqual([]);
+      wait(1);
+
+      expect(tooltips()).toEqual([label]);
+      expect(button()).toBe(el);
+      expect(el.isConnected).toBe(true);
+    }
+  );
+
+  it.each(BUTTONS)('removes the tooltip of $name when the pointer leaves', ({ button, label }) => {
+    render();
+    const el = button();
+    fireEvent.mouseEnter(el);
+    wait(300);
+    expect(tooltips()).toEqual([label]);
+
+    fireEvent.mouseLeave(el);
+    wait(1000);
+
+    expect(tooltips()).toEqual([]);
+    expect(button()).toBe(el);
+  });
+
+  it.each(BUTTONS)(
+    'forgets a hover on $name shorter than 300 ms and waits the full delay again',
+    ({ button, label }) => {
+      render();
+      fireEvent.mouseEnter(button());
+      wait(299);
+      fireEvent.mouseLeave(button());
+      wait(1000);
+      expect(tooltips()).toEqual([]);
+
+      fireEvent.mouseEnter(button());
+      wait(299);
+      expect(tooltips()).toEqual([]);
+      wait(1);
+      expect(tooltips()).toEqual([label]);
+    }
+  );
+
+  it.each(BUTTONS)('shows no tooltip when $name gets the keyboard focus, only on hover', ({ button, label }) => {
+    render();
+    act(() => button().focus());
+    wait(1000);
+    expect(button()).toHaveFocus();
+    expect(tooltips()).toEqual([]);
+
+    fireEvent.mouseEnter(button());
+    wait(300);
+    expect(tooltips()).toEqual([label]);
+  });
+
+  it.each(BUTTONS)('drops the pending tooltip of $name when the tree is closed', ({ button }) => {
+    const view = render();
+    wait(1000);
+    const idle = vi.getTimerCount();
+    fireEvent.mouseEnter(button());
+    expect(vi.getTimerCount()).toBeGreaterThan(idle);
+
+    view.unmount();
+
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(idle);
+    wait(1000);
+    expect(tooltips()).toEqual([]);
+  });
+
+  it.each(BUTTONS)('drops the pending tooltip of $name when its row scrolls out of the window', ({ button }) => {
+    const rows = Array.from({ length: 30 }, (_, i) => [raw({ _id: oid(i % 10), name: `n${i}` })]);
+    const edit = makeGridEdit();
+    virtual.range = [0, 3];
+    const { rerender } = renderTree({ rows, edit, initial: ['L0|[]'] });
+    wait(1000);
+    const idle = vi.getTimerCount();
+    fireEvent.mouseEnter(button());
+    expect(vi.getTimerCount()).toBeGreaterThan(idle);
+
+    virtual.range = [25, 29];
+    rerender(<Harness rows={rows} edit={edit} initial={['L0|[]']} />);
+
+    expect(button()).toBeFalsy();
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(idle);
+    wait(1000);
+    expect(tooltips()).toEqual([]);
+  });
+
+  it('leaves no tooltip behind when the hovered add button turns into the form', () => {
+    render();
+    fireEvent.mouseEnter(addButton());
+    wait(300);
+    expect(tooltips()).toEqual(['Add field']);
+
+    fireEvent.click(addButton());
+    wait(1000);
+
+    expect(screen.getByRole('textbox', { name: 'Field name' })).toBeInTheDocument();
+    expect(tooltips()).toEqual([]);
   });
 });

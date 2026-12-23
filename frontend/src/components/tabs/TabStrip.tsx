@@ -202,7 +202,12 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
               )}
             </DndContext>
           </TabScroller>
-          <ActionIcon style={{ flexShrink: 0, marginLeft: '0.125rem' }} onClick={addTab} tooltip={t('tab.add')}>
+          <ActionIcon
+            color="blue"
+            style={{ flexShrink: 0, marginLeft: '0.125rem' }}
+            onClick={addTab}
+            tooltip={t('tab.add')}
+          >
             <Plus />
           </ActionIcon>
         </Tabs.List>

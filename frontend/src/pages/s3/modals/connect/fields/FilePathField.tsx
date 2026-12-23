@@ -72,7 +72,9 @@ function FilePathField({
         </ActionIcon>
       ) : null}
 
-      <Button onClick={onClickChooseFile}>{t('form.button.chooseFile')}</Button>
+      <Button color="gray" onClick={onClickChooseFile}>
+        {t('form.button.chooseFile')}
+      </Button>
     </Group>
   );
 }

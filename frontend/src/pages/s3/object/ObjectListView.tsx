@@ -174,6 +174,7 @@ function ObjectListView(props: ObjectListViewProps) {
       const confirmed = await ConfirmModal.show({
         type: 'warning',
         confirmCode: 'C000006',
+        danger: true,
         params: {
           object: name || folderKey,
         },
@@ -314,7 +315,9 @@ function ObjectListView(props: ObjectListViewProps) {
       ) : null}
       {showLoadMore ? (
         <Center style={footerStyle} py="0.5rem">
-          <Button onClick={onClickLoadMore}>{t('search.loadMore')}</Button>
+          <Button color="blue" onClick={onClickLoadMore}>
+            {t('search.loadMore')}
+          </Button>
         </Center>
       ) : null}
     </div>

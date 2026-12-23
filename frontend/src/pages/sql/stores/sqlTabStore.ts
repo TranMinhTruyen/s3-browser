@@ -213,6 +213,7 @@ export const useSqlTabStore = createAppStore<SqlTabState & SqlTabAction>((set, g
         }),
         primaryLabel: i18n.t(modified ? 'sqlTab:fileChoice.overwrite' : 'sqlTab:fileChoice.saveHere'),
         secondaryLabel: i18n.t('sqlTab:fileChoice.saveAs'),
+        secondaryColor: 'green',
       });
       if (choice === 'secondary') return runSave(tabId, 'saveAs', override);
       if (choice === 'cancel') return false;

@@ -6,6 +6,11 @@
   min-height: 1lh;
 }
 
+/* Lặp class để thắng màu chữ do nơi gọi đặt cho nhãn. */
+.label.label[data-active] {
+  color: var(--mantine-color-white);
+}
+
 .innerLabel {
   text-box: trim-both cap alphabetic;
 }

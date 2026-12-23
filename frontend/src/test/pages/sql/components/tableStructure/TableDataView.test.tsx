@@ -10,6 +10,7 @@ import { useTableRows } from '@/pages/sql/hooks/useTableRows';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
 import { commitTableChanges } from '@/pages/sql/utils/tableCommit';
+import { fillOf, fillsByName } from '@/test/_helpers/buttonFill';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -936,7 +937,31 @@ describe('TableDataView', () => {
       expect(await hoverTooltip(name)).toHaveTextContent(name);
     });
 
-    it('turns Delete row into a red Restore row icon once the selected row is marked', async () => {
+    it('SP-22 F8: colours every data toolbar button by its action', () => {
+      writable();
+      renderView();
+
+      expect(fillsByName('Refresh', 'Add row', 'Delete row', 'Commit', 'Rollback', 'Fit columns to data')).toEqual({
+        Refresh: 'blue',
+        'Add row': 'blue',
+        'Delete row': 'red',
+        Commit: 'green',
+        Rollback: 'gray',
+        'Fit columns to data': 'gray',
+      });
+    });
+
+    it('SP-22 F8: Restore row is filled gray once the selected row is marked', () => {
+      writable();
+      renderView();
+      select([0]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete row' }));
+
+      expect(fillOf(screen.getByRole('button', { name: 'Restore row' }))).toBe('gray');
+    });
+
+    it('turns Delete row into a Restore row icon once the selected row is marked', async () => {
       writable();
       renderView();
       select([0]);
@@ -944,7 +969,7 @@ describe('TableDataView', () => {
       expect(button('Delete row').getAttribute('style')).toContain('red');
       fireEvent.click(button('Delete row'));
       expect(button('Restore row')).toHaveClass('mantine-ActionIcon-root');
-      expect(button('Restore row').getAttribute('style')).toContain('red');
+      expect(button('Restore row').getAttribute('style')).toContain('gray');
       expect(await hoverTooltip('Restore row')).toHaveTextContent('Restore row');
     });
 

@@ -9,7 +9,7 @@ const BUTTON_CLASS_NAMES = { root: classes.root, inner: classes.inner, label: cl
 
 /**
  * Nút Mantine hiện trạng thái tải và tự vô hiệu hóa khi `onClick` bất đồng bộ đang chờ.
- * Ưu tiên prop `loading` tường minh. Mặc định: size `sm`, variant `light`; các prop khác được chuyển cho Mantine.
+ * Ưu tiên prop `loading` tường minh. Mặc định: size `sm`, variant `filled`, màu `gray`; các prop khác được chuyển cho Mantine.
  * Nút co theo container: nhãn văn bản không vừa sẽ bị cắt bằng dấu ba chấm và hiển thị trong tooltip.
  */
 function Button(props: ButtonProps) {
@@ -31,7 +31,8 @@ function Button(props: ButtonProps) {
   return (
     <Tooltip label={children} disabled={!truncated || typeof children !== 'string'} openDelay={300} withinPortal>
       <MButton
-        variant={'light'}
+        variant="filled"
+        color="gray"
         size={size}
         loading={isLoading}
         disabled={disabled || isLoading}

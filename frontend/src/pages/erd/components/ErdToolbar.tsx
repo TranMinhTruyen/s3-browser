@@ -38,18 +38,28 @@ function ErdToolbar(props: ErdToolbarProps) {
 
       {!isNew && (
         <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-          <ActionIcon tooltip={t('erd.refresh')} disabled={!canRefresh} onClick={onClickRefresh}>
+          <ActionIcon color="blue" tooltip={t('erd.refresh')} disabled={!canRefresh} onClick={onClickRefresh}>
             <RefreshCw />
           </ActionIcon>
-          <ActionIcon tooltip={t('erd.toggleObjects')} aria-pressed={objectsOpen} onClick={onToggleObjects}>
+          <ActionIcon
+            color={objectsOpen ? 'blue' : 'gray'}
+            tooltip={t('erd.toggleObjects')}
+            aria-pressed={objectsOpen}
+            onClick={onToggleObjects}
+          >
             <PanelLeft />
           </ActionIcon>
-          <ActionIcon tooltip={t('erd.toggleProperties')} aria-pressed={propertiesOpen} onClick={onToggleProperties}>
+          <ActionIcon
+            color={propertiesOpen ? 'blue' : 'gray'}
+            tooltip={t('erd.toggleProperties')}
+            aria-pressed={propertiesOpen}
+            onClick={onToggleProperties}
+          >
             <PanelRight />
           </ActionIcon>
-          {/* Tô đặc khi đang ở chế độ chọn cột; SQLite thì tooltip giải thích vì sao nút tắt. */}
+          {/* Xanh dương khi đang ở chế độ chọn cột; SQLite thì tooltip giải thích vì sao nút tắt. */}
           <ActionIcon
-            variant={active ? 'filled' : 'light'}
+            color={active ? 'blue' : 'gray'}
             tooltip={t(provider === 'sqlite' ? 'erd.fk.sqliteUnsupported' : 'erd.fk.new')}
             aria-label={t('erd.fk.new')}
             aria-pressed={active}

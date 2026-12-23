@@ -60,7 +60,7 @@ function TransferRow(props: TransferRowProps) {
         }}
       >
         <Center w="3rem" h="100%">
-          <ActionIcon className="ds-quiet" onClick={onCancel} tooltip={cancelTooltip}>
+          <ActionIcon color="red" onClick={onCancel} tooltip={cancelTooltip}>
             <X />
           </ActionIcon>
         </Center>

@@ -10,6 +10,7 @@ import classes from '@/pages/erd/components/ErdCanvas.module.css';
 import { FkPickerProvider } from '@/pages/erd/hooks/useFkPicker';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
 import { erdNodeSize, erdRowCenter } from '@/pages/erd/utils/erdLayout';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { erdRequest, erdTabId, FK_USER, ORDERS, seedErdTab, USERS } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 import { flow } from '@/test/_helpers/xyflowMock';
@@ -423,6 +424,16 @@ describe('ErdCanvas', () => {
   });
 
   describe('floating zoom buttons', () => {
+    it('SP-22 F8: zoom out, zoom in and fit view are filled gray', () => {
+      renderCanvas();
+
+      expect(fillsByName('Zoom out', 'Zoom in', 'Fit view')).toEqual({
+        'Zoom out': 'gray',
+        'Zoom in': 'gray',
+        'Fit view': 'gray',
+      });
+    });
+
     it('zoom out, zoom in and fit the view', async () => {
       renderCanvas();
 

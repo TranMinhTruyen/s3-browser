@@ -12,10 +12,12 @@ type ConfirmModalProps = ModalProps & {
   type: 'info' | 'warning';
   confirmCode: string;
   params?: Record<string, any> | { [x: string]: any } | null;
+  /** Hộp xác nhận xoá: OK đỏ, Huỷ xám. */
+  danger?: boolean;
 };
 
 export default createMantineModal<ConfirmModalProps, boolean>(props => {
-  const { type, confirmCode, params, mantine, size = 'sm', centered = true, ...restProps } = props;
+  const { type, confirmCode, params, danger, mantine, size = 'sm', centered = true, ...restProps } = props;
 
   const { t } = useTranslation('confirmModal');
 
@@ -55,10 +57,10 @@ export default createMantineModal<ConfirmModalProps, boolean>(props => {
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
+          <Button className="ds-pill" color={danger ? 'gray' : 'red'} onClick={onClickCancel}>
             {t('common:button.cancel')}
           </Button>
-          <Button className="ds-pill" variant="filled" onClick={onClickOk}>
+          <Button className="ds-pill" color={danger ? 'red' : 'green'} onClick={onClickOk}>
             {t('common:button.OK')}
           </Button>
         </Group>

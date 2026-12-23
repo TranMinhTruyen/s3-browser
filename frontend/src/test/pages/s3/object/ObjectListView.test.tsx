@@ -22,6 +22,7 @@ import { showDeleteConfirmModal, showDeleteResultModal } from '@/components/moda
 import UploadLimitModal from '@/pages/s3/modals/upload/UploadLimitModal';
 import ObjectListView, { ObjectListViewRef } from '@/pages/s3/object/ObjectListView';
 import { useTabListStore } from '@/pages/s3/stores/tabListStore';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 // jsdom không có layout nên virtualizer thật sẽ không render hàng nào: thay bằng cách render tất cả hàng.
@@ -942,6 +943,13 @@ describe('ObjectListView', () => {
       expect(screen.getAllByText('a.txt')).toHaveLength(1);
       expect(searchMock).toHaveBeenLastCalledWith(searchArgs({ nextCursor: 'c1' }));
       expect(searchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('SP-22 F8: the "Search more" button is filled blue', async () => {
+      searchMock.mockResolvedValueOnce(page([], 'c1'));
+      renderList({ keyword: 'kw' });
+
+      expect(fillOf(await screen.findByRole('button', { name: 'Search more' }))).toBe('blue');
     });
 
     it('shows the empty message when nothing matches and no cursor is left', async () => {

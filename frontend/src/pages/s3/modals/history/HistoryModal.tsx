@@ -208,7 +208,7 @@ export default createMantineModal<{}, false>(props => {
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
+          <Button className="ds-pill" color="gray" onClick={onClickCancel}>
             {t('common:button.close')}
           </Button>
         </Group>

@@ -163,10 +163,10 @@ function MongoDocumentView({
       >
         {mode === 'json' ? null : (
           <>
-            <ActionIcon size="sm" className="ds-quiet" tooltip={t('mongo.expandAll')} onClick={onClickExpandAll}>
+            <ActionIcon size="sm" tooltip={t('mongo.expandAll')} onClick={onClickExpandAll}>
               <UnfoldVertical size="1rem" />
             </ActionIcon>
-            <ActionIcon size="sm" className="ds-quiet" tooltip={t('mongo.collapseAll')} onClick={onClickCollapseAll}>
+            <ActionIcon size="sm" tooltip={t('mongo.collapseAll')} onClick={onClickCollapseAll}>
               <FoldVertical size="1rem" />
             </ActionIcon>
           </>

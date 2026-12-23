@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const ctl = vi.hoisted(() => ({ s3Mounts: 0 }));
@@ -127,5 +128,12 @@ describe('MainLayout retry after a failed workspace chunk', () => {
     expect(await screen.findByText('sql workspace')).toBeVisible();
     expect(retryButton()).not.toBeInTheDocument();
     expect(toastCalls()).toBe(1);
+  });
+
+  it('SP-22 F8: the retry button is filled blue', async () => {
+    await renderLayout(1);
+    await userEvent.click(mode('SQL'));
+
+    expect(fillOf(await screen.findByRole('button', { name: 'Retry' }))).toBe('blue');
   });
 });

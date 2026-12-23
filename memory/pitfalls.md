@@ -138,6 +138,7 @@
 - 2026-12-22 [quy trình] [frontend] [sprint-22] mongoView: ngưỡng hiệu năng ghi trong plan (Expand All, bật/tắt node, cuộn) chưa ai đo tới lúc review — giao "verifier đo" nhưng bảng "Verify Playwright" không có case — mỗi tiêu chí đo được phải có case VF kèm ngưỡng.
 - 2026-12-22 [frontend] [test] [sprint-22] mongoView: thanh công cụ và footer mới chưa kiểm 3 cỡ giao diện — plan yêu cầu nhưng kịch bản verify không có case — UI mới phải có case VF cho 14/16/18px và khung hẹp.
 - 2026-12-22 [rust] [test] [sprint-22] mongodb/command: RG từ chối khoá chỉ có test cho một dạng cú pháp (thiếu lệnh JSON có `create`, thứ tự khoá JSON `aggregate` + `pipeline`) — test theo ví dụ shell — mỗi RG phải phủ cả dạng shell và JSON.
+- 2026-12-23 [frontend] [sprint-22] mongoView/MongoTree (danh sách ảo hoá): cuộn rất nhanh bị khựng — mỗi hàng mount `ActionIcon` + `Tooltip` Mantine; giảm `overscan`, thêm CSS `contain` không đo ra khác biệt — nút trên hàng ảo hoá phải nhẹ, `Tooltip` chỉ mount khi rê chuột; đo nhiều đợt, một đợt chưa đủ kết luận.
 - 2026-12-22 [docs] [sprint-21] guide/CHANGELOG mô tả sai hành vi thật (Run SQL, nhấp đúp view, Verify CA, hỏi mật khẩu, `db0..db15`, giới hạn 100 tab), cú pháp lệnh Redis sai bản, thuật ngữ locale lệch giao diện — viết theo plan hoặc trí nhớ — đối chiếu code và file locale từng câu trước khi viết.
 
 ## Tóm tắt cũ

@@ -1,7 +1,10 @@
+import { Tooltip } from '@mantine/core';
 import { type Range, useVirtualizer } from '@tanstack/react-virtual';
 import { Check, ChevronRight, CircleMinus, Ellipsis, Plus, X } from 'lucide-react';
 import {
   type ChangeEvent,
+  type ComponentPropsWithoutRef,
+  type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
@@ -45,6 +48,12 @@ const MAX_TITLE_CHARS = 1000;
 const ROOT: MongoPath = [];
 const NO_SELECTION: ReadonlySet<number> = new Set();
 const TYPE_DATA = [...ADD_TYPES];
+/** Bằng `openDelay` của `components/buttons/ActionIcon`. */
+const TOOLTIP_DELAY = 300;
+const ROW_BUTTON_COLORS = {
+  red: { '--ai-bg': 'var(--mantine-color-red-filled)', '--ai-hover': 'var(--mantine-color-red-filled-hover)' },
+  blue: { '--ai-bg': 'var(--mantine-color-blue-filled)', '--ai-hover': 'var(--mantine-color-blue-filled-hover)' },
+} as Record<'red' | 'blue', CSSProperties>;
 
 const clip = (value: string, max: number) => (value.length > max ? value.slice(0, max) : value);
 const join = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ');
@@ -220,13 +229,46 @@ function MongoAddForm({ row, path, docs, labels, onClose, onEditError }: AddForm
         withCheckIcon={false}
         onChange={onChangeType}
       />
-      <ActionIcon size="xs" variant="subtle" tooltip={labels.addField} data-add-confirm onClick={onClickConfirm}>
+      <ActionIcon size="xs" color="green" tooltip={labels.addField} data-add-confirm onClick={onClickConfirm}>
         <Check size="0.875rem" />
       </ActionIcon>
-      <ActionIcon size="xs" variant="subtle" color="gray" tooltip={labels.cancel} data-add-cancel onClick={onClose}>
+      <ActionIcon size="xs" color="red" tooltip={labels.cancel} data-add-cancel onClick={onClose}>
         <X size="0.875rem" />
       </ActionIcon>
     </div>
+  );
+}
+
+type MongoRowButtonProps = ComponentPropsWithoutRef<'button'> & { color: 'red' | 'blue'; label: string };
+
+/** Nút trên hàng, nhìn như `ActionIcon` filled; `Tooltip` chỉ mount khi rê chuột để cuộn nhanh không phải dựng nó. */
+function MongoRowButton({ color, label, className, ...buttonProps }: MongoRowButtonProps) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [hinted, setHinted] = useState(false);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const onMouseEnter = useCallback(() => {
+    timer.current = setTimeout(() => setHinted(true), TOOLTIP_DELAY);
+  }, []);
+  const onMouseLeave = useCallback(() => {
+    clearTimeout(timer.current);
+    setHinted(false);
+  }, []);
+  return (
+    <>
+      <button
+        {...buttonProps}
+        ref={ref}
+        type="button"
+        aria-label={label}
+        data-variant="filled"
+        className={join('mantine-focus-auto', 'mantine-active', classes.rowButton, className)}
+        style={ROW_BUTTON_COLORS[color]}
+        onMouseEnter={onMouseEnter}
+        onMouseLeave={onMouseLeave}
+      />
+      {hinted && <Tooltip target={ref} opened label={label} withinPortal />}
+    </>
   );
 }
 
@@ -257,17 +299,16 @@ const MongoAddFieldRow = memo(function MongoAddFieldRow(props: AddRowProps) {
       {adding ? (
         <MongoAddForm {...form} />
       ) : (
-        <ActionIcon
-          size="xs"
-          variant="subtle"
-          tooltip={form.labels.addField}
+        <MongoRowButton
+          color="blue"
+          label={form.labels.addField}
           data-add-field
           data-doc={form.row}
           data-path={form.path.join('.')}
           onClick={onClickOpen}
         >
           <Plus size="0.875rem" />
-        </ActionIcon>
+        </MongoRowButton>
       )}
     </div>
   );
@@ -360,7 +401,6 @@ const MongoTreeRow = memo(function MongoTreeRow(props: RowProps) {
           {pickLabel !== null && (
             <ActionIcon
               size="xs"
-              variant="subtle"
               tooltip={pickLabel}
               data-pick-value
               onMouseDown={keepEditorFocus}
@@ -373,19 +413,17 @@ const MongoTreeRow = memo(function MongoTreeRow(props: RowProps) {
         </span>
       )}
       {removable ? (
-        <ActionIcon
-          size="xs"
-          variant="subtle"
+        <MongoRowButton
           color="red"
           className={classes.rowAction}
-          tooltip={deleteLabel}
+          label={deleteLabel}
           data-remove-field
           onMouseDown={stopPropagation}
           onDoubleClick={stopPropagation}
           onClick={props.onClickRemove}
         >
           <CircleMinus size="0.875rem" />
-        </ActionIcon>
+        </MongoRowButton>
       ) : null}
       <span data-type className={classes.type}>
         {typeName}

@@ -78,6 +78,7 @@
 - 2026-12-04 [frontend] [go] [sprint-21] Kết nối nhập tay luôn lưu thành profile, mật khẩu chỉ lưu khi tick Save password (mặc định bỏ tick); profile mạng chưa lưu mật khẩu thì hỏi qua modal Connect ở mọi nơi kết nối.
 - 2026-12-22 [sprint-22] [git] Xong branch nào thì commit luôn file sprint của branch đó (log, plan, verify) vào PR của branch, không dồn tới sprint_docs; phần đang tồn đi cùng PR của SP-22/sql_editor_tools; không commit ảnh lộ tên user máy (verify/sql_profile_transfer/out/VF-SPT-02-03.png) — người dùng chốt, áp dụng cả về sau. Branch kế chỉ tạo sau khi PR trước đã merge (đã ghi vào quy ước 2026-12-22).
 - 2026-12-22 [frontend] [sprint-22] Giao diện không được đơn sắc: nút nền đặc, màu theo loại (ví dụ Cancel/Huỷ đỏ), item cây và thanh công cụ có màu; áp dụng cả tab S3 và SQL — người dùng chốt vì làm theo skill design hiện tại ra đơn sắc; sẽ thành rule trong quy ước UI (bảng màu chưa chốt).
+- 2026-12-23 [frontend] [sprint-22] MongoTree: cho phép nút đơn giản thay `ActionIcon` chung trên từng hàng (ngoại lệ quy ước "dùng nút chung", chỉ ở Cây MongoDB), giữ màu, chức năng, phím Tab, chữ gợi ý — người dùng chốt để giảm khựng khi cuộn rất nhanh; đo lại vẫn trượt thì dừng và hỏi.
 
 ## Tóm tắt cũ
 

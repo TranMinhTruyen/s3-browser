@@ -1,13 +1,12 @@
 # Plan SP-22/mongo_documents (R4, R13, R8: thanh công cụ tab Data và bỏ chọn; UI-1 tới UI-8)
 
-- Trả lời: Q3=A, Q6=A, Q13=A, Q19–Q23=A, Q24=B
+- Trả lời: Q3=A, Q6=A, Q13=A, Q19–Q23=A, Q24=B, Q25=A
 - Đọc thêm: `plan.md` mục 4 (màu nút)
 
 ## Thứ tự chạy
-- N1–N4, F1–F3: đã xong, test xanh (log 007–018), không giao lại.
-- Nhóm 1 (tuần tự, vì chung file): F4 → F5 → F6 → F7 → F8, mỗi task react-tester (đỏ) → react-frontend.
-- Nhóm 2, sau F8: F9 (react-frontend, không có react-tester) → F10 theo kết quả F9.
-- Sau F10: e2e-writer sửa spec cũ và viết VF-MGD-07 tới 13 → verifier → review vòng 2.
+- N1–N4, F1–F9: đã xong (log 007–033), không giao lại.
+- Nhóm 1 (một task): F10: react-tester (đỏ) → react-frontend (code, đo).
+- Sau khi F10 đạt ngưỡng: e2e-writer sửa spec cũ và viết VF-MGD-07 tới 13 → verifier → review vòng 2.
 
 ## Hiện trạng và bảng tác động
 Căn cứ: `investigation/bs-13.md` (mọi nút), `bs-14.md` (thẻ, cỡ chữ, icon, splitter), `bs-15.md` (test, spec bị hỏng). Cuộn Tree: `bs-16.md`. Gốc đường dẫn UI: `frontend/src/`.
@@ -21,13 +20,14 @@ Căn cứ: `investigation/bs-13.md` (mọi nút), `bs-14.md` (thẻ, cỡ chữ,
 | `Button`, `ActionIcon` (wrapper) | `components/buttons/{Button,ActionIcon}.tsx` | mặc định đổi | high | RG-F7-01, RG-F8-01, RG-F8-02 | bs-13 §2, §3 |
 | `ConfirmModal` | `components/modals/confirm/ConfirmModal.tsx` | thêm prop | medium | RG-F7-02 | bs-13 §4 |
 | `SegmentedControl` (wrapper) | `components/inputs/SegmentedControl.tsx` | màu mặc định | low | RG-F8-03 | bs-13 dòng 140 |
-| `MongoTree` | `components/display/mongoView/MongoTree.tsx:456`, `MongoTree.module.css` `.row` | số hàng ảo dư, `contain` | medium | RG-F10-01 | bs-16 §6 |
+| `MongoTree` | `components/display/mongoView/MongoTree.tsx` | thay hai nút trong hàng | medium | RG-F10-01 | bs-16 §6 |
 
 ## Quyết định kỹ thuật
 - P1: feature `bench-alloc` mặc định tắt.
 - Màu nút đặt bằng prop `color` ở nơi gọi, không thêm component mới. Xanh lá, xám chỉnh trong `design.css` chỉ cho nút (tương phản, bs-13 §1.2).
 - Hộp xác nhận chỉ theo Q20 khi là xoá: `C000002`, `C000006`. Bỏ thay đổi (`C000012`–`C000016`) và Commit có xoá hàng (`C000018`) không phải hộp xoá: Huỷ đỏ, OK xanh lá.
 - Nút trong toast do Sonner vẽ: không đổi.
+- Ngoại lệ với `frontend.md:21` (dùng nút chung): chỉ nút xoá, thêm field trên hàng của Tree là `<button>` thuần (Q25).
 
 ## Hợp đồng giữa các lớp
 ### Rust ↔ Go
@@ -51,27 +51,17 @@ Xoá `sqlTab` `tooltip.fontDecrease`, `tooltip.fontIncrease` ở 7 ngôn ngữ (
 - F2: click lại hàng đang chọn duy nhất → bỏ chọn (Tree chờ 250 ms).
 - F3: `mongoView/expansion.ts`; hai nút ở footer, bên trái `[data-mongo-switch]`, không có ở JSON. Ngưỡng với 10.000 document × 20 trường: Expand All ≤ 500 ms, bật/tắt một node ≤ 50 ms; cuộn: ngưỡng F9.
 
-### F4: Khe trắng ở thẻ profile, chữ S3/SQL, đường kẻ sidebar (UI-1, UI-3, UI-5)
-- Mục tiêu: ba lỗi hiển thị của khung ngoài, ở cả S3 và SQL.
-- File (sửa): `components/display/ProfileCard.module.css`, `pages/sql/navbar/DbProfileItem.tsx`, `pages/s3/navbar/ConnectionProfileItem.tsx`, `components/inputs/segmentedControl.module.css`, `common/theme/design.css`, `pages/sql/SqlWorkspace.tsx`, `pages/s3/S3Workspace.tsx`
-- Bước thực hiện:
-  1. Hai thẻ: xoá `<span className={classes.stripe} />`. Trong CSS đổi `.stripe` thành `.card::before` với `content: ""` và các khai báo cũ (class gắn trên `Card`, giữ `position: relative`). Ô trạng thái thành con đầu nên hết khe.
-  2. `segmentedControl.module.css`: đo trong Chromium (script Playwright tạm, không commit) độ lệch giữa tâm chữ hoa và tâm khung nhãn của S3/SQL ở 3 cỡ giao diện, font mặc định. Đặt `top` (px nguyên) theo `data-ui-size` cho `[data-size="xs"] .innerLabel` để lệch ≤ 0,5px; thay rule cỡ nhỏ hiện có. Không đổi chiều cao control. Ghi số đo trước/sau vào log. Lưới/Cây/JSON dùng chung rule này.
-  3. `design.css`: class `.ds-split.ds-split`: nền trong suốt; `::before` tuyệt đối, `inset: 0 -0.25rem` để dễ nắm; nền `var(--ds-accent)` khi `:hover`, `[data-active]`, `:focus-visible`. Hai workspace: thêm `classNames={{ handle: 'ds-split' }}`, bỏ `handleColor`; giữ `lineSize={1}`, `withHandle={false}`.
-- Test: "Case mới" F4.
-- Hành vi cũ phải giữ: RG-F4-01, RG-F4-02.
-- Không được làm: đổi splitter của ERD và dải editor/kết quả.
-- Tiêu chí xong: không còn phần tử stripe; `role="separator"` có class `ds-split`; VF-MGD-12 đạt.
+### F4: đã xong (UI-1, UI-3, UI-5; log 019, 020)
+- Hai thẻ: vạch màu là `.card::before`, không còn phần tử stripe. Chữ S3/SQL: `top` theo `data-ui-size`, lệch ≤ 0,5px, chiều cao control như cũ.
+- Hai workspace: separator có class `ds-split` (trong suốt; `--ds-accent` khi hover, kéo, focus), `lineSize={1}`, `withHandle={false}`. Splitter của ERD và dải editor/kết quả không đổi.
+- Hành vi cũ phải giữ: RG-F4-01, RG-F4-02. Tiêu chí xong: VF-MGD-12.
 
-### F5: Ô cỡ chữ editor (UI-2)
-- File: `pages/sql/components/EditorFontSizeInput.tsx` (tạo), `pages/sql/components/SqlTabActionBar.tsx` (sửa), `common/stores/settingStore.ts` (sửa), `locales/<7 ngôn ngữ>/pages/sql/sqlTab.json` (sửa)
-- Bước thực hiện:
+### F5: đã xong (UI-2; log 021, 022)
+- Hành vi đã chốt (`pages/sql/components/EditorFontSizeInput.tsx`, `common/stores/settingStore.ts`):
   1. `settingStore`: thêm `setSqlEditorFontSize: (px: number) => void`: kẹp về 8..32; bằng cỡ đang hiện → không làm gì (giá trị lưu 0 giữ là 0); khác → `set`, huỷ `fontSizeTimer`, 300 ms sau gọi `callIPC(SetSqlEditorFontSize, [size])`. `changeSqlEditorFontSize` giữ chữ ký, dùng chung đoạn `set` + timer.
   2. `EditorFontSizeInput` (không prop): Mantine `Autocomplete`, `w="4.5rem"`, cao `2.125rem` bằng nút cạnh nó, `flexShrink: 0`, `inputMode="numeric"`, `aria-label` và `Tooltip` là `tooltip.fontSize`. `data`: 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32 (chuỗi); `filter` trả về mọi mục.
   3. State `draft: string | null`; hiện `draft ?? String(px)` với `px = sqlEditorFontSize || SQL_EDITOR_DEFAULT_PX[applied.size]`. Chọn mục, Enter, blur → ghi: chuỗi (đã trim) toàn chữ số → `setSqlEditorFontSize`; rỗng hoặc có ký tự khác → không ghi; cả hai đều đưa `draft` về `null`. Escape → `draft = null`, không ghi. `useEffect` theo `px` đặt `draft = null` để số chạy theo phím tắt.
-  4. `SqlTabActionBar`: thay hai `ActionIcon` cuối bằng component này, cùng vị trí; bỏ import, handler, selector không còn dùng. i18n theo Hợp đồng.
-- Test: "Case mới" F5.
-- Dùng lại: `SQL_EDITOR_FONT_MIN`, `SQL_EDITOR_FONT_MAX`, `SQL_EDITOR_DEFAULT_PX` (`common/cnst/settingConst.ts`).
+  4. `SqlTabActionBar`: component này thay hai `ActionIcon` cuối, cùng vị trí.
 - Hành vi cũ phải giữ: RG-F5-01.
 - Tiêu chí xong: `getByRole('combobox', { name: <tooltip.fontSize> })` có trên thanh; gõ 20, Enter → editor 20px.
 
@@ -122,46 +112,39 @@ Xoá `sqlTab` `tooltip.fontDecrease`, `tooltip.fontIncrease` ở 7 ngôn ngữ (
 - Hành vi cũ phải giữ: RG-F8-01, RG-F8-02, RG-F8-03.
 - Tiêu chí xong: mọi nút trong bs-13 §3 có `--button-bg`/`--ai-bg` đúng màu, trừ danh sách bước 7 và `CloseButton`.
 
-### F9: Đo tách nguyên nhân giật khi kéo nhanh ở Tree (R13, Q24)
-- Mục tiêu: biết thay đổi nào đưa cuộn nhanh về ngưỡng. Người đo: `react-frontend`. Không giữ thay đổi code nên không có test.
+### F9: đã đo xong (R13, Q24; log 033), không giao lại
 - Ngưỡng (4000px/khung, Chromium, bản production, 5 lượt sau 1 lượt khởi động bỏ đi): trung vị 0 khung > 50 ms, không lượt nào quá 2 khung, max ≤ 67 ms; cuộn 120px/khung không quá 2 khung mỗi lượt.
-- File: tạo `frontend/e2e/.run/mgd-perf/ab.spec.ts` từ `perf.spec.ts` cùng thư mục (không commit). Sửa tạm rồi trả lại: `MongoTree.tsx`, `MongoTree.module.css`, `components/buttons/ActionIcon.tsx`.
-- Bước thực hiện:
-  1. Lưu `git diff` của ba file ra file tạm. Script đo 4000 và 120px/khung, mỗi lượt cả khi không và có dọn GC (CDP `HeapProfiler.collectGarbage`, chờ 2 s trước khi cuộn), ghi số khung > 50 ms, max, `ScriptDuration`, `LayoutDuration`, `RecalcStyleDuration`.
-  2. Đo bản gốc, rồi từng biến thể, mỗi lần `bun run e2e:build` và chỉ một thay đổi: (a) bỏ `ActionIcon` khỏi hàng; (b) giữ nút, bỏ `Tooltip`; (c) `overscan: 5`; (d) `.row { contain: layout style; }`; (e) = (c) + (d).
-  3. Trả ba file về như cũ bằng `Edit`; `git diff` phải trùng file tạm ở bước 1.
-- Tiêu chí xong: log có bảng số của 6 bản và hàng áp dụng ở F10; ba file không đổi.
+- Script: `frontend/e2e/.run/mgd-perf/ab.spec.ts` (không commit).
+- Kết quả: `overscan: 5`, `contain` không giúp. Chỉ bỏ `ActionIcon` khỏi hàng là giảm rõ (Script 2414 → 492 ms, đạt ở đợt 1; không đo ở đợt 2).
 
-### F10: Sửa cuộn nhanh theo số đo (R13, Q24)
-- File (sửa): `MongoTree.tsx` (c), `MongoTree.module.css` (d)
+### F10: Nút nhẹ trong hàng Tree (R13, Q24, Q25)
+- Mục tiêu: hàng của Tree không mount `ActionIcon`, `Tooltip` khi cuộn; nút nhìn và chạy như cũ.
+- File (sửa): `components/display/mongoView/MongoTree.tsx`, `components/display/mongoView/MongoTree.module.css`
 - Bước thực hiện:
-  1. Theo số đo F9 khi không dọn GC, lấy dòng đầu tiên đúng:
-     - Bản gốc đạt → không sửa, F10 xong.
-     - (d) đạt → áp (d); (c) đạt → áp (c); (e) đạt → áp (e).
-     - Còn lại (chỉ (a), (b) đạt; chỉ đạt khi đã dọn GC; không bản nào đạt) → dừng, "Báo cho planner" kèm bảng số.
-  2. Build, đo lại như F9, ghi số trước/sau; không đạt → dừng, "Báo cho planner", không thử cách khác.
-- Test: "Case mới" F10 (react-tester viết đỏ trước, chỉ khi áp (c) hoặc (e)).
-- Hành vi cũ phải giữ: RG-F10-01; viền focus của hàng và ô sửa không bị cắt.
-- Không được làm: dùng `<button>` thuần, sửa wrapper `ActionIcon`, viết lại `visibleItems`.
-- Tiêu chí xong: cuộn nhanh đạt ngưỡng F9.
+  1. `MongoTree.tsx`: component nội bộ `MongoRowButton` (không export): một `<button type="button">` không bọc thêm phần tử, nhận `color: 'red' | 'blue'`, `label`, `className` và các prop khác của button. Đặt `aria-label={label}`, `data-variant="filled"`, class `mantine-focus-auto mantine-active` + `classes.rowButton`, `style` có `--ai-bg: var(--mantine-color-<color>-filled)` và `--ai-hover: var(--mantine-color-<color>-filled-hover)` (hai object hằng ngoài component).
+  2. Tooltip chỉ mount khi rê chuột: `onMouseEnter` hẹn 300 ms rồi đặt state `hinted`; `hinted` thì render cạnh nút `<Tooltip target={ref} opened label={label} withinPortal>` của Mantine. `onMouseLeave` và unmount: huỷ hẹn giờ, bỏ tooltip. Phần tử `button` không mount lại. Focus bằng phím không hiện tooltip (như cũ).
+  3. `.rowButton`: hộp `round(nearest, calc(1.125rem * var(--mantine-scale)), 2px)`, `svg` `round(nearest, 0.875rem, 2px)`, `padding: 0`, `box-sizing: border-box`, viền `calc(0.0625rem * var(--mantine-scale)) solid transparent`, bo `var(--mantine-radius-default)`, `inline-flex` căn giữa, `line-height: 1`, `cursor: var(--mantine-cursor-type)`, nền `var(--ai-bg)`, hover `var(--ai-hover)`, chữ `var(--mantine-color-white)`. Không hex. Đơn vị rem nên đúng ở 3 cỡ giao diện. Không đặt `visibility`, `display` đè `.rowAction`.
+  4. Thay đúng hai nút: `data-add-field` (`:260`, blue) và `data-remove-field` (`:375`, red, giữ `classes.rowAction`). Giữ mọi `data-*`, handler, icon, vị trí.
+  5. Đo: build bản trước khi sửa code và bản F10, chạy script F9 trên cùng máy, xoay thứ tự hai bản, mỗi bản 1 lượt khởi động + 5 lượt, ở 4000 và 120px/khung; làm **hai đợt** vì đợt 1 của F9 không lặp lại được. Không bỏ lượt nào, không sửa cách đếm `> 50`. Ghi cả hai bảng vào log, kèm Expand All, bật/tắt node (ngưỡng F3); ghi WebView2 "chưa đo".
+- Test: "Case mới" F10. Hiệu năng: PERF-F10-02 và bước 5.
+- Hành vi cũ phải giữ: RG-F10-01.
+- Không được làm: sửa wrapper `ActionIcon`; đổi nút ✓, X của form và nút chọn ngày (`:223`, `:226`, `:361`); dùng nút này ngoài Tree; viết lại `visibleItems`; áp `overscan: 5`, `contain`.
+- Tiêu chí xong: test đạt; bản F10 đạt ngưỡng F9 ở **cả hai đợt** và ngưỡng F3. Trượt → dừng, ghi số đo vào "Báo cho planner" để hỏi người dùng; **không thử cách thứ ba**.
 
 ## Test
 ### Case mới
 
 | Task | Tester | File / hàm cần test | Case cần phủ (input → mong đợi) |
 |---|---|---|---|
-| F4 | react-tester | bước 1: hai thẻ | con đầu của Card là ô trạng thái; `--profile-color` vẫn trên Card |
-| F4 | react-tester | bước 3: hai workspace | separator có class `ds-split`, dày `0.0625rem`, không có handle color. Bước 2: không test được trong jsdom (không có layout), kiểm ở VF-MGD-12 |
-| F5 | react-tester | bước 1: `settingStore` | 20 → state 20, đúng 1 IPC `[20]` sau 300 ms; 4 → 8; 99 → 32; bằng cỡ đang hiện khi lưu 0 → state 0, 0 IPC; PERF-F5-01: gọi 5 lần trong 300 ms → 1 IPC, giá trị cuối |
-| F5 | react-tester | bước 2, 3: `EditorFontSizeInput` | lưu 0, cỡ vừa → hiện `14`; mở → đủ 14 mục kể cả khi đã gõ; chọn 18; gõ 13 + Enter; gõ 13 + blur; `abc`, rỗng → về số cũ, 0 IPC; Escape → số cũ; `changeSqlEditorFontSize(1)` khi đang có `draft` → hiện số mới |
-| F5 | react-tester | bước 4: `SqlTabActionBar` | có combobox tên `tooltip.fontSize` ở cuối thanh; không còn hai nút cũ |
-| F6 | react-tester | bước 1–3 | mỗi loại trong 7 loại → `stroke` đúng token; database chưa ready → opacity 0.5; bucket, thư mục đúng token. Giá trị màu: VF-MGD-11 |
+| F4–F6 | react-tester | test đã viết, đã xanh (log 019, 021, 023, 025), gồm PERF-F5-01 | chạy lại → đạt |
 | F7 | react-tester | bước 2: wrapper | không prop → `gray-filled`; truyền `color`, `variant` → theo nơi gọi; `CloseButton` vẫn `ds-quiet`. Bước 1: VF-MGD-09 |
 | F7 | react-tester | bước 3: `ConfirmModal`, ba nơi gọi | không `danger` → Huỷ đỏ, OK xanh lá; có → Huỷ xám, OK đỏ; ba nơi gọi truyền `danger: true`, `C000003` thì không |
 | F7 | react-tester | bước 4, 5: từng modal, Settings | mỗi nút đúng màu trong bảng; `secondaryColor` mặc định và `green` |
 | F8 | react-tester | bước 1–5 | mỗi thanh công cụ, danh sách: từng nút đúng màu; hàng đánh dấu xoá → nút Khôi phục xám |
 | F8 | react-tester | bước 6, 7 | nút bật → `blue-filled`, tắt → `gray-filled`, `aria-pressed` đúng; `SegmentedControl` có `--sc-color` là `blue-filled`, nơi gọi truyền `color` thì theo nơi gọi; nút ở bước 7 vẫn `ds-quiet` hoặc `subtle` |
-| F10 | react-tester | (c): `MongoTree` | PERF-F10-01: 10.000 document mở hết, cuộn tới giữa → số hàng DOM ≤ số hàng vừa khung + 11. (d): không test được trong jsdom, kiểm ở VF-MGD-07 |
+| F10 | react-tester | bước 1, 4: `MongoTree` | hai nút là `BUTTON`, `type="button"`, `aria-label` đúng, không có class `mantine-ActionIcon-root`; ✓, X của form vẫn có. Bước 3: VF-MGD-08; bước 5: số đo |
+| F10 | react-tester | bước 2 (fake timers), cả hai nút | rê 299 ms → 0 tooltip; 300 ms → 1 tooltip đúng chữ, vẫn cùng phần tử `button`; rời trước 300 ms → không hiện; rời sau → mất; unmount khi đang hẹn → không lỗi; focus → 0 tooltip |
+| F10 | react-tester | `MongoTree.virtual.test.tsx` | PERF-F10-02: 10.000 document đang mở, có `edit`, render rồi cuộn → 0 `.mantine-ActionIcon-root`, 0 tooltip trong cây; PERF-F10-01 (bỏ: không áp `overscan: 5`) |
 
 ### Test hồi quy
 | Mã | Tester | Đối tượng (qua nơi gọi) | Chuẩn bị | Thao tác (hành vi cũ) | Mong đợi cũ |
@@ -178,7 +161,7 @@ Xoá `sqlTab` `tooltip.fontDecrease`, `tooltip.fontIncrease` ở 7 ngôn ngữ (
 | RG-F8-01 | react-tester | thanh công cụ S3, SQL, ERD, tab Data | test sẵn có | bấm từng nút | điều kiện khoá, tooltip, số lần gọi như cũ |
 | RG-F8-02 | react-tester | `BucketListView`, `ObjectListView` | 10.000 mục | render | số hàng DOM như cũ |
 | RG-F8-03 | react-tester | `SegmentedControl` ở `MainLayout`, `MongoDocumentView` | test sẵn có | đổi mục | `onChange` 1 lần, `aria-label`, class căn chữ như cũ |
-| RG-F10-01 | react-tester | `MongoTree` | `MongoTree.test.tsx`, `MongoTree.virtual.test.tsx`, `MongoDocumentView.expansion.test.tsx` | cuộn, phím mũi tên, ô đang sửa ra khỏi khung | như cũ |
+| RG-F10-01 | react-tester | `MongoTree` | `MongoTree.test.tsx`, `MongoTree.virtual.test.tsx`, `MongoDocumentView.expansion.test.tsx` | cuộn, phím mũi tên, ô đang sửa ra khỏi khung; bấm, double click nút xoá, thêm | như cũ; không chọn hàng, không mở ô sửa; màu theo `fillOf` như cũ |
 
 - Test cũ phải pass nguyên trạng: `rust/tests/mongo*.rs`, `useGridEdit`, `SqlResultPanel.test.tsx`, `settingStoreFontSize*.test.ts`, `SqlEditor.fontSize.test.tsx`, `DeleteBucketModal.test.tsx:114`.
 - Test cũ được phép sửa theo plan:
@@ -187,12 +170,13 @@ Xoá `sqlTab` `tooltip.fontDecrease`, `tooltip.fontIncrease` ở 7 ngôn ngữ (
   - F5: `SqlTabDetail.toolbar.test.tsx:48-49,85-124` (hai nút → ô cỡ chữ, UI-2).
   - F6: `DbTreeRow.test.tsx:168,177,186` (UI-4).
   - F7: `UpdateSection.test.tsx:60-81`, `UploadPickerModal.test.tsx:630-636`, `UploadFileList.test.tsx:145-150` (UI-6). Chỉ thêm prop mới vào kỳ vọng, giữ so khớp nguyên object: `danger: true` ở `ConnectionProfiles.test.tsx:589`, `DbProfiles.test.tsx:544`; `secondaryColor: 'green'` ở `sqlTabStore.file.test.ts:553-557,572-576`.
-  - F8: `ErdToolbar.test.tsx:167-173`, `TransferPanel.test.tsx:75-76`, `TransferRow.test.tsx:47-52` (UI-6).
+  - F8: `ErdToolbar.test.tsx:167-173`, `TransferPanel.test.tsx:75-76`, `TransferRow.test.tsx:47-52`, `TableDataView.test.tsx:964,972` (tên test và màu Restore row: red → gray) (UI-6).
+  - F10: không file nào; chỉ thêm case mới. `MongoTree.test.tsx:734-777` (màu, `aria-label`) phải đạt nguyên trạng.
 
 ## Checklist verifier
 - [ ] `cargo test --workspace` và `rust/tests/mongo*.rs` với Docker; `cargo build --release` không có feature đo.
 - [ ] coverage include: file FE ở F1–F8, F10.
-- [ ] Log có số đo P1 và UI-3 trước/sau, bảng F9, tương phản VF-MGD-09. Verifier tự đo lại VF-MGD-07 theo ngưỡng F9 (Chromium); ghi WebView2 "chưa kiểm".
+- [ ] Log có số đo P1 và UI-3 trước/sau, bảng F9, hai bảng F10, tương phản VF-MGD-09. Verifier tự đo lại VF-MGD-07 theo ngưỡng F9 (Chromium); ghi WebView2 "chưa kiểm".
 
 ## Verify Playwright
 | Case | Yêu cầu | Thao tác chính → kết quả phải thấy | Cách chạy | Docker profile |
@@ -204,7 +188,7 @@ Xoá `sqlTab` `tooltip.fontDecrease`, `tooltip.fontIncrease` ở 7 ngôn ngữ (
 | VF-MGD-05 | R4 | Chạy `db.runCommand({})` ở dòng 2 → lỗi ghi dòng 2; `insertMany` 100.000 số → chạy xong, đếm đủ | auto-ui | `db` |
 | VF-MGD-06 | R13 | Bảng SQL → không có hai nút Expand/Collapse | auto-ui | `db` |
 | VF-MGD-07 | R13 (P1) | Collection mới 10.000 document × 20 trường, tải hết → Expand All, bật/tắt node, đạt ngưỡng F3; cuộn 120 và 4000px/khung đạt ngưỡng F9 (1 lượt khởi động + 5 lượt); ghi số đo | auto-ui | `db` |
-| VF-MGD-08 | R8, R13 (C1) | 3 cỡ giao diện, vùng tab rộng 600px → thanh công cụ tab Data một hàng, không tràn; footer cao bằng nhau ở Tree, Grid, JSON | auto-ui | `db` |
+| VF-MGD-08 | R8, R13 (C1) | 3 cỡ giao diện, vùng tab rộng 600px → thanh công cụ tab Data một hàng, không tràn; footer cao bằng nhau ở Tree, Grid, JSON; Tree (F10): nút xoá, thêm field cùng cỡ hộp và icon với nút ✓ của form, rê chuột hiện chữ gợi ý, Tab tới nút thêm có viền focus | auto-ui | `db` |
 | VF-MGD-09 | UI-6, 7, 8 | 2 theme: thanh công cụ S3, SQL, ERD, tab Data, một modal, Settings → nút đúng màu theo `plan.md` §4, chữ/icon trên nền ≥ 4,5:1; X đóng tab, modal, drawer không nền; S3/SQL, Lưới/Cây/JSON, Objects của ERD: đang bật xanh dương, bấm tắt/đổi → màu đổi theo | auto-ui | `s3`, `db` |
 | VF-MGD-10 | UI-2 | Chọn 20 → chữ editor 20px; gõ 13 Enter → 13px; gõ `abc` → về 13; 99 → 32; Ctrl+- → ô hiện 31; tải lại trang → còn 31 | auto-ui | `db` |
 | VF-MGD-11 | UI-4, 8 | Cây PostgreSQL, MySQL, MongoDB, Redis; bucket, thư mục S3 → icon khác màu theo loại, chữ màu thường; hàng chọn icon theo màu chữ | auto-ui | `s3`, `db` |
@@ -215,7 +199,7 @@ Spec cũ phải sửa (e2e-writer): `openDb` (`:158-160`) chờ màu cũ → `--
 
 ## Checklist review
 - [ ] Vòng 2 chỉ xem F4–F8, F10 (N1–F3 đã review, log 017); diff không còn thay đổi tạm của F9.
-- [ ] Nút đúng màu theo `plan.md` §4; không hex ngoài `design.css`; không `ds-quiet` đi cùng `color`; `danger` chỉ ở ba nơi gọi.
+- [ ] Nút đúng màu theo `plan.md` §4; không hex ngoài `design.css`; không `ds-quiet` đi cùng `color`; `danger` chỉ ở ba nơi gọi; `<button>` thuần chỉ ở hai nút trên hàng Tree (Q25).
 - [ ] không được đổi: `to_raw`, `parse_json`, `ejson.rs`, luồng Commit (trừ N4), JSON mode, Go.
 
 ## Tiêu chí xong của branch

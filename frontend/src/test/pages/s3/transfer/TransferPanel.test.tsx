@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TransferPanel from '@/pages/s3/transfer/TransferPanel';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const sizes = [
@@ -72,8 +73,7 @@ describe('TransferPanel', () => {
     renderPanel();
 
     const cancelAll = screen.getByRole('button', { name: 'Cancel all' });
-    expect(cancelAll).toHaveClass('ds-quiet');
-    expect(cancelAll).not.toHaveAttribute('data-danger');
+    expect(fillOf(cancelAll)).toBe('red');
     const close = screen.getByRole('button', { name: 'Close' });
     expect(cancelAll.querySelector('svg.lucide-ban')).toBeInTheDocument();
     expect(cancelAll.querySelector('svg.lucide-x')).not.toBeInTheDocument();

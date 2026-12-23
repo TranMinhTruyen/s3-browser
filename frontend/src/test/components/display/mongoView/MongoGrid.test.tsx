@@ -7,6 +7,7 @@ import MongoGrid from '@/components/display/mongoView/MongoGrid';
 import type { MongoEditError } from '@/components/display/mongoView/mongoValue';
 import { useMongoDocs } from '@/components/display/mongoView/useMongoDocs';
 import { showDateTimePickerModal } from '@/components/modals/lazyModals';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { COPY, makeGridEdit, pick } from '@/test/_helpers/dataGrid';
 import { expansionOf } from '@/test/_helpers/mongoExpansion';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
@@ -215,6 +216,13 @@ describe('MongoGrid', () => {
   });
 
   describe('expanding Document and Array columns', () => {
+    it('SP-22 F8 (guard): the column and cell arrows keep no background', () => {
+      renderGrid();
+
+      expect(headerAt(3).querySelector('button')).toHaveAttribute('data-variant', 'subtle');
+      expect(cellAt(0, 3).querySelector('[data-cell-toggle]')).toHaveAttribute('data-variant', 'subtle');
+    });
+
     it('expands a Document column into its keys right after it and collapses it again', () => {
       const onToggle = vi.fn();
       renderGrid({ onToggle });
@@ -622,6 +630,13 @@ describe('MongoGrid', () => {
       renderGrid({ rows: DATE_ROWS, edit, onEditError, ...extra });
       return { edit, onEditError };
     };
+    it('SP-22 F8: fills the value picker button gray', () => {
+      render();
+
+      fireEvent.doubleClick(cellAt(0, 3));
+
+      expect(fillOf(pickBtn() as HTMLElement)).toBe('gray');
+    });
 
     it('shows the button on a Date cell being edited only, not on String or Int cells (RG-F23-05)', () => {
       render();

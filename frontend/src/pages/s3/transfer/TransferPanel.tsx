@@ -27,7 +27,7 @@ function TransferPanel(props: TransferPanelProps) {
       <Group p="xs" justify="space-between">
         <Text>{title}</Text>
         <Group gap="xs">
-          <ActionIcon className="ds-quiet" size="md" onClick={onCancelAll} tooltip={cancelAllTooltip}>
+          <ActionIcon color="red" size="md" onClick={onCancelAll} tooltip={cancelAllTooltip}>
             <Ban />
           </ActionIcon>
           <CloseButton onClick={onClose} tooltip={closeLabel} />

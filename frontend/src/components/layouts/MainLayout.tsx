@@ -56,7 +56,7 @@ const getWorkspace = (workspace: (typeof WORKSPACES)[number], onFail: (mode: App
   return lazyWorkspaces[mode] as LazyExoticComponent<ComponentType>;
 };
 
-const SEGMENT_CLASSES = { root: classes.segment, indicator: classes.segmentIndicator, label: classes.segmentLabel };
+const SEGMENT_CLASSES = { root: classes.segment, label: classes.segmentLabel };
 
 /** Nội dung thay thế của Suspense, căn giữa theo cả hai chiều. */
 const LOADING_FALLBACK = (
@@ -150,12 +150,12 @@ function MainLayout() {
           </Group>
 
           <Group gap="xs" wrap="nowrap" ml="auto" data-no-maximise style={{ '--wails-draggable': 'no-drag' }}>
-            <ActionIcon tooltip={tSetting('title')} className="ds-quiet" onClick={onClickSetting}>
+            <ActionIcon tooltip={tSetting('title')} onClick={onClickSetting}>
               <Settings />
             </ActionIcon>
 
             {mode === 'S3' && (
-              <ActionIcon tooltip={t('title')} className="ds-quiet" onClick={onClickHistory}>
+              <ActionIcon tooltip={t('title')} onClick={onClickHistory}>
                 <RotateCcwClock />
               </ActionIcon>
             )}
@@ -181,7 +181,9 @@ function MainLayout() {
         {/* A mode leaves `visited` only when its chunk failed to load: offer a retry. */}
         {!visited.has(mode) && (
           <Center h="100%">
-            <Button onClick={onClickRetry}>{tCommon('retry')}</Button>
+            <Button color="blue" onClick={onClickRetry}>
+              {tCommon('retry')}
+            </Button>
           </Center>
         )}
 
