@@ -19,12 +19,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 
-  /* Mantine thu hộp nhãn còn chiều cao chữ hoa: chừa chỗ để overflow không cắt chân chữ (g, y, p) và dấu tiếng Việt. */
+  /* Canh giữa theo chiều cao chữ hoa; padding đối xứng chừa chỗ để overflow không cắt chân chữ (g, y, p) và dấu tiếng Việt.
+     Trình duyệt không hỗ trợ text-box (Chromium < 133) bỏ qua dòng này và canh giữa cả line box. */
+  text-box: trim-both cap alphabetic;
   padding-block: 0.35em;
-}
-
-/* Cỡ giao diện nhỏ (gốc 14px): Chromium làm tròn baseline của nhãn xs 10.5px lên trên nên nhãn cao hơn biểu tượng 1px. */
-:global(:root[data-ui-size="small"]) .root[data-size="xs"] .label {
-  position: relative;
-  top: 1px;
 }

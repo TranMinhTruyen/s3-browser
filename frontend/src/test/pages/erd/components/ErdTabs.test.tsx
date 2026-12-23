@@ -1,11 +1,13 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import chrome from '@/components/tabs/chromeTab.module.css';
 import ErdTabs from '@/pages/erd/components/ErdTabs';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
 import { fillOf } from '@/test/_helpers/buttonFill';
 import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { cascaded } from '@/test/_helpers/styleRules';
 
 const closeTab = vi.fn();
 const setActiveTab = vi.fn();
@@ -159,5 +161,29 @@ describe('ErdTabs', () => {
     renderWithProviders(<ErdTabs />);
 
     expect(fillOf(screen.getByRole('button', { name: 'Add tab' }))).toBe('blue');
+  });
+
+  describe('UI-11: shared tab shape', () => {
+    it('gives every tab the shared shape class', () => {
+      seedTwo();
+      renderWithProviders(<ErdTabs />);
+
+      for (const tab of tabs()) expect(tab).toHaveClass(chrome.tab);
+    });
+
+    it('lets the scroller and the tab list reach down to the content below', () => {
+      seedTwo();
+      renderWithProviders(<ErdTabs />);
+      const [first] = tabs() as [HTMLElement];
+      const list = screen.getByRole('tablist');
+      const strip = list.closest(`.${chrome.strip}`) as HTMLElement;
+      const scroller = strip.firstElementChild as HTMLElement;
+
+      expect(list).toHaveClass(chrome.row);
+      expect(scroller).toContainElement(first);
+      expect(scroller).not.toContainElement(screen.getByRole('button', { name: 'Add tab' }));
+      expect(cascaded(scroller, 'margin-bottom')).toBe('calc(-1 * var(--chrome-join))');
+      expect(cascaded(list, 'padding-bottom')).toBe('var(--chrome-join)');
+    });
   });
 });

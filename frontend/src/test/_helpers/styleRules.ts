@@ -15,6 +15,28 @@ export function styleRules(match: (selector: string) => boolean): CSSStyleRule[]
   return all.filter(rule => rule.selectorText.split(',').some(selector => match(selector.trim())));
 }
 
+// Đủ cho selector của CSS module trong app: đếm class, thuộc tính và pseudo-class (không có id, không có thẻ).
+const weight = (selector: string) => selector.match(/\.[\w-]+|\[[^\]]*\]|:(?!not\(|where\()[\w-]+/g)?.length ?? 0;
+
+/**
+ * Giá trị một thuộc tính mà phần tử nhận từ stylesheet, xét độ ưu tiên selector (bằng nhau thì luật sau thắng).
+ * jsdom không tự làm việc này đủ tin cậy. Bỏ qua pseudo-element.
+ * `shorthand`: jsdom không tách được shorthand chứa var() (ví dụ `background: var(--x)`) thành thuộc tính con, nên
+ * muốn so đúng độ ưu tiên thì phải đọc cả shorthand.
+ */
+export function cascaded(element: Element, property: string, shorthand?: string): string {
+  let best = { weight: -1, value: '' };
+  for (const rule of styleRules(() => true)) {
+    const value = rule.style.getPropertyValue(property) || (shorthand ? rule.style.getPropertyValue(shorthand) : '');
+    if (!value) continue;
+    for (const selector of rule.selectorText.split(',').map(s => s.trim())) {
+      if (selector.includes('::') || !element.matches(selector)) continue;
+      if (weight(selector) >= best.weight) best = { weight: weight(selector), value };
+    }
+  }
+  return best.value;
+}
+
 /** Giá trị của một thuộc tính trong các luật đã chọn (luật sau thắng), rỗng nếu không luật nào khai báo. */
 export function declared(rules: CSSStyleRule[], property: string): string {
   return rules.reduce((value, rule) => rule.style.getPropertyValue(property) || value, '');

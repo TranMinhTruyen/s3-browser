@@ -362,4 +362,33 @@
 - 2026-12-23 mongo_documents | 9 | verifier | 046 | e2e-writer 045 XONG; gọi chạy cả spec và rà ảnh
 - 2026-12-23 mongo_documents | 9 | verifier | 046 | 13/13 (ghép lượt), ảnh sạch; VF-07 chập chờn, hỏi Q27
 - 2026-12-23 mongo_documents | P | git-flow | - | gọi ship (Q27: ship, ghi rõ lưu ý)
+- 2026-12-23 mongo_documents | P | git-flow | - | ship xong 0fb3f792, PR #85 (draft, chờ người dùng ready + merge)
+- 2026-12-23 sprint-22 | - | orchestrator | - | Việc mở mới (người dùng): nhãn trong nút lệch xuống dưới, kiểm ở mọi cỡ giao diện; hỏi branch sửa (Q28)
+- 2026-12-23 mongo_documents | 8b | react-frontend | 047 | gọi đo và sửa UI-9 (nhãn nút lệch dọc), Q28: cùng PR #85
+- 2026-12-23 sprint-22 | - | orchestrator | - | Việc mở mới (người dùng): UI-10 thanh tab (nút lệch hàng, cuộn giật); xếp sau 047
+- 2026-12-23 mongo_documents | 11 | react-frontend | 048 | 047 XONG, người dùng thấy lệch lên; gọi chỉnh mức giữa
+- 2026-12-23 mongo_documents | 8b | react-frontend | 049 | 048 XONG, hỏi Q29; gọi đo nguyên nhân UI-10 (không sửa)
+- 2026-12-23 mongo_documents | 8b | react-frontend | 050 | 049 XONG (đo UI-10); hỏi Q30 cách đặt ‹ ›; gọi 050 sửa UI-9 bằng text-box-trim, đo 7 ngôn ngữ
+- 2026-12-23 mongo_documents | 5b | react-tester | 051 | Q30 = gom ‹ › về phải; gọi test đỏ UI-10
+- 2026-12-23 mongo_documents | 5b | react-tester | 051 | UI-10 đỏ đạt (24 đỏ, 100 pass); react-frontend UI-10 chờ 050 xong
+- 2026-12-23 mongo_documents | 8b | react-frontend | 052 | 050 XONG (UI-9), hỏi Q31; gọi sửa UI-10
+- 2026-12-23 mongo_documents | 8b | orchestrator | - | Q31 = giữ bản hiện tại (UI-9 chốt); chờ 052 (UI-10)
+- 2026-12-23 mongo_documents | 8b | react-frontend, react-tester | 053, 054 | 052 XONG (UI-10, 6133 PASS); gọi làm đều khoảng cách (phản hồi size nhỏ) và sửa lỗi oxlint ở test
+- 2026-12-23 mongo_documents | 8b | react-frontend | 055 | 053, 054 XONG; Q32, Q33 chốt kiểu tab; gọi sửa UI-11
+- 2026-12-23 mongo_documents | 8b | react-tester | 056 | 055 XONG (UI-11); gọi test bổ sung; hỏi Q34 duyệt ảnh
+- 2026-12-23 mongo_documents | 8b | react-frontend | 057 | Người dùng: bỏ chân cong, chỉ nối liền đáy
+- 2026-12-23 mongo_documents | 8b | react-frontend | 058 | 057 XONG; gọi vẽ lại chân cong ngoài hộp tab
+- 2026-12-23 mongo_documents | 8b | react-tester | 056 | XONG (6152 PASS, coverage đạt); 058 đang sửa song song, verify lại sau
+- 2026-12-23 mongo_documents | 8b | react-frontend | 059 | 058 XONG; người dùng: chân cong phình/lấn tab bên; gọi thu bán kính vừa khe
+- 2026-12-23 mongo_documents | 8b | react-frontend | 060 | 059 XONG (6152 PASS, fe ĐẠT); người dùng: chưa liền như Chrome; gọi chân loe = bán kính góc trên
+- 2026-12-23 mongo_documents | 8b | react-frontend | 060 | dở (hết 50 lượt); gọi tiếp lần một
+- 2026-12-23 mongo_documents | 8b | react-frontend | 060 | XONG; vitest 6152 PASS; verify fe FAIL một mục (tabConst.ts thiếu file test); chờ người dùng duyệt ảnh
+- 2026-12-23 mongo_documents | 8b | react-frontend | 061 | người dùng xem 060: khe dưới tab xám phải bằng khe bên; đã gọi
+- 2026-12-23 mongo_documents | 8b | react-frontend | 062 | 061 XONG (khe dưới = khe bên, fe ĐẠT); gọi sửa gộp 5 việc (góc khung, chữ cân, cao nút, mảng thừa khi tràn, chân đồng tâm A)
+- 2026-12-23 mongo_documents | 8b | react-frontend | 063 | 062 XONG (5 việc; fe FAIL chỉ tabConst thiếu test); gọi sửa chấm thừa và đồng bộ tab S3/SQL/ERD
+- 2026-12-23 mongo_documents | 5b | react-tester | 064 | UI-12 (header riêng cho ERD): gọi test đỏ, song song 063
+- 2026-12-23 mongo_documents | 5b | react-tester | 065 | 064 XONG (đỏ); người dùng chốt tên "S3Browser" kèm ERD, thêm kéo thả; gọi test đỏ kéo thả
+- 2026-12-23 mongo_documents | 5b | react-tester | 065 | XONG (đỏ 30 FAIL ERD header + kéo thả); chờ 063 xong để gọi react-frontend 066
+- 2026-12-23 mongo_documents | 8b | react-frontend | 063 | dở (hết 50 lượt); gọi tiếp lần một
+- 2026-12-23 mongo_documents | 5c | git-flow | - | TẠM DỪNG chuyển máy: đẩy WIP vào PR #85 (draft); 063 còn đang chạy, 30 test ERD đỏ, chưa verify/review
 <!-- end -->

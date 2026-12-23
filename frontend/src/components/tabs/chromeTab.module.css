@@ -1,0 +1,234 @@
+/*
+ * Tab đang chọn liền với phần nội dung bên dưới, dùng chung cho S3, SQL và ERD. Hộp, lề và góc trên giữ như tab
+ * chưa chọn; phần đáy kéo xuống và loe hai chân cong ra ngoài hộp. Nơi dùng cho tab viền 1px và đặt --chrome-bg (nền
+ * nội dung), --chrome-line (màu viền, trùng nền nếu nội dung không viền), --chrome-join (khe cộng viền dưới tab),
+ * --chrome-spill-start (chân trái được lấn bao xa ra ngoài mép dải, mặc định đủ cả chân). Nội dung có khung: thêm
+ * .root cho Tabs và .panel cho Tabs.Panel. Tab có góc --mantine-radius-md; .close là nút đóng.
+ */
+
+/*
+ * --chrome-foot: cỡ ô của chân cong. Chân đồng tâm với góc dưới của tab bên cạnh (bán kính = góc tab + khe) nên khe đều
+ * quanh khúc ngoặt; cộng 1px vì ô đè lên cột viền của tab. Làm tròn px vì bán kính lẻ (cỡ nhỏ, lớn) để hở một sợi cạnh
+ * thẳng cạnh chỗ rẽ.
+ */
+.strip,
+.root {
+  --chrome-foot: round(nearest, var(--mantine-radius-md) + var(--ds-tab-gap) + 1px, 1px);
+}
+
+/*
+ * Khung cuộn (con đầu của dải) nới xuống dưới và sang hai bên để phần nối, chân cong không bị cắt; margin âm bù đúng
+ * phần nới nên bố cục giữ nguyên. clip-path: hai bên chỉ mở ở dải cao bằng chân cong, phía trên vẫn cắt tab ở mép cũ,
+ * chừa thêm 1px để viền tab ở vị trí lẻ px không bị cắt mất nửa. Mép ngoài lùi 1px (chân cong không tới đó); bên trái
+ * lùi thêm theo --chrome-spill-start để chân cong, tab khuất nửa không đè viền khung quanh dải tab.
+ * Khung còn lấn thêm 1px xuống dưới (padding bù bằng margin và top): ở tỉ lệ màn hình 125-175% đường viền nội dung bị
+ * làm tròn lệch và lọt ra dưới tab đang chọn nếu phần nối bị cắt ngay tại đường đó.
+ */
+.strip > :first-child {
+  --chrome-clip: calc(var(--chrome-foot) - 1px);
+  --chrome-clip-start: calc(var(--chrome-foot) - var(--chrome-spill-start, var(--chrome-clip)));
+
+  margin-inline: calc(-1 * var(--chrome-foot));
+  margin-bottom: calc(-1 * var(--chrome-join));
+  position: relative;
+  top: 1px;
+  margin-top: -1px;
+  padding-bottom: 1px;
+  scroll-padding-inline: var(--chrome-foot);
+  clip-path: polygon(
+    var(--chrome-clip) 0,
+    calc(100% - var(--chrome-clip-end, var(--chrome-clip))) 0,
+    calc(100% - var(--chrome-clip-end, var(--chrome-clip))) calc(100% - var(--chrome-foot)),
+    calc(100% - var(--chrome-clip-end, 1px)) calc(100% - var(--chrome-foot)),
+    calc(100% - var(--chrome-clip-end, 1px)) 100%,
+    var(--chrome-clip-start) 100%,
+    var(--chrome-clip-start) calc(100% - var(--chrome-foot)),
+    var(--chrome-clip) calc(100% - var(--chrome-foot))
+  );
+}
+
+/*
+ * Tràn: khung kết thúc ở mép thật trước nút cuộn (không nới phải), đệm cuối của hàng chứa trọn chân phải; đã cuộn thì
+ * chân trái cũng cắt ở mép trái. Nhờ vậy tab khuất bị cắt thẳng một đường, không thò phần đáy ra dưới nút hay ra lề.
+ */
+.strip > :first-child[data-overflow] {
+  --chrome-clip-end: 0px;
+
+  margin-right: 0;
+}
+
+.strip > :first-child[data-scrolled] {
+  --chrome-clip-start: var(--chrome-clip);
+}
+
+/* TabScroller trừ padding-inline này khi tính vị trí cuộn. */
+.row {
+  width: max-content;
+  padding-inline: var(--chrome-foot);
+  padding-bottom: var(--chrome-join);
+}
+
+/* Góc trên trái của khung nội dung bo như các góc kia; vuông khi tab đầu đang chọn để cạnh trái tab nối thẳng xuống. */
+.strip:has(.row > :first-child [data-active]:not([data-exiting])) ~ .panel > * {
+  border-start-start-radius: 0;
+}
+
+/*
+ * Dải tab cuộn: góc cũng vuông khi tab đang chọn (tab nào cũng vậy) nằm cách mép trái chưa đủ một góc bo, và bo lại khi
+ * tab đã khuất hẳn. Dải không tràn thì timeline không chạy, quy tắc trên quyết định.
+ */
+@supports (animation-timeline: view()) {
+  .root {
+    timeline-scope: --chrome-edge;
+  }
+
+  .tab.tab[data-active]:not([data-exiting]) {
+    view-timeline: --chrome-edge inline;
+    view-timeline-inset: calc(2 * var(--chrome-foot)) calc(var(--chrome-foot) - 2px);
+  }
+
+  /*
+   * Chân bị mép khung cuộn cắt thì ẩn, nếu không còn lại một chấm (tab đã khuất mà chân còn thò vào) hoặc một đoạn viền
+   * hở. Theo thứ tự: chân trái, chân phải ở mép trái (exit); chân trái, chân phải ở mép phải (entry, mép đo lùi một
+   * chân, bớt 2px cho sai số cuộn); tab ló chưa tới nửa px coi như đã khuất.
+   * Chân trái ở mép trái chỉ xét khi đã cuộn: chưa cuộn thì chân được lấn ra ngoài.
+   */
+  /* Viết rời và khai duration auto: viết gọn bằng `animation` thì bản build ghi duration 0s, chân trái không ẩn. */
+  .strip > :first-child .tab.tab[data-active]::after {
+    animation-name: none, chrome-cut-right, chrome-cut-left, chrome-cut-right;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: none, forwards, backwards, backwards;
+    animation-timeline: --chrome-edge;
+    animation-range:
+      exit,
+      exit calc(100% + var(--chrome-foot) + 0.5px) exit calc(100% + var(--chrome-foot) + 1.5px),
+      entry calc(2.5px - var(--chrome-foot)) entry calc(3.5px - var(--chrome-foot)),
+      entry calc(100% - 1px) entry 100%;
+  }
+
+  .strip > :first-child[data-scrolled] .tab.tab[data-active]::after {
+    animation-name: chrome-cut-left, chrome-cut-right, chrome-cut-left, chrome-cut-right;
+  }
+
+  .panel.panel > * {
+    animation: chrome-corner linear forwards;
+    animation-timeline: --chrome-edge;
+    animation-range: exit calc(var(--chrome-foot) - var(--mantine-radius-default)) exit calc(100% + var(--chrome-foot));
+  }
+}
+
+.strip > :first-child .tab.tab[data-active]::after {
+  clip-path: inset(0 var(--chrome-cut-right, 0px) 0 var(--chrome-cut-left, 0px));
+}
+
+/* Cắt dư 1px vì chân bị làm tròn lệch. */
+@keyframes chrome-cut-left {
+  0%,
+  100% {
+    --chrome-cut-left: calc(var(--chrome-foot) + 1px);
+  }
+}
+
+@keyframes chrome-cut-right {
+  0%,
+  100% {
+    --chrome-cut-right: calc(var(--chrome-foot) + 1px);
+  }
+}
+
+@keyframes chrome-corner {
+  0%,
+  99.9% {
+    border-start-start-radius: 0;
+  }
+
+  100% {
+    border-start-start-radius: var(--mantine-radius-default);
+  }
+}
+
+/* Viền focus nằm trong tab vì khung cuộn cắt viền vẽ ra ngoài. */
+.tab.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab.tab[data-active] {
+  border: 1px solid var(--chrome-line);
+  border-bottom-color: transparent;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  background-color: var(--chrome-bg);
+  color: var(--ds-accent);
+
+  /* Phần nối đổi màu ngay, thân tab không được đổi chậm hơn. */
+  transition: none;
+}
+
+.tab.tab[data-active]::before,
+.tab.tab[data-active]::after {
+  content: "";
+  display: block;
+  position: absolute;
+  bottom: auto;
+  width: auto;
+}
+
+/* Phần nối: từ đáy trong của tab xuống đáy dải, hai cạnh bên tiếp viền của tab. */
+.tab.tab[data-active]::before {
+  top: 100%;
+  left: -1px;
+  right: -1px;
+  height: calc(var(--chrome-join) + 1px);
+  border: solid var(--chrome-line);
+  border-width: 0 1px;
+  background-color: var(--chrome-bg);
+
+  /* Phủ thêm 1px nền xuống dưới, thụt 1px mỗi bên để không đè viền khung nội dung cạnh tab đầu. */
+  box-shadow: 0 2px 0 -1px var(--chrome-bg);
+}
+
+/*
+ * Hai chân cong ngoài hộp tab: mỗi chân là ô vuông đè lên cột viền của tab, nét viền rẽ ra ngoài rồi chạm đường viền
+ * của nội dung. Vẽ sau phần nối để che đoạn cạnh thẳng dưới chỗ rẽ.
+ */
+.tab.tab[data-active]::after {
+  top: calc(100% + var(--chrome-join) + 1px - var(--chrome-foot));
+  left: calc(-1 * var(--chrome-foot));
+  right: calc(-1 * var(--chrome-foot));
+  height: var(--chrome-foot);
+  border: 0;
+  background:
+    radial-gradient(
+      circle at 0 0,
+      transparent calc(var(--chrome-foot) - 1.25px),
+      var(--chrome-line) calc(var(--chrome-foot) - 0.75px) calc(var(--chrome-foot) - 0.25px),
+      var(--chrome-bg) calc(var(--chrome-foot) + 0.25px)
+    )
+    left / var(--chrome-foot) 100% no-repeat,
+    radial-gradient(
+      circle at 100% 0,
+      transparent calc(var(--chrome-foot) - 1.25px),
+      var(--chrome-line) calc(var(--chrome-foot) - 0.75px) calc(var(--chrome-foot) - 0.25px),
+      var(--chrome-bg) calc(var(--chrome-foot) + 0.25px)
+    )
+    right / var(--chrome-foot) 100% no-repeat;
+  pointer-events: none;
+}
+
+/*
+ * Cỡ nút đóng và chữ nhãn chung cho mọi tab. Nút đóng: khi cỡ gốc là 14/18px, kích thước rem thành số px lẻ nên biểu
+ * tượng trông lệch tâm; làm tròn hộp và biểu tượng về số px chẵn (xem ActionIcon.module.css). Không truyền size/iconSize
+ * cho CloseButton vì Mantine sẽ ghi --cb-size/--cb-icon-size inline, khiến các class không ghi đè được. Class lặp có độ
+ * ưu tiên cao hơn quy tắc một class của Mantine. Hộp/biểu tượng: 20/14, 22/16, 24/18px theo cỡ gốc 14, 16, 18px.
+ */
+.close.close {
+  --cb-size: round(nearest, 1.375rem, 2px);
+  --cb-icon-size: round(nearest, 1rem, 2px);
+}
+
+/* Căn nhãn theo chiều cao chữ hoa để không lệch theo metric của font; padding giữ dấu và chân chữ khỏi bị ellipsis cắt. */
+.tab [data-truncate] {
+  padding-block: 0.375rem;
+  text-box: trim-both cap alphabetic;
+}

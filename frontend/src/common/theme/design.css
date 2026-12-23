@@ -21,6 +21,9 @@
   --ds-radius-lg: 1.125rem;
   --ds-radius-pill: 624.9375rem;
 
+  /* Khoảng trong dải tab (giữa tab, dưới tab và quanh nút); làm tròn vì 0.25rem ra px lẻ ở cỡ nhỏ/lớn, khi vẽ thành khe rộng hẹp khác nhau. */
+  --ds-tab-gap: round(nearest, 0.25rem, 1px);
+
   /* Thanh tiêu đề: đen và trung tính ở cả hai theme, như global-nav của design. */
   --ds-nav: #000;
   --ds-nav-ink: #fff;
@@ -233,6 +236,10 @@ body {
     round(nearest, 0.75rem, 1px);
   background-color: var(--ds-nav);
   color: var(--ds-nav-ink);
+
+  /* Nút đặc bị khoá trên nền đen (mũi tên cuộn tab): nền sáng mặc định nổi hơn cả nút đang bật. */
+  --mantine-color-disabled: var(--ds-nav-active);
+  --mantine-color-disabled-color: var(--ds-nav-muted);
 }
 
 .ds-nav .ds-quiet.ds-quiet {

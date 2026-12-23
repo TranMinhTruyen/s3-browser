@@ -6,24 +6,29 @@
 }
 
 .tabs {
+  /* Từ đáy tab xuống đáy thanh tiêu đề (chromeTab.module.css), thêm 1px vì viền cùng màu nền: chân
+     cong chạm thanh công cụ, không để bậc 1px. */
+  --chrome-join: calc(var(--ds-tab-gap) + 1px);
+  /* Kích thước tab như S3/SQL; canh đáy để khe dưới bằng khe bên, phần dư của thanh tiêu đề nằm trên. */
+  align-self: flex-end;
+  margin-bottom: var(--ds-tab-gap);
   min-width: 0;
   flex: 1;
 }
 
+/* Tab chưa chọn là viên xám đậm trên nền đen; tab đang chọn mang màu của thanh công cụ .ds-bar bên dưới. */
 .tabs .tab {
-  width: 11rem;
-  height: round(nearest, 2rem, 2px);
-  padding: 0 0.375rem 0 0.75rem;
-  border-radius: var(--ds-radius-sm);
+  --chrome-bg: var(--ds-chrome);
+  --chrome-line: var(--ds-chrome);
+  /* Viền trong suốt 1px để tab đang chọn đổi màu viền mà không xê chữ. */
+  border: 1px solid transparent;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--ds-nav-active);
   color: var(--ds-nav-ink);
 }
 
-.tabs .tab:hover {
-  background-color: var(--ds-nav-hover);
-}
-
-.tabs .tab[data-active] {
-  background-color: var(--ds-nav-active);
+.tabs .tab:not([data-active]):hover {
+  background-color: color-mix(in srgb, var(--ds-nav-ink) 12%, var(--ds-nav-active));
 }
 
 .tabLabel {
@@ -32,23 +37,13 @@
   text-align: left;
 }
 
-/* Căn giữa theo chiều cao chữ hoa; padding giữ chân chữ (g, y) khỏi bị ellipsis cắt. */
-.tabText {
-  padding-block: 0.25rem;
-  text-box: trim-both cap alphabetic;
-}
-
-/* Kích thước chẵn px ở cả 3 cỡ giao diện để dấu X nằm đúng tâm (như SortableTab). */
 .close.close {
-  --cb-size: round(nearest, 1.25rem, 2px);
-  --cb-icon-size: round(nearest, 0.875rem, 2px);
-
   flex-shrink: 0;
   color: inherit;
 }
 
 .close.close:hover {
-  background-color: color-mix(in srgb, var(--ds-nav-ink) 16%, transparent);
+  background-color: color-mix(in srgb, currentcolor 16%, transparent);
 }
 
 /* Chữ trong ô chọn bằng cỡ chữ của ô nhập (Text mặc định cỡ md). */

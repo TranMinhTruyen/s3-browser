@@ -1,19 +1,34 @@
 /*
- * Tab dạng viên thuốc bo tròn, có khoảng cách nhỏ: tab chưa chọn có viền mặc định để dễ nhận biết,
- * khi rê chuột phủ màu nhẹ, tab đang chọn dùng biến thể "light" của màu chính như các nút.
- * Giới hạn trong .wrapper để ưu tiên hơn quy tắc outline-variant của Mantine. Dùng chung cho tab S3 và SQL.
+ * Màu tab S3 và SQL: tab chưa chọn là viên xám có viền; hình và màu tab đang chọn ở chromeTab.module.css.
+ * Giới hạn trong .wrapper để ưu tiên hơn quy tắc outline-variant của Mantine.
  */
 .wrapper .tab {
-  /* Không có lề dọc (trang tab tự tạo khoảng cách cho dải tab) và không có lề trái ở tab đầu để thẳng hàng với phần chi tiết. */
-  margin: 0 0.125rem;
+  --chrome-bg: var(--mantine-color-body);
+  --chrome-line: var(--ds-hairline);
+
+  /* Không lề dọc (trang tab tự chừa). Tab đầu bỏ lề trái để thẳng hàng phần chi tiết; tab cuối bỏ lề phải để khe tới nút là --ds-tab-gap. */
+  margin: 0 calc(var(--ds-tab-gap) / 2);
+
+  /* scrollIntoView đo tab đang hiện dần (scale 0.9) nên hẹp hơn thật: chừa bù phần thiếu để tab hiện trọn. */
+  scroll-margin-inline: 1rem;
   border: 1px solid var(--ds-hairline);
   border-radius: var(--mantine-radius-md);
+  background-color: var(--ds-fill);
   color: var(--mantine-color-text);
   transition: background-color 150ms ease;
 }
 
 .wrapper:first-child .tab {
   margin-left: 0;
+}
+
+.wrapper:last-child .tab {
+  margin-right: 0;
+}
+
+/* Tab đầu không có chân cong trái: cạnh trái nối thẳng xuống viền trái của nội dung. */
+.wrapper:first-child .tab[data-active]::after {
+  --chrome-cut-left: calc(var(--chrome-foot) + 1px);
 }
 
 /* Các mảnh góc 1px của tab đang chọn dạng outline trong Mantine. */
@@ -23,23 +38,10 @@
 }
 
 .wrapper .tab:not([data-active]):hover {
-  background-color: var(--ds-fill);
+  background-color: color-mix(in srgb, var(--ds-ink) 8%, var(--ds-fill));
 }
 
-/*
- * Nút đóng: khi cỡ gốc là 14/18px, kích thước rem thành số px lẻ nên biểu tượng trông lệch tâm. Làm tròn hộp và
- * biểu tượng về số px chẵn (xem ActionIcon.module.css). Không truyền size/iconSize cho CloseButton vì Mantine sẽ ghi
- * --cb-size/--cb-icon-size inline, khiến các class không ghi đè được. Class lặp có độ ưu tiên cao hơn quy tắc một class của Mantine.
- * Hộp/biểu tượng: 22/16px khi cỡ gốc 16px, 20/14px khi 14px, 24/18px khi 18px; khoảng cách quanh biểu tượng luôn là 3px.
- */
-.close.close {
-  --cb-size: round(nearest, 1.375rem, 2px);
-  --cb-icon-size: round(nearest, 1rem, 2px);
-}
-
-/* Dùng cùng độ dày viền 1px với tab chưa chọn để đổi tab không làm xê dịch bố cục. */
-.wrapper .tab[data-active] {
-  border-color: transparent;
-  background-color: color-mix(in srgb, var(--ds-accent) 12%, transparent);
-  color: var(--ds-accent);
+/* Nền hover mặc định của CloseButton trùng màu tab chưa chọn. */
+.close.close:hover {
+  background-color: color-mix(in srgb, currentcolor 14%, transparent);
 }

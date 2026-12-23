@@ -4,7 +4,9 @@ import { type MouseEvent, memo, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import TruncatedText from '@/components/display/TruncatedText';
+import chrome from '@/components/tabs/chromeTab.module.css';
 import TabScroller from '@/components/tabs/TabScroller';
+import { TAB_HEIGHT, TAB_WIDTH } from '@/components/tabs/tabConst';
 import classes from '@/pages/erd/ErdApp.module.css';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
 
@@ -26,24 +28,23 @@ const ErdTabItem = memo(function ErdTabItem({ tabId }: { tabId: string }) {
   return (
     <Tabs.Tab
       value={tabId}
-      className={classes.tab}
+      className={`${chrome.tab} ${classes.tab}`}
       classNames={{ tabLabel: classes.tabLabel }}
+      p="0.5rem"
+      h={TAB_HEIGHT}
+      miw={TAB_WIDTH}
+      maw={TAB_WIDTH}
       rightSection={
         <CloseButton
           component="span"
           role="button"
           aria-label={t('common:tab.close')}
-          className={classes.close}
+          className={`${chrome.close} ${classes.close}`}
           onClick={onClickClose}
         />
       }
     >
-      <TruncatedText
-        size="xs"
-        className={classes.tabText}
-        alwaysTip
-        label={[title, request.profileName, request.database].filter(Boolean).join(' · ')}
-      >
+      <TruncatedText alwaysTip label={[title, request.profileName, request.database].filter(Boolean).join(' · ')}>
         {title}
       </TruncatedText>
     </Tabs.Tab>
@@ -69,15 +70,18 @@ function ErdTabs() {
 
   return (
     <Tabs value={activeTab} onChange={onChangeTab} variant="pills">
-      <div style={{ display: 'flex', alignItems: 'center' }}>
+      <div className={chrome.strip} style={{ display: 'flex', alignItems: 'center' }}>
         <TabScroller ref={scrollerRef}>
-          <Tabs.List style={{ flexWrap: 'nowrap', gap: '0.25rem', width: 'max-content' }}>
+          <Tabs.List
+            className={chrome.row}
+            style={{ flexWrap: 'nowrap', gap: 'var(--ds-tab-gap)', width: 'max-content' }}
+          >
             {order.map(id => (
               <ErdTabItem key={id} tabId={id} />
             ))}
           </Tabs.List>
         </TabScroller>
-        <ActionIcon color="blue" ml="0.25rem" onClick={addTab} tooltip={t('common:tab.add')}>
+        <ActionIcon color="blue" ml="var(--ds-tab-gap)" onClick={addTab} tooltip={t('common:tab.add')}>
           <Plus />
         </ActionIcon>
       </div>

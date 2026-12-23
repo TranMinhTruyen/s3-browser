@@ -25,18 +25,18 @@ function ErdLayout() {
       <Group
         component="header"
         className="ds-nav"
-        gap="0.75rem"
+        gap={0}
         wrap="nowrap"
         style={{ '--wails-draggable': 'drag' }}
         onDoubleClick={onDoubleClickNav}
       >
-        <Image src="/favicon.ico" alt="" className={classes.logo} />
+        <Image src="/favicon.ico" alt="" className={classes.logo} mr="0.75rem" />
         <div className={classes.tabs}>
           <Box w="fit-content" maw="100%" style={{ '--wails-draggable': 'no-drag' }}>
             <ErdTabs />
           </Box>
         </div>
-        <Box style={{ '--wails-draggable': 'no-drag' }}>
+        <Box ml="var(--ds-tab-gap)" style={{ '--wails-draggable': 'no-drag' }}>
           <WindowControls />
         </Box>
       </Group>

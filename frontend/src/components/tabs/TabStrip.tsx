@@ -19,6 +19,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import ActionIcon from '@/components/buttons/ActionIcon';
+import chrome from './chromeTab.module.css';
 import SortableTab from './SortableTab';
 import TabDragPreview from './TabDragPreview';
 import TabScroller from './TabScroller';
@@ -153,8 +154,9 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
 
   return (
     // Thêm viền như S3Navbar để trang tab hiển thị thành một panel riêng.
-    <Paper withBorder h="100%" p="0.25rem">
+    <Paper withBorder h="100%" p="0.25rem" pr="var(--ds-tab-gap)">
       <Tabs
+        className={chrome.root}
         variant="outline"
         value={activeTab}
         onChange={setActiveTab}
@@ -165,8 +167,17 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
         {/* Transparent border var hides the outline variant's list line: the detail below has its own full border. */}
         {/* Bottom padding (not tab margin) spaces the strip so tabs and the + button share one vertical center. */}
         <Tabs.List
-          pb="0.25rem"
-          style={{ flexWrap: 'nowrap', alignItems: 'center', '--tab-border-color': 'transparent' }}
+          className={chrome.strip}
+          pb="var(--ds-tab-gap)"
+          style={{
+            flexWrap: 'nowrap',
+            alignItems: 'center',
+            '--tab-border-color': 'transparent',
+            // Khe dưới tab cộng viền trên 1px của nội dung.
+            '--chrome-join': 'calc(var(--ds-tab-gap) + 1px)',
+            // Ngoài mép trái không có đường viền để chân cong nhập vào: chỉ chừa 1px cho viền tab ở vị trí lẻ px.
+            '--chrome-spill-start': '1px',
+          }}
         >
           <TabScroller ref={scrollerRef}>
             <DndContext
@@ -178,7 +189,7 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
               onDragCancel={onDragCancelTab}
             >
               <SortableContext items={tabIds} strategy={horizontalListSortingStrategy}>
-                <Group gap={0} wrap="nowrap" style={{ alignSelf: 'flex-end' }}>
+                <Group className={chrome.row} gap={0} wrap="nowrap" style={{ alignSelf: 'flex-end' }}>
                   <AnimatePresence initial={false}>
                     {tabIds.map(key => (
                       <SortableTab
@@ -204,7 +215,7 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
           </TabScroller>
           <ActionIcon
             color="blue"
-            style={{ flexShrink: 0, marginLeft: '0.125rem' }}
+            style={{ flexShrink: 0, marginLeft: 'var(--ds-tab-gap)' }}
             onClick={addTab}
             tooltip={t('tab.add')}
           >
@@ -213,7 +224,7 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
         </Tabs.List>
 
         {tabIds.map(key => (
-          <Tabs.Panel key={key} value={key} style={{ flex: 1, minHeight: 0 }}>
+          <Tabs.Panel key={key} value={key} className={chrome.panel} style={{ flex: 1, minHeight: 0 }}>
             {visited.has(key) && renderDetail(key, key === activeTab)}
           </Tabs.Panel>
         ))}

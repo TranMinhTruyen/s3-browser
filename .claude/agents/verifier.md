@@ -2,7 +2,7 @@
 name: verifier
 description: Chạy s3b-check và verify Playwright của branch, chấm trung thực. Không sửa code.
 model: sonnet
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Bash, Write, Edit
 maxTurns: 50
 ---

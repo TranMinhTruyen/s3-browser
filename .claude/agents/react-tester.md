@@ -2,7 +2,7 @@
 name: react-tester
 description: "Unit test React (vitest): đỏ trước react-frontend, bổ sung sau, hoặc viết bù; coverage ≥ 95%. Chỉ sửa test."
 model: sonnet
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Edit, Write, Bash
 maxTurns: 50
 hooks:

@@ -2,7 +2,7 @@
 name: qa-tester
 description: Test case mức người dùng và evidence. Chỉ khi người dùng yêu cầu rõ.
 model: sonnet
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash
 maxTurns: 50
 ---
