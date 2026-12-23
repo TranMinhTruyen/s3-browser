@@ -1,90 +1,92 @@
-import { CloseButton, Tabs } from '@mantine/core';
+import { Group, Tabs } from '@mantine/core';
 import { Plus } from 'lucide-react';
-import { type MouseEvent, memo, useCallback, useEffect, useRef } from 'react';
+import { type ReactNode, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import TruncatedText from '@/components/display/TruncatedText';
 import chrome from '@/components/tabs/chromeTab.module.css';
-import TabScroller from '@/components/tabs/TabScroller';
-import { TAB_HEIGHT, TAB_WIDTH } from '@/components/tabs/tabConst';
+import SortableTabRow from '@/components/tabs/SortableTabRow';
+import { STRIP_STYLE } from '@/components/tabs/tabConst';
 import classes from '@/pages/erd/ErdApp.module.css';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
 
-/** Một tab sơ đồ: tên schema, tooltip kèm hồ sơ và database, nút đóng. */
-const ErdTabItem = memo(function ErdTabItem({ tabId }: { tabId: string }) {
+/** Nhãn một tab sơ đồ: tên schema, tooltip kèm hồ sơ và database. */
+function ErdTabLabel({ tabId }: { tabId: string }) {
   const { t } = useTranslation('erd');
-  const request = useErdStore(s => s.tabs[tabId].request);
-  const closeTab = useErdStore(s => s.closeTab);
-
-  const onClickClose = useCallback(
-    (e: MouseEvent) => {
-      e.stopPropagation();
-      closeTab(tabId);
-    },
-    [closeTab, tabId]
-  );
-
+  // Tab đang kéo hoặc đang đóng có thể không còn trong store (chọn schema đổi id tab).
+  const request = useErdStore(s => s.tabs[tabId]?.request);
+  if (!request) return null;
   const title = request.schema ? t('erd.title', { schema: request.schema }) : t('erd.newTab');
+
   return (
-    <Tabs.Tab
-      value={tabId}
-      className={`${chrome.tab} ${classes.tab}`}
-      classNames={{ tabLabel: classes.tabLabel }}
-      p="0.5rem"
-      h={TAB_HEIGHT}
-      miw={TAB_WIDTH}
-      maw={TAB_WIDTH}
-      rightSection={
-        <CloseButton
-          component="span"
-          role="button"
-          aria-label={t('common:tab.close')}
-          className={`${chrome.close} ${classes.close}`}
-          onClick={onClickClose}
-        />
-      }
-    >
+    <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
       <TruncatedText alwaysTip label={[title, request.profileName, request.database].filter(Boolean).join(' · ')}>
         {title}
       </TruncatedText>
-    </Tabs.Tab>
+    </Group>
   );
-});
+}
 
-/** Dải tab sơ đồ trên thanh tiêu đề; mỗi hồ sơ + database + schema là một tab; nút + thêm tab trống. */
-function ErdTabs() {
+const renderLabel = (tabId: string) => <ErdTabLabel tabId={tabId} />;
+const getTabIds = () => useErdStore.getState().order;
+
+/** Dải tab sơ đồ nằm trên nội dung (`children`, mang class `chrome.panel`), giống trang tab S3/SQL. */
+function ErdTabs({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
   const order = useErdStore(s => s.order);
   const activeTab = useErdStore(s => s.activeTab);
   const setActiveTab = useErdStore(s => s.setActiveTab);
   const addTab = useErdStore(s => s.addTab);
-
-  // Tab vừa thêm hoặc vừa chọn phải nằm trong vùng thấy được của dải tab.
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (activeTab)
-      scrollerRef.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeTab]);
+  const closeTab = useErdStore(s => s.closeTab);
+  const moveTab = useErdStore(s => s.moveTab);
 
   const onChangeTab = useCallback((value: string | null) => value && setActiveTab(value), [setActiveTab]);
+  const renderRow = useCallback(
+    (tabs: ReactNode) => (
+      <Tabs.List className={chrome.row} style={{ flexWrap: 'nowrap', gap: 0, '--tab-border-color': 'transparent' }}>
+        {tabs}
+      </Tabs.List>
+    ),
+    []
+  );
 
   return (
-    <Tabs value={activeTab} onChange={onChangeTab} variant="pills">
-      <div className={chrome.strip} style={{ display: 'flex', alignItems: 'center' }}>
-        <TabScroller ref={scrollerRef}>
-          <Tabs.List
-            className={chrome.row}
-            style={{ flexWrap: 'nowrap', gap: 'var(--ds-tab-gap)', width: 'max-content' }}
-          >
-            {order.map(id => (
-              <ErdTabItem key={id} tabId={id} />
-            ))}
-          </Tabs.List>
-        </TabScroller>
-        <ActionIcon color="blue" ml="var(--ds-tab-gap)" onClick={addTab} tooltip={t('common:tab.add')}>
+    <Tabs
+      className={chrome.root}
+      variant="outline"
+      value={activeTab}
+      onChange={onChangeTab}
+      h="100%"
+      style={{ display: 'flex', flexDirection: 'column' }}
+    >
+      <Group
+        className={`${chrome.strip} ${classes.strip}`}
+        gap={0}
+        wrap="nowrap"
+        pb="var(--ds-tab-gap)"
+        style={STRIP_STYLE}
+      >
+        <SortableTabRow
+          tabIds={order}
+          activeTab={activeTab}
+          // Khác S3/SQL: đóng được cả tab cuối (cửa sổ hiện hướng dẫn mở sơ đồ).
+          closable
+          renderLabel={renderLabel}
+          renderRow={renderRow}
+          getTabIds={getTabIds}
+          closeTab={closeTab}
+          moveTab={moveTab}
+        />
+        <ActionIcon
+          color="blue"
+          style={{ flexShrink: 0, marginLeft: 'var(--ds-tab-gap)' }}
+          onClick={addTab}
+          tooltip={t('common:tab.add')}
+        >
           <Plus />
         </ActionIcon>
-      </div>
+      </Group>
+      {children}
     </Tabs>
   );
 }

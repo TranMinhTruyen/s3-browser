@@ -1,34 +1,12 @@
-import {
-  type CollisionDetection,
-  DndContext,
-  type DragEndEvent,
-  DragOverlay,
-  type DragStartEvent,
-  PointerSensor,
-  type UniqueIdentifier,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from '@dnd-kit/modifiers';
-import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import { Group, Paper, Tabs } from '@mantine/core';
 import { Plus } from 'lucide-react';
-import { AnimatePresence } from 'motion/react';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { type ReactNode, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import chrome from './chromeTab.module.css';
-import SortableTab from './SortableTab';
-import TabDragPreview from './TabDragPreview';
-import TabScroller from './TabScroller';
-
-// Giữ overlay trên trục x và trong dải tab đang hiển thị (viewport của TabScroller, không phủ lên nút +).
-const OVERLAY_MODIFIERS = [restrictToHorizontalAxis, restrictToFirstScrollableAncestor];
-
-// Một vị trí chỉ trở thành đích thả khi tab đang kéo phủ ít nhất tỷ lệ này theo chiều rộng (0.9 = gần như phủ kín).
-const SWAP_COVER_RATIO = 0.9;
+import SortableTabRow from './SortableTabRow';
+import { STRIP_STYLE } from './tabConst';
 
 /** Cấu trúc tối thiểu của store tab (workspace S3 và SQL); dải tab không cần biết kiểu giá trị trong `tabList`. */
 type TabStoreState = {
@@ -61,78 +39,19 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
   const activeTab = useTabStore(s => s.activeTab);
   const tabIds = useTabStore(useShallow(s => Object.keys(s.tabList)));
 
-  // Chỉ bật thao tác đóng và kéo khi có ít nhất hai tab.
-  const multiple = tabIds.length > 1;
-
   const addTab = useTabStore(s => s.addTab);
   const closeTab = useTabStore(s => s.closeTab);
   const setActiveTab = useTabStore(s => s.setActiveTab);
   const moveTab = useTabStore(s => s.moveTab);
 
-  // Chỉ dùng con trỏ (cần di chuyển 5px mới bắt đầu kéo, nên click vẫn chọn được tab).
-  // Không dùng KeyboardSensor: Space/Enter chọn tab; Ctrl+Shift+Left/Right sắp xếp tab bằng bàn phím (onMoveTab).
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-
-  // Trình đọc màn hình đọc nội dung này cho từng tab thay cho mặc định của dnd-kit (không hỗ trợ kéo bằng bàn phím).
-  const accessibility = useMemo(() => ({ screenReaderInstructions: { draggable: t('tab.drag') } }), [t]);
-
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const draggingRef = useRef(false);
-  const overIdRef = useRef<UniqueIdentifier | null>(null);
-
-  // Chọn vị trí được overlay phủ >= SWAP_COVER_RATIO; nếu không thì giữ vị trí trước đó (tránh nhấp nháy hoặc bỏ sót).
-  const collisionDetection = useCallback<CollisionDetection>(
-    ({ active, collisionRect, droppableRects, droppableContainers }) => {
-      const { left, right } = collisionRect;
-      let best: { id: UniqueIdentifier; ratio: number } | null = null;
-      for (const { id } of droppableContainers) {
-        const rect = droppableRects.get(id);
-        if (!rect) continue;
-        const ratio = (Math.min(right, rect.right) - Math.max(left, rect.left)) / rect.width;
-        if (ratio >= SWAP_COVER_RATIO && (!best || ratio > best.ratio)) best = { id, ratio };
-      }
-      overIdRef.current = best?.id ?? overIdRef.current ?? active.id;
-      return [{ id: overIdRef.current }];
-    },
+  const getTabIds = useCallback(() => Object.keys(useTabStore.getState().tabList), [useTabStore]);
+  const renderRow = useCallback(
+    (tabs: ReactNode) => (
+      <Group className={chrome.row} gap={0} wrap="nowrap" style={{ alignSelf: 'flex-end' }}>
+        {tabs}
+      </Group>
+    ),
     []
-  );
-
-  const onDragStartTab = useCallback(({ active }: DragStartEvent) => {
-    draggingRef.current = true;
-    overIdRef.current = active.id;
-    setActiveId(String(active.id));
-  }, []);
-  const onDragCancelTab = useCallback(() => {
-    draggingRef.current = false;
-    overIdRef.current = null;
-    setActiveId(null);
-  }, []);
-  const onDragEndTab = useCallback(
-    ({ active, over }: DragEndEvent) => {
-      draggingRef.current = false;
-      overIdRef.current = null;
-      setActiveId(null);
-      if (over) moveTab(String(active.id), String(over.id));
-    },
-    [moveTab]
-  );
-
-  // Đổi chỗ tab với tab kế bên; đọc từ store để callback giữ ổn định. Không làm gì nếu tab đang ở một trong hai đầu.
-  const onMoveTab = useCallback(
-    (tabId: string, offset: -1 | 1) => {
-      const ids = Object.keys(useTabStore.getState().tabList);
-      const target = ids[ids.indexOf(tabId) + offset];
-      if (target) moveTab(tabId, target);
-    },
-    [useTabStore, moveTab]
-  );
-
-  const onClickCloseTab = useCallback(
-    (tabId: string, e: React.MouseEvent) => {
-      e.stopPropagation();
-      closeTab(tabId);
-    },
-    [closeTab]
   );
 
   // Các tab từng được kích hoạt: chỉ những tab này mới mount nội dung, sau đó giữ nguyên để bảo toàn state.
@@ -141,16 +60,6 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
   if (activeTab && !visited.has(activeTab)) {
     setVisited(new Set([...visited, activeTab].filter(id => tabIds.includes(id))));
   }
-
-  // Cuộn để hiện tab đang hoạt động khi tab thay đổi, được thêm hoặc đóng; không cuộn khi chỉ sắp xếp lại.
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const tabCount = tabIds.length;
-  useEffect(() => {
-    if (draggingRef.current) return;
-    scrollerRef.current
-      ?.querySelector('[data-active]:not([data-exiting])')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [tabCount, activeTab]);
 
   return (
     // Thêm viền như S3Navbar để trang tab hiển thị thành một panel riêng.
@@ -169,50 +78,19 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
         <Tabs.List
           className={chrome.strip}
           pb="var(--ds-tab-gap)"
-          style={{
-            flexWrap: 'nowrap',
-            alignItems: 'center',
-            '--tab-border-color': 'transparent',
-            // Khe dưới tab cộng viền trên 1px của nội dung.
-            '--chrome-join': 'calc(var(--ds-tab-gap) + 1px)',
-            // Ngoài mép trái không có đường viền để chân cong nhập vào: chỉ chừa 1px cho viền tab ở vị trí lẻ px.
-            '--chrome-spill-start': '1px',
-          }}
+          style={{ flexWrap: 'nowrap', alignItems: 'center', '--tab-border-color': 'transparent', ...STRIP_STYLE }}
         >
-          <TabScroller ref={scrollerRef}>
-            <DndContext
-              sensors={sensors}
-              accessibility={accessibility}
-              collisionDetection={collisionDetection}
-              onDragStart={onDragStartTab}
-              onDragEnd={onDragEndTab}
-              onDragCancel={onDragCancelTab}
-            >
-              <SortableContext items={tabIds} strategy={horizontalListSortingStrategy}>
-                <Group className={chrome.row} gap={0} wrap="nowrap" style={{ alignSelf: 'flex-end' }}>
-                  <AnimatePresence initial={false}>
-                    {tabIds.map(key => (
-                      <SortableTab
-                        renderLabel={renderLabel}
-                        key={key}
-                        tabId={key}
-                        closable={multiple}
-                        sortable={multiple}
-                        onClickClose={onClickCloseTab}
-                        onMoveTab={onMoveTab}
-                      />
-                    ))}
-                  </AnimatePresence>
-                </Group>
-              </SortableContext>
-              {createPortal(
-                <DragOverlay modifiers={OVERLAY_MODIFIERS} dropAnimation={null}>
-                  {activeId && <TabDragPreview label={renderLabel(activeId)} closable={multiple} />}
-                </DragOverlay>,
-                document.body
-              )}
-            </DndContext>
-          </TabScroller>
+          <SortableTabRow
+            tabIds={tabIds}
+            activeTab={activeTab}
+            // Chỉ cho đóng khi có ít nhất hai tab.
+            closable={tabIds.length > 1}
+            renderLabel={renderLabel}
+            renderRow={renderRow}
+            getTabIds={getTabIds}
+            closeTab={closeTab}
+            moveTab={moveTab}
+          />
           <ActionIcon
             color="blue"
             style={{ flexShrink: 0, marginLeft: 'var(--ds-tab-gap)' }}

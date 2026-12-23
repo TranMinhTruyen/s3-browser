@@ -61,6 +61,7 @@ interface ErdAction {
   relayout: (id: string) => Promise<void>;
   closeTab: (id: string) => void;
   setActiveTab: (id: string) => void;
+  moveTab: (activeId: string, overId: string) => void;
   /** `database` rỗng = mọi tab của hồ sơ; ngược lại chỉ tab của đúng database đó. */
   setConnected: (profileId: string, database: string, connected: boolean) => void;
   select: (id: string, selected: ErdSelection | null) => void;
@@ -394,6 +395,19 @@ export const useErdStore = createAppStore<ErdState & ErdAction>((set, get) => {
 
     setActiveTab: id => {
       set({ activeTab: id }, undefined, `${SCOPE}/setActiveTab`);
+    },
+
+    moveTab: (activeId, overId) => {
+      set(
+        state => {
+          const from = state.order.indexOf(activeId);
+          const to = state.order.indexOf(overId);
+          if (from < 0 || to < 0 || from === to) return;
+          state.order.splice(to, 0, ...state.order.splice(from, 1));
+        },
+        undefined,
+        `${SCOPE}/moveTab`
+      );
     },
 
     setConnected: (profileId, database, connected) => {

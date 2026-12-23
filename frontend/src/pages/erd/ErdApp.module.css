@@ -5,45 +5,9 @@
   flex-shrink: 0;
 }
 
-.tabs {
-  /* Từ đáy tab xuống đáy thanh tiêu đề (chromeTab.module.css), thêm 1px vì viền cùng màu nền: chân
-     cong chạm thanh công cụ, không để bậc 1px. */
-  --chrome-join: calc(var(--ds-tab-gap) + 1px);
-  /* Kích thước tab như S3/SQL; canh đáy để khe dưới bằng khe bên, phần dư của thanh tiêu đề nằm trên. */
-  align-self: flex-end;
-  margin-bottom: var(--ds-tab-gap);
-  min-width: 0;
-  flex: 1;
-}
-
-/* Tab chưa chọn là viên xám đậm trên nền đen; tab đang chọn mang màu của thanh công cụ .ds-bar bên dưới. */
-.tabs .tab {
+/* Tab đang chọn liền với thanh công cụ .ds-bar bên dưới, không phải nền body như S3/SQL. */
+.strip [role="tab"][data-active] {
   --chrome-bg: var(--ds-chrome);
-  --chrome-line: var(--ds-chrome);
-  /* Viền trong suốt 1px để tab đang chọn đổi màu viền mà không xê chữ. */
-  border: 1px solid transparent;
-  border-radius: var(--mantine-radius-md);
-  background-color: var(--ds-nav-active);
-  color: var(--ds-nav-ink);
-}
-
-.tabs .tab:not([data-active]):hover {
-  background-color: color-mix(in srgb, var(--ds-nav-ink) 12%, var(--ds-nav-active));
-}
-
-.tabLabel {
-  min-width: 0;
-  flex: 1;
-  text-align: left;
-}
-
-.close.close {
-  flex-shrink: 0;
-  color: inherit;
-}
-
-.close.close:hover {
-  background-color: color-mix(in srgb, currentcolor 16%, transparent);
 }
 
 /* Chữ trong ô chọn bằng cỡ chữ của ô nhập (Text mặc định cỡ md). */

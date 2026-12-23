@@ -391,4 +391,8 @@
 - 2026-12-23 mongo_documents | 5b | react-tester | 065 | XONG (đỏ 30 FAIL ERD header + kéo thả); chờ 063 xong để gọi react-frontend 066
 - 2026-12-23 mongo_documents | 8b | react-frontend | 063 | dở (hết 50 lượt); gọi tiếp lần một
 - 2026-12-23 mongo_documents | 5c | git-flow | - | TẠM DỪNG chuyển máy: đẩy WIP vào PR #85 (draft); 063 còn đang chạy, 30 test ERD đỏ, chưa verify/review
+- 2026-12-23 mongo_documents | 8b | react-frontend | 063 | máy mới, 063 còn ĐANG LÀM; gọi làm nốt
+- 2026-12-23 mongo_documents | 8b | react-frontend | 066 | 063 XONG; gọi UI-12 (header ERD + kéo thả)
+- 2026-12-23 mongo_documents | 8b | react-frontend | 066 | XONG UI-12 (559 PASS); hỏi người dùng duyệt ảnh và dependency bị nâng
+- 2026-12-24 mongo_documents | 5c | git-flow | - | TẠM DỪNG chuyển máy theo yêu cầu: commit + push WIP vào PR #85 (draft)
 <!-- end -->
