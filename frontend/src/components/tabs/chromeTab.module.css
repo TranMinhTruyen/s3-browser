@@ -12,13 +12,15 @@
  * thẳng cạnh chỗ rẽ.
  */
 .strip,
-.root {
+.root,
+.picture {
   --chrome-foot: round(nearest, var(--mantine-radius-md) + var(--ds-tab-gap) + 1px, 1px);
 }
 
 /*
- * Khung cuộn (con đầu của dải) nới xuống dưới và sang hai bên để phần nối, chân cong không bị cắt; margin âm bù đúng
- * phần nới nên bố cục giữ nguyên. clip-path: hai bên chỉ mở ở dải cao bằng chân cong, phía trên vẫn cắt tab ở mép cũ,
+ * Khung cuộn (con đầu của dải) nới xuống dưới và sang hai bên để phần nối, chân cong không bị cắt; margin âm bù phần
+ * nới nên bố cục giữ nguyên, trừ bên phải: chỉ bù --ds-tab-gap (bằng lề trái của nút đứng sau) nên tab cuối cách nút
+ * đúng một chân cong. clip-path: hai bên chỉ mở ở dải cao bằng chân cong, phía trên vẫn cắt tab ở mép cũ,
  * chừa thêm 1px để viền tab ở vị trí lẻ px không bị cắt mất nửa. Mép ngoài lùi 1px (chân cong không tới đó); bên trái
  * lùi thêm theo --chrome-spill-start để chân cong, tab khuất nửa không đè viền khung quanh dải tab.
  * Khung còn lấn thêm 1px xuống dưới (padding bù bằng margin và top): ở tỉ lệ màn hình 125-175% đường viền nội dung bị
@@ -28,7 +30,7 @@
   --chrome-clip: calc(var(--chrome-foot) - 1px);
   --chrome-clip-start: calc(var(--chrome-foot) - var(--chrome-spill-start, var(--chrome-clip)));
 
-  margin-inline: calc(-1 * var(--chrome-foot));
+  margin-inline: calc(-1 * var(--chrome-foot)) calc(-1 * var(--ds-tab-gap));
   margin-bottom: calc(-1 * var(--chrome-join));
   position: relative;
   top: 1px;
@@ -48,13 +50,11 @@
 }
 
 /*
- * Tràn: khung kết thúc ở mép thật trước nút cuộn (không nới phải), đệm cuối của hàng chứa trọn chân phải; đã cuộn thì
- * chân trái cũng cắt ở mép trái. Nhờ vậy tab khuất bị cắt thẳng một đường, không thò phần đáy ra dưới nút hay ra lề.
+ * Tràn: khung cắt ngay mép phải của nó (sát nút cuộn), đệm cuối của hàng chứa trọn chân phải; đã cuộn thì chân trái
+ * cũng cắt ở mép trái. Nhờ vậy tab khuất bị cắt thẳng một đường, không thò phần đáy ra dưới nút hay ra lề.
  */
 .strip > :first-child[data-overflow] {
   --chrome-clip-end: 0px;
-
-  margin-right: 0;
 }
 
 .strip > :first-child[data-scrolled] {
@@ -118,8 +118,14 @@
   }
 }
 
-.strip > :first-child .tab.tab[data-active]::after {
+.strip > :first-child .tab.tab[data-active]::after,
+.picture.tab.tab[data-active]::after {
   clip-path: inset(0 var(--chrome-cut-right, 0px) 0 var(--chrome-cut-left, 0px));
+}
+
+/* Ảnh tab đang kéo chạm đầu dải (SortableTabRow đặt thuộc tính): cắt chân trái, mép ngoài thẳng như tab đầu. */
+[data-at-start] .picture.tab.tab[data-active]::after {
+  --chrome-cut-left: calc(var(--chrome-foot) + 1px);
 }
 
 /* Cắt dư 1px vì chân bị làm tròn lệch. */
@@ -151,6 +157,14 @@
 /* Viền focus nằm trong tab vì khung cuộn cắt viền vẽ ra ngoài. */
 .tab.tab:focus-visible {
   outline-offset: -2px;
+}
+
+/* Ảnh tab đang kéo (TabDragPreview): nằm ở body nên tự đặt nền, viền của nội dung và góc trên như tab. */
+.picture {
+  position: relative;
+  --chrome-bg: var(--mantine-color-body);
+  --chrome-line: var(--ds-hairline);
+  border-radius: var(--mantine-radius-md);
 }
 
 .tab.tab[data-active] {
@@ -191,12 +205,14 @@
 /*
  * Hai chân cong ngoài hộp tab: mỗi chân là ô vuông đè lên cột viền của tab, nét viền rẽ ra ngoài rồi chạm đường viền
  * của nội dung. Vẽ sau phần nối để che đoạn cạnh thẳng dưới chỗ rẽ.
+ * Ô cao thêm 1px, thò xuống ngang bóng của phần nối để che đường viền nội dung bị làm tròn lệch. 1px đó phải do chính
+ * gradient tô: tô bằng viền hay bóng riêng thì còn vệt mờ ở tỉ lệ màn hình 125-175%.
  */
 .tab.tab[data-active]::after {
   top: calc(100% + var(--chrome-join) + 1px - var(--chrome-foot));
   left: calc(-1 * var(--chrome-foot));
   right: calc(-1 * var(--chrome-foot));
-  height: var(--chrome-foot);
+  height: calc(var(--chrome-foot) + 1px);
   border: 0;
   background:
     radial-gradient(

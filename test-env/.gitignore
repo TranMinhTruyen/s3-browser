@@ -1,6 +1,8 @@
 # Access keys written by floci-init
 generated/
 certs/
+# Secret cho e2e (s3b-check e2e đọc; agent không đọc được)
+.env.e2e
 # Benchmark reports (.xlsx)
 db/report/
 # RAM benchmark results (mem-bench.ps1)

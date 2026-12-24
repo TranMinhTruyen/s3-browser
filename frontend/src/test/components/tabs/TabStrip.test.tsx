@@ -142,9 +142,9 @@ describe('TabStrip', () => {
       act(() => dnd.props.onDragStart({ active: { id: 'a' } }));
     });
 
-    it('picks the slot covered by at least 90% of its width, the most covered if several', () => {
+    it('keeps the slot it is on when another one is covered only slightly more', () => {
       expect(detect(rect(100, 100), { a: rect(0, 100), b: rect(105, 100) })).toEqual([{ id: 'b' }]);
-      expect(detect(rect(100, 100), { a: rect(100, 100), b: rect(105, 100) })).toEqual([{ id: 'a' }]);
+      expect(detect(rect(100, 100), { a: rect(100, 100), b: rect(105, 100) })).toEqual([{ id: 'b' }]);
     });
 
     it('keeps the previous slot when none is covered enough or a rect is missing', () => {

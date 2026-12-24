@@ -102,7 +102,7 @@
   color: var(--mantine-color-white);
   background-color: var(--ai-bg);
   border: calc(0.0625rem * var(--mantine-scale)) solid transparent;
-  border-radius: var(--mantine-radius-default);
+  border-radius: var(--ds-radius-sm);
   cursor: var(--mantine-cursor-type);
 }
 
@@ -140,7 +140,7 @@
   height: 1.75rem;
   padding-inline: 0.5rem;
   border: 1px solid var(--ds-hairline);
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--ds-radius-md);
 }
 
 .addName {

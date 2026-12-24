@@ -1,4 +1,4 @@
-import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from '@dnd-kit/modifiers';
+import { restrictToHorizontalAxis } from '@dnd-kit/modifiers';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,21 +101,37 @@ describe('ErdApp: reorder tabs like the S3/SQL tabs', () => {
       expect(order()).toEqual(expected.map(schema => erdTabId(erdRequest({ schema }))));
     });
 
-    it.each([
-      ['another tab is moved past the selected one', PUBLIC, HR],
-      ['the selected tab itself is moved', SALES, HR],
-    ])('keeps the selected tab, its content and every tab data when %s', (_name, from, over) => {
+    it.each([['the selected tab itself is moved', SALES, HR]])(
+      'keeps the selected tab, its content and every tab data when %s',
+      (_name, from, over) => {
+        seed(SALES);
+        renderWithProviders(<ErdApp />);
+        const before = useErdStore.getState().tabs;
+
+        drag(from, over);
+
+        expect(order()).not.toEqual([PUBLIC, SALES, HR]);
+        expect(activeTab()).toBe(SALES);
+        expect(tab('sales')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText(`workspace ${SALES}`)).toBeInTheDocument();
+        expect(mounts.count).toBe(1);
+        expect(useErdStore.getState().tabs).toEqual(before);
+      }
+    );
+
+    // SP-22 F14: tab đang kéo trở thành tab đang chọn.
+    it('selects the dragged tab when another tab than the selected one is moved', () => {
       seed(SALES);
       renderWithProviders(<ErdApp />);
       const before = useErdStore.getState().tabs;
 
-      drag(from, over);
+      drag(PUBLIC, HR);
 
-      expect(order()).not.toEqual([PUBLIC, SALES, HR]);
-      expect(activeTab()).toBe(SALES);
-      expect(tab('sales')).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByText(`workspace ${SALES}`)).toBeInTheDocument();
-      expect(mounts.count).toBe(1);
+      expect(order()).toEqual([SALES, HR, PUBLIC]);
+      expect(activeTab()).toBe(PUBLIC);
+      expect(tab('public')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText(`workspace ${PUBLIC}`)).toBeInTheDocument();
+      expect(mounts.count).toBe(2);
       expect(useErdStore.getState().tabs).toEqual(before);
     });
 
@@ -203,12 +219,14 @@ describe('ErdApp: reorder tabs like the S3/SQL tabs', () => {
       expect(order()).toEqual([PUBLIC, HR, SALES]);
     });
 
-    it('keeps the dragged picture on the tab row and drops it without animation', () => {
+    it('keeps the drag on the tab row and slides the picture into place on drop', () => {
       seed();
       renderWithProviders(<ErdApp />);
 
-      expect(dnd.overlayProps.modifiers).toEqual([restrictToHorizontalAxis, restrictToFirstScrollableAncestor]);
-      expect(dnd.overlayProps.dropAnimation).toBeNull();
+      expect(dnd.props.modifiers).toHaveLength(2);
+      expect(dnd.props.modifiers?.[0]).toBe(restrictToHorizontalAxis);
+      expect(dnd.overlayProps.modifiers).toBeUndefined();
+      expect(dnd.overlayProps.dropAnimation).toEqual({ duration: 150, easing: 'ease-out' });
     });
 
     it('starts dragging only after the pointer moved 5px, so a click still selects the tab', async () => {
@@ -222,7 +240,7 @@ describe('ErdApp: reorder tabs like the S3/SQL tabs', () => {
       expect(order()).toEqual([PUBLIC, SALES, HR]);
     });
 
-    it('takes the place of another tab only when it covers at least 90% of it', () => {
+    it('takes the place of another tab at half of it, and gives it back only after moving 10px further', () => {
       seed();
       renderWithProviders(<ErdApp />);
       start(PUBLIC);
@@ -238,8 +256,10 @@ describe('ErdApp: reorder tabs like the S3/SQL tabs', () => {
           droppableContainers: [{ id: PUBLIC }, { id: SALES }],
         });
 
-      expect(detect(50)).toEqual([{ id: PUBLIC }]);
-      expect(detect(95)).toEqual([{ id: SALES }]);
+      expect(detect(49)).toEqual([{ id: PUBLIC }]);
+      expect(detect(50)).toEqual([{ id: SALES }]);
+      expect(detect(41)).toEqual([{ id: SALES }]);
+      expect(detect(40)).toEqual([{ id: PUBLIC }]);
     });
 
     it('does not scroll the tab row under the pointer while dragging', () => {

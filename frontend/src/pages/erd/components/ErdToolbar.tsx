@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import ErdPickers from '@/pages/erd/components/ErdPickers';
+import classes from '@/pages/erd/ErdApp.module.css';
 import { useFkPickerContext } from '@/pages/erd/hooks/useFkPicker';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
 
@@ -33,7 +34,7 @@ function ErdToolbar(props: ErdToolbarProps) {
   }, [load, loadSchemaNames, tabId]);
 
   return (
-    <Group className="ds-bar" gap="0.75rem" wrap="nowrap" justify="space-between">
+    <Group className={`ds-bar ${classes.toolbar}`} gap="0.75rem" wrap="nowrap" justify="space-between">
       <ErdPickers tabId={tabId} />
 
       {!isNew && (

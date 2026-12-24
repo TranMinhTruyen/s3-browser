@@ -102,6 +102,14 @@ describe('CreateForeignKeyModal', () => {
       const holder = screen.getByRole('dialog').closest('[style*="--modal-size"]') as HTMLElement;
       expect(holder.style.getPropertyValue('--modal-size')).toBe('36rem');
     });
+
+    it('SP-22 F16: leaves the dialog corner to the default radius', async () => {
+      await open();
+      const content = screen.getByRole('dialog');
+
+      expect(content).toHaveClass('mantine-Modal-content');
+      expect(content.style.getPropertyValue('--paper-radius')).toBe('');
+    });
   });
 
   describe('actions', () => {

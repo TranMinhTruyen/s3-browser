@@ -2,7 +2,7 @@
 name: e2e-writer
 description: Viết/sửa kịch bản verify Playwright (verify/<slug>/) cho branch có bảng Verify Playwright. Không chạy.
 model: sonnet
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash
 maxTurns: 50
 ---

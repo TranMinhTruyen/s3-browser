@@ -395,4 +395,53 @@
 - 2026-12-23 mongo_documents | 8b | react-frontend | 066 | 063 XONG; gọi UI-12 (header ERD + kéo thả)
 - 2026-12-23 mongo_documents | 8b | react-frontend | 066 | XONG UI-12 (559 PASS); hỏi người dùng duyệt ảnh và dependency bị nâng
 - 2026-12-24 mongo_documents | 5c | git-flow | - | TẠM DỪNG chuyển máy theo yêu cầu: commit + push WIP vào PR #85 (draft)
+- 2026-12-24 mongo_documents | 8b | planner + go-backend | 067, 068 | Tiếp tục: người dùng giữ dependency, sửa 3 điểm UI-12; gọi cập nhật plan và kiểm Wails 3.2.0
+- 2026-12-24 mongo_documents | 5b | react-tester | 069 | planner 067 SẴN SÀNG (B1, F11); gọi test đỏ F11
+- 2026-12-24 mongo_documents | 7 | go-backend | 068 | XONG B1: build + test Go PASS, bindings không đổi; tsc FAIL (F1, giao react-frontend)
+- 2026-12-24 mongo_documents | 8b | react-frontend | 070 | 069 XONG đỏ 13 FAIL; gọi F11 + sửa tsc (F1 log 068)
+- 2026-12-24 mongo_documents | 8b | react-frontend | 070 | lần 1 chạm maxTurns, chưa có log; gọi tiếp (lần 2)
+- 2026-12-24 mongo_documents | 8b | planner | 071 | 070 XONG (F11, tsc PASS); gọi plan cho TAB-1, TAB-2
+- 2026-12-24 mongo_documents | 5b | react-tester | 072 | planner 071 SẴN SÀNG (F12, F13); gọi test đỏ
+- 2026-12-24 mongo_documents | 8b | react-frontend | 073 | 072 XONG đỏ F12, F13; gọi code
+- 2026-12-24 mongo_documents | 8c | e2e-writer | 074 | 073 XONG F12, F13 (vitest 6240/6240); gọi viết verify
+- 2026-12-24 mongo_documents | 9+10 | verifier, recheck | 075, 076 | 074 XONG; snapshot review-4; gọi vòng 3/3
+- 2026-12-24 mongo_documents | 10 | code-reviewer | 077 | 076 CẦN REVIEW ĐẦY ĐỦ (diff ~3270 dòng)
+- 2026-12-24 mongo_documents | 11 | e2e-writer, planner | 078, 079 | 077 ĐẠT; 075 CHƯA ĐẠT (V1, V2 spec; V3 plan)
+- 2026-12-24 mongo_documents | 9 | verifier | 080 | 078, 079 XONG; chạy lại verify (code không đổi)
+- 2026-12-24 mongo_documents | 13 | orchestrator | — | 080 ĐẠT; người dùng: ảnh tab cần sửa (chờ chi tiết), sẽ kiểm desktop
+- 2026-12-24 mongo_documents | 5b | react-tester | 081 | UI-13: đường mờ chân tab đang chọn; gọi test đỏ
+- 2026-12-24 mongo_documents | 3b | planner | 082 | UI-14 (kéo tab liền mép dưới), UI-15 (kéo giật); gọi plan
+- 2026-12-24 mongo_documents | 3b | orchestrator | 082 | CẦN ĐIỀU TRA; người dùng chốt Q35 chọn luôn khi kéo, Q36 nhường khi phủ một nửa; đo sau khi sửa UI-13
+- 2026-12-24 mongo_documents | 5b | react-tester | 081 | XONG: UI-13 đỏ 3 test (TabFrame.test); fe=79229eaa59b5 fetest=d76f595aceee
+- 2026-12-24 mongo_documents | 8b | react-frontend | 083 | gọi: UI-13 + Q1, Q2 low của review 077
+- 2026-12-24 mongo_documents | 8b | react-frontend | 083 | XONG: UI-13 xanh (TabFrame 18/18, verify fe ĐẠT), Q1, Q2
+- 2026-12-24 mongo_documents | 3b | investigator | 084 | gọi: đo Đ1–Đ4 kéo tab (theo log 082)
+- 2026-12-24 mongo_documents | 3b | investigator | 084 | người dùng chốt đo nốt Đ4, bỏ đo S3/ERD; gọi lần 3
+- 2026-12-24 mongo_documents | 3b | planner | 085 | 084 XONG (đề xuất giữ DragOverlay); gọi plan F14, F15
+| 3b | planner | 086 | người dùng chốt Q37–Q40 (đều đề xuất); gọi ra F14, F15 |
+| 5b | react-tester | 087 | 086 SẴN SÀNG (F14, F15); viết test đỏ |
+| 3b | planner | 088 | 087 XONG; RT-087-01 test cũ ngoài danh sách được sửa |
+| 5b | react-tester | 089 | 088 XONG; sửa test cũ theo bảng "Còn phải sửa", thêm case id lạ |
+| 8b | react-frontend | 090 | 089 XONG; làm F14, F15 |
+| 3b | planner | 091 | 090: code xong, RF-090-01 test cũ F12 mâu thuẫn F14, RF-090-02 lint test |
+| 5b/8c | react-tester, e2e-writer | 092, 093 | 091 XONG; sửa 2 test, viết VF-MGD-16/17 |
+| 9/10 | verifier, code-reviewer-recheck | 094, 095 | 092 verify fe ĐẠT, 093 XONG; review-5.diff |
+| 10 | code-reviewer | 096 | 095 CẦN REVIEW ĐẦY ĐỦ |
+| 3b | planner | 097 | người dùng thêm UI-16 (đồng bộ góc bo theo tab), làm ở branch này |
+| UI-16 | react-frontend | 098 | người dùng yêu cầu ghi quy ước góc bo vào frontend-ui.md (chỉ tài liệu) |
+| 3b | investigator | 099 | 097 CẦN ĐIỀU TRA Đ5–Đ9 góc bo; poll Q41, Q42 |
+| UI-16 | react-frontend | 100 | XONG: thêm 2 ngoại lệ Q41, Q42 vào quy ước góc bo |
+| 9 | verifier | 094 | FAIL: VF-MGD-16 do selector spec (E1), VF-MGD-09 chập chờn (E2); còn lại ĐẠT |
+| 3b | investigator | 099 | XONG: bs-17.md, bs-18.md; poll Q43, Q44 đã chốt |
+| 3b/11 | planner, e2e-writer | 101, 102 | UI-16 → F16; sửa spec E1, E2 |
+| 3b | planner | 101 | SẴN SÀNG: F16 đồng bộ góc bo, VF-MGD-18 |
+| FT | react-tester | 103 | viết trước F16 |
+| F | react-frontend | 104 | 103 XONG (18 đỏ); làm F16 |
+| E | e2e-writer | 105 | 104 XONG F16 (6304/6304); viết VF-MGD-18 |
+| 9/10 | verifier, code-reviewer-recheck | 106, 107 | 105 XONG; review-6.diff (F16, sửa spec) |
+| 10 | code-reviewer-recheck | 107 | ĐẠT; low C2 (câu chữ quy ước), Q2–Q4 để ngỏ |
+| 9 | verifier | 106 | FAIL: VF-18 lỗi spec, VF-07 vượt ngưỡng (đo lại); còn lại ĐẠT |
+| 11 | react-tester, e2e-writer | 108, 109 | người dùng thêm UI-17 (chân phải tab cuối), UI-18 (khoảng cách tới nút cuộn) |
+| F/FT | react-frontend, react-tester | 110, 111 | UI-17/18 xong; 5 test F14 cũ cập nhật theo Q45 |
+| — | git-flow | — | — | chuyển máy: commit + push toàn bộ cây (WIP, PR #85 draft), react-tester 111 dở |
 <!-- end -->

@@ -1,12 +1,14 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import '@/common/theme/design.css';
 import ErdToolbar from '@/pages/erd/components/ErdToolbar';
 import { FkPickerProvider } from '@/pages/erd/hooks/useFkPicker';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
 import { fillOf, fillsByName } from '@/test/_helpers/buttonFill';
 import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { cascaded } from '@/test/_helpers/styleRules';
 
 vi.mock('@/pages/erd/components/ErdPickers', () => ({
   default: ({ tabId }: { tabId: string }) => <div>pickers {tabId}</div>,
@@ -199,6 +201,28 @@ describe('ErdToolbar', () => {
       renderToolbar({ objectsOpen: true, propertiesOpen: false });
 
       expect(fillsByName('Object list', 'Properties')).toEqual({ 'Object list': 'blue', Properties: 'gray' });
+    });
+  });
+
+  describe('SP-22 F11: the toolbar is one surface with the selected tab', () => {
+    const bar = () => screen.getByText(/^pickers /).closest('.ds-bar') as HTMLElement;
+    const background = (el: Element) => cascaded(el, 'background-color', 'background');
+
+    it.each([
+      ['a diagram', () => erdTabId()],
+      ['an empty tab', () => seedErdTab({ status: 'new' }, erdRequest({ database: '', schema: '' }))],
+    ])('uses the page background for %s and stays a bar', (_name, seed) => {
+      renderToolbar({}, seed());
+
+      expect(background(bar())).toBe('var(--mantine-color-body)');
+      expect(cascaded(bar(), 'min-height')).toBe('3rem');
+    });
+
+    it('leaves the other bars of the app on the chrome colour', () => {
+      renderToolbar();
+      renderWithProviders(<div className="ds-bar">other bar</div>);
+
+      expect(background(screen.getByText('other bar'))).toBe('var(--ds-chrome)');
     });
   });
 

@@ -5,9 +5,9 @@
   flex-shrink: 0;
 }
 
-/* Tab đang chọn liền với thanh công cụ .ds-bar bên dưới, không phải nền body như S3/SQL. */
-.strip [role="tab"][data-active] {
-  --chrome-bg: var(--ds-chrome);
+/* Cùng nền với tab đang chọn ở trên để hai phần liền khối; lặp class để thắng .ds-bar. */
+.toolbar.toolbar {
+  background-color: var(--mantine-color-body);
 }
 
 /* Chữ trong ô chọn bằng cỡ chữ của ô nhập (Text mặc định cỡ md). */

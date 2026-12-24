@@ -149,7 +149,7 @@ export default createMantineModal<CreateForeignKeyModalProps, CreateForeignKeyRe
   return (
     <Modal.Root {...mantine.props} onClose={onCloseModal} size={size} centered={centered} {...rest}>
       <Modal.Overlay />
-      <Modal.Content radius="lg">
+      <Modal.Content>
         <ModalHeader title={t('erd.fk.new')} onClose={onCloseModal} />
         <Divider />
 

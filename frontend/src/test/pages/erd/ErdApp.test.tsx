@@ -10,7 +10,7 @@ import { useErdEvents } from '@/pages/erd/hooks/useErdEvents';
 import { useErdStore } from '@/pages/erd/stores/erdStore';
 import { erdRequest, erdTabId, seedErdTab } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
-import { cascaded } from '@/test/_helpers/styleRules';
+import { cascaded, declared, styleRules } from '@/test/_helpers/styleRules';
 
 vi.mock('@/common/theme/design.css', () => ({}));
 vi.mock('motion/react', async () => (await import('@/test/_helpers/mockMotion')).motionMock);
@@ -234,14 +234,66 @@ describe('ErdApp', () => {
       expect(cascaded(other, 'border-color', 'border')).toContain('var(--ds-hairline)');
     });
 
-    it('paints the selected tab as part of the toolbar below, with accent text', () => {
+    it('paints the selected tab on the page background like the toolbar below, with accent text', () => {
       const { selected } = renderTabs();
 
       expect(cascaded(selected, 'background-color', 'background')).toBe('var(--chrome-bg)');
       expect(cascaded(selected, 'color')).toBe('var(--ds-accent)');
-      expect(cascaded(selected, '--chrome-bg')).toBe('var(--ds-chrome)');
-      // Trùng nền nếu nội dung không viền, hoặc màu viền khung như S3/SQL.
-      expect(['var(--ds-chrome)', 'var(--ds-hairline)']).toContain(cascaded(selected, '--chrome-line'));
+      expect(cascaded(selected, '--chrome-bg')).toBe('var(--mantine-color-body)');
+      expect(cascaded(selected, '--chrome-line')).toBe('var(--ds-hairline)');
+    });
+
+    it.each(['--chrome-bg', '--chrome-line', 'color'])(
+      'SP-22 F11: gives the selected ERD tab the same %s as a selected S3/SQL tab',
+      property => {
+        const { selected } = renderTabs();
+        renderWithProviders(
+          <div className={sortable.wrapper}>
+            <button type="button" data-active className={`${chrome.tab} ${sortable.tab}`}>
+              s3 selected tab
+            </button>
+          </div>
+        );
+        const s3 = screen.getByRole('button', { name: 's3 selected tab' });
+
+        expect(cascaded(s3, property)).not.toBe('');
+        expect(cascaded(selected, property)).toBe(cascaded(s3, property));
+      }
+    );
+
+    it('RG-F11-01: the first tab still has no left foot, the others keep theirs', () => {
+      const { selected, other } = renderTabs();
+      const cutLeft = (el: Element) =>
+        declared(
+          styleRules(selector => selector.endsWith('::after') && el.matches(selector.replace('::after', ''))),
+          '--chrome-cut-left'
+        );
+
+      expect(cutLeft(selected)).toBe('calc(var(--chrome-foot) + 1px)');
+      act(() => useErdStore.setState({ activeTab: erdTabId(erdRequest({ schema: 'sales' })) }));
+      expect(cutLeft(other)).toBe('');
+    });
+
+    it('SP-22 UI-17: the last tab keeps its right foot when selected, also after adding and closing tabs', async () => {
+      const { selected, other } = renderTabs();
+      const cutRight = (el: Element) =>
+        declared(
+          styleRules(selector => selector.endsWith('::after') && el.matches(selector.replace('::after', ''))),
+          '--chrome-cut-right'
+        ).replace(/^0(px)?$/, '');
+
+      expect(cutRight(selected)).toBe('');
+      await userEvent.click(other);
+      expect(cutRight(other)).toBe('');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add tab' }));
+      const added = screen.getByRole('tab', { name: 'New diagram' });
+      expect(cutRight(added)).toBe('');
+      await userEvent.click(other);
+      expect(cutRight(other)).toBe('');
+
+      await userEvent.click(screen.getAllByRole('button', { name: 'Close tab' })[2] as HTMLElement);
+      expect(cutRight(other)).toBe('');
     });
 
     it('joins the selected tab to the content across the same gap as S3/SQL', () => {

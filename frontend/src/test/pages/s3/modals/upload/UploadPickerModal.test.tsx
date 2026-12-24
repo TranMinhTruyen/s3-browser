@@ -771,4 +771,51 @@ describe('UploadPickerModal', () => {
       'Upload (0)': 'green',
     });
   });
+
+  it('SP-22 F16: draws Select files and Remove selected as pills that still work', async () => {
+    vi.mocked(callIPC).mockResolvedValue(output([group('', [file('a.txt')])]) as never);
+    const { user } = open();
+    await flush();
+    const select = screen.getByRole('button', { name: 'Select files' });
+    const remove = () => screen.getByRole('button', { name: /^Remove selected/ });
+
+    expect(select).toHaveClass('ds-pill');
+    expect(remove()).toHaveClass('ds-pill');
+    await user.click(select);
+    expect(callIPC).toHaveBeenCalledExactlyOnceWith(PickFiles, []);
+    await user.click(remove());
+
+    expect(screen.getByText('No files added yet')).toBeInTheDocument();
+  });
+
+  it('RG-F16-01: keeps Select files and Remove selected inert while locked or loading', async () => {
+    let resolve!: (body: FilesDroppedOutput) => void;
+    vi.mocked(callIPC).mockImplementation((() => new Promise(r => (resolve = r))) as never);
+    const { user } = open();
+    await flush();
+    const select = () => screen.getByRole('button', { name: 'Select files' });
+    const remove = (n: number) => screen.getByRole('button', { name: `Remove selected (${n})` });
+    expect(remove(0)).toBeDisabled();
+    await drop(output([group('g', [file('g/a.txt')])]));
+
+    await user.click(select());
+    expect(select()).toBeDisabled();
+    expect(select()).toHaveAttribute('data-loading', 'true');
+    expect(remove(1)).toBeDisabled();
+    await user.click(select());
+    await user.click(remove(1));
+    expect(callIPC).toHaveBeenCalledExactlyOnceWith(PickFiles, []);
+    expect(screen.getByRole('checkbox', { name: 'a.txt' })).toBeChecked();
+    expect(fillsByName('Select files', 'Remove selected (1)')).toEqual({
+      'Select files': 'gray',
+      'Remove selected (1)': 'red',
+    });
+
+    await act(async () => resolve(output([])));
+
+    expect(select()).toBeEnabled();
+    expect(select()).not.toHaveAttribute('data-loading');
+    await user.click(remove(1));
+    expect(screen.queryByRole('checkbox', { name: 'a.txt' })).not.toBeInTheDocument();
+  });
 });

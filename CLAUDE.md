@@ -14,7 +14,7 @@ Code tối thiểu cho task: không thêm tính năng, tuỳ chọn thừa, bắ
 - App desktop **Wails v3** (Go + React TS + DLL Rust trong `rust/`) cho bucket/object trên **AWS S3**, **MinIO**, kèm chế độ SQL.
 - Repo `TranMinhTruyen/s3-browser`: `staging` = dev, `master` = release.
 - Go module `S3Browser`, Go 1.27, Wails `v3.1.0`, `@wailsio/runtime`. **Xem https://v3.wails.io/** trước khi dùng API Wails.
-- `tools/s3b-check/` (CLI Rust, lệnh của mỗi agent ghi trong prompt của nó; `s3b-check` không tham số in cách dùng). Exe `tools/s3b-check/target/release/s3b-check.exe`; thiếu → `go tool wails3 task tools:s3b-check`.
+- `tools/s3b-check/` (CLI Rust, lệnh của mỗi agent ghi trong prompt của nó; `s3b-check` không tham số in cách dùng). Exe `tools/s3b-check/target/release/s3b-check.exe`; thiếu → `go tool wails3 task tools:s3b-check`. **Luôn ưu tiên s3b-check**: việc nào có lệnh của nó (`verify`, `e2e`, `desktop`, `bindings`, `env`, `doctor`, `hash`, `snapshot`, `review-pack`) thì không gọi lệnh gốc (`playwright`, `bun run e2e`, `docker compose`, `wails3 generate`...). Lệnh gốc chỉ khi tool không có việc đó (test hẹp một file/test, `biome --write`, `cargo check` sớm, build) hoặc tool vẫn lỗi sau khi build lại; ghi lý do vào log.
 
 ## 4. Luật bắt buộc
 1. Trả lời, log, báo cáo, plan, điều tra viết **tiếng Việt**; định danh code tiếng Anh. Giữ nguyên văn chữ cố định của mẫu (`## Cần xử lý`, ĐẠT/KHÔNG ĐẠT/BLOCKED/XONG, "Báo cho planner", "Lỗi cho <agent>", "Cần hỏi người dùng").
@@ -24,7 +24,7 @@ Code tối thiểu cho task: không thêm tính năng, tuỳ chọn thừa, bắ
 5. Format/lint frontend chỉ bằng **biome** và **oxlint**.
 6. Giữa task gặp chỗ chưa rõ → **dừng task đó**, báo.
 7. Thay đổi trái quy ước ở đây hay `docs/conventions/` → báo người dùng; agent chỉ sửa các file này khi người dùng đồng ý.
-8. Test: trong sprint theo **TDD**: tester viết test trước (đỏ), agent code làm cho pass và không sửa test. Mọi hàm bị sửa (FE, BE) có **test hồi quy**. Unit test FE do `react-tester`, coverage ≥ 95% trên dòng đã đổi (file mới: cả file). Test Go do `go-tester`, là `<file>_test.go` cạnh file và **được commit** như test hồi quy. Chi tiết: `docs/conventions/testing.md`.
+8. Test: trong sprint theo **TDD**: tester viết test trước (đang fail, bước red của TDD), agent code viết code cho test pass (bước green) và không sửa test. Mọi hàm bị sửa (FE, BE) có **test hồi quy**. Unit test FE do `react-tester`, coverage ≥ 95% trên dòng đã đổi (file mới: cả file). Test Go do `go-tester`, là `<file>_test.go` cạnh file và **được commit** như test hồi quy. Chi tiết: `docs/conventions/testing.md`.
 9. Tối ưu hiệu năng người dùng cảm nhận.
 10. Code gọn, dễ đọc; chỉ comment chỗ không hiển nhiên.
 
@@ -34,7 +34,7 @@ Code tối thiểu cho task: không thêm tính năng, tuỳ chọn thừa, bắ
 - Không để secret, endpoint thật, đường dẫn máy cá nhân trong memory, log, báo cáo.
 
 ## 6. graphify
-Có `graphify-out/graph.json` → hỏi bằng `graphify query "<q>"` (`path`, `explain`) trước lần grep/read đầu, rồi chỉ đọc dòng nó chỉ ra; tổng quan ở `graphify-out/wiki/index.md` nếu có. Chỉ `investigator`, `orchestrator` và phiên chính (ngoài sprint) chạy `graphify update .`.
+Có `graphify-out/graph.json` → câu hỏi nhiều tầng (nơi gọi gián tiếp, đường đi giữa hai symbol, vùng code chưa biết) hỏi `graphify query "<q>" --budget 1500` (`path`, `explain`, `affected`) trước khi grep, rồi chỉ đọc dòng nó chỉ ra; tổng quan ở `graphify-out/wiki/index.md` nếu có. Câu một bước ("X ở đâu", "ai gọi Y") và symbol mới của branch đang làm (graph chưa có) → grep thẳng. Agent code: plan đã chỉ file → symbol thì đọc thẳng; chỉ dùng graph khi đổi chữ ký hoặc cần nơi gọi gián tiếp. Chỉ `investigator`, `orchestrator` và phiên chính (ngoài sprint) chạy `graphify update .`.
 
 ## 7. Ít lượt (mỗi lượt gửi lại cả ngữ cảnh)
-Lệnh đọc/kiểm không phụ thuộc nhau → gọi chung một lượt. File dài (log, plan, code > 200 dòng): `Grep -n` rồi `Read` offset/limit đúng đoạn cần. Output lệnh dài → file tạm, chỉ đọc dòng lỗi (`testing.md` §Chạy lệnh). Không đọc lại file chưa đổi.
+Lệnh đọc/kiểm không phụ thuộc nhau → gọi chung một lượt. File dài (log, plan, code > 200 dòng): `Grep -n` rồi `Read` offset/limit đúng đoạn cần. Output lệnh dài → file tạm, chỉ đọc dòng lỗi (`testing.md` §Chạy lệnh). Playwright chế độ server chỉ chạy qua `s3b-check e2e` (`verify-e2e.md` §Chạy Playwright), kể cả ngoài sprint. Không đọc lại file chưa đổi.

@@ -49,7 +49,7 @@ const editorTheme = EditorView.theme({
     color: 'var(--ds-ink)',
     backgroundColor: 'var(--ds-surface)',
     border: '1px solid var(--ds-hairline)',
-    borderRadius: 'var(--ds-radius-sm)',
+    borderRadius: 'var(--ds-radius-md)',
     overflow: 'hidden',
   },
   '.cm-tooltip-autocomplete > ul': { ...FONT },

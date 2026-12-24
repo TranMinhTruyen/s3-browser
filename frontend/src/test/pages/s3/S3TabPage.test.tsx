@@ -165,18 +165,19 @@ describe('S3TabPage', () => {
 
       expect(dnd.sortableProps.items).toEqual(tabIds());
       expect(dnd.sortableProps.strategy).toBe('horizontal');
-      expect(dnd.props.modifiers).toBeUndefined();
+      expect(dnd.props.modifiers).toHaveLength(2);
+      expect(dnd.props.modifiers[0]).toBe('h');
       expect(dnd.props.accessibility).toEqual({
         screenReaderInstructions: { draggable: 'Drag to reorder (Ctrl+Shift+←/→)' },
       });
-      expect(dnd.overlayProps.modifiers).toEqual(['h', 's']);
-      expect(dnd.overlayProps.dropAnimation).toBeNull();
+      expect(dnd.overlayProps.modifiers).toBeUndefined();
+      expect(dnd.overlayProps.dropAnimation).toEqual({ duration: 150, easing: 'ease-out' });
       expect(dnd.sensors[0].options).toEqual({ activationConstraint: { distance: 5 } });
       expect(dnd.sensors).toHaveLength(1);
       expect(screen.getAllByRole('tab')).toHaveLength(2);
     });
 
-    it('moves the dragged tab to the position of the tab it is dropped on, keeping the active tab', async () => {
+    it('moves the dragged tab to the position of the tab it is dropped on, selecting it', async () => {
       renderWithProviders(<S3TabPage />);
       await userEvent.click(screen.getByRole('button', { name: 'Add tab' }));
       await userEvent.click(screen.getByRole('button', { name: 'Add tab' }));
@@ -189,7 +190,7 @@ describe('S3TabPage', () => {
       });
 
       expect(tabIds()).toEqual([b, c, a]);
-      expect(useTabListStore.getState().activeTab).toBe(c);
+      expect(useTabListStore.getState().activeTab).toBe(a);
     });
 
     it('does nothing when dropped outside any tab', async () => {
@@ -221,7 +222,9 @@ describe('S3TabPage', () => {
     it('renders the drag preview in the overlay (portal to body) only while dragging', () => {
       renderWithProviders(<S3TabPage />);
       const [a] = tabIds();
-      expect(screen.getByTestId('overlay').parentElement).toBe(document.body);
+      const wrapper = screen.getByTestId('overlay').parentElement;
+      expect(wrapper).toHaveAttribute('data-tab-drag-picture');
+      expect(wrapper?.parentElement).toBe(document.body);
       expect(screen.queryByTestId('preview')).not.toBeInTheDocument();
 
       act(() => dnd.props.onDragStart({ active: { id: a } }));

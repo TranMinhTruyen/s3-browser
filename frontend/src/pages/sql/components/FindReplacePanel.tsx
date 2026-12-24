@@ -175,7 +175,7 @@ function FindReplacePanel(props: FindReplacePanelProps) {
       p="xs"
       w="22.5rem"
       onKeyDown={onKeyDownPanel}
-      style={{ position: 'absolute', top: '0.5rem', right: '1rem', zIndex: 10, borderRadius: 'var(--ds-radius-lg)' }}
+      style={{ position: 'absolute', top: '0.5rem', right: '1rem', zIndex: 10, borderRadius: 'var(--ds-radius-md)' }}
     >
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap">

@@ -5,7 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import type { Locator, Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 import {
   annotatedShot,
   callBackend,
@@ -39,6 +39,8 @@ const FIXTURE_DB = 'e2e_mgd';
 const PG_TABLE = 'e2e_mgd_people';
 /** Bảng chỉ để giữ lựa chọn của cây, nằm ngoài các hàng được so màu (VF-MGD-11). */
 const PICK_TABLE = 'e2e_mgd_pick';
+/** Schema thứ hai để tab ERD trống chọn `public` ra một tab mới (VF-MGD-14). */
+const ERD_SCHEMA = 'e2e_mgd_erd';
 const MANY = 10_050;
 const HINT = 'a command is a JSON document such as {"find": "users"} or a shell call such as db.users.find({})';
 
@@ -116,6 +118,8 @@ CREATE TABLE public.${PG_TABLE} (id int PRIMARY KEY, name text);
 INSERT INTO public.${PG_TABLE} VALUES (1, 'a'), (2, 'b'), (3, 'c');
 DROP TABLE IF EXISTS public.${PICK_TABLE};
 CREATE TABLE public.${PICK_TABLE} (id int PRIMARY KEY);
+CREATE SCHEMA IF NOT EXISTS ${ERD_SCHEMA};
+CREATE TABLE IF NOT EXISTS ${ERD_SCHEMA}.items (id int PRIMARY KEY);
 `;
 
 const MYSQL_SETUP = `
@@ -235,6 +239,8 @@ async function openCollection(page: Page, name: string, rows: number) {
 
 async function openPgTable(page: Page) {
   const db = await openDb(page, await openProfile(page, PG.name), 's3b');
+  // `s3b` là database đăng nhập, app tự mở: nhấp đúp của `openDb` có thể rơi đúng lúc vừa mở xong và đóng cây.
+  await expandTo(db, 'public');
   const schema = after(db, 'public');
   await expandTo(schema, t(NAV, 'tree.tables'));
   return openData(page, after(schema, t(NAV, 'tree.tables')), PG_TABLE, 3);
@@ -540,13 +546,1094 @@ async function openS3(page: Page) {
   return { panel, bucket };
 }
 
+// ---------- Dải tab S3, SQL, ERD (VF-MGD-14, VF-MGD-15) ----------
+
+const addTabButton = (scope: Page | Locator) => button(scope, 'common', 'tab.add');
+/** Dải tab trang (có nút +) đang hiện; không lẫn với dải tab Data/Structure hay kết quả truy vấn. */
+const tabStrip = (page: Page) =>
+  page
+    .getByRole('tablist')
+    .filter({ has: addTabButton(page) })
+    .filter({ visible: true });
+const tabIdsOf = (tabs: Locator) => tabs.evaluateAll(list => list.map(el => el.id));
+const box = async (target: Locator) => (await target.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+
+/** Trang ERD mới trong cùng context; warning/error trên trang được gom để kiểm khi đóng. */
+async function openErd(main: Page) {
+  const erd = await main.context().newPage();
+  const errors: string[] = [];
+  erd.on('console', msg => {
+    if ((msg.type() === 'warning' || msg.type() === 'error') && !msg.text().includes('Browser Environment Detected'))
+      errors.push(`[${msg.type()}] ${msg.text()}`);
+  });
+  erd.on('pageerror', err => errors.push(`[pageerror] ${err.message}`));
+  await erd.goto('/?window=erd');
+  await hideToasts(erd);
+  await expect(addTabButton(erd)).toBeVisible({ timeout: 30_000 });
+  const close = async () => {
+    await erd.close();
+    expect(errors, 'console cửa sổ ERD phải sạch').toEqual([]);
+  };
+  return { erd, close };
+}
+
+/** Thêm hoặc đóng tab (từ cuối) tới khi dải có đúng `count` tab; app hỏi trước khi đóng thì đồng ý, tab SQL chưa lưu thì không lưu. */
+async function setTabs(page: Page, count: number) {
+  const strip = tabStrip(page);
+  const tabs = strip.getByRole('tab');
+  await expect(addTabButton(strip)).toBeVisible();
+  for (let n = await tabs.count(); n > count; n--) {
+    await button(tabs.nth(n - 1), 'common', 'tab.close').click();
+    const dialog = page.getByRole('dialog');
+    await expect.poll(async () => (await tabs.count()) < n || (await dialog.isVisible())).toBe(true);
+    if (await dialog.isVisible()) {
+      await button(dialog, 'common', 'button.OK')
+        .or(button(dialog, TAB, 'fileChoice.dontSave'))
+        .click();
+      await expect(dialog).toBeHidden();
+    }
+    await expect(tabs).toHaveCount(n - 1);
+  }
+  for (let n = await tabs.count(); n < count; n++) {
+    await addTabButton(strip).click();
+    await expect(tabs).toHaveCount(n + 1);
+  }
+  return tabs;
+}
+
+/** Cạnh trái, phải của tab đang chọn: `true` = đi thẳng (chân cong bị cắt bằng clip-path của ::after). */
+const straightEdges = (tab: Locator) =>
+  tab.evaluate(el => {
+    const clip = getComputedStyle(el, '::after').clipPath;
+    const inner = /^inset\((.*)\)$/.exec(clip)?.[1] ?? '';
+    const parts = inner.split(' ').map(Number.parseFloat);
+    if (!inner || parts.some(Number.isNaN)) throw new Error(`clip-path không đọc được: ${clip}`);
+    const [top, right = top, , left = right] = parts;
+    return { left: left > 0, right: right > 0 };
+  });
+
+const edgeText = (e: { left: boolean; right: boolean }) =>
+  `trái ${e.left ? 'thẳng' : 'cong'}, phải ${e.right ? 'thẳng' : 'cong'}`;
+
+/** Cỡ ô chân cong (px) của tab đang chọn hoặc ảnh kéo; chân thò ra ngoài hộp tab `foot - 1`. */
+const footSize = (tab: Locator) => tab.evaluate(el => -Number.parseFloat(getComputedStyle(el, '::after').right));
+
+/** UI-18: khoảng từ tab cuối đang chọn tới nút đứng sau vừa đủ chân cong; chân không đè nút, không bị dải cắt. */
+async function checkEndGap(strip: Locator, tab: Locator, next: Locator, label: string) {
+  const foot = await footSize(tab);
+  const tabBox = await box(tab);
+  const right = tabBox.x + tabBox.width;
+  const gap = (await box(next)).x - right;
+  const clip = await strip.evaluate(el => (el.firstElementChild as HTMLElement).getBoundingClientRect().right);
+  const tip = right + foot - 1;
+  expect(gap, `${label}: chân cong không đè nút`).toBeGreaterThanOrEqual(foot - 1.5);
+  expect(gap, `${label}: khoảng trống không rộng hơn chân cong`).toBeLessThanOrEqual(foot + 0.5);
+  expect(tip, `${label}: khung cuộn không cắt chân`).toBeLessThanOrEqual(clip + 0.5);
+  return `Mong đợi: khoảng ${foot - 1}–${foot}px, mũi chân ≤ mép khung cuộn\nThực tế: ${gap.toFixed(1)}px, ${tip.toFixed(1)} ≤ ${clip.toFixed(1)}`;
+}
+
+/** Chọn tab, kiểm hai cạnh; có `id` thì chụp ảnh, kèm các ghi chú `more`. */
+async function checkEdges(
+  page: Page,
+  tab: Locator,
+  left: boolean,
+  right: boolean,
+  label: string,
+  id?: string,
+  more: Note[] = []
+) {
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await page.mouse.move(0, 0);
+  const want = { left, right };
+  await expect.poll(() => straightEdges(tab), { message: label }).toEqual(want);
+  if (!id) return;
+  const actual = edgeText(await straightEdges(tab));
+  await shot(page, id, [
+    {
+      target: tab,
+      text: label,
+      detail: `Mong đợi: ${edgeText(want)}\nThực tế: ${actual}`,
+      zoom: true,
+      place: 'bottom',
+    },
+    ...more,
+  ]);
+}
+
+/** Kéo `from` tới đúng chỗ `to`, giữ nguyên nút chuột (chưa thả). */
+async function holdDrag(page: Page, from: Locator, to: Locator) {
+  const a = await box(from);
+  const b = await box(to);
+  const x = a.x + a.width / 2;
+  const y = a.y + a.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  const end = { x: x + b.x - a.x, y };
+  await page.mouse.move(end.x, end.y, { steps: 20 });
+  return end;
+}
+
+/** Giữ kéo 1 giây, rê thêm qua nút +: không tooltip nào; chụp, thả, hai tab phải đổi chỗ. */
+async function checkDrag(page: Page, from: Locator, to: Locator, id: string) {
+  const tabs = tabStrip(page).getByRole('tab');
+  const tips = page.getByRole('tooltip').filter({ visible: true });
+  const before = await tabIdsOf(tabs);
+  const fromId = await from.getAttribute('id');
+  const toId = await to.getAttribute('id');
+  const end = await holdDrag(page, from, to);
+  await page.waitForTimeout(1_000);
+  await expect(tips).toHaveCount(0);
+  const add = await box(addTabButton(tabStrip(page)));
+  await page.mouse.move(add.x + add.width / 2, add.y + add.height / 2, { steps: 10 });
+  await page.waitForTimeout(1_000);
+  await expect(tips).toHaveCount(0);
+  // Về đúng điểm đã kéo tới; đo lại ô của `to` lúc này sẽ ra chỗ đã dịch của nó.
+  await page.mouse.move(end.x, end.y, { steps: 10 });
+  await page.waitForTimeout(1_000);
+  const count = await tips.count();
+  expect(count, 'không tooltip khi đang kéo').toBe(0);
+  await shot(page, id, [
+    {
+      target: tabStrip(page),
+      text: 'Đang giữ kéo tab: không tooltip',
+      detail: `Mong đợi: 0 tooltip\nThực tế: ${count}`,
+      place: 'bottom',
+    },
+  ]);
+  await page.mouse.up();
+  const want = before.map(x => (x === fromId ? toId : x === toId ? fromId : x));
+  await expect.poll(() => tabIdsOf(tabs), { message: 'thả thì hai tab đổi chỗ' }).toEqual(want);
+}
+
+/** Đếm mỗi khung hình số tab có nhãn trống; gọi hàm trả về để dừng và lấy kết quả. */
+async function watchLabels(page: Page) {
+  const state = await page.evaluateHandle(() => {
+    const seen = { frames: 0, empty: 0, stop: false };
+    const tick = () => {
+      for (const tab of document.querySelectorAll<HTMLElement>('[role="tab"]')) if (!tab.innerText.trim()) seen.empty++;
+      seen.frames++;
+      if (!seen.stop) requestAnimationFrame(tick);
+    };
+    tick();
+    return seen;
+  });
+  return () =>
+    state.evaluate(seen => {
+      seen.stop = true;
+      return { frames: seen.frames, empty: seen.empty };
+    });
+}
+
+/** Nền tab đang chọn, nền thanh công cụ ERD và đáy phần nối của tab so với mép trên thanh công cụ. */
+const erdJoin = (tab: Locator) =>
+  tab.evaluate(el => {
+    const bar = document.querySelector('.ds-bar') as HTMLElement;
+    const join = Number.parseFloat(getComputedStyle(el, '::before').height);
+    return {
+      tab: getComputedStyle(el).backgroundColor,
+      bar: getComputedStyle(bar).backgroundColor,
+      // Phần nối bắt đầu ngay trên viền dưới 1px của tab.
+      gap: bar.getBoundingClientRect().top - (el.getBoundingClientRect().bottom - 1 + join),
+    };
+  });
+
+async function checkErdTabs(page: Page, theme: string, size: string) {
+  const id = `VF-MGD-14-${theme}-${size}`;
+  await saveSettings(page, { theme, size });
+  await openPgTable(page);
+  const sqlTab = tabStrip(page).getByRole('tab', { selected: true });
+  const sqlBg = await sqlTab.evaluate(el => getComputedStyle(el).backgroundColor);
+  await shot(page, `${id}-sql`, [
+    { target: sqlTab, text: 'Tab đang chọn của SQL', detail: `Nền: ${sqlBg}`, zoom: true, place: 'bottom' },
+  ]);
+
+  const pid = (await card(page, PG.name).getAttribute('data-profile-key')) ?? '';
+  const schema = page.locator(`[data-profile-key="${pid}"][data-schema="${ERD_SCHEMA}"]`);
+  await schema.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: t(NAV, 'contextMenu.viewErd'), exact: true }).click();
+  const { erd, close } = await openErd(page);
+  const tabs = tabStrip(erd).getByRole('tab');
+  const first = tabs.first();
+  await expect(first).toHaveText(t(ERD, 'erd.title', { schema: ERD_SCHEMA }), { timeout: 30_000 });
+  await expect(button(erd, ERD, 'erd.refresh')).toBeEnabled({ timeout: 30_000 });
+  await erd.mouse.move(0, 0);
+
+  await expect.poll(async () => (await erdJoin(first)).tab, { message: 'cùng màu nền với SQL' }).toBe(sqlBg);
+  const join = await erdJoin(first);
+  expect(join.bar, 'thanh công cụ cùng nền tab').toBe(join.tab);
+  expect(join.gap, 'phần nối chạm thanh công cụ').toBeLessThanOrEqual(0.5);
+  await expect.poll(async () => (await straightEdges(first)).left, { message: 'cạnh trái tab đầu thẳng' }).toBe(true);
+  await shot(erd, `${id}-erd`, [
+    {
+      target: first,
+      text: '1. Tab ERD đang chọn: nền như SQL, cạnh trái thẳng',
+      detail: `Mong đợi: nền ${sqlBg}, trái thẳng\nThực tế: ${join.tab}, ${edgeText(await straightEdges(first))}`,
+      zoom: true,
+      place: 'bottom',
+    },
+    {
+      target: erd.locator('.ds-bar'),
+      text: '2. Thanh công cụ liền với tab',
+      detail: `Mong đợi: cùng nền, không khe\nThực tế: ${join.bar}, khe ${join.gap.toFixed(2)}px`,
+      place: 'bottom',
+    },
+  ]);
+
+  // Tab trống chọn hồ sơ (database s3b, schema public): id tab đổi, nhãn không được trống ở khung hình nào.
+  const labels = await watchLabels(erd);
+  await addTabButton(tabStrip(erd)).click();
+  await expect(tabs).toHaveCount(2);
+  await erd.locator('button[aria-haspopup="listbox"]').first().click();
+  await erd.getByRole('option').filter({ hasText: PG.name }).first().click();
+  const picked = tabs.nth(1);
+  await expect(picked).toHaveText(t(ERD, 'erd.title', { schema: 'public' }), { timeout: 30_000 });
+  await expect(button(erd, ERD, 'erd.refresh')).toBeEnabled({ timeout: 30_000 });
+  await erd.waitForTimeout(500);
+  const seen = await labels();
+  expect(seen.frames).toBeGreaterThan(1);
+  expect(seen.empty, 'khung hình có nhãn tab trống').toBe(0);
+  await expect(tabs).toHaveCount(2);
+  await shot(erd, `${id}-label`, [
+    {
+      target: picked,
+      text: 'Tab trống đã chọn schema public',
+      detail: `Mong đợi: không khung hình nào nhãn trống\nThực tế: ${seen.empty}/${seen.frames} khung`,
+      place: 'bottom',
+    },
+  ]);
+
+  // Kéo khi tooltip của nhãn đang mở.
+  await first.getByText(t(ERD, 'erd.title', { schema: ERD_SCHEMA }), { exact: true }).hover();
+  const tip = erd.getByRole('tooltip').filter({ visible: true });
+  await expect(tip).toContainText(ERD_SCHEMA);
+  await shot(erd, `${id}-tooltip`, [{ target: tip, text: 'Tooltip nhãn đang mở trước khi kéo', place: 'bottom' }]);
+  await checkDrag(erd, first, picked, `${id}-drag`);
+  await erd.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  const moved = tabs.nth(1);
+  await moved.getByText(t(ERD, 'erd.title', { schema: ERD_SCHEMA }), { exact: true }).hover();
+  await expect(tip).toContainText(ERD_SCHEMA);
+  await shot(erd, `${id}-dropped`, [
+    { target: moved, text: '1. Đã đổi chỗ sang vị trí thứ hai', place: 'bottom' },
+    { target: tip, text: '2. Rê lại: có tooltip', detail: `Thực tế: ${await tip.innerText()}`, place: 'bottom' },
+  ]);
+  await close();
+
+  // Kéo tab SQL cũng không tooltip.
+  // Kéo tab truy vấn mới cuối cùng trọn sang chỗ tab mới kề trước nên hai tab chắc chắn đổi chỗ.
+  const sqlTabs = tabStrip(page).getByRole('tab');
+  const had = await sqlTabs.count();
+  const n = had + 2;
+  await setTabs(page, n);
+  await expect(sqlTabs.nth(n - 1)).toHaveAttribute('aria-selected', 'true');
+  await checkDrag(page, sqlTabs.nth(n - 1), sqlTabs.nth(n - 2), `${id}-sql-drag`);
+}
+
+/** Thu hẹp cửa sổ có chủ ý (dải tràn với ít tab) và thêm tab tới khi có mũi tên cuộn; trả mũi tên phải. */
+async function overflowStrip(page: Page) {
+  const strip = tabStrip(page);
+  const tabs = strip.getByRole('tab');
+  await page.setViewportSize({ width: 1000, height: 1080 });
+  const toRight = button(strip, 'common', 'tab.scrollRight');
+  for (let n = await tabs.count(); n < 20 && !(await toRight.isVisible()); n++) {
+    await addTabButton(strip).click();
+    await expect(tabs).toHaveCount(n + 1);
+    await page.waitForTimeout(250);
+  }
+  await expect(toRight).toBeVisible();
+  return toRight;
+}
+
+/** Toàn bộ kiểm cạnh của một dải (S3, SQL hoặc ERD) đang có ba tab; trả chiều cao dải và khoảng cách tới nút +. */
+async function checkStrip(page: Page, id: string, full: boolean) {
+  const strip = tabStrip(page);
+  const tabs = await setTabs(page, 3);
+  const only = (name: string) => (full ? `${id}-${name}` : undefined);
+
+  await checkEdges(page, tabs.nth(0), true, false, 'Tab đầu', only('first'));
+  await checkEdges(page, tabs.nth(1), false, false, 'Tab giữa', only('middle'));
+  const add = addTabButton(strip);
+  const addX = (await box(add)).x;
+  await checkEdges(page, tabs.nth(2), false, false, 'Tab cuối');
+  await page.waitForTimeout(300);
+  const addGap = await checkEndGap(strip, tabs.nth(2), add, 'không tràn, nút +');
+  expect(Math.abs((await box(add)).x - addX), 'nút + đứng yên khi đổi tab chọn').toBeLessThanOrEqual(0.5);
+  await checkEdges(page, tabs.nth(2), false, false, '1. Tab cuối: đủ hai chân', `${id}-last`, [
+    {
+      target: add,
+      text: '2. Khoảng trống vừa đủ chân cong, không đè nút +',
+      detail: addGap,
+      zoom: true,
+      place: 'bottom',
+    },
+  ]);
+  const last = await box(tabs.nth(2));
+  const size = { height: (await box(strip)).height, gap: (await box(add)).x - last.x - last.width };
+
+  await setTabs(page, 1);
+  await checkEdges(page, tabs.first(), true, false, 'Còn một tab', only('single'));
+
+  await setTabs(page, 4);
+  await checkEdges(page, tabs.nth(3), false, false, 'Tab vừa thêm là tab cuối');
+  await checkEdges(page, tabs.nth(2), false, false, 'Tab cuối cũ thành tab giữa');
+  await setTabs(page, 3);
+  await checkEdges(page, tabs.nth(2), false, false, 'Đóng tab cuối: tab cuối mới', only('closed'));
+
+  const order = await tabIdsOf(tabs);
+  await holdDrag(page, tabs.nth(0), tabs.nth(2));
+  await page.mouse.up();
+  // dnd-kit nuốt click trong 50 ms sau khi thả.
+  await page.waitForTimeout(100);
+  await expect.poll(() => tabIdsOf(tabs)).toEqual([order[1], order[2], order[0]]);
+  await checkEdges(page, tabs.nth(2), false, false, 'Tab khác kéo xuống cuối', only('dragged'));
+
+  const toRight = await overflowStrip(page);
+  const end = tabs.last();
+  await end.click();
+  for (let i = 0; i < 20 && (await toRight.isEnabled()); i++) {
+    await toRight.click();
+    await page.waitForTimeout(400);
+  }
+  await expect(toRight).toBeDisabled();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => straightEdges(end), { message: 'tràn: đủ hai chân' }).toEqual({ left: false, right: false });
+  const arrow = button(strip, 'common', 'tab.scrollLeft');
+  const arrowGap = await checkEndGap(strip, end, arrow, 'tràn, nút cuộn');
+  await shot(page, `${id}-overflow`, [
+    {
+      target: end,
+      text: '1. Tràn, cuộn hết phải: tab cuối đủ hai chân, chân phải không bị cắt',
+      detail: `Mong đợi: trái cong, phải cong\nThực tế: ${edgeText(await straightEdges(end))}`,
+      zoom: true,
+      place: 'bottom',
+    },
+    {
+      target: arrow,
+      text: '2. Khoảng trống vừa đủ chân cong, không đè nút cuộn',
+      detail: arrowGap,
+      zoom: true,
+      place: 'bottom',
+    },
+  ]);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setTabs(page, 3);
+  return size;
+}
+
+// ---------- Kéo tab: ảnh kéo, chặn ở mép, đổi chỗ (VF-MGD-16, VF-MGD-17) ----------
+// Trang có thể sập sau khoảng 13 lượt kéo dài: mỗi trang (tính từ lần tải lại) kéo tối đa 8 lượt.
+
+const dragPicture = (page: Page) => page.locator('[data-tab-drag-picture] [data-active]');
+// Id tab ERD theo schema là chuỗi JSON có dấu nháy kép: phải escape trong selector.
+const tabById = (page: Page, id: string) => page.locator(`[id=${JSON.stringify(id)}]`);
+const px = (n: number) => n.toFixed(1);
+
+/** Chụp khi đang giữ kéo. Ảnh phóng to có thể phát `resize` làm dnd-kit huỷ lượt kéo: chặn sự kiện trong lúc chụp. */
+async function shotHeld(page: Page, id: string, notes: Note[]) {
+  const block = await page.evaluateHandle(() => {
+    const stop = (event: Event) => event.stopImmediatePropagation();
+    window.addEventListener('resize', stop, true);
+    return () => window.removeEventListener('resize', stop, true);
+  });
+  await shot(page, id, notes);
+  await page.waitForTimeout(200);
+  await block.evaluate(off => off());
+  await expect(page.locator('[data-tab-drag-shield]'), 'chụp ảnh không được làm huỷ lượt kéo').toHaveCount(1);
+}
+
+/** Đưa dải về ba tab, chọn tab cuối (tab sắp kéo chưa chọn) và chờ tab đứng yên. */
+async function threeTabs(page: Page) {
+  const tabs = await setTabs(page, 3);
+  await tabs.nth(2).click();
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(500);
+  return { tabs, order: await tabIdsOf(tabs) };
+}
+
+/** Nhấn vào giữa tab, giữ nút chuột; trả hàm rê ngang cách điểm nhấn `dx` px. */
+async function press(page: Page, tab: Locator) {
+  const from = await box(tab);
+  const x = from.x + from.width / 2;
+  const y = from.y + from.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  return (dx: number, steps = 5) => {
+    const right = (page.viewportSize()?.width ?? 1920) - 1;
+    return page.mouse.move(Math.min(Math.max(x + dx, 1), right), y, { steps });
+  };
+}
+
+/** Chờ ảnh kéo biến mất và dnd-kit thôi nuốt click. */
+async function settled(page: Page) {
+  await expect(dragPicture(page)).toHaveCount(0);
+  await page.waitForTimeout(100);
+}
+
+async function cancelDrag(page: Page) {
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await settled(page);
+}
+
+/** Màu, phần nối xuống nội dung và vị trí dọc của một tab (tab thật hoặc ảnh kéo). */
+const tabLook = (tab: Locator) =>
+  tab.evaluate(el => {
+    const style = getComputedStyle(el);
+    const join = getComputedStyle(el, '::before');
+    const rect = el.getBoundingClientRect();
+    return {
+      colors: [style.backgroundColor, style.color, join.backgroundColor].join(' | '),
+      y: rect.top,
+      height: rect.height,
+      join: Number.parseFloat(join.height),
+    };
+  });
+
+/** Gọi trước khi kéo `tab`; hàm trả về kiểm nội dung đã đổi sang tab đó (ERD không có panel: so chữ trong `main`). */
+async function watchContent(page: Page, tab: Locator, erd: boolean) {
+  if (!erd) {
+    const panel = tabById(page, (await tab.getAttribute('aria-controls')) ?? '');
+    await expect(panel).toBeHidden();
+    return () => expect(panel, 'nội dung của tab đang kéo hiện ra').toBeVisible();
+  }
+  const main = page.getByRole('main');
+  const before = await main.innerText();
+  return () => expect.poll(() => main.innerText(), { message: 'nội dung đổi theo tab đang kéo' }).not.toBe(before);
+}
+
+/** VF-MGD-16 trên một dải: kéo tab giữa (giữ, quá đầu, quá cuối), kéo nhanh quá cuối, kéo trên dải tràn. Ba lượt. */
+async function checkDragStrip(page: Page, id: string, full: boolean, erd: boolean) {
+  const strip = tabStrip(page);
+  const tabs = await setTabs(page, 3);
+  await tabs.nth(0).click();
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(500);
+  const order = await tabIdsOf(tabs);
+  const first = await box(tabs.nth(0));
+  const last = await box(tabs.nth(2));
+  const lastRight = last.x + last.width;
+  const add = await box(addTabButton(strip));
+  const selected = await tabLook(tabs.nth(0));
+  const picture = dragPicture(page);
+  const rightOfPicture = async () => {
+    const b = await box(picture);
+    return b.x + b.width;
+  };
+
+  // Lượt 1: tab giữa chưa chọn.
+  const mid = tabById(page, order[1]);
+  await expect(mid).toHaveAttribute('aria-selected', 'false');
+  const switched = await watchContent(page, mid, erd);
+  const move = await press(page, mid);
+  await move(20);
+  await expect(mid, 'kéo là chọn ngay').toHaveAttribute('aria-selected', 'true');
+  await switched();
+  await page.waitForTimeout(300);
+  const look = await tabLook(picture);
+  expect(look.colors, 'ảnh kéo cùng màu tab đang chọn').toBe(selected.colors);
+  expect(Math.abs(look.y - selected.y), 'cùng mép trên').toBeLessThanOrEqual(1);
+  expect(Math.abs(look.height - selected.height), 'cùng chiều cao').toBeLessThanOrEqual(1);
+  expect(look.join, 'phần nối xuống nội dung').toBe(selected.join);
+  expect(look.join).toBeGreaterThan(0);
+  await expect.poll(() => straightEdges(picture), { message: 'đủ hai chân' }).toEqual({ left: false, right: false });
+  await shotHeld(page, `${id}-mid`, [
+    {
+      target: picture,
+      text: 'Đang giữ tab giữa: được chọn ngay, nội dung đổi theo, liền nội dung, đủ hai chân',
+      detail: `Mong đợi: y ${px(selected.y)}, cao ${px(selected.height)}, nối ${selected.join}px, màu như tab chọn\nThực tế: y ${px(look.y)}, cao ${px(look.height)}, nối ${look.join}px, ${look.colors === selected.colors ? 'trùng màu' : 'khác màu'}`,
+      zoom: true,
+      place: 'bottom',
+    },
+  ]);
+
+  await move(-1920, 10);
+  await expect
+    .poll(async () => Math.abs((await box(picture)).x - first.x), { message: 'quá đầu: dừng ở chỗ tab đầu' })
+    .toBeLessThanOrEqual(1);
+  await expect
+    .poll(() => straightEdges(picture), { message: 'quá đầu: cạnh trái thẳng' })
+    .toEqual({ left: true, right: false });
+  if (full) {
+    const at = await box(picture);
+    await shotHeld(page, `${id}-start`, [
+      {
+        target: picture,
+        text: 'Kéo quá đầu dải: dừng ở chỗ tab đầu, cạnh trái thẳng, không đè viền trái',
+        detail: `Mong đợi: x = ${px(first.x)} (±1px)\nThực tế: x = ${px(at.x)}, ${edgeText(await straightEdges(picture))}`,
+        zoom: true,
+        place: 'bottom',
+      },
+    ]);
+  }
+
+  await move(1920, 10);
+  await expect
+    .poll(async () => Math.abs((await rightOfPicture()) - lastRight), { message: 'quá cuối: dừng ở chỗ tab cuối' })
+    .toBeLessThanOrEqual(1);
+  // UI-17: ảnh kéo ở cuối dải giữ chân phải như tab cuối đang chọn.
+  await expect
+    .poll(() => straightEdges(picture), { message: 'quá cuối: đủ hai chân' })
+    .toEqual({ left: false, right: false });
+  const right = await rightOfPicture();
+  const tip = right + (await footSize(picture)) - 1;
+  expect(tip, 'chân ảnh kéo không đè nút +').toBeLessThanOrEqual(add.x + 1.5);
+  await shotHeld(page, `${id}-end`, [
+    {
+      target: picture,
+      text: '1. Kéo quá cuối dải: dừng ở chỗ tab cuối, đủ chân phải',
+      detail: `Mong đợi: mép phải = ${px(lastRight)} (±1px)\nThực tế: ${px(right)}, ${edgeText(await straightEdges(picture))}`,
+      zoom: true,
+      place: 'bottom',
+    },
+    {
+      target: addTabButton(strip),
+      text: '2. Chân cong không đè nút +',
+      detail: `Mong đợi: mũi chân ≤ mép nút\nThực tế: ${px(tip)} ≤ ${px(add.x)}`,
+      place: 'right',
+    },
+  ]);
+  await cancelDrag(page);
+  expect(await tabIdsOf(tabs), 'Esc: thứ tự cũ').toEqual(order);
+  await expect(mid, 'Esc: tab vẫn được chọn').toHaveAttribute('aria-selected', 'true');
+
+  // Lượt 2: kéo thật nhanh tab đầu quá cuối rồi thả (bước đầu chỉ kích hoạt kéo nên cần vài bước).
+  const fast = await press(page, tabById(page, order[0]));
+  await fast(1920, 3);
+  await page.mouse.up();
+  await settled(page);
+  await expect
+    .poll(() => tabIdsOf(tabs), { message: 'kéo nhanh quá cuối: vào vị trí cuối' })
+    .toEqual([order[1], order[2], order[0]]);
+  if (full) {
+    await shot(page, `${id}-fast`, [
+      {
+        target: tabById(page, order[0]),
+        text: 'Kéo nhanh quá cuối rồi thả: tab vào vị trí cuối',
+        detail: 'Mong đợi: tab đầu cũ đứng cuối\nThực tế: đứng cuối',
+        place: 'bottom',
+      },
+    ]);
+  }
+
+  // Lượt 3: dải tràn.
+  await overflowStrip(page);
+  await tabs.last().click();
+  await page.waitForTimeout(500);
+  const many = await tabIdsOf(tabs);
+  const frame = await strip.evaluate(el => {
+    const view = el.firstElementChild as HTMLElement;
+    const rect = view.getBoundingClientRect();
+    const foot = Number.parseFloat(getComputedStyle(view.firstElementChild as HTMLElement).paddingLeft);
+    return { left: rect.left + foot, right: rect.right - foot };
+  });
+  const scroll = await press(page, tabs.last());
+  await scroll(-20);
+  await scroll(-1000, 10);
+  await expect
+    .poll(async () => Math.abs((await box(picture)).x - frame.left), { message: 'tràn: dừng ở mép trái khung cuộn' })
+    .toBeLessThanOrEqual(1);
+  const left = (await box(picture)).x;
+  await scroll(1000, 10);
+  await expect
+    .poll(async () => Math.abs((await rightOfPicture()) - frame.right), { message: 'tràn: dừng ở mép phải khung cuộn' })
+    .toBeLessThanOrEqual(1);
+  const end = await rightOfPicture();
+  const arrow = button(strip, 'common', 'tab.scrollLeft');
+  const arrowX = (await box(arrow)).x;
+  expect(end + (await footSize(picture)) - 1, 'tràn: chân ảnh kéo không đè mũi tên').toBeLessThanOrEqual(arrowX + 1.5);
+  if (full) {
+    await shotHeld(page, `${id}-overflow`, [
+      {
+        target: picture,
+        text: '1. Dải tràn: ảnh kéo dừng ở mép khung cuộn',
+        detail: `Mong đợi: trái ${px(frame.left)}, phải ${px(frame.right)} (±1px)\nThực tế: trái ${px(left)}, phải ${px(end)}`,
+        zoom: true,
+        place: 'bottom',
+      },
+      {
+        target: arrow,
+        text: '2. Ảnh kéo và chân cong không đè mũi tên cuộn',
+        detail: `Mong đợi: mũi chân ≤ mép mũi tên\nThực tế: mép ảnh ${px(end)}, mũi tên ${px(arrowX)}`,
+        place: 'bottom',
+      },
+    ]);
+  }
+  await cancelDrag(page);
+  expect(await tabIdsOf(tabs), 'Esc: thứ tự cũ').toEqual(many);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setTabs(page, 3);
+}
+
+/** Cửa sổ ERD mở từ schema của case: tab đầu là sơ đồ, khác nội dung tab trống. */
+async function openErdSchema(page: Page) {
+  await openPgTable(page);
+  const pid = (await card(page, PG.name).getAttribute('data-profile-key')) ?? '';
+  await page.locator(`[data-profile-key="${pid}"][data-schema="${ERD_SCHEMA}"]`).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: t(NAV, 'contextMenu.viewErd'), exact: true }).click();
+  const view = await openErd(page);
+  await expect(button(view.erd, ERD, 'erd.refresh')).toBeEnabled({ timeout: 30_000 });
+  return view;
+}
+
+/** Ba tab; tab đầu chưa chọn sắp được kéo sang tab giữa. `dxAt(r)`: rê bao xa thì ảnh kéo phủ tỷ lệ `r` ô tab giữa. */
+async function prepareSwap(page: Page) {
+  const { tabs, order } = await threeTabs(page);
+  const a = tabById(page, order[0]);
+  const b = tabById(page, order[1]);
+  const aBox = await box(a);
+  const bBox = await box(b);
+  // Ô nhận của tab là khung bọc ngoài cùng (hai cấp trên role="tab").
+  const cell = b.locator('xpath=../..');
+  const slot = await box(cell);
+  const dxAt = (ratio: number) => slot.x - aBox.x - aBox.width + ratio * slot.width;
+  const cover = async () => ((await box(dragPicture(page))).x + aBox.width - slot.x) / slot.width;
+  const bX = async () => (await box(b)).x;
+  const yielded = () => expect.poll(bX, { message: 'tab bên nhường chỗ' }).toBeLessThan(bBox.x - aBox.width / 2);
+  const back = () =>
+    expect.poll(async () => Math.abs((await bX()) - bBox.x), { message: 'tab bên trả chỗ' }).toBeLessThanOrEqual(0.5);
+  // Chỗ `a` sẽ vào khi đổi: mép phải trùng mép phải cũ của `b` (nhãn hai tab có thể rộng khác nhau).
+  const target = bBox.x + bBox.width - aBox.width;
+  return { tabs, order, a, b, aBox, bBox, cell, target, dxAt, cover, bX, yielded, back };
+}
+
+/** Lượt kéo kiểm ngưỡng 50%, rung tay, trả chỗ và Esc. */
+async function checkThreshold(page: Page) {
+  const id = 'VF-MGD-17';
+  const { tabs, order, a, b, aBox, bBox, cell, dxAt, cover, bX, yielded, back } = await prepareSwap(page);
+  await expect(a).toHaveAttribute('aria-selected', 'false');
+  const move = await press(page, a);
+  const percent = async () => `${px((await cover()) * 100)}%`;
+  const note = async (name: string, text: string, expected: string, actual: string) =>
+    shotHeld(page, `${id}-${name}`, [
+      {
+        target: dragPicture(page),
+        text: '1. Ảnh tab đang kéo',
+        detail: `Phủ tab bên: ${await percent()}`,
+        place: 'bottom',
+      },
+      { target: b, text: `2. ${text}`, detail: `Mong đợi: ${expected}\nThực tế: ${actual}`, place: 'right' },
+    ]);
+
+  await move(dxAt(0.45));
+  await page.waitForTimeout(400);
+  expect(Math.abs((await cover()) - 0.45), 'đang phủ 45%').toBeLessThanOrEqual(0.02);
+  expect(Math.abs((await bX()) - bBox.x), 'phủ 45%: chưa nhường').toBeLessThanOrEqual(0.5);
+  await note('45', 'Phủ 45%: chưa nhường', `x = ${px(bBox.x)}`, `x = ${px(await bX())}`);
+
+  await move(dxAt(0.55));
+  await yielded();
+  await page.waitForTimeout(400);
+  const moved = await bX();
+  await note('55', 'Phủ 55%: đã nhường', `x < ${px(bBox.x)}`, `x = ${px(moved)}`);
+
+  // Đếm số lần đích của tab bên đổi (dnd-kit đặt bằng `style.transform`).
+  const seen = await cell.evaluateHandle(el => {
+    const style = (el as HTMLElement).style;
+    const state = { changes: 0, last: style.transform };
+    new MutationObserver(() => {
+      if (style.transform === state.last) return;
+      state.changes++;
+      state.last = style.transform;
+    }).observe(el, { attributes: true, attributeFilter: ['style'] });
+    return state;
+  });
+  for (let i = 0; i < 30; i++) {
+    await move(dxAt(0.5) + (i % 2 ? -3 : 3), 1);
+    await page.waitForTimeout(30);
+  }
+  expect(await seen.evaluate(s => s.changes), 'rung ±3px 30 lần: không đổi thêm').toBe(0);
+  await move(dxAt(0.5) - 10);
+  await page.waitForTimeout(400);
+  const changes = await seen.evaluate(s => s.changes);
+  expect(changes, 'kéo ngược 10px: chưa trả chỗ').toBe(0);
+  await note('jitter', 'Rung ±3px 30 lần rồi kéo ngược 10px: vẫn nhường', '0 lần đổi', `${changes} lần đổi`);
+
+  await move(dxAt(0.5) - 30);
+  await back();
+  await note('back30', 'Kéo ngược 30px: trả chỗ', `x = ${px(bBox.x)}`, `x = ${px(await bX())}`);
+
+  await move(dxAt(0.55));
+  await yielded();
+  await cancelDrag(page);
+  await back();
+  await expect(a, 'Esc: tab vẫn được chọn').toHaveAttribute('aria-selected', 'true');
+  expect(await tabIdsOf(tabs), 'Esc: thứ tự cũ').toEqual(order);
+  const aX = (await box(a)).x;
+  expect(Math.abs(aX - aBox.x), 'Esc: tab về chỗ cũ').toBeLessThanOrEqual(1);
+  await shot(page, `${id}-esc`, [
+    {
+      target: a,
+      text: 'Esc: về chỗ cũ, vẫn được chọn',
+      detail: `Mong đợi: x = ${px(aBox.x)}\nThực tế: x = ${px(aX)}`,
+      place: 'bottom',
+    },
+  ]);
+}
+
+/** Theo dõi từng khung hình từ lúc nhả chuột tới khi ảnh kéo biến mất. */
+const watchDrop = (page: Page, tabId: string) =>
+  page.evaluateHandle(id => {
+    const state = { done: false, released: 0, ms: 0, both: 0, positions: 0, duration: 0, endX: 0 };
+    const real = document.getElementById(id) as HTMLElement;
+    // Mỗi dải có một khung ảnh kéo riêng: lấy khung đang có ảnh.
+    const held = document.querySelector('[data-tab-drag-picture] [data-active]') as HTMLElement;
+    const root = held.closest('[data-tab-drag-picture]') as HTMLElement;
+    const visible = () => {
+      if (getComputedStyle(real).visibility === 'hidden') return false;
+      for (let el: HTMLElement | null = real; el; el = el.parentElement) {
+        if (getComputedStyle(el).opacity === '0') return false;
+      }
+      return true;
+    };
+    const positions = new Set<number>();
+    let slide: Animation | undefined;
+    const readEnd = () => {
+      const picture = root.querySelector('[data-active]');
+      if (picture) state.endX = picture.getBoundingClientRect().x;
+    };
+    const tick = () => {
+      const picture = root.querySelector('[data-active]');
+      if (picture) {
+        // "Hai bản": tab thật đã hiện mà ảnh còn nằm lệch chỗ (chồng khít ở khung cuối thì không thấy được).
+        if (visible() && Math.abs(picture.getBoundingClientRect().x - real.getBoundingClientRect().x) > 1) {
+          state.both++;
+        }
+        if (state.released) {
+          readEnd();
+          positions.add(Math.round(state.endX));
+        }
+        if (!slide) {
+          // Hiệu ứng thả của dnd-kit là Web Animation trên khung DragOverlay.
+          slide = root.firstElementChild
+            ?.getAnimations()
+            .find(a => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition));
+          if (slide) {
+            state.duration = Number(slide.effect?.getTiming().duration);
+            slide.finished.then(readEnd);
+          }
+        }
+      } else if (state.released) {
+        state.ms = performance.now() - state.released;
+        state.positions = positions.size;
+        state.done = true;
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    window.addEventListener('pointerup', () => Object.assign(state, { released: performance.now() }), {
+      capture: true,
+      once: true,
+    });
+    requestAnimationFrame(tick);
+    return state;
+  }, tabId);
+
+/** Một lượt kéo, thả lệch chỗ (phủ 70%): trượt vào chỗ; `reduced` thì vào ngay. */
+async function checkDrop(page: Page, reduced: boolean) {
+  const id = `VF-MGD-17-${reduced ? 'reduced' : 'drop'}`;
+  const { tabs, order, a, target, dxAt, yielded } = await prepareSwap(page);
+  const move = await press(page, a);
+  await move(dxAt(0.7));
+  await yielded();
+  await page.waitForTimeout(400);
+  const held = (await box(dragPicture(page))).x;
+  await shotHeld(page, `${id}-held`, [
+    {
+      target: dragPicture(page),
+      text: 'Trước khi thả: tab còn lệch chỗ sẽ vào',
+      detail: `Chỗ sẽ vào: x = ${px(target)}\nĐang ở: x = ${px(held)}`,
+      place: 'bottom',
+    },
+  ]);
+  const drop = await watchDrop(page, order[0]);
+  await page.mouse.up();
+  await expect.poll(() => drop.evaluate(s => s.done), { message: 'ảnh kéo biến mất sau khi thả' }).toBe(true);
+  const seen = await drop.evaluate(s => ({ ...s }));
+  await page.waitForTimeout(100);
+  await expect.poll(() => tabIdsOf(tabs), { message: 'thả: đổi chỗ' }).toEqual([order[1], order[0], order[2]]);
+  const final = (await box(a)).x;
+  expect(Math.abs(final - target), 'tab vào đúng chỗ tab bên').toBeLessThanOrEqual(1);
+  expect(seen.both, 'số khung hình thấy hai bản').toBe(0);
+  if (reduced) {
+    expect(seen.duration, 'giảm chuyển động: không trượt').toBe(0);
+    expect(seen.ms, 'giảm chuyển động: vào ngay').toBeLessThanOrEqual(100);
+  } else {
+    expect(seen.duration, 'có hiệu ứng trượt').toBeGreaterThan(0);
+    expect(seen.positions, 'số vị trí đi qua khi trượt').toBeGreaterThanOrEqual(2);
+    expect(seen.ms, 'trượt xong trong 300 ms').toBeLessThanOrEqual(300);
+    expect(Math.abs(seen.endX - final), 'điểm cuối trượt khớp tab').toBeLessThanOrEqual(1);
+  }
+  await shot(page, id, [
+    {
+      target: a,
+      text: reduced ? 'Giảm chuyển động: thả là vào ngay' : 'Thả lệch chỗ: tab trượt vào chỗ',
+      detail: reduced
+        ? `Mong đợi: ≤ 100 ms, không trượt, 0 khung hai bản\nThực tế: ${Math.round(seen.ms)} ms, trượt ${seen.duration} ms, ${seen.both} khung`
+        : `Mong đợi: ≤ 300 ms, lệch ≤ 1px, 0 khung hai bản\nThực tế: ${Math.round(seen.ms)} ms, lệch ${px(Math.abs(seen.endX - final))}px, ${seen.both} khung`,
+      place: 'bottom',
+    },
+  ]);
+}
+
+/** Một lượt kéo tab đầu sang chỗ tab giữa rồi thả (S3, ERD). */
+async function checkSwap(page: Page, id: string) {
+  const { tabs, order } = await threeTabs(page);
+  await holdDrag(page, tabs.nth(0), tabs.nth(1));
+  await page.mouse.up();
+  await settled(page);
+  await expect.poll(() => tabIdsOf(tabs), { message: 'thả: đổi chỗ' }).toEqual([order[1], order[0], order[2]]);
+  await expect(tabById(page, order[0])).toHaveAttribute('aria-selected', 'true');
+  await shot(page, id, [
+    {
+      target: tabById(page, order[0]),
+      text: 'Kéo tab đầu sang chỗ tab giữa rồi thả: đổi chỗ, tab kéo được chọn',
+      detail: 'Mong đợi: đứng thứ hai, được chọn\nThực tế: đứng thứ hai, được chọn',
+      place: 'bottom',
+    },
+  ]);
+}
+
+// ---------- Góc bo (VF-MGD-18) ----------
+
+/** Bo (px) theo cỡ giao diện: `box` = góc của tab (0.6875rem), `cell` = ô nhỏ (0.5rem). */
+const RADII = {
+  small: { box: 9.625, cell: 7 },
+  medium: { box: 11, cell: 8 },
+  large: { box: 12.375, cell: 9 },
+};
+type Corner = [target: Locator, kind: 'box' | 'cell' | 'pill', label: string];
+
+const cornerOf = (target: Locator) =>
+  target.evaluate(el => {
+    const style = getComputedStyle(el);
+    return {
+      left: Number.parseFloat(style.borderTopLeftRadius),
+      right: Number.parseFloat(style.borderTopRightRadius),
+      height: el.getBoundingClientRect().height,
+    };
+  });
+
+/** Đo góc trên phải (khung dưới tab đầu cố ý vuông góc trên trái); `full` thì chụp, mỗi phần tử một ghi chú. */
+async function checkCorners(page: Page, id: string, want: (typeof RADII)['small'], full: boolean, items: Corner[]) {
+  const notes: Note[] = [];
+  for (const [i, [target, kind, label]] of items.entries()) {
+    await expect(target).toBeVisible();
+    const { right, height } = await cornerOf(target);
+    let expected = `viên thuốc, bo ≥ nửa chiều cao (${(height / 2).toFixed(1)}px)`;
+    if (kind === 'pill') {
+      expect.soft(right, `${id} ${label}: viên thuốc`).toBeGreaterThanOrEqual(height / 2 - 0.1);
+    } else {
+      expected = `bo ${want[kind]}px (${kind === 'box' ? 'bằng tab' : 'ô nhỏ, 0.5rem'})`;
+      expect.soft(Math.abs(right - want[kind]), `${id} ${label}: bo ${right}px`).toBeLessThanOrEqual(0.1);
+    }
+    notes.push({
+      target,
+      text: `${i + 1}. ${label}`,
+      detail: `Mong đợi: ${expected}; chữ, icon không bị cắt\nThực tế: bo ${right}px, cao ${height.toFixed(1)}px`,
+      zoom: true,
+    });
+  }
+  if (full) await shot(page, id, notes);
+}
+
+// VF-MGD-18 chia theo nhóm màn hình để mỗi test xong trong giới hạn thời gian.
+type CornerCheck = (name: string, items: Corner[], target?: Page) => Promise<void>;
+type CornerGroup = (page: Page, check: CornerCheck, want: (typeof RADII)['small']) => Promise<void>;
+
+const selectedTab = (scope: Page) => tabStrip(scope).getByRole('tab', { selected: true });
+
+const cornersS3: CornerGroup = async (page, check, want) => {
+  const dialog = page.getByRole('dialog');
+  const { panel, bucket } = await openS3(page);
+  const tab = await cornerOf(selectedTab(page));
+  expect(Math.abs(tab.right - want.box), `bo tab: ${tab.right}px`).toBeLessThanOrEqual(0.1);
+  expect(tab.left).toBe(tab.right);
+
+  const createBucket = button(panel, LAYOUT, 'tooltip.createBucket');
+  await check('s3', [
+    [selectedTab(page), 'box', 'Tab đang chọn (mốc)'],
+    [panel.getByRole('searchbox'), 'pill', 'Ô tìm'],
+    [createBucket, 'box', 'Nút thanh công cụ'],
+    [bucket, 'box', 'Thẻ bucket'],
+    [panel.locator('.mantine-Paper-root').first(), 'box', 'Khung nội dung'],
+  ]);
+  await bucket.getByRole('button', { name: t(BUCKET_NS, 'tooltip.moreActions'), exact: true }).click();
+  await check('menu', [[page.getByRole('menu'), 'box', 'Menu']]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toBeHidden();
+  const tip = await hoverTooltip(page, createBucket, t(LAYOUT, 'tooltip.createBucket'));
+  await check('tooltip', [[tip, 'box', 'Tooltip']]);
+
+  await bucket.getByText(BUCKET, { exact: true }).click();
+  const checkbox = panel.getByRole('checkbox').first();
+  await checkbox.click({ force: true });
+  await check('objects', [
+    [checkbox, 'cell', 'Checkbox'],
+    [button(panel, OBJECT_NS, 'tooltip.backToBucket'), 'box', 'Nút Back'],
+  ]);
+
+  const UPLOAD = 'pages/s3/modals/uploadPickerModal';
+  await button(panel, LAYOUT, 'tooltip.upload').click();
+  await check('upload', [
+    [dialog, 'box', 'Modal upload'],
+    [button(dialog, UPLOAD, 'selectFiles'), 'pill', 'Chọn file (upload)'],
+    [
+      dialog.getByRole('button', { name: new RegExp(`^${escapeRe(t(UPLOAD, 'removeSelected'))}`) }),
+      'pill',
+      'Bỏ mục đã chọn',
+    ],
+    [button(dialog, 'common', 'button.cancel'), 'pill', 'Nút Huỷ trong modal'],
+  ]);
+  await button(dialog, 'common', 'button.cancel').click();
+  await expect(dialog).toBeHidden();
+};
+
+const cornersDialogs: CornerGroup = async (page, check) => {
+  const dialog = page.getByRole('dialog');
+  await switchMode(page, 's3');
+  await hideToasts(page);
+  await button(page, PROFILE_NS, 'tooltip.createProfile').click();
+  await dialog.getByText('MinIO', { exact: true }).click();
+  const chooseFile = button(dialog, CONNECT, 'form.button.chooseFile');
+  await chooseFile.scrollIntoViewIfNeeded();
+  await check('connect', [
+    [dialog.getByRole('textbox', { name: t(CONNECT, 'form.label.name') }), 'box', 'Ô nhập'],
+    [chooseFile, 'pill', 'Chọn file (kết nối)'],
+  ]);
+  await dialog.getByRole('combobox', { name: t(CONNECT, 'form.label.authType') }).click();
+  await page.getByRole('option', { name: t(CONNECT, 'authType.minioOidc.label'), exact: true }).click();
+  const oidc = button(dialog, CONNECT, 'form.button.oidcLogin');
+  await oidc.scrollIntoViewIfNeeded();
+  await check('oidc', [[oidc, 'pill', 'Đăng nhập OIDC']]);
+  await button(dialog, 'common', 'button.close').click();
+  await expect(dialog).toBeHidden();
+
+  await button(page, SET, 'title').click();
+  await check('settings', [
+    [dialog, 'box', 'Modal Settings'],
+    [dialog.locator('input[aria-haspopup="listbox"]').filter({ visible: true }).first(), 'box', 'Ô chọn'],
+    [button(dialog, SET, 'button.save'), 'pill', 'Save'],
+    [button(dialog, SET, 'button.cancel'), 'pill', 'Cancel'],
+  ]);
+  await button(dialog, SET, 'button.cancel').click();
+  await expect(dialog).toBeHidden();
+
+  // Toast giả lập bằng event của Wails: phiên SSO sắp hết hạn luôn có nút trong toast. Không bấm nút.
+  await page.reload();
+  await expect(addTabButton(page).filter({ visible: true })).toBeVisible();
+  await page.evaluate(() => {
+    const { _wails } = window as unknown as { _wails: { dispatchWailsEvent: (event: unknown) => void } };
+    _wails.dispatchWailsEvent({
+      name: 'bucket:credential-expiring',
+      data: {
+        connectionId: 'vf-mgd',
+        profileName: 'VF MGD',
+        authType: 'sso',
+        awsProfile: '',
+        expiresAt: new Date().toISOString(),
+      },
+    });
+  });
+  const CRED = 'pages/s3/modals/credentialExpiring';
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: t(CRED, 'sso.title', { name: 'VF MGD' }) });
+  await expect(toast).toHaveAttribute('data-mounted', 'true');
+  await check('toast', [
+    [toast, 'box', 'Toast'],
+    [button(toast, CRED, 'sso.reconnect'), 'box', 'Nút trong toast'],
+  ]);
+};
+
+const cornersSql: CornerGroup = async (page, check) => {
+  const data = await openPgTable(page);
+  const profile = card(page, PG.name);
+  const pid = (await profile.getAttribute('data-profile-key')) ?? '';
+  const schema = page.locator(`[data-profile-key="${pid}"][data-schema="public"]`);
+  await schema.click();
+  await check('sql', [
+    [profile, 'box', 'Thẻ profile'],
+    [schema, 'box', 'Hàng cây'],
+    [button(data, TS, 'edit.refresh'), 'box', 'Nút thanh công cụ Data'],
+    [button(selectedTab(page), 'common', 'tab.close'), 'cell', 'Nút đóng tab'],
+    [
+      page.getByRole('tabpanel').filter({ visible: true }).first().locator('.mantine-Paper-root').first(),
+      'box',
+      'Khung nội dung SQL',
+    ],
+  ]);
+
+  await addTabButton(tabStrip(page)).click();
+  await page.locator('[aria-haspopup="listbox"]:visible').first().click();
+  await page.getByRole('option').filter({ hasText: PG.name }).first().click();
+  await page.locator('.cm-content').filter({ visible: true }).first().click();
+  await page.keyboard.type('sel');
+  const popup = page.locator('.cm-tooltip-autocomplete');
+  await check('popup', [[popup, 'box', 'Popup gợi ý của editor']]);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+f');
+  const find = page.locator('.ds-float').filter({ hasText: t(TAB, 'find.title') });
+  await check('find', [
+    [find, 'box', 'Panel tìm'],
+    [find.getByPlaceholder(t(TAB, 'find.placeholderFind'), { exact: true }), 'box', 'Ô nhập trong panel'],
+    [find.locator('[data-option="regexp"]'), 'cell', 'ActionIcon cỡ sm (regex)'],
+  ]);
+
+  const items = await openCollection(page, 'items', 3);
+  await switchView(items, 'tree');
+  const expandAll = button(items, TS, 'mongo.expandAll');
+  await expandAll.click();
+  await check('tree', [
+    [expandAll, 'cell', 'ActionIcon cỡ sm (Expand All)'],
+    [view(items, 'tree').locator('[data-add-field]').first(), 'cell', 'Nút trong hàng Tree'],
+  ]);
+};
+
+const cornersErd: CornerGroup = async (page, check) => {
+  const { erd, close } = await openErdSchema(page);
+  await check(
+    'erd',
+    [
+      [selectedTab(erd), 'box', 'Tab ERD'],
+      [erd.locator('.react-flow__node > div').first(), 'box', 'Node ERD'],
+      [button(erd, ERD, 'erd.refresh'), 'box', 'Nút thanh công cụ ERD'],
+      [button(erd, ERD, 'erd.zoomIn'), 'pill', 'Nút zoom ERD (giữ tròn)'],
+    ],
+    erd
+  );
+  await close();
+};
+
+const CORNER_GROUPS: [part: string, run: CornerGroup, needsS3: boolean][] = [
+  ['trang S3', cornersS3, true],
+  ['hộp thoại, toast', cornersDialogs, false],
+  ['trang SQL', cornersSql, false],
+  ['cửa sổ ERD', cornersErd, false],
+];
+
+/** Xoá hồ sơ thử; chạy cả trước khi tạo dữ liệu để dọn phần sót của lượt bị ngắt (teardown không chạy hết). */
+async function removeProfiles(browser: Browser) {
+  const page = await browser.newPage();
+  await page.goto('/');
+  const { dbProfiles = [], connectedIds = [] } = await savedProfiles(page);
+  for (const p of dbProfiles.filter(x => x.name in PROFILES)) {
+    if (connectedIds.includes(p.id)) await callBackend(page, 'DbHandler', 'DisconnectDb', { profileId: p.id });
+    await callBackend(page, 'DbHandler', 'DeleteDbProfileById', { id: p.id, name: p.name, config: {} });
+  }
+  const { body } = await callBackend<SavedS3>(page, 'ProfileHandler', 'GetAllConnectionProfile');
+  for (const p of Object.values(body?.connectionProfiles ?? {}).filter(x => x.name === S3.name)) {
+    await callBackend(page, 'ProfileHandler', 'DeleteProfileById', { ...p, authSecret: {} });
+  }
+  await page.close();
+}
+
 test.describe('Toolbar icon, bỏ chọn, Expand/Collapse All, lỗi dòng (R4, R8, R13)', () => {
   test.describe.configure({ mode: 'serial' });
   let blocked: string | null = null;
   let s3Blocked: string | null = null;
 
-  test.beforeAll(async () => {
+  test.beforeAll(async ({ browser }) => {
     test.setTimeout(180_000);
+    await removeProfiles(browser);
     blocked = prepare();
     if (!hasS3) {
       s3Blocked = 'BLOCKED: thiếu E2E_S3_ENDPOINT, E2E_S3_ACCESS_KEY, E2E_S3_SECRET_KEY';
@@ -563,20 +1650,11 @@ test.describe('Toolbar icon, bỏ chọn, Expand/Collapse All, lỗi dòng (R4, 
     test.skip(blocked !== null, blocked ?? '');
     test.setTimeout(180_000);
   });
+  // Hook có hạn giờ riêng nên vẫn dọn sau khi một test hết giờ.
   test.afterAll(async ({ browser }) => {
-    const page = await browser.newPage();
-    await page.goto('/');
-    const { dbProfiles = [], connectedIds = [] } = await savedProfiles(page);
-    for (const p of dbProfiles.filter(x => x.name in PROFILES)) {
-      if (connectedIds.includes(p.id)) await callBackend(page, 'DbHandler', 'DisconnectDb', { profileId: p.id });
-      await callBackend(page, 'DbHandler', 'DeleteDbProfileById', { id: p.id, name: p.name, config: {} });
-    }
-    const { body } = await callBackend<SavedS3>(page, 'ProfileHandler', 'GetAllConnectionProfile');
-    for (const p of Object.values(body?.connectionProfiles ?? {}).filter(x => x.name === S3.name)) {
-      await callBackend(page, 'ProfileHandler', 'DeleteProfileById', { ...p, authSecret: {} });
-    }
+    test.setTimeout(120_000);
     if (s3Blocked === null) await dropBucket(BUCKET, Object.keys(OBJECTS));
-    await page.close();
+    await removeProfiles(browser);
   });
 
   test('VF-MGD-01 toolbar toàn icon có tooltip; SQLite chỉ đọc khoá Commit', async ({ page }) => {
@@ -1232,6 +2310,7 @@ test.describe('Toolbar icon, bỏ chọn, Expand/Collapse All, lỗi dòng (R4, 
     };
 
     const pg = await openDb(page, await openProfile(page, PG.name), 's3b');
+    await expandTo(pg, 'public');
     const schema = after(pg, 'public');
     await expandTo(schema, t(NAV, 'tree.tables'));
     const tables = after(schema, t(NAV, 'tree.tables'));
@@ -1247,6 +2326,7 @@ test.describe('Toolbar icon, bỏ chọn, Expand/Collapse All, lỗi dòng (R4, 
     await selected('pg', after(tables, PG_TABLE));
 
     const my = await openDb(page, await openProfile(page, MYSQL.name), 's3b');
+    await expandTo(my, t(NAV, 'tree.tables'));
     const myTables = after(my, t(NAV, 'tree.tables'));
     await expandTo(myTables, PG_TABLE);
     await pick(after(myTables, PICK_TABLE));
@@ -1370,4 +2450,106 @@ test.describe('Toolbar icon, bỏ chọn, Expand/Collapse All, lỗi dòng (R4, 
     await cancel.click();
     await expect(dirty).toBeVisible();
   });
+
+  for (const theme of ['light', 'dark']) {
+    for (const size of ['small', 'medium', 'large']) {
+      test(`VF-MGD-14 ${theme} ${size}: tab ERD liền thanh công cụ, kéo tab không tooltip`, async ({ page }) => {
+        test.setTimeout(240_000);
+        await checkErdTabs(page, theme, size);
+      });
+
+      test(`VF-MGD-15 ${theme} ${size}: cạnh tab đầu, cuối ở S3, SQL, ERD`, async ({ page }) => {
+        test.setTimeout(420_000);
+        await saveSettings(page, { theme, size });
+        await page.reload();
+        await hideToasts(page);
+        const id = `VF-MGD-15-${theme}-${size}`;
+        const full = size === 'medium';
+
+        await switchMode(page, 's3');
+        const s3 = await checkStrip(page, `${id}-s3`, full);
+        await switchMode(page, 'sql');
+        const sql = await checkStrip(page, `${id}-sql`, full);
+        const { erd, close } = await openErd(page);
+        const erdSize = await checkStrip(erd, `${id}-erd`, full);
+        await close();
+
+        for (const [name, other] of Object.entries({ SQL: sql, ERD: erdSize })) {
+          expect(Math.abs(other.height - s3.height), `${name}: cùng chiều cao dải`).toBeLessThanOrEqual(0.5);
+          expect(Math.abs(other.gap - s3.gap), `${name}: cùng khoảng cách tới nút +`).toBeLessThanOrEqual(0.5);
+        }
+      });
+    }
+  }
+
+  for (const theme of ['light', 'dark']) {
+    for (const size of ['small', 'medium', 'large']) {
+      test(`VF-MGD-16 ${theme} ${size}: tab đang kéo liền nội dung, dừng ở mép dải (S3, SQL, ERD)`, async ({
+        page,
+      }) => {
+        test.setTimeout(420_000);
+        await saveSettings(page, { theme, size });
+        await page.reload();
+        await hideToasts(page);
+        const id = `VF-MGD-16-${theme}-${size}`;
+        const full = size === 'medium';
+
+        await switchMode(page, 's3');
+        await checkDragStrip(page, `${id}-s3`, full, false);
+        await switchMode(page, 'sql');
+        await checkDragStrip(page, `${id}-sql`, full, false);
+        const { erd, close } = await openErdSchema(page);
+        await checkDragStrip(erd, `${id}-erd`, full, true);
+        await close();
+      });
+    }
+  }
+
+  test('VF-MGD-17: phủ một nửa thì đổi chỗ, rung tay không nhảy, thả thì trượt vào chỗ', async ({ page }) => {
+    test.setTimeout(300_000);
+    const openSql = async () => {
+      await page.reload();
+      await switchMode(page, 'sql');
+      await hideToasts(page);
+    };
+    await openSql();
+    await checkThreshold(page);
+    await checkDrop(page, false);
+
+    // Đặt trước khi tải lại: component đọc media query lúc mount.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openSql();
+    await checkDrop(page, true);
+    await page.emulateMedia({ reducedMotion: null });
+
+    await page.reload();
+    await hideToasts(page);
+    await switchMode(page, 's3');
+    await checkSwap(page, 'VF-MGD-17-s3');
+    const { erd, close } = await openErd(page);
+    await checkSwap(erd, 'VF-MGD-17-erd');
+    await close();
+  });
+
+  for (const theme of ['light', 'dark']) {
+    for (const size of ['small', 'medium', 'large'] as const) {
+      for (const [part, run, needsS3] of CORNER_GROUPS) {
+        test(`VF-MGD-18 ${theme} ${size} ${part}: khối chữ nhật bo bằng tab, ô nhỏ 0.5rem, viên thuốc giữ nguyên`, async ({
+          page,
+        }) => {
+          test.skip(needsS3 && s3Blocked !== null, s3Blocked ?? '');
+          // Selector sai thì hỏng sau 30 s, không treo tới hết giờ.
+          page.setDefaultTimeout(30_000);
+          await saveSettings(page, { theme, size });
+          await page.reload();
+          await hideToasts(page);
+          const want = RADII[size];
+          const id = `VF-MGD-18-${theme}-${size}`;
+          const check: CornerCheck = (name, items, target = page) =>
+            checkCorners(target, `${id}-${name}`, want, size === 'medium', items);
+          await run(page, check, want);
+        });
+      }
+    }
+  }
 });

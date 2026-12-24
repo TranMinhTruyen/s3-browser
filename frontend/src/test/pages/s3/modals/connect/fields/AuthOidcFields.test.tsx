@@ -417,4 +417,34 @@ describe('AuthOidcFields', () => {
 
     expect(fillsByName('Cancel sign-in')).toEqual({ 'Cancel sign-in': 'red' });
   });
+
+  it('SP-22 F16: draws Sign in as a pill that still starts the sign-in', async () => {
+    pendingLogin();
+    setup();
+
+    expect(loginButton()).toHaveClass('ds-pill');
+    await click(loginButton());
+
+    expect(callIPCMock).toHaveBeenCalledExactlyOnceWith(LoginMinioOidc, [expect.anything()], {
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('RG-F16-01: keeps Sign in locked without settings, blue and working once enabled', async () => {
+    pendingLogin();
+    setup({ clientId: '' });
+    expect(loginButton()).toBeDisabled();
+    await click(loginButton());
+    expect(callIPCMock).not.toHaveBeenCalled();
+
+    fireEvent.change(input(/Client ID/), { target: { value: 'cid' } });
+
+    expect(loginButton()).toBeEnabled();
+    expect(loginButton()).not.toHaveAttribute('data-loading');
+    expect(fillsByName('Sign in')).toEqual({ 'Sign in': 'blue' });
+    await click(loginButton());
+    expect(callIPCMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel sign-in' })).toBeEnabled();
+  });
 });

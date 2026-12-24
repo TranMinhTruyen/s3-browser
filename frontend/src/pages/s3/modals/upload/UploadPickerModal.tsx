@@ -267,6 +267,7 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
             <Stack gap="0.25rem" p="0.5rem">
               <Group gap="xs">
                 <Button
+                  className="ds-pill"
                   color="gray"
                   leftSection={<Upload size="1rem" />}
                   onClick={onClickPickFiles}
@@ -276,6 +277,7 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
                   {t('selectFiles')}
                 </Button>
                 <Button
+                  className="ds-pill"
                   color="red"
                   leftSection={<Trash2 size="1rem" />}
                   onClick={onClickRemoveSelected}

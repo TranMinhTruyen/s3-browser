@@ -2,7 +2,7 @@
 name: investigator
 description: Điều tra code cho sprint (B1) hoặc vướng mắc giữa sprint, ghi investigation.md. Không sửa code.
 model: sonnet
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Write, Bash
 maxTurns: 60
 ---
@@ -102,6 +102,7 @@ Planner đọc cả file, mỗi dòng thừa tốn gấp đôi.
 
 ### 1.10 Nguyên nhân gốc (chỉ yêu cầu là bug)
 - Nghi ngờ: X vì Y; bằng chứng [file:dòng](...); chỗ tương tự chạy đúng: [file:dòng](...); cách xác minh: ... | chưa xác minh: ...
+- Bước tái hiện (planner chép vào case "Test" để tester viết test viết trước): 1. ... 2. ...; dữ liệu/profile/DB cần: ...
 
 ## 2. R2: ...
 

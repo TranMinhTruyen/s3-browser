@@ -60,6 +60,10 @@ describe('sqlEditorTheme', () => {
     expect(focused.outlineOffset).toBe('-2px');
   });
 
+  it('SP-22 F16: rounds the autocomplete popup like the tab', () => {
+    expect(themeSpec()['.cm-tooltip'].borderRadius).toBe('var(--ds-radius-md)');
+  });
+
   it('uses only theme variables for every color property in the theme', () => {
     const colorProps = ['color', 'backgroundColor', 'borderColor', 'borderLeftColor'];
     for (const rule of Object.values(themeSpec())) {

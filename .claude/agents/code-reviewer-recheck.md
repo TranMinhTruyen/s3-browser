@@ -2,7 +2,7 @@
 name: code-reviewer-recheck
 description: "Review vòng 2+ trong sprint: lỗi cũ và hunk mới; diff lớn hay rủi ro → CẦN REVIEW ĐẦY ĐỦ. Chỉ đọc."
 model: sonnet
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Bash, Write
 maxTurns: 50
 ---

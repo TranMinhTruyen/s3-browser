@@ -106,6 +106,13 @@ describe('FindReplacePanel', () => {
       ]);
       expect(btn('Cancel').textContent).toBe('');
     });
+
+    it('SP-22 F16: rounds the floating panel like the tab', () => {
+      setup();
+      const panel = screen.getByText('Find and replace').closest<HTMLElement>('.ds-float');
+
+      expect(panel?.style.borderRadius).toBe('var(--ds-radius-md)');
+    });
   });
 
   describe('Find box right section', () => {

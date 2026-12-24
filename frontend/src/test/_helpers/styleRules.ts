@@ -18,6 +18,15 @@ export function styleRules(match: (selector: string) => boolean): CSSStyleRule[]
 // Đủ cho selector của CSS module trong app: đếm class, thuộc tính và pseudo-class (không có id, không có thẻ).
 const weight = (selector: string) => selector.match(/\.[\w-]+|\[[^\]]*\]|:(?!not\(|where\()[\w-]+/g)?.length ?? 0;
 
+// Tách theo dấu phẩy làm vỡ `:is(a, b)`, và jsdom không hiểu mọi selector của stylesheet toàn cục: coi là không khớp.
+const matches = (element: Element, selector: string) => {
+  try {
+    return element.matches(selector);
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Giá trị một thuộc tính mà phần tử nhận từ stylesheet, xét độ ưu tiên selector (bằng nhau thì luật sau thắng).
  * jsdom không tự làm việc này đủ tin cậy. Bỏ qua pseudo-element.
@@ -30,7 +39,7 @@ export function cascaded(element: Element, property: string, shorthand?: string)
     const value = rule.style.getPropertyValue(property) || (shorthand ? rule.style.getPropertyValue(shorthand) : '');
     if (!value) continue;
     for (const selector of rule.selectorText.split(',').map(s => s.trim())) {
-      if (selector.includes('::') || !element.matches(selector)) continue;
+      if (selector.includes('::') || !matches(element, selector)) continue;
       if (weight(selector) >= best.weight) best = { weight: weight(selector), value };
     }
   }

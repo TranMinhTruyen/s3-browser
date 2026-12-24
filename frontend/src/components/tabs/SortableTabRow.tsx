@@ -2,28 +2,140 @@ import {
   type CollisionDetection,
   DndContext,
   type DragEndEvent,
+  type DragMoveEvent,
   DragOverlay,
   type DragStartEvent,
+  getClientRect,
+  type Modifier,
   PointerSensor,
   type UniqueIdentifier,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from '@dnd-kit/modifiers';
+import { restrictToHorizontalAxis } from '@dnd-kit/modifiers';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
-import { AnimatePresence } from 'motion/react';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, useReducedMotion } from 'motion/react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import SortableTab from './SortableTab';
 import TabDragPreview from './TabDragPreview';
 import TabScroller from './TabScroller';
 
-// Giữ overlay trên trục x và trong dải tab đang hiển thị (viewport của TabScroller, không phủ lên nút +).
-const OVERLAY_MODIFIERS = [restrictToHorizontalAxis, restrictToFirstScrollableAncestor];
+// Một chỗ chỉ nhận tab đang kéo khi bị phủ ít nhất tỷ lệ này theo chiều rộng.
+const SWAP_COVER_RATIO = 0.5;
+// Quay về phía xuất phát, chỗ mới phải được phủ hơn chỗ đang giữ từng này (tay rung quanh ngưỡng không đổi qua lại).
+const RETURN_MARGIN = 0.2;
+// Sai số khi so sánh hai tỷ lệ.
+const EPSILON = 1e-6;
 
-// Một vị trí chỉ trở thành đích thả khi tab đang kéo phủ ít nhất tỷ lệ này theo chiều rộng (0.9 = gần như phủ kín).
-const SWAP_COVER_RATIO = 0.9;
+const DROP_ANIMATION = { duration: 150, easing: 'ease-out' };
+
+// Lớp trong suốt nhận chuột thay cho tab và nút + khi đang kéo (không tooltip nào mở); dưới DragOverlay (z-index 999).
+const DRAG_SHIELD_STYLE: CSSProperties = { position: 'fixed', inset: 0, zIndex: 998, cursor: 'grabbing' };
+
+/** Đo đúng hộp của tab thay vì khung bọc (còn chứa chân cong), để ảnh kéo nằm và trượt về khớp tab. */
+function measureTab(node: HTMLElement) {
+  const rect = getClientRect(node, { ignoreTransform: true });
+  const tab = node.querySelector('[role="tab"]');
+  if (!tab) return rect;
+  const outer = node.getBoundingClientRect();
+  const inner = tab.getBoundingClientRect();
+  const left = rect.left + inner.left - outer.left;
+  const top = rect.top + inner.top - outer.top;
+  const { width, height } = inner;
+  return { left, top, width, height, right: left + width, bottom: top + height };
+}
+
+const MEASURING = { draggable: { measure: measureTab } };
+
+/** Chỗ tab đang kéo sẽ vào: chỗ bị phủ nhiều nhất nếu đạt ngưỡng, nếu không thì giữ `current`. */
+function pickSlot(
+  { active, collisionRect, droppableRects, droppableContainers }: Parameters<CollisionDetection>[0],
+  current: UniqueIdentifier
+) {
+  const { left, right } = collisionRect;
+  const getRatio = (id: UniqueIdentifier) => {
+    const rect = droppableRects.get(id);
+    return rect ? Math.max(0, Math.min(right, rect.right) - Math.max(left, rect.left)) / rect.width : 0;
+  };
+  let best = current;
+  let bestRatio = getRatio(current);
+  for (const { id } of droppableContainers) {
+    if (id === current) continue;
+    const ratio = getRatio(id);
+    // Bằng nhau thì chỗ khác `current` thắng: phủ đúng một nửa là đổi chỗ, ở cả hai chiều.
+    if (ratio > bestRatio + EPSILON || (best === current && ratio >= bestRatio - EPSILON)) {
+      best = id;
+      bestRatio = ratio;
+    }
+  }
+  if (bestRatio < SWAP_COVER_RATIO - EPSILON) return current;
+
+  const start = droppableRects.get(active.id);
+  if (!start) return best;
+  const getDistance = (id: UniqueIdentifier) => Math.abs((droppableRects.get(id)?.left ?? start.left) - start.left);
+  if (getDistance(best) > getDistance(current)) return best;
+  return bestRatio - getRatio(current) >= RETURN_MARGIN - EPSILON ? best : current;
+}
+
+/**
+ * Giữ tab đang kéo giữa tab đầu và tab cuối của khung cuộn, và đánh dấu trên khung bọc ảnh kéo khi nó chạm đầu trái
+ * của dải. Chỉ dùng ref và DOM để không render lại khi di chuyển.
+ */
+function useStripEnds(scrollerRef: RefObject<HTMLDivElement | null>, getTabIds: () => string[]) {
+  const limitRef = useRef({ left: 0, right: 0, foot: 0 });
+  const overlayRef = useRef<HTMLDivElement>(null);
+
+  const markStart = useCallback((atStart: boolean) => {
+    overlayRef.current?.toggleAttribute('data-at-start', atStart);
+  }, []);
+
+  /** Đánh dấu theo vị trí của `tabId` trong dải. */
+  const markPlace = useCallback((tabId: string) => markStart(getTabIds()[0] === tabId), [getTabIds, markStart]);
+
+  const startAt = useCallback(
+    (tabId: string) => {
+      const scroller = scrollerRef.current as HTMLDivElement;
+      const frame = scroller.getBoundingClientRect();
+      // Đệm hàng tab (chỗ cho chân cong): tab đầu, cuối cách mép khung đúng từng này.
+      const foot = Number.parseFloat(getComputedStyle(scroller.firstElementChild as Element).paddingLeft) || 0;
+      limitRef.current = { left: frame.left + foot, right: frame.right - foot, foot };
+      markPlace(tabId);
+    },
+    [scrollerRef, markPlace]
+  );
+
+  // Đặt ở DndContext (không phải DragOverlay) để đích thả tính theo đúng vị trí đang thấy.
+  const clampToStrip = useCallback<Modifier>(({ transform, draggingNodeRect }) => {
+    const { left, right } = limitRef.current;
+    if (!draggingNodeRect || right - left < draggingNodeRect.width) return transform;
+    const x = Math.min(Math.max(transform.x, left - draggingNodeRect.left), right - draggingNodeRect.right);
+    return { ...transform, x };
+  }, []);
+  const modifiers = useMemo(() => [restrictToHorizontalAxis, clampToStrip], [clampToStrip]);
+
+  const onDragMove = useCallback(
+    ({ active }: DragMoveEvent) => {
+      const rect = active.rect.current.translated;
+      if (!rect) return;
+      const { left, foot } = limitRef.current;
+      markStart(rect.left - left < foot);
+    },
+    [markStart]
+  );
+
+  return { overlayRef, modifiers, startAt, markPlace, onDragMove };
+}
 
 type SortableTabRowProps = {
   tabIds: string[];
@@ -35,6 +147,8 @@ type SortableTabRowProps = {
   renderRow: (tabs: ReactNode) => ReactNode;
   /** Thứ tự tab mới nhất trong store; phải giữ ổn định tham chiếu. */
   getTabIds: () => string[];
+  /** Chọn tab vừa bắt đầu được kéo. */
+  onChangeTab: (tabId: string) => void;
   closeTab: (tabId: string) => void;
   moveTab: (activeId: string, overId: string) => void;
 };
@@ -47,10 +161,12 @@ function SortableTabRow({
   renderLabel,
   renderRow,
   getTabIds,
+  onChangeTab,
   closeTab,
   moveTab,
 }: SortableTabRowProps) {
   const { t } = useTranslation('common');
+  const reducedMotion = useReducedMotion();
 
   // Chỉ bật kéo khi có ít nhất hai tab.
   const sortable = tabIds.length > 1;
@@ -63,44 +179,44 @@ function SortableTabRow({
   const accessibility = useMemo(() => ({ screenReaderInstructions: { draggable: t('tab.drag') } }), [t]);
 
   const [activeId, setActiveId] = useState<string | null>(null);
-  const draggingRef = useRef(false);
+  const draggingIdRef = useRef<string | null>(null);
   const overIdRef = useRef<UniqueIdentifier | null>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const { overlayRef, modifiers, startAt, markPlace, onDragMove } = useStripEnds(scrollerRef, getTabIds);
 
-  // Chọn vị trí được overlay phủ >= SWAP_COVER_RATIO; nếu không thì giữ vị trí trước đó (tránh nhấp nháy hoặc bỏ sót).
-  const collisionDetection = useCallback<CollisionDetection>(
-    ({ active, collisionRect, droppableRects, droppableContainers }) => {
-      const { left, right } = collisionRect;
-      let best: { id: UniqueIdentifier; ratio: number } | null = null;
-      for (const { id } of droppableContainers) {
-        const rect = droppableRects.get(id);
-        if (!rect) continue;
-        const ratio = (Math.min(right, rect.right) - Math.max(left, rect.left)) / rect.width;
-        if (ratio >= SWAP_COVER_RATIO && (!best || ratio > best.ratio)) best = { id, ratio };
-      }
-      overIdRef.current = best?.id ?? overIdRef.current ?? active.id;
-      return [{ id: overIdRef.current }];
-    },
-    []
-  );
-
-  const onDragStartTab = useCallback(({ active }: DragStartEvent) => {
-    draggingRef.current = true;
-    overIdRef.current = active.id;
-    setActiveId(String(active.id));
+  const collisionDetection = useCallback<CollisionDetection>(args => {
+    overIdRef.current = pickSlot(args, overIdRef.current ?? args.active.id);
+    return [{ id: overIdRef.current }];
   }, []);
+
+  const onDragStartTab = useCallback(
+    ({ active }: DragStartEvent) => {
+      const id = String(active.id);
+      draggingIdRef.current = id;
+      overIdRef.current = active.id;
+      setActiveId(id);
+      startAt(id);
+      // Tab đang đóng còn trên màn hình nhưng đã rời store: chọn nó làm nơi gọi render lặp vô hạn.
+      if (id !== activeTab && getTabIds().includes(id)) onChangeTab(id);
+    },
+    [activeTab, getTabIds, onChangeTab, startAt]
+  );
   const onDragCancelTab = useCallback(() => {
-    draggingRef.current = false;
+    markPlace(draggingIdRef.current ?? '');
+    draggingIdRef.current = null;
     overIdRef.current = null;
     setActiveId(null);
-  }, []);
+  }, [markPlace]);
   const onDragEndTab = useCallback(
     ({ active, over }: DragEndEvent) => {
-      draggingRef.current = false;
+      // Trước `moveTab`: `over` đang giữ đúng vị trí tab sẽ tới.
+      markPlace(String(over?.id ?? active.id));
+      draggingIdRef.current = null;
       overIdRef.current = null;
       setActiveId(null);
       if (over) moveTab(String(active.id), String(over.id));
     },
-    [moveTab]
+    [markPlace, moveTab]
   );
 
   // Đổi chỗ tab với tab kế bên. Không làm gì nếu tab đang ở một trong hai đầu.
@@ -122,10 +238,9 @@ function SortableTabRow({
   );
 
   // Cuộn để hiện tab đang hoạt động khi tab thay đổi, được thêm hoặc đóng; không cuộn khi chỉ sắp xếp lại.
-  const scrollerRef = useRef<HTMLDivElement>(null);
   const tabCount = tabIds.length;
   useEffect(() => {
-    if (draggingRef.current) return;
+    if (draggingIdRef.current !== null) return;
     scrollerRef.current
       ?.querySelector('[data-active]:not([data-exiting])')
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -137,7 +252,10 @@ function SortableTabRow({
         sensors={sensors}
         accessibility={accessibility}
         collisionDetection={collisionDetection}
+        modifiers={modifiers}
+        measuring={MEASURING}
         onDragStart={onDragStartTab}
+        onDragMove={onDragMove}
         onDragEnd={onDragEndTab}
         onDragCancel={onDragCancelTab}
       >
@@ -159,9 +277,14 @@ function SortableTabRow({
           )}
         </SortableContext>
         {createPortal(
-          <DragOverlay modifiers={OVERLAY_MODIFIERS} dropAnimation={null}>
-            {activeId && <TabDragPreview label={renderLabel(activeId)} closable={closable} />}
-          </DragOverlay>,
+          <>
+            {activeId !== null && <div data-tab-drag-shield style={DRAG_SHIELD_STYLE} />}
+            <div ref={overlayRef} data-tab-drag-picture>
+              <DragOverlay dropAnimation={reducedMotion ? null : DROP_ANIMATION}>
+                {activeId && <TabDragPreview label={renderLabel(activeId)} closable={closable} />}
+              </DragOverlay>
+            </div>
+          </>,
           document.body
         )}
       </DndContext>

@@ -7,7 +7,7 @@ import SortableTab from '@/components/tabs/SortableTab';
 import classes from '@/components/tabs/SortableTab.module.css';
 import { motionState } from '@/test/_helpers/mockMotion';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
-import { cascaded } from '@/test/_helpers/styleRules';
+import { cascaded, declared, styleRules } from '@/test/_helpers/styleRules';
 
 const sortable = vi.hoisted(() => ({
   isDragging: false,
@@ -374,6 +374,44 @@ describe('SortableTab', () => {
       expect(cascaded(selected, 'border-end-end-radius')).toBe('0px');
       expect(cascaded(other, 'border-end-start-radius')).toBe('');
       expect(cascaded(other, 'border-end-end-radius')).toBe('');
+    });
+  });
+
+  describe('SP-22 F13 + UI-17: only the left end of the strip is straight, every right foot stays', () => {
+    const CUT = 'calc(var(--chrome-foot) + 1px)';
+    // Không khai và khai 0 đều là không cắt.
+    const cut = (el: Element, side: 'left' | 'right') =>
+      declared(
+        styleRules(selector => selector.endsWith('::after') && el.matches(selector.replace('::after', ''))),
+        `--chrome-cut-${side}`
+      ).replace(/^0(px)?$/, '');
+
+    it.each([
+      ['the last of three tabs: keeps both feet', ['t1', 't2', 't3'], 't3', '', ''],
+      ['a middle tab: keeps both feet', ['t1', 't2', 't3'], 't2', '', ''],
+      ['the first of three tabs: straight on the left only', ['t1', 't2', 't3'], 't1', CUT, ''],
+      ['the only tab: straight on the left only', ['t1'], 't1', CUT, ''],
+    ])('%s', (_name, ids, active, left, right) => {
+      renderWithProviders(
+        <Tabs value={active}>
+          <Tabs.List>
+            {ids.map(id => (
+              <SortableTab
+                key={id}
+                tabId={id}
+                renderLabel={renderLabel}
+                closable
+                sortable={ids.length > 1}
+                onClickClose={vi.fn()}
+                onMoveTab={vi.fn()}
+              />
+            ))}
+          </Tabs.List>
+        </Tabs>
+      );
+      const selected = screen.getByRole('tab', { selected: true });
+
+      expect({ left: cut(selected, 'left'), right: cut(selected, 'right') }).toEqual({ left, right });
     });
   });
 

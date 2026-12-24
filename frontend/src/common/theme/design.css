@@ -16,9 +16,9 @@
   --ds-accent-fill: #06c;
   --ds-focus: #0071e3;
 
-  /* sm: nút, ô nhập, node; lg: thẻ lớn, hộp thoại; pill: nút hành động chính, ô tìm. */
+  /* md: góc của tab, mọi hộp chữ nhật; sm: chỉ ô cao tới 22px ở cỡ Vừa; pill: nút trong hộp thoại, ô tìm. */
   --ds-radius-sm: 0.5rem;
-  --ds-radius-lg: 1.125rem;
+  --ds-radius-md: 0.6875rem;
   --ds-radius-pill: 624.9375rem;
 
   /* Khoảng trong dải tab (giữa tab, dưới tab và quanh nút); làm tròn vì 0.25rem ra px lẻ ở cỡ nhỏ/lớn, khi vẽ thành khe rộng hẹp khác nhau. */
@@ -130,10 +130,10 @@ body {
   --mantine-color-black: #1d1d1f;
   --mantine-radius-xs: 0.3125rem;
   --mantine-radius-sm: var(--ds-radius-sm);
-  --mantine-radius-md: 0.6875rem;
-  --mantine-radius-lg: var(--ds-radius-lg);
+  --mantine-radius-md: var(--ds-radius-md);
+  --mantine-radius-lg: var(--ds-radius-md);
   --mantine-radius-xl: var(--ds-radius-pill);
-  --mantine-radius-default: var(--ds-radius-sm);
+  --mantine-radius-default: var(--ds-radius-md);
 
   /* Không đổ bóng: chiều sâu đến từ màu bề mặt, viền mảnh và backdrop-filter. */
   --mantine-shadow-xs: none;
@@ -236,10 +236,6 @@ body {
     round(nearest, 0.75rem, 1px);
   background-color: var(--ds-nav);
   color: var(--ds-nav-ink);
-
-  /* Nút đặc bị khoá trên nền đen (mũi tên cuộn tab): nền sáng mặc định nổi hơn cả nút đang bật. */
-  --mantine-color-disabled: var(--ds-nav-active);
-  --mantine-color-disabled-color: var(--ds-nav-muted);
 }
 
 .ds-nav .ds-quiet.ds-quiet {
@@ -297,6 +293,19 @@ body {
   --mantine-color-green-filled-hover: #19662b;
   --mantine-color-gray-filled: #6e6e73;
   --mantine-color-gray-filled-hover: #515154;
+}
+
+/* Ô cao tới 22px ở cỡ Vừa: bo của tab sẽ làm chúng trông như hình tròn. */
+.mantine-Checkbox-input,
+.mantine-CloseButton-root,
+.mantine-ActionIcon-root[data-size="xs"],
+.mantine-ActionIcon-root[data-size="sm"] {
+  --mantine-radius-default: var(--ds-radius-sm);
+}
+
+/* Lặp class để thắng luật của Mantine. */
+.mantine-Code-root.mantine-Code-root {
+  border-radius: var(--ds-radius-md);
 }
 /* stylelint-enable selector-class-pattern */
 
@@ -362,7 +371,7 @@ body {
 
 /* Hàng chọn được trong danh sách. */
 .ds-row {
-  border-radius: var(--ds-radius-sm);
+  border-radius: var(--ds-radius-md);
   cursor: pointer;
 }
 

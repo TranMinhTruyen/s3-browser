@@ -1,6 +1,10 @@
 //! s3b-check: công cụ cho agent của S3Browser.
 //! - `verify`: chạy song song build/lint/test/coverage (FE theo dòng đã đổi) và các kiểm tra tĩnh của verifier, in một bảng.
 //! - `review-pack`: gom diff, symbol bị đổi, nơi gọi và convention cần đọc thành một file cho code-reviewer.
+//! - `e2e`: chạy Playwright chế độ server với mặc định gọn (secret từ `test-env/.env.e2e`), in bảng theo case.
+//! - `bindings`: sinh Wails bindings, so khác biệt, kiểm import `@wails/...`, tsc (skill wails3-bindings).
+//! - `env`: bật/tắt Docker test-env theo profile, chờ healthy, in bảng.
+//! - `doctor`: kiểm công cụ và phiên bản một lần đầu sprint.
 //! - `desktop`: mở bản desktop portable với cổng CDP của WebView2, chạy Playwright desktop, tắt đúng app đã mở.
 //! - `hash`, `snapshot`: hash từng lớp và snapshot diff cho checkpoint, vòng review của orchestrator.
 //! - `drop`: kéo thả file thật của Windows vào cửa sổ app (chỉ dời con trỏ, không bấm chuột).
@@ -9,9 +13,14 @@
 //!
 //! Output đầy đủ của từng lệnh ghi ra thư mục tạm; stdout chỉ in phần agent cần đọc.
 
+mod bindings;
 mod checks;
 mod desktop;
+mod doctor;
 mod drop;
+mod e2e;
+mod e2e_app;
+mod env;
 mod git;
 mod guard;
 mod jobs;
@@ -32,6 +41,26 @@ Cách dùng (chạy ở bất kỳ đâu trong repo):
   s3b-check review-pack [--context <n>] [--max-callers <n>]
       --context     số dòng ngữ cảnh quanh hunk (mặc định 30)
       --max-callers số dòng nơi gọi tối đa mỗi symbol (mặc định 12)
+  s3b-check e2e [--e2e-dir <thư mục>] [--grep <mẫu>] [--max-failures <n>] [--timeout <giây>] [--global-timeout <giây>] [--api-log] [--keep] [--kill-stale]
+  s3b-check e2e --stop
+      Chạy frontend/node_modules/.bin/playwright test -c playwright.config.ts --reporter=json (chế độ server), in bảng theo case
+      --e2e-dir        thư mục spec trong repo (đặt E2E_DIR), ví dụ sprints/sprint-NN/verify/<slug>
+      --grep           chỉ chạy case khớp mẫu; khi có, --max-failures mặc định 1 (cả bộ: 0 = chạy hết)
+      --timeout        giây mỗi test (1-120; mặc định theo config, 60); --global-timeout giây cả lượt (30-1800, mặc định 900)
+      --api-log        bật DEBUG=pw:api (chỉ kèm --grep), in 12 dòng cuối
+      --keep           (kèm --grep) giữ app chạy sau lần chạy; lần sau dùng lại nếu build không đổi. --stop tắt app đó
+      --kill-stale     cổng app bận vì S3Browser-server.exe còn chạy ngầm thì tắt nó trước
+      App: tool tự chép exe+DLL vào frontend/e2e/.run/app (bỏ chép khi hash build không đổi), xoá dữ liệu app, mở app
+      Secret: đọc E2E_*=... từ test-env/.env.e2e (không commit); biến đã có trong môi trường được giữ
+  s3b-check bindings [--check] [--no-tsc]
+      mặc định: go build ./..., sinh bindings (lệnh cố định của go.md), bảng file mới/xoá/sửa và export đổi,
+      import @wails/... hỏng, tsc --noEmit. --check: không sinh, chỉ kiểm import và bindings cũ (file Go mới hơn)
+  s3b-check env up --profile <s3,oidc,db,mssql> [--timeout <giây>] | env down [--profile ...] | env status [--profile ...]
+      up: đã healthy thì bỏ qua, không thì chạy sh test-env/scripts/test-env.sh up (cert, up --wait, seed), in bảng
+      down: docker compose down (giữ volume). --timeout mặc định 600 (lần đầu tải image lâu)
+  s3b-check doctor [--no-docker]
+      kiểm Go (so go.mod), golangci-lint, wails3, Rust + target msvc, bun, node_modules, Chromium của Playwright,
+      Docker, graphify, s3b-check có cũ hơn mã nguồn; chạy song song, FAIL = sẽ hỏng giữa chừng
   s3b-check desktop --exe <exe> [--with <file>[,<file>]] [--e2e-dir <thư mục>] [--grep <mẫu>] [--port <n>] [--timeout <giây>] [--no-test]
       --exe         exe desktop portable vừa build, trong repo (dữ liệu nằm cạnh exe)
       --with        file trong repo chép kèm cạnh exe (ví dụ DLL)
@@ -67,6 +96,10 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("verify") => verify::run(&args[1..]),
         Some("review-pack") => review::run(&args[1..]),
+        Some("e2e") => e2e::run(&args[1..]),
+        Some("bindings") => bindings::run(&args[1..]),
+        Some("env") => env::run(&args[1..]),
+        Some("doctor") => doctor::run(&args[1..]),
         Some("desktop") => desktop::run(&args[1..]),
         Some("drop") => drop::run(&args[1..]),
         Some("hash") => layers::run_hash(&args[1..]),

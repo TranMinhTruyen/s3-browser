@@ -195,6 +195,7 @@ function AuthOidcFields({ form }: Pick<AuthFieldsProps, 'form'>) {
           ) : (
             <Button
               key="oidc-login"
+              className="ds-pill"
               color="blue"
               disabled={!clientId.trim() || !issuerUrl.trim()}
               onClick={onClickLoginOidc}
