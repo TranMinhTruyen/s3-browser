@@ -90,6 +90,7 @@
 - 2026-12-14 [ci] [frontend] [sprint-21] CI fail mà máy pass — `bun.lock` bị gitignore nên CI cài bản mới hơn (biome, Mantine Popover 9.9.1 ẩn option trong jsdom) — ghim biome; helper test tắt `hideDetached`.
 - 2026-12-09 [frontend] [sql] [sprint-21] Reload trang khi backend còn kết nối DB thì FE không biết `isConnected` — `loadDbProfiles` không lấy trạng thái — spec phải ngắt kết nối trước khi mở page mới.
 - 2026-12-24 [frontend] [sprint-22] tabs: kéo tab đang khuất một phần trong dải tràn thì thả/Esc xong vẫn khuất — chọn tab lúc bắt đầu kéo nên lúc thả không đổi tab chọn, không ai cuộn nó vào tầm nhìn — cuộn tab đang chọn vào tầm nhìn cả khi kết thúc/huỷ kéo, kiểm với dải tràn.
+- 2026-12-24 [frontend] [sprint-22] tabs: thu lề để tab cuối sát nút cuộn thì tab khuất một phần lúc dải chưa cuộn hết bị cắt sát nút (khe 0px) — lề âm áp cho cả trạng thái tràn đang cuộn giữa chừng — đổi khoảng cách ở dải cuộn phải kiểm cả đầu, giữa và cuối dải.
 
 ## Tóm tắt cũ
 

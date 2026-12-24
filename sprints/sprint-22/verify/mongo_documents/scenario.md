@@ -67,25 +67,25 @@ Trước mỗi ảnh, spec thay mọi đường dẫn máy đang hiện (thẻ S
 
 ## Kết quả
 
-Ngày chạy: 2026-12-24 | Log: logs/mongo_documents/106-verifier.md
+Ngày chạy: 2026-12-25 | Log: logs/mongo_documents/116-verifier.md
 
 | ID | Kết quả | Bằng chứng | Ghi chú |
 |---|---|---|---|
-| VF-MGD-01 | ĐẠT | out/VF-MGD-01-pg.png, out/VF-MGD-01-mongo.png, out/VF-MGD-01-readonly.png | vòng 9 |
-| VF-MGD-02 | ĐẠT | out/VF-MGD-02-selected.png, out/VF-MGD-02-cleared.png, out/VF-MGD-02-edit.png | vòng 9 |
-| VF-MGD-03 | ĐẠT | out/VF-MGD-03-sql-selected.png, out/VF-MGD-03-mongo-cleared.png | vòng 9 |
-| VF-MGD-04 | ĐẠT | out/VF-MGD-04-loaded.png, out/VF-MGD-04-collapsed.png, out/VF-MGD-04-grid.png | vòng 9 |
-| VF-MGD-05 | ĐẠT | out/VF-MGD-05-line.png, out/VF-MGD-05-count.png | vòng 9 |
-| VF-MGD-06 | ĐẠT | out/VF-MGD-06.png | vòng 9 |
-| VF-MGD-07 | KHÔNG ĐẠT | out/VF-MGD-07.png, out/results/VF-MGD-07-vong9/test-failed-1.png | vòng 9; 3/3 lượt: cuộn 4000px trung vị 1 khung > 50 ms (mong đợi 0), lượt 3 khung dài nhất 83 ms (≤ 67); Expand All tối đa 282 ms, bật/tắt tối đa 47 ms đạt; chưa rõ do code hay tải máy, đo lại trên máy rảnh rồi react-frontend; WebView2 chưa kiểm |
-| VF-MGD-08 | ĐẠT | out/VF-MGD-08-small-toolbar.png, out/VF-MGD-08-medium-toolbar.png, out/VF-MGD-08-large-toolbar.png | vòng 9 |
-| VF-MGD-09 | ĐẠT | out/VF-MGD-09-light-data.png, out/VF-MGD-09-light-s3-drawer.png, out/VF-MGD-09-dark-s3-drawer.png, out/VF-MGD-09-dark-s3-tab.png | vòng 9; 4/4 đạt, lượt này không thấy lại lỗi chập chờn |
-| VF-MGD-10 | ĐẠT | out/VF-MGD-10-pick.png, out/VF-MGD-10-reload.png | vòng 9 |
-| VF-MGD-11 | ĐẠT | out/VF-MGD-11-pg.png, out/VF-MGD-11-mongo.png, out/VF-MGD-11-redis.png, out/VF-MGD-11-s3-bucket.png | vòng 9 |
-| VF-MGD-12 | ĐẠT | out/VF-MGD-12-medium-card.png, out/VF-MGD-12-sql-dragged.png, out/VF-MGD-12-s3-card.png | vòng 9 |
-| VF-MGD-13 | ĐẠT | out/VF-MGD-13-disconnect.png, out/VF-MGD-13-delete.png, out/VF-MGD-13-unsaved.png | vòng 9 |
-| VF-MGD-14 | ĐẠT | out/VF-MGD-14-light-medium-sql.png, out/VF-MGD-14-light-medium-erd.png, out/VF-MGD-14-dark-large-sql-drag.png | vòng 9; 6/6 biến thể đạt |
-| VF-MGD-15 | ĐẠT | out/VF-MGD-15-light-medium-erd-last.png, out/VF-MGD-15-light-small-sql-last.png, out/VF-MGD-15-light-large-erd-last.png | vòng 9; 6/6 biến thể đạt |
-| VF-MGD-16 | ĐẠT | out/VF-MGD-16-light-medium-erd-end.png, out/VF-MGD-16-dark-medium-erd-fast.png | vòng 9; 6/6 biến thể đạt |
-| VF-MGD-17 | ĐẠT | out/VF-MGD-17-45.png, out/VF-MGD-17-55.png, out/VF-MGD-17-jitter.png, out/VF-MGD-17-drop.png, out/VF-MGD-17-erd.png | vòng 9 |
-| VF-MGD-18 | KHÔNG ĐẠT | out/results/VF-MGD-18-vong9/ | vòng 9; lỗi selector của kịch bản (ô chọn kiểu đăng nhập là `combobox`), đã sửa sau lượt này, chưa chạy lại |
+| VF-MGD-01 | ĐẠT | out/VF-MGD-01-pg.png, out/VF-MGD-01-mongo.png, out/VF-MGD-01-readonly.png | vòng 10 |
+| VF-MGD-02 | ĐẠT | out/VF-MGD-02-selected.png, out/VF-MGD-02-cleared.png, out/VF-MGD-02-edit.png | vòng 10 |
+| VF-MGD-03 | ĐẠT | out/VF-MGD-03-sql-selected.png, out/VF-MGD-03-mongo-cleared.png | vòng 10 |
+| VF-MGD-04 | ĐẠT | out/VF-MGD-04-loaded.png, out/VF-MGD-04-collapsed.png, out/VF-MGD-04-grid.png | vòng 10 |
+| VF-MGD-05 | ĐẠT | out/VF-MGD-05-line.png, out/VF-MGD-05-count.png | vòng 10 |
+| VF-MGD-06 | ĐẠT | out/VF-MGD-06.png | vòng 10 |
+| VF-MGD-07 | ĐẠT | out/VF-MGD-07.png | vòng 10; 5 lượt: Expand All tối đa 122 ms, bật/tắt tối đa 21 ms, cuộn 120px và 4000px không khung nào > 50 ms, khung dài nhất 33 ms; WebView2 chưa kiểm |
+| VF-MGD-08 | ĐẠT | out/VF-MGD-08-small-toolbar.png, out/VF-MGD-08-medium-toolbar.png, out/VF-MGD-08-large-toolbar.png | vòng 10 |
+| VF-MGD-09 | ĐẠT | out/VF-MGD-09-light-data.png, out/VF-MGD-09-dark-data.png, out/VF-MGD-09-light-s3-objects.png, out/VF-MGD-09-dark-s3-objects.png | vòng 13; SQL và S3, light và dark đạt |
+| VF-MGD-10 | ĐẠT | out/VF-MGD-10-pick.png, out/VF-MGD-10-reload.png | vòng 10 |
+| VF-MGD-11 | ĐẠT | out/VF-MGD-11-pg.png, out/VF-MGD-11-mongo.png, out/VF-MGD-11-redis.png, out/VF-MGD-11-s3-bucket.png, out/VF-MGD-11-s3-folder.png | vòng 13; cây database và S3 đạt |
+| VF-MGD-12 | ĐẠT | out/VF-MGD-12-medium-card.png, out/VF-MGD-12-sql-dragged.png, out/VF-MGD-12-s3-card.png, out/VF-MGD-12-s3-dragged.png | vòng 13; SQL ba cỡ và S3 đạt |
+| VF-MGD-13 | ĐẠT | out/VF-MGD-13-disconnect.png, out/VF-MGD-13-delete.png, out/VF-MGD-13-unsaved.png | vòng 10 |
+| VF-MGD-14 | ĐẠT | out/VF-MGD-14-light-medium-sql.png, out/VF-MGD-14-light-medium-erd.png, out/VF-MGD-14-dark-large-sql-drag.png | vòng 10; 6/6 biến thể đạt |
+| VF-MGD-15 | ĐẠT | out/VF-MGD-15-light-medium-erd-last.png, out/VF-MGD-15-light-small-sql-last.png, out/VF-MGD-15-light-large-erd-last.png | vòng 10; 6/6 biến thể đạt |
+| VF-MGD-16 | ĐẠT | out/VF-MGD-16-light-medium-erd-end.png, out/VF-MGD-16-dark-medium-erd-fast.png | vòng 10; 6/6 biến thể đạt |
+| VF-MGD-17 | ĐẠT | out/VF-MGD-17-45.png, out/VF-MGD-17-55.png, out/VF-MGD-17-jitter.png, out/VF-MGD-17-drop.png, out/VF-MGD-17-erd.png | vòng 10 |
+| VF-MGD-18 | ĐẠT | out/VF-MGD-18-light-medium-settings.png, out/VF-MGD-18-light-medium-sql.png, out/VF-MGD-18-light-medium-tree.png, out/VF-MGD-18-dark-medium-erd.png, out/VF-MGD-18-light-medium-s3.png, out/VF-MGD-18-dark-medium-s3.png | vòng 13; 24/24 biến thể đạt (18 ở vòng 10, 6 trang S3 ở vòng 13) |

@@ -444,4 +444,16 @@
 | 11 | react-tester, e2e-writer | 108, 109 | người dùng thêm UI-17 (chân phải tab cuối), UI-18 (khoảng cách tới nút cuộn) |
 | F/FT | react-frontend, react-tester | 110, 111 | UI-17/18 xong; 5 test F14 cũ cập nhật theo Q45 |
 | — | git-flow | — | — | chuyển máy: commit + push toàn bộ cây (WIP, PR #85 draft), react-tester 111 dở |
+| 2026-12-24 | tiếp tục máy mới: react-tester | 111 | gọi lại; người dùng giữ dependency, ship sau khi tự kiểm desktop |
+| 2026-12-24 | react-tester | 111 | XONG; verify fe FAIL do hai bản @codemirror/view, chờ người dùng |
+| 2026-12-24 | verifier + code-reviewer-recheck | 112, 113 | gọi sau review-7.diff |
+| 2026-12-24 | code-reviewer-recheck | 113 | ĐẠT (low B2); chờ verifier 112 |
+| 2026-12-24 | verifier | 112 | tự động ĐẠT; Playwright 14 ĐẠT, 4 BLOCKED (S3, thiếu .env.e2e); chờ người dùng |
+| 2026-12-25 | verifier | 114 | gọi chạy lại phần S3 (người dùng đã tạo .env.e2e) |
+| 2026-12-25 | verifier | 114 | S3 vẫn BLOCKED: không thấy .env.e2e; chờ người dùng |
+| 2026-12-25 | verifier | 115 | gọi chạy lại phần S3 sau khi người dùng sửa .env.e2e |
+| 2026-12-25 | verifier | 115 | S3 vẫn BLOCKED: .env.e2e không tồn tại; chờ người dùng tạo |
+| 2026-12-25 | verifier | 116 | gọi chạy lại phần S3 sau khi tạo .env.e2e (người dùng cho phép) |
+| 2026-12-25 | verifier | 116 | S3 ĐẠT; Playwright 18/18 cộng dồn; chờ người dùng kiểm desktop |
+| 2026-12-25 | git-flow | — | người dùng nhắn ship; ship SP-22/mongo_documents, PR #85 ready |
 <!-- end -->
