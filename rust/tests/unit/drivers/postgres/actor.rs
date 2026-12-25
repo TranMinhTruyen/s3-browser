@@ -227,3 +227,244 @@ async fn drop_if_cancelled_without_a_cursor_keeps_the_result() {
     .await;
     assert_eq!(res.err().unwrap().code, INVALID_REQUEST);
 }
+
+// ---- create_foreign_key: huỷ ----
+
+/// Câu mà `fk_params` dựng ra.
+const FK_SQL: &str = r#"ALTER TABLE "s"."c" ADD CONSTRAINT "fk" FOREIGN KEY ("pid") REFERENCES "s"."p" ("id") ON DELETE NO ACTION ON UPDATE NO ACTION"#;
+
+fn fk_params() -> CreateForeignKeyParams {
+    serde_json::from_value(serde_json::json!({
+        "connId": 1, "schema": "s", "table": "c", "column": "pid", "refSchema": "s",
+        "refTable": "p", "refColumn": "id", "name": "fk",
+        "onDelete": "NO ACTION", "onUpdate": "NO ACTION"
+    }))
+    .unwrap()
+}
+
+/// Cách server giả đáp một câu `Query`.
+enum Reply {
+    /// Chạy xong: `CommandComplete`.
+    Done,
+    /// `ErrorResponse` (57014).
+    Fail,
+    /// Đóng connection, không trả lời.
+    Close,
+}
+
+/// Server giả nói giao thức PostgreSQL: test nhận được từng câu server đã đọc và quyết định lúc
+/// nào, đáp thế nào, nên thứ tự huỷ / trả lời là cố định (không cần Docker, không đua).
+struct FakePg {
+    queries: tokio::sync::mpsc::UnboundedReceiver<String>,
+    replies: std::sync::mpsc::Sender<Reply>,
+}
+
+impl FakePg {
+    /// Câu kế tiếp server đọc được.
+    async fn query(&mut self) -> String {
+        within(self.queries.recv())
+            .await
+            .expect("server giả đã đóng")
+    }
+
+    fn reply(&self, reply: Reply) {
+        self.replies.send(reply).unwrap();
+    }
+}
+
+/// Chặn treo khi code sai (giới hạn thời gian, không phải sleep).
+async fn within<T>(fut: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(10), fut)
+        .await
+        .expect("treo")
+}
+
+/// Gói tin backend: 1 byte loại, 4 byte độ dài (tính cả chính nó), phần thân.
+fn message(tag: u8, body: &[u8]) -> Vec<u8> {
+    let mut out = vec![tag];
+    out.extend_from_slice(&(body.len() as u32 + 4).to_be_bytes());
+    out.extend_from_slice(body);
+    out
+}
+
+fn serve(
+    mut socket: std::net::TcpStream,
+    queries: tokio::sync::mpsc::UnboundedSender<String>,
+    replies: std::sync::mpsc::Receiver<Reply>,
+) -> std::io::Result<()> {
+    use std::io::{Read, Write};
+    let read_body = |socket: &mut std::net::TcpStream| -> std::io::Result<Vec<u8>> {
+        let mut len = [0u8; 4];
+        socket.read_exact(&mut len)?;
+        let mut body = vec![0u8; u32::from_be_bytes(len) as usize - 4];
+        socket.read_exact(&mut body)?;
+        Ok(body)
+    };
+    let ready = message(b'Z', b"I");
+    // StartupMessage (không có byte loại) → AuthenticationOk + ReadyForQuery.
+    read_body(&mut socket)?;
+    socket.write_all(&[message(b'R', &0u32.to_be_bytes()), ready.clone()].concat())?;
+    loop {
+        let mut tag = [0u8; 1];
+        socket.read_exact(&mut tag)?;
+        let body = read_body(&mut socket)?;
+        if tag[0] != b'Q' {
+            return Ok(());
+        }
+        let sql = String::from_utf8_lossy(&body[..body.len() - 1]).into_owned();
+        if queries.send(sql).is_err() {
+            return Ok(());
+        }
+        let answer = match replies.recv() {
+            Ok(Reply::Done) => message(b'C', b"ALTER TABLE\0"),
+            Ok(Reply::Fail) => message(
+                b'E',
+                b"SERROR\0VERROR\0C57014\0Mcanceling statement due to user request\0\0",
+            ),
+            Ok(Reply::Close) | Err(_) => return Ok(()),
+        };
+        socket.write_all(&[answer, ready.clone()].concat())?;
+    }
+}
+
+/// `PgActor` thật nối tới server giả.
+async fn fake_actor() -> (PgActor, FakePg) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (query_tx, queries) = tokio::sync::mpsc::unbounded_channel();
+    let (replies, reply_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if let Ok((socket, _)) = listener.accept() {
+            let _ = serve(socket, query_tx, reply_rx);
+        }
+    });
+    let mut config = tokio_postgres::Config::new();
+    config
+        .host("127.0.0.1")
+        .port(addr.port())
+        .user("u")
+        .ssl_mode(tokio_postgres::config::SslMode::Disable);
+    let (client, connection) = within(config.connect(tokio_postgres::NoTls))
+        .await
+        .expect("nối server giả");
+    let conn_task = tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    let target = CancelTarget {
+        token: client.cancel_token(),
+        host: "127.0.0.1".to_owned(),
+        addr,
+        tls: None,
+    };
+    let actor = PgActor {
+        session: Session::new(client, target, Arc::default()),
+        conn_task,
+    };
+    (actor, FakePg { queries, replies })
+}
+
+/// Connection còn dùng được: câu mới tới server và nhận đúng phản hồi của nó.
+async fn assert_usable(pg: &PgActor, server: &mut FakePg) {
+    let next = within(pg.session.client.batch_execute("select 'next'"));
+    let (done, ()) = tokio::join!(next, async {
+        // Câu đầu tiên server đọc từ đây phải là câu này: không có câu nào bị gửi thừa trước nó.
+        assert_eq!(server.query().await, "select 'next'");
+        server.reply(Reply::Done);
+    });
+    assert!(done.is_ok(), "connection không dùng lại được");
+}
+
+#[tokio::test]
+async fn create_foreign_key_already_cancelled_sends_nothing() {
+    let (mut pg, mut server) = fake_actor().await;
+    let cancel = CancelSignal::new();
+    cancel.cancel();
+    let r = within(pg.create_foreign_key(&fk_params(), &cancel)).await;
+    assert_eq!(r.err().unwrap().code, CANCELLED);
+    assert_usable(&pg, &mut server).await;
+}
+
+#[tokio::test]
+async fn create_foreign_key_cancelled_late_but_done_by_the_server_is_ok() {
+    let (mut pg, mut server) = fake_actor().await;
+    let cancel = CancelSignal::new();
+    let params = fk_params();
+    {
+        let mut run = std::pin::pin!(pg.create_foreign_key(&params, &cancel));
+        assert!(run.as_mut().now_or_never().is_none());
+        assert_eq!(server.query().await, FK_SQL);
+        cancel.cancel();
+        // Đã huỷ nhưng server chưa trả lời: chưa biết đã tạo hay chưa nên chưa được kết luận.
+        assert!(
+            run.as_mut().now_or_never().is_none(),
+            "trả kết quả trước khi server trả lời"
+        );
+        server.reply(Reply::Done);
+        let r = within(run).await;
+        assert_eq!(r.expect("server đã tạo xong").sql, FK_SQL);
+    }
+    assert_usable(&pg, &mut server).await;
+}
+
+#[tokio::test]
+async fn create_foreign_key_cancelled_in_flight_is_cancelled_only_after_the_server_replies() {
+    let (mut pg, mut server) = fake_actor().await;
+    let cancel = CancelSignal::new();
+    let params = fk_params();
+    {
+        let mut run = std::pin::pin!(pg.create_foreign_key(&params, &cancel));
+        assert!(run.as_mut().now_or_never().is_none());
+        assert_eq!(server.query().await, FK_SQL);
+        cancel.cancel();
+        assert!(
+            run.as_mut().now_or_never().is_none(),
+            "trả `cancelled` trước khi server trả lời: `ALTER` vẫn có thể chạy xong"
+        );
+        server.reply(Reply::Fail);
+        assert_eq!(within(run).await.err().unwrap().code, CANCELLED);
+    }
+    assert_usable(&pg, &mut server).await;
+}
+
+#[tokio::test]
+async fn create_foreign_key_gives_up_after_cancel_timeout_without_a_reply() {
+    let (mut pg, mut server) = fake_actor().await;
+    let cancel = CancelSignal::new();
+    let params = fk_params();
+    {
+        let mut run = std::pin::pin!(pg.create_foreign_key(&params, &cancel));
+        assert!(run.as_mut().now_or_never().is_none());
+        assert_eq!(server.query().await, FK_SQL);
+        // Đồng hồ giả: tự nhảy tới hạn chờ kế tiếp, không sleep thật.
+        tokio::time::pause();
+        cancel.cancel();
+        let started = tokio::time::Instant::now();
+        let r = tokio::time::timeout(Duration::from_secs(60), run)
+            .await
+            .expect("treo: không có hạn chờ sau khi huỷ");
+        let waited = started.elapsed();
+        tokio::time::resume();
+        assert_eq!(r.err().unwrap().code, CANCELLED);
+        let limit = super::super::CANCEL_TIMEOUT;
+        assert!(
+            waited >= limit && waited < limit + Duration::from_secs(1),
+            "chờ {waited:?}"
+        );
+    }
+    // Phản hồi tới muộn của câu đã bỏ không được lẫn sang câu kế tiếp.
+    server.reply(Reply::Fail);
+    assert_usable(&pg, &mut server).await;
+}
+
+#[tokio::test]
+async fn create_foreign_key_connection_lost_mid_statement_is_sql_error() {
+    let (mut pg, mut server) = fake_actor().await;
+    let cancel = CancelSignal::new();
+    let params = fk_params();
+    let run = within(pg.create_foreign_key(&params, &cancel));
+    let (r, ()) = tokio::join!(run, async {
+        assert_eq!(server.query().await, FK_SQL);
+        server.reply(Reply::Close);
+    });
+    assert_eq!(r.err().unwrap().code, SQL_ERROR);
+}

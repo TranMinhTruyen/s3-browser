@@ -506,7 +506,21 @@ impl Driver for PgActor {
     ) -> DbResult<CreateForeignKeyResult> {
         let sql = foreign_key::build_sql(commit::Dialect::Postgres, p, schema::quote_ident)?;
         if !p.dry_run {
-            or_cancel(cancel, self.session.client.batch_execute(&sql)).await?;
+            if cancel.is_cancelled() {
+                return Err(cancelled());
+            }
+            // Không dùng `or_cancel` cho câu ghi: trả `cancelled` ngay thì `ALTER` vẫn có thể lấy
+            // được khoá và chạy xong trước khi `CancelRequest` (connection riêng) tới server. Nên
+            // sau khi huỷ vẫn chờ server trả lời: lỗi → `cancelled`, thành công → đã tạo thật.
+            let mut run = std::pin::pin!(self.session.client.batch_execute(&sql));
+            let done = tokio::select! {
+                biased;
+                done = &mut run => done,
+                () = cancel.cancelled() => tokio::time::timeout(super::CANCEL_TIMEOUT, run)
+                    .await
+                    .map_err(|_| cancelled())?,
+            };
+            done.map_err(|e| db_error(&e, cancel))?;
         }
         Ok(CreateForeignKeyResult { sql })
     }

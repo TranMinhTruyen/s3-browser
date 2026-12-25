@@ -456,4 +456,18 @@
 | 2026-12-25 | verifier | 116 | gọi chạy lại phần S3 sau khi tạo .env.e2e (người dùng cho phép) |
 | 2026-12-25 | verifier | 116 | S3 ĐẠT; Playwright 18/18 cộng dồn; chờ người dùng kiểm desktop |
 | 2026-12-25 | git-flow | — | người dùng nhắn ship; ship SP-22/mongo_documents, PR #85 ready |
+| 2026-12-25 | git-flow | — | ship xong: commit 991509b1, push, PR #85 (còn draft, chờ người dùng ready + merge) |
+| 2026-12-25 | rust-tester | 117 | CI clippy: sửa ffi_tls.rs, XONG; báo create_foreign_key.rs:603 chập chờn (huỷ xong FK vẫn tạo, 13/20) |
+| 2026-12-25 | code-reviewer-recheck | 119 | ĐẠT; người dùng chốt sửa lỗi huỷ FK PostgreSQL trong PR #85 |
+| 2026-12-25 | verifier | 118 | FAIL đúng 1 test create_foreign_key (có từ base); còn lại đạt |
+| 2026-12-25 | rust-native | 120 | sửa create_foreign_key: chờ server trả lời khi huỷ; fail 17/30 → 0/100 |
+| 2026-12-25 | rust-tester | 121 | 5 test cho 3 nhánh huỷ FK; lộ F-PGCANCEL, F-MYABANDON; người dùng chốt sửa cả hai trong PR #85 |
+| 2026-12-25 | rust-native | 122 | bị ngắt khi phiên đóng (sửa dở, chưa có log); gọi lại tiếp tục |
+| 2026-12-25 | rust-native | 122 | bị ngắt lần 2; người dùng chốt chạy tiếp |
+| 2026-12-25 | rust-native | 122 | XONG: sửa huỷ nhầm PostgreSQL (3/200 → 0/200); MariaDB không sửa |
+| 2026-12-25 | rust-tester | 123 | bị ngắt khi phiên đóng (sửa dở, chưa có log); gọi lại tiếp tục |
+| 2026-12-25 | rust-tester | 123 | XONG: 2 test hồi quy huỷ nhầm, sửa proxy test; verify rust ĐẠT 2188 pass |
+| 2026-12-25 | code-reviewer-recheck | 125 | CẦN REVIEW ĐẦY ĐỦ (hunk FFI/huỷ mới) → code-reviewer 126 |
+| 2026-12-25 | code-reviewer | 126 | ĐẠT; low Q5 (comment actor.rs) + Q2, Q3, Q4, C2, B2; có sẵn: commit/DML có thể trả cancelled khi server đã ghi |
+| 2026-12-25 | verifier | 124 | ĐẠT lớp Rust với DB thật: 2188 pass, 0 fail; ship tiếp vào PR #85 |
 <!-- end -->
