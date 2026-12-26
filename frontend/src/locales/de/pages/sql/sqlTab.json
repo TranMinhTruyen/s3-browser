@@ -7,6 +7,7 @@
     "connect": "Verbinden",
     "execute": "SQL ausführen",
     "cancel": "Ausführung abbrechen",
+    "canceling": "Wird abgebrochen...",
     "openFile": "SQL-Datei öffnen (Ctrl+O)",
     "saveFile": "Speichern (Ctrl+S)",
     "saveMenu": "Weitere Speicheroptionen",
@@ -32,9 +33,12 @@
     "rowsAffected": "{{n}} Zeile(n) betroffen",
     "rowsReturned": "{{n}} Zeile(n) zurückgegeben",
     "elapsed": "{{seconds}} s",
-    "cancelled": "Ausführung abgebrochen."
+    "cancelled": "Ausführung abgebrochen.",
+    "statementCancelled": "Abgebrochen",
+    "statementNotRun": "Nicht ausgeführt"
   },
   "toast": {
+    "savedAfterClose": "Das SQL wurde bereits auf dem Server gespeichert, bevor es abgebrochen werden konnte.",
     "noProfile": "Wählen Sie zuerst ein Datenbankprofil aus.",
     "emptySql": "Es gibt kein SQL zum Ausführen.",
     "formatAll": "SQL formatiert.",

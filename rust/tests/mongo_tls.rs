@@ -356,8 +356,8 @@ mongo! {
         let t0 = Instant::now();
         cancel(id);
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        assert_eq!(ok(&r)["statements"][0]["error"]["code"], "cancelled", "{r}");
+        assert!(t0.elapsed() < Duration::from_secs(7), "{:?}", t0.elapsed());
         ping(&c);
         assert_eq!(p.plain(), 0, "mọi kết nối phải là TLS");
     }

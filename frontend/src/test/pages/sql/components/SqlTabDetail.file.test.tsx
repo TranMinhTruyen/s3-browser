@@ -38,6 +38,7 @@ vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: v
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   ConnectDb: vi.fn(),
   CloseDbTab: vi.fn(),
+  CancelDbRequest: vi.fn(),
   ExecuteSql: vi.fn(),
   FetchRows: vi.fn(),
   GetAllDbProfile: vi.fn(),

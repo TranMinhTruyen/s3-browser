@@ -4,6 +4,7 @@ import type { EditorView } from '@codemirror/view';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  CancelDbRequest,
   ConnectDb,
   ExecuteSql,
   FetchRows,
@@ -55,6 +56,7 @@ vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: v
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   ConnectDb: vi.fn(),
   CloseDbTab: vi.fn(),
+  CancelDbRequest: vi.fn(),
   ExecuteSql: vi.fn(),
   FetchRows: vi.fn(),
   GetAllDbProfile: vi.fn(),
@@ -355,7 +357,7 @@ describe('SqlTabDetail', () => {
   describe('execute', () => {
     const executed = (sql: string, database = 'postgres') => [
       ExecuteSql,
-      [{ profileId: 'mock-pg-local', tabId: tabId(), sql, database }],
+      [{ profileId: 'mock-pg-local', tabId: tabId(), sql, database, requestId: expect.any(String) }],
       expect.anything(),
     ];
 
@@ -641,7 +643,7 @@ describe('SqlTabDetail', () => {
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(
           ExecuteSql,
-          [{ profileId: 'sqlite-1', tabId: tabId(), sql: 'select 1' }],
+          [{ profileId: 'sqlite-1', tabId: tabId(), sql: 'select 1', requestId: expect.any(String) }],
           expect.anything()
         )
       );
@@ -658,26 +660,31 @@ describe('SqlTabDetail', () => {
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(
           ExecuteSql,
-          [{ profileId: 'sqlite-1', tabId: tabId(), sql: '1' }],
+          [{ profileId: 'sqlite-1', tabId: tabId(), sql: '1', requestId: expect.any(String) }],
           expect.anything()
         )
       );
       await flush();
     });
 
-    it('shows Cancel while running and aborts the call without a toast', async () => {
-      let signal: AbortSignal | undefined;
-      callIPCMock.mockImplementation(((_b: unknown, _a: unknown, options: { signal: AbortSignal }) => {
-        signal = options.signal;
-        return new Promise(() => {});
-      }) as never);
+    it('F17 step 10: Cancel asks native to stop and shows "Canceling..." until the result arrives', async () => {
+      let finish: (v: unknown) => void = () => {};
+      callIPCMock.mockImplementation(((binding: unknown) =>
+        binding === CancelDbRequest ? Promise.resolve(true) : new Promise(r => (finish = r))) as never);
       renderDetail('sqlite-1');
       expect(screen.queryByRole('button', { name: 'Cancel execution' })).not.toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
       await userEvent.click(await screen.findByRole('button', { name: 'Cancel execution' }));
 
-      expect(signal?.aborted).toBe(true);
+      const argsOf = (binding: unknown) => callIPCMock.mock.calls.find(c => c[0] === binding)?.[1] as unknown[];
+      const run = argsOf(ExecuteSql)[0] as { requestId: string };
+      expect(argsOf(CancelDbRequest)).toEqual([{ requestId: run.requestId }]);
+      expect(screen.getByRole('button', { name: 'Canceling...' })).toBeDisabled();
+
+      await act(async () => finish({ statements: [] }));
+
+      expect(screen.queryByRole('button', { name: /Cancel execution|Canceling/ })).not.toBeInTheDocument();
       expect(toast.error).not.toHaveBeenCalled();
     });
 
@@ -725,7 +732,9 @@ describe('SqlTabDetail', () => {
 
         expect(profileIdOfTab()).toBe('sqlite-1');
         expect(fetchCalls()).toHaveLength(1);
-        expect(fetchCalls()[0][1]).toEqual([{ tabId: tabId(), cursorId: 7, all: false }]);
+        expect(fetchCalls()[0][1]).toEqual([
+          { tabId: tabId(), cursorId: 7, all: false, requestId: expect.any(String) },
+        ]);
         expect((result.props as { statements: unknown[] }).statements).toHaveLength(1);
       });
     });

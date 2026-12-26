@@ -137,11 +137,19 @@ fn cancelling_a_running_execute_then_select_one_gives_ok_every_time() {
         let id = next_id();
         let t = c.exec_in_thread(id, &format!("select pg_sleep(1), '{m}'"));
         wait_until_active(&monitor, &m);
+        let started = Instant::now();
         cancel(id);
         // Gửi ngay, không chờ kết quả #1.
         let r = c.exec("select 1");
         assert_eq!(first_cell(&r), "1", "vòng {i}: {r}");
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled", "vòng {i}");
+        let first = t.join().unwrap();
+        assert_eq!(first["ok"], true, "vòng {i}: {first}");
+        assert_eq!(
+            statements(&first)[0]["error"]["code"],
+            "cancelled",
+            "vòng {i}: {first}"
+        );
+        assert!(started.elapsed() <= Duration::from_secs(7), "vòng {i}");
     }
 }
 

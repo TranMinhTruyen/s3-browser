@@ -109,9 +109,9 @@ pub trait Driver: Send + Sized + 'static {
 
     /// Chạy `sql` (một hoặc nhiều câu) và trả kết quả cùng cursor còn dòng (nếu có).
     ///
-    /// Hợp đồng: trước khi trả, impl gọi `running.done()` rồi bỏ cursor (trả `cancelled`) nếu cờ
-    /// huỷ đã bật. Làm theo thứ tự đó vì `cancel` có thể chạy giữa lúc đọc xong trang và lúc
-    /// `running` được gỡ, để lại cờ ngắt treo trong cursor còn mở.
+    /// Hợp đồng: trước khi trả, impl gọi `running.done()` rồi bỏ cursor nếu cờ huỷ đã bật
+    /// (`drop_if_cancelled` hoặc `settle_cancelled`). Làm theo thứ tự đó vì `cancel` có thể chạy
+    /// giữa lúc đọc xong trang và lúc `running` được gỡ, để lại cờ ngắt treo trong cursor còn mở.
     fn execute<'a>(
         &'a mut self,
         sql: &str,
@@ -119,7 +119,7 @@ pub trait Driver: Send + Sized + 'static {
         cancel: &CancelSignal,
         cursor_id: u64,
         running: &Running,
-    ) -> impl Future<Output = (DbResult<Vec<StatementResult>>, Option<Self::Cursor<'a>>)> + Send;
+    ) -> impl Future<Output = (DbResult<ExecuteResult>, Option<Self::Cursor<'a>>)> + Send;
 
     /// Chạy xong `execute` mà không có cursor để giữ: driver còn việc phải làm trước khi trả lời
     /// (SQL Server điền `rowsAffected` của batch cuối không có result set). `run` gọi trước khi gỡ
@@ -128,7 +128,7 @@ pub trait Driver: Send + Sized + 'static {
     /// suốt lifetime `'a`, nên `execute` không dùng lại `self` được ở nhánh không có cursor.
     fn finish_execute(
         &mut self,
-        _res: &mut DbResult<Vec<StatementResult>>,
+        _res: &mut DbResult<ExecuteResult>,
         _cancel: &CancelSignal,
     ) -> impl Future<Output = ()> + Send {
         async {}
@@ -277,7 +277,7 @@ pub async fn run<D: Driver>(id: u64, mut driver: D, mut rx: mpsc::Receiver<Cmd>)
                 };
                 // Gỡ `running` TRƯỚC khi trả lời: từ đây `cancel` không còn tác dụng.
                 running.done();
-                reply(job, res.map(|statements| ExecuteResult { statements }));
+                reply(job, res);
                 pending = hold_if_any(id, held, &mut rx).await;
                 driver.after_command();
             }

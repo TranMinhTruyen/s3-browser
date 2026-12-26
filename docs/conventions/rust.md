@@ -15,7 +15,7 @@
 - `s3b_db.dll` export 4 hàm: `s3b_init`, `s3b_call(req_ptr, req_len, out_ptr*, out_len*)`, `s3b_cancel(id)`, `s3b_free(ptr, len)`. Payload JSON, trường camelCase.
 - Mọi export bọc trong `catch_unwind`; profile Cargo `panic = "unwind"`. Không `unwrap`/`expect` ngoài test.
 - Buffer do Rust cấp phát chỉ giải phóng qua `s3b_free`; Rust không giữ con trỏ nào của Go sau khi trả về.
-- Mỗi request đăng ký một tín hiệu huỷ theo `id`. ctx của Go bị huỷ → `s3b_cancel(id)`: huỷ future và, nếu được hỗ trợ, gửi lệnh huỷ tới server (vd cancel token của PostgreSQL); Rust trả mã `cancelled` → Go trả `Result=false`, không báo gì.
+- Mỗi request đăng ký một tín hiệu huỷ theo `id`. ctx của Go bị huỷ → `s3b_cancel(id)`: huỷ future và, nếu được hỗ trợ, gửi lệnh huỷ tới server (vd cancel token của PostgreSQL). Lệnh app tự sinh thôi chờ ngay, Rust trả mã `cancelled` → Go trả `Result=false`, không báo gì. SQL người dùng chạy có thể đã ghi nên còn chờ server tối đa `CANCEL_WAIT` (`drivers/cancel_wait.rs`): `execute` đã bắt đầu trả `ok` với kết quả từng câu (`cancelled`/`notRun`, `wrote`).
 - Lỗi Rust có mã ổn định; Go ánh xạ chúng sang `DBE<NNN>` trong `modules/db/module.go`, có key trong cả 7 file `ipcMessage.json`.
 
 ## Hiệu năng và bộ nhớ (mọi code Rust)
@@ -34,7 +34,7 @@ Mỗi hàm bị đổi: `rust-tester` test và `rust-native` tự kiểm những
 - **UTF-8 nhiều byte** (tiếng Việt, CJK, emoji): cắt/đếm theo ký tự (`char_indices`), không `&s[..n]` theo byte tuỳ ý.
 - **NULL**: khác chuỗi rỗng và khác 0 ở mọi kiểu cột; ra JSON vẫn là `null`.
 - **Tuỳ chọn lạ**: `method`, tham số, kiểu cột không biết → mã lỗi rõ, không `unwrap`/panic qua FFI.
-- **Huỷ**: `s3b_cancel(id)` giữa chừng → dừng, đóng cursor, trả `cancelled`; huỷ sau khi xong không ảnh hưởng request khác.
+- **Huỷ**: `s3b_cancel(id)` giữa chừng → dừng, đóng cursor, trả `cancelled` (SQL người dùng chạy: theo kết quả thật server xác nhận, không bao giờ `cancelled` cho câu đã xong); huỷ sau khi xong không ảnh hưởng request khác.
 - **Mất kết nối**: server đóng hoặc timeout giữa lệnh → lỗi rõ, registry bỏ kết nối chết, lần sau mở lại được.
 
 ## Driver

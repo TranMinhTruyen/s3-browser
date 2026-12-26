@@ -23,6 +23,8 @@ type SqlTabActionBarProps = {
   onClickExecute: () => void;
   /** Đang thực thi truy vấn: Execute bị tắt và nút Cancel được hiển thị. */
   running: boolean;
+  /** Đã bấm Cancel, đang chờ server dừng. */
+  canceling?: boolean;
   onClickCancel: () => void;
   /** Encoding của file gắn với tab; null là tab nháp (menu chỉ có "Lưu với encoding"). */
   fileEncoding: string | null;
@@ -51,6 +53,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     onClickConnect,
     onClickExecute,
     running,
+    canceling,
     onClickCancel,
     fileEncoding,
     fileBom,
@@ -145,7 +148,12 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
       </ActionIcon>
 
       {running && (
-        <ActionIcon onClick={onClickCancel} tooltip={t('tooltip.cancel')} color="red">
+        <ActionIcon
+          onClick={onClickCancel}
+          tooltip={canceling ? t('tooltip.canceling') : t('tooltip.cancel')}
+          loading={canceling}
+          color="red"
+        >
           <Square />
         </ActionIcon>
       )}

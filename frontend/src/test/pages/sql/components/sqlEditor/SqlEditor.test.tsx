@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS, type UiSizeKey } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
 import SqlEditor, { type SqlDialect } from '@/pages/sql/components/sqlEditor/SqlEditor';
 import { polyfillCodeMirrorLayout } from '@/test/_helpers/codemirror';
+import { parsedState } from '@/test/_helpers/parsedState';
 
 polyfillCodeMirrorLayout();
 
@@ -89,7 +90,7 @@ describe('SqlEditor', () => {
     view.dispatch({ changes: { from: 0, insert: source } });
 
     const names: string[] = [];
-    syntaxTree(view.state).iterate({ enter: node => void names.push(node.name) });
+    syntaxTree(parsedState(view.state)).iterate({ enter: node => void names.push(node.name) });
     expect(names.includes('QuotedIdentifier')).toBe(quoted);
   });
 
@@ -570,7 +571,7 @@ describe('SqlEditor', () => {
       const view = viewRef.current as EditorView;
       view.dispatch({ changes: { from: 0, insert: 'db.users.find({ a: 1 })' } });
       const names: string[] = [];
-      syntaxTree(view.state).iterate({ enter: node => void names.push(node.name) });
+      syntaxTree(parsedState(view.state)).iterate({ enter: node => void names.push(node.name) });
       expect(names).toContain('CallExpression');
     });
 

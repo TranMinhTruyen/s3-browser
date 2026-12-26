@@ -12,7 +12,8 @@
 //! trọn trong RAM (Redis gửi nguyên reply một lần), nên cursor chỉ là vị trí đọc dở trong reply
 //! (`value::Reply`); chỉ lệnh cuối giữ cursor để `fetch` tiếp.
 //!
-//! Huỷ: Redis không dừng được lệnh đang chạy. Khi request bị huỷ, actor thả cả connection (đóng
+//! Huỷ: Redis không dừng được lệnh đang chạy. Lệnh người dùng chạy bị huỷ còn được chờ reply
+//! (`CancelWait`), lệnh app tự sinh thì không. Thôi chờ thì actor thả cả connection (đóng
 //! TCP rồi server bỏ lệnh đang chờ như `BLPOP`) và nối lại ở lệnh kế tiếp. Hệ quả: trạng thái
 //! gắn với connection mất đi (`MULTI`/`WATCH` dở, `CLIENT SETNAME`, `CLIENT REPLY`...); DB đang
 //! chọn được nhớ nên không về DB 0. Lệnh nặng tự chạy tới khi xong trên server (Redis đơn luồng,
@@ -29,11 +30,14 @@ use super::value::{self, Reply};
 use super::{Live, Target};
 use crate::context::CancelSignal;
 use crate::drivers::actor::{Driver, Methods, Running};
+use crate::drivers::cancel_wait::{
+    CancelWait, cancelled_statement, not_run_statement, settle_cancelled,
+};
 use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, cancelled, elapsed_ms, rows_statement, statement_error,
 };
 use crate::protocol::{
-    CANCELLED, DbError, DbResult, ListDatabasesResult, OPEN_FAILED, SQL_ERROR,
+    CANCELLED, DbError, DbResult, ExecuteResult, ListDatabasesResult, OPEN_FAILED, SQL_ERROR,
     SchemaMetadataParams, SchemaMetadataResult, StatementResult,
 };
 use redis::ErrorKind;
@@ -82,20 +86,20 @@ impl Session {
             .ok_or_else(|| DbError::internal("connection missing"))
     }
 
-    /// Gửi một lệnh và chờ reply, tới khi xong hoặc request bị huỷ (thả connection, xem đầu file).
+    /// Gửi một lệnh và chờ reply, tới khi xong hoặc `wait` thôi chờ (thả connection, xem đầu file).
     /// Lỗi của server (reply `-ERR ...`) là `sqlError`; lỗi mạng cũng là `sqlError` và connection
     /// bị thả để lệnh sau nối lại.
-    async fn send(&mut self, args: &[Vec<u8>], cancel: &CancelSignal) -> DbResult<redis::Value> {
-        let live = self.ensure_connected(cancel).await?;
+    async fn send(&mut self, args: &[Vec<u8>], wait: &CancelWait<'_>) -> DbResult<redis::Value> {
+        let live = self.ensure_connected(wait.signal()).await?;
         let mut cmd = redis::Cmd::new();
         for arg in args {
             cmd.arg(arg.as_slice());
         }
-        let sent = tokio::select! {
-            // `biased`: kiểm huỷ trước, để request đã huỷ không bị coi là thành công.
-            biased;
-            () = cancel.cancelled() => None,
-            r = live.conn.send_packed_command(&cmd) => Some(r),
+        // `run` poll future một lần trước khi xem cờ huỷ, nên đã huỷ thì không đưa lệnh cho nó.
+        let sent = if wait.is_cancelled() {
+            None
+        } else {
+            wait.run(live.conn.send_packed_command(&cmd)).await
         };
         match sent {
             None => {
@@ -122,11 +126,63 @@ const DEFAULT_DATABASES: u32 = 16;
 /// Số db tối đa trả về (cũng là giới hạn ô số db của profile), chặn server báo số vô lý.
 const MAX_DATABASES: u32 = 65_536;
 
+/// Lệnh chỉ đọc; tên ngoài danh sách coi là có ghi.
+const READ_COMMANDS: [&str; 40] = [
+    "get",
+    "mget",
+    "strlen",
+    "exists",
+    "type",
+    "ttl",
+    "pttl",
+    "keys",
+    "scan",
+    "hget",
+    "hmget",
+    "hgetall",
+    "hkeys",
+    "hvals",
+    "hlen",
+    "hscan",
+    "lrange",
+    "llen",
+    "lindex",
+    "smembers",
+    "scard",
+    "sismember",
+    "sscan",
+    "zrange",
+    "zscore",
+    "zcard",
+    "zscan",
+    "xrange",
+    "xlen",
+    "info",
+    "ping",
+    "echo",
+    "dbsize",
+    "select",
+    "config",
+    "client",
+    "command",
+    "memory",
+    "object",
+    "time",
+];
+
+fn writes(args: &[Vec<u8>]) -> bool {
+    args.first().is_some_and(|name| {
+        !READ_COMMANDS
+            .iter()
+            .any(|read| name.eq_ignore_ascii_case(read.as_bytes()))
+    })
+}
+
 /// Số db của server (`CONFIG GET databases`): trả `"0".."n-1"`. Lệnh lỗi (bị chặn trên server
 /// quản lý, ACL) hay giá trị không phải số dương thì dùng 16, không báo lỗi; chỉ huỷ mới là lỗi.
 async fn databases(session: &mut Session, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
     let args = [b"CONFIG".to_vec(), b"GET".to_vec(), b"databases".to_vec()];
-    let count = match session.send(&args, cancel).await {
+    let count = match session.send(&args, &CancelWait::app(cancel)).await {
         Ok(value) => database_count(&value),
         Err(e) if e.code == CANCELLED => return Err(e),
         Err(_) => None,
@@ -184,8 +240,12 @@ impl Cursor for Held {
         self.id
     }
 
+    fn is_user(&self) -> bool {
+        true
+    }
+
     /// Đọc trang kế từ reply đã có trong RAM; không chờ mạng nên không cần kiểm huỷ.
-    async fn next_page(&mut self, limits: Limits, _cancel: &CancelSignal) -> DbResult<Page> {
+    async fn next_page(&mut self, limits: Limits, _wait: &CancelWait<'_>) -> DbResult<Page> {
         let mut builder = PageBuilder::new(limits);
         self.fill(&mut builder);
         Ok(builder.finish(self.reply.is_done()))
@@ -211,16 +271,16 @@ impl Driver for Session {
         cancel: &CancelSignal,
         cursor_id: u64,
         running: &Running,
-    ) -> (DbResult<Vec<StatementResult>>, Option<Held>) {
-        let Executed { res, held } = execute(self, sql, limits, cancel, cursor_id).await;
+    ) -> (DbResult<ExecuteResult>, Option<Held>) {
+        let Executed { res, wrote, held } = execute(self, sql, limits, cancel, cursor_id).await;
         // Gỡ `running` TRƯỚC khi kiểm cờ huỷ: từ đây `cancel` không còn tác dụng.
         running.done();
-        // Cờ huỷ bật đúng lúc request vừa xong: bỏ cursor và báo `cancelled`.
-        if held.is_some() && cancel.is_cancelled() {
-            (Err(cancelled()), None)
-        } else {
-            (res, held)
-        }
+        let mut statements = match res {
+            Ok(statements) => statements,
+            Err(e) => return (Err(e), None),
+        };
+        let held = settle_cancelled(&mut statements, held, &CancelWait::user(cancel)).await;
+        (Ok(ExecuteResult { statements, wrote }), held)
     }
 
     async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
@@ -235,7 +295,7 @@ impl Driver for Session {
         cancel: &CancelSignal,
     ) -> DbResult<SchemaMetadataResult> {
         let args = [b"COMMAND".to_vec(), b"DOCS".to_vec()];
-        let commands = match self.send(&args, cancel).await {
+        let commands = match self.send(&args, &CancelWait::app(cancel)).await {
             Ok(reply) => docs::commands(&reply),
             Err(e) if e.code == CANCELLED => return Err(e),
             Err(_) => None,
@@ -254,15 +314,17 @@ impl Driver for Session {
 
 /// Kết quả của `execute`.
 struct Executed {
-    /// Kết quả từng lệnh. Lỗi cấp request (`Err`) chỉ dành cho huỷ.
+    /// Kết quả từng lệnh; huỷ cũng nằm trong từng lệnh.
     res: DbResult<Vec<StatementResult>>,
+    /// Có lệnh ghi đã chạy xong.
+    wrote: bool,
     /// Cursor của lệnh cuối còn dòng để actor giữ.
     held: Option<Held>,
 }
 
 /// Chạy lần lượt các lệnh trong `sql`, dừng ở lệnh lỗi đầu tiên (lỗi từng lệnh nằm trong
 /// `StatementResult.error`, không làm hỏng cả request). Lỗi cú pháp ở dòng thứ k thì k-1 lệnh
-/// trước vẫn chạy.
+/// trước vẫn chạy. Đã huỷ thì các lệnh còn lại là `notRun`.
 async fn execute(
     session: &mut Session,
     sql: &str,
@@ -273,17 +335,26 @@ async fn execute(
     let parsed = command::parse(sql);
     let count = parsed.commands.len();
     let mut out: Vec<StatementResult> = Vec::with_capacity(count + 1);
+    let mut wrote = false;
+    let wait = CancelWait::user(cancel);
     for (index, cmd) in parsed.commands.into_iter().enumerate() {
+        if wait.is_cancelled() {
+            out.push(not_run_statement(index, &cmd.text));
+            continue;
+        }
         // Chỉ lệnh cuối (không có lỗi cú pháp theo sau) được giữ cursor.
         let keep = index + 1 == count && parsed.error.is_none();
         let start = Instant::now();
         let cursor = keep.then_some(cursor_id);
-        match statement(session, cmd, index, limits, cancel, cursor, start).await {
+        let writes = writes(&cmd.args);
+        match statement(session, cmd, index, limits, &wait, cursor, start).await {
             Ok((result, reply)) => {
+                wrote |= writes;
                 out.push(result);
                 if let Some(reply) = reply {
                     return Executed {
                         res: Ok(out),
+                        wrote,
                         held: Some(Held {
                             id: cursor_id,
                             reply,
@@ -293,24 +364,26 @@ async fn execute(
             }
             Err((e, text)) => {
                 if e.code == CANCELLED {
-                    return Executed {
-                        res: Err(e),
-                        held: None,
-                    };
+                    out.push(cancelled_statement(index, &text, start));
+                    continue;
                 }
                 out.push(statement_error(index, &text, start, e.message));
                 return Executed {
                     res: Ok(out),
+                    wrote,
                     held: None,
                 };
             }
         }
     }
-    if let Some(e) = parsed.error {
+    if let Some(e) = parsed.error
+        && !wait.is_cancelled()
+    {
         out.push(statement_error(count, &e.text, Instant::now(), e.message));
     }
     Executed {
         res: Ok(out),
+        wrote,
         held: None,
     }
 }
@@ -323,7 +396,7 @@ async fn statement(
     cmd: Command,
     index: usize,
     limits: Limits,
-    cancel: &CancelSignal,
+    wait: &CancelWait<'_>,
     cursor: Option<u64>,
     start: Instant,
 ) -> Result<(StatementResult, Option<Reply>), (DbError, String)> {
@@ -333,7 +406,7 @@ async fn statement(
     #[cfg(feature = "bench-timing")]
     let waited = Instant::now();
     let value = session
-        .send(&args, cancel)
+        .send(&args, wait)
         .await
         .map_err(|e| (e, text.clone()))?;
     #[cfg(feature = "bench-timing")]

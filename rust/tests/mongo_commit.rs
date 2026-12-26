@@ -259,12 +259,58 @@ mongo! {
             cancel(id);
         }
         let r = h.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
+        // Standalone đã ghi một phần: kết quả `ok` kèm số thay đổi đã áp dụng.
+        let res = ok(&r);
+        assert_eq!(res["transaction"], false, "{r}");
+        assert_eq!(res["failure"]["kind"], "cancelled", "{r}");
+        assert_eq!(res["total"], N, "{r}");
         let written = int_of(&monitor.doc(&cmd("count", json!("t"), json!({}), Some(&db)))["n"]);
         assert!(written > 0 && written < i64::from(N), "đã ghi {written}");
+        assert_eq!(res["applied"], written, "{r}");
         // Connection dùng lại được.
         let r = commit(&c, &db, "t", json!({"deletes": [{"original": [doc(1, json!({}))]}]}));
         assert_eq!(r["applied"], 1, "{r}");
+    }
+
+    // Trả lời của thay đổi thứ hai bị giữ để huỷ đúng lúc đang chờ nó.
+    fn cancel_on_standalone_counts_the_replies_that_arrived(s: &Server) {
+        const HOLD: &str = "s3b_hold_reply";
+        for (held_at, release, applied) in [(1, true, Some(2)), (1, false, Some(1)), (0, false, None)] {
+            let direct = s.conn();
+            let db = direct.scratch_db("cm_partial");
+            let proxy = hold_reply_proxy(s.port, HOLD.as_bytes().to_vec());
+            let c = s.conn_with("disable", json!({"port": proxy.port}));
+            let inserts: Vec<Value> = (0..3)
+                .map(|i| {
+                    let tag = if i == held_at { HOLD } else { "x" };
+                    json!([doc(i, json!({"tag": tag}))])
+                })
+                .collect();
+            let body = commit_body(&c, &db, "t", json!({"inserts": inserts}));
+            let id = next_id();
+            let t = thread::spawn(move || call_with_id(id, "commit", body));
+            proxy.held.recv_timeout(Duration::from_secs(10)).expect("thay đổi đã tới server");
+            cancel(id);
+            if release {
+                let _ = proxy.release.send(());
+            }
+            let r = t.join().unwrap();
+            let _ = proxy.release.send(());
+            match applied {
+                Some(applied) => {
+                    assert_eq!(ok(&r)["applied"], applied, "{r}");
+                    assert_eq!(r["result"]["total"], 3, "{r}");
+                    assert_eq!(r["result"]["transaction"], false, "{r}");
+                    assert_eq!(
+                        r["result"]["failure"],
+                        json!({"kind": "cancelled", "key": "", "message": ""}),
+                        "{r}"
+                    );
+                }
+                None => assert_eq!(err_code(&r), "cancelled", "{r}"),
+            }
+            assert!(by_id(&direct, &db, "t", 2).is_none(), "thay đổi sau khi huỷ vẫn chạy: {r}");
+        }
     }
 
     // RG-N7-01: `execute` và `tableRows` MongoDB giữ canonical như branch 3.

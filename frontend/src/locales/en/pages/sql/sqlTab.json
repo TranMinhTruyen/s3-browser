@@ -7,6 +7,7 @@
     "connect": "Connect",
     "execute": "Run SQL",
     "cancel": "Cancel execution",
+    "canceling": "Canceling...",
     "openFile": "Open SQL file (Ctrl+O)",
     "saveFile": "Save (Ctrl+S)",
     "saveMenu": "More save options",
@@ -32,9 +33,12 @@
     "rowsAffected": "{{n}} row(s) affected",
     "rowsReturned": "{{n}} row(s) returned",
     "elapsed": "{{seconds}} s",
-    "cancelled": "Execution canceled."
+    "cancelled": "Execution canceled.",
+    "statementCancelled": "Canceled",
+    "statementNotRun": "Not run"
   },
   "toast": {
+    "savedAfterClose": "The SQL was already saved on the server before it could be canceled.",
     "noProfile": "Select a database profile first.",
     "emptySql": "There is no SQL to run.",
     "formatAll": "SQL formatted.",

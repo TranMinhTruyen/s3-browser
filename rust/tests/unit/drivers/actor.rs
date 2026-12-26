@@ -3,6 +3,7 @@
 //! `after_command`, `close`), cùng cursor giả để kiểm `hold`/`abandon`.
 
 use super::*;
+use crate::drivers::cancel_wait::CancelWait;
 use crate::drivers::common::{PageBuilder, affected_statement};
 use crate::protocol::{CANCELLED, CURSOR_NOT_FOUND, ExecuteParams, FetchParams, FetchResult};
 use serde_json::json;
@@ -44,10 +45,14 @@ impl Cursor for FakeCursor {
         self.id
     }
 
+    fn is_user(&self) -> bool {
+        false
+    }
+
     async fn next_page(
         &mut self,
         limits: Limits,
-        _cancel: &CancelSignal,
+        _wait: &CancelWait<'_>,
     ) -> DbResult<crate::drivers::common::Page> {
         push(&self.log, format!("next_page:{}", self.id));
         self.remaining -= 1;
@@ -72,6 +77,8 @@ struct Fake {
     probe: Arc<AtomicU64>,
     /// `ready` trả lỗi `SQL_ERROR` đúng một lần khi cờ bật (N1: connection chưa rảnh).
     ready_fail_once: Arc<AtomicBool>,
+    /// `wrote` mà `execute` trả.
+    wrote: bool,
 }
 
 impl Fake {
@@ -82,6 +89,7 @@ impl Fake {
             refuse_once: AtomicBool::new(false),
             probe: Arc::new(AtomicU64::new(0)),
             ready_fail_once: Arc::new(AtomicBool::new(false)),
+            wrote: false,
         }
     }
 
@@ -130,12 +138,19 @@ impl Driver for Fake {
         _cancel: &CancelSignal,
         cursor_id: u64,
         _running: &Running,
-    ) -> (DbResult<Vec<StatementResult>>, Option<FakeCursor>) {
+    ) -> (DbResult<ExecuteResult>, Option<FakeCursor>) {
         push(&self.log, format!("execute:{sql}"));
         self.poke();
         let mut st = affected_statement(0, sql.to_owned(), 1, Instant::now());
+        let wrote = self.wrote;
+        let result = |st| {
+            Ok(ExecuteResult {
+                statements: vec![st],
+                wrote,
+            })
+        };
         if self.cursor_pages == 0 {
-            return (Ok(vec![st]), None);
+            return (result(st), None);
         }
         st.cursor_id = Some(cursor_id);
         let cursor = FakeCursor {
@@ -143,18 +158,14 @@ impl Driver for Fake {
             remaining: self.cursor_pages,
             log: self.log.clone(),
         };
-        (Ok(vec![st]), Some(cursor))
+        (result(st), Some(cursor))
     }
 
-    async fn finish_execute(
-        &mut self,
-        res: &mut DbResult<Vec<StatementResult>>,
-        _cancel: &CancelSignal,
-    ) {
+    async fn finish_execute(&mut self, res: &mut DbResult<ExecuteResult>, _cancel: &CancelSignal) {
         push(&self.log, "finish_execute");
         self.poke();
-        if let Ok(statements) = res {
-            statements[0].rows_affected = Some(42);
+        if let Ok(result) = res {
+            result.statements[0].rows_affected = Some(42);
         }
     }
 
@@ -235,8 +246,12 @@ impl Driver for Bare {
         _cancel: &CancelSignal,
         _cursor_id: u64,
         _running: &Running,
-    ) -> (DbResult<Vec<StatementResult>>, Option<FakeCursor>) {
-        (Ok(vec![]), None)
+    ) -> (DbResult<ExecuteResult>, Option<FakeCursor>) {
+        let empty = ExecuteResult {
+            statements: vec![],
+            wrote: false,
+        };
+        (Ok(empty), None)
     }
 
     async fn close(self) {
@@ -735,6 +750,21 @@ async fn close_while_holding_cursor_drops_it_without_abandon_and_closes_once() {
     // `hold` thả cursor khi nhận `Close` (không `abandon` để lệnh đóng không treo).
     assert_eq!(count(&log, "abandon:1"), 0);
     assert_eq!(count(&log, "close"), 1);
+}
+
+/// `run` chuyển nguyên `wrote` của driver vào phản hồi, cả khi qua `finish_execute` lẫn khi còn
+/// cursor.
+#[tokio::test]
+async fn execute_reply_keeps_wrote_from_the_driver() {
+    for (wrote, cursor_pages) in [(true, 0), (true, 1), (false, 0), (false, 1)] {
+        let mut driver = Fake::new(&new_log());
+        driver.wrote = wrote;
+        driver.cursor_pages = cursor_pages;
+        let mut rig = Rig::start(driver);
+        let result = rig.execute("e").await.0.expect("phải ok");
+        assert_eq!(result.wrote, wrote, "cursor_pages = {cursor_pages}");
+        rig.close().await;
+    }
 }
 
 // ---- finish_execute (P1) ----

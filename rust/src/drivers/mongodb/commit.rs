@@ -19,6 +19,8 @@ use super::ejson::document_to_string;
 use super::error_text;
 use super::shell::is_tag_key;
 use crate::context::CancelSignal;
+use crate::drivers::cancel_wait::CancelWait;
+use crate::drivers::common::cancelled;
 use crate::protocol::{
     CANCELLED, CommitFailure, CommitParams, CommitResult, DbError, DbResult, INVALID_REQUEST,
     SQL_ERROR,
@@ -277,11 +279,11 @@ async fn run_op(
     db: &Database,
     cmd: Document,
     session: Option<&mut ClientSession>,
-    cancel: &CancelSignal,
+    wait: &CancelWait<'_>,
 ) -> DbResult<Result<(), String>> {
     let reply = match session {
-        Some(s) => drive(db.run_command(cmd).session(s), cancel).await,
-        None => drive(db.run_command(cmd), cancel).await,
+        Some(s) => drive(db.run_command(cmd).session(s), wait).await,
+        None => drive(db.run_command(cmd), wait).await,
     };
     let reply = match reply {
         Ok(r) => r,
@@ -314,7 +316,7 @@ async fn supports_transaction(session: &Session, cancel: &CancelSignal) -> DbRes
             .client
             .database("admin")
             .run_command(doc! { "hello": 1 }),
-        cancel,
+        &CancelWait::app(cancel),
     )
     .await?;
     Ok(matches!(hello.get("setName"), Some(Bson::String(_)))
@@ -349,20 +351,32 @@ pub(super) async fn run(
     };
 
     if !supports_transaction(session, cancel).await? {
-        // Standalone: không rollback được, dừng ở lỗi đầu tiên.
+        // Standalone: không rollback được, dừng ở lỗi đầu tiên. Mỗi lệnh ghi thật ngay nên huỷ
+        // xong vẫn chờ server trả lời.
+        let wait = CancelWait::user(cancel);
         for (applied, op) in ops.iter().enumerate() {
             let outcome = match &op.cmd {
-                Ok(cmd) => run_op(&db, cmd.clone(), None, cancel).await?,
-                Err(m) => Err(m.clone()),
+                _ if wait.is_cancelled() => Err(cancelled()),
+                Ok(cmd) => run_op(&db, cmd.clone(), None, &wait).await,
+                Err(m) => Ok(Err(m.clone())),
             };
-            if let Err(message) = outcome {
-                return Ok(CommitResult {
-                    applied,
-                    total,
-                    transaction: false,
-                    failure: Some(failure(op, message)),
-                });
-            }
+            let failed = match outcome {
+                Ok(Ok(())) => continue,
+                Ok(Err(message)) => failure(op, message),
+                // Đã ghi một phần: phải báo số đã ghi.
+                Err(_) if applied > 0 => CommitFailure {
+                    kind: CANCELLED,
+                    key: String::new(),
+                    message: String::new(),
+                },
+                Err(e) => return Err(e),
+            };
+            return Ok(CommitResult {
+                applied,
+                total,
+                transaction: false,
+                failure: Some(failed),
+            });
         }
         return Ok(CommitResult {
             applied: total,
@@ -375,9 +389,10 @@ pub(super) async fn run(
     let sql_err = |e: mongodb::error::Error| DbError::new(SQL_ERROR, error_text(&e));
     let mut s = session.client.start_session().await.map_err(sql_err)?;
     s.start_transaction().await.map_err(sql_err)?;
+    let wait = CancelWait::app(cancel);
     for op in &ops {
         let outcome = match &op.cmd {
-            Ok(cmd) => run_op(&db, cmd.clone(), Some(&mut s), cancel).await,
+            Ok(cmd) => run_op(&db, cmd.clone(), Some(&mut s), &wait).await,
             Err(m) => Ok(Err(m.clone())),
         };
         // Huỷ hoặc lệnh lỗi: bỏ transaction (lỗi của abort không còn ý nghĩa).
@@ -389,7 +404,8 @@ pub(super) async fn run(
         let _ = s.abort_transaction().await;
         return result;
     }
-    s.commit_transaction().await.map_err(sql_err)?;
+    // Huỷ trước `COMMIT`: `drive` không gửi, thả `s` là transaction bị abort.
+    drive(s.commit_transaction(), &CancelWait::user(cancel)).await?;
     Ok(CommitResult::committed(total))
 }
 

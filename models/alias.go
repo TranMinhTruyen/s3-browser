@@ -189,6 +189,8 @@ type (
 	FetchRowsInput = db.FetchRowsInput
 	// CloseDbTabInput tái xuất db.CloseDbTabInput.
 	CloseDbTabInput = db.CloseDbTabInput
+	// CancelDbRequestInput tái xuất db.CancelDbRequestInput.
+	CancelDbRequestInput = db.CancelDbRequestInput
 	// DbColumn tái xuất db.DbColumn.
 	DbColumn = db.DbColumn
 	// StatementError tái xuất db.StatementError.

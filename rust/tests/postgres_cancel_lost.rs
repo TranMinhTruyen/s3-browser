@@ -296,7 +296,8 @@ fn lost_first_cancel_is_resent(test: &str, first: Mode) {
     let (t, id, m) = start_sleeper(&c, 60);
     wait_until_active(&monitor, &m);
     cancel(id);
-    assert_eq!(err_code(&join_within(t, 10, "lệnh bị huỷ")), "cancelled");
+    // 12 s chỉ là chốt chống treo: 5 s chờ server, cộng tối đa 5 s nếu yêu cầu huỷ bị giữ im.
+    assert_cancelled_statement(&join_within(t, 12, "lệnh bị huỷ"));
     let started = Instant::now();
     let r = run(c.id(), "select 1 sau huỷ bị mất", 30, "select 1");
     assert_eq!(first_cell(&r), "1", "{r}");
@@ -313,6 +314,13 @@ fn a_lost_cancel_connection_closed_at_once_is_resent_and_the_next_command_runs()
 #[test]
 fn a_lost_cancel_connection_held_silent_is_resent_and_the_next_command_runs() {
     lost_first_cancel_is_resent("lost_hold", Mode::Hold);
+}
+
+/// `execute` bị huỷ lúc đang chạy trả `ok`, câu đang chạy mang mã `cancelled`.
+fn assert_cancelled_statement(r: &serde_json::Value) {
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(statements(r)[0]["error"]["code"], "cancelled", "{r}");
+    assert_eq!(ok(r)["wrote"], false, "{r}");
 }
 
 // ---- (c), (d): mọi huỷ bị mất ----
@@ -348,7 +356,7 @@ fn stuck(test: &str) -> Option<Stuck> {
     let (t, id, m) = start_sleeper(&c, 25);
     wait_until_active(&monitor, &m);
     cancel(id);
-    assert_eq!(err_code(&join_within(t, 10, "lệnh bị huỷ")), "cancelled");
+    assert_cancelled_statement(&join_within(t, 7, "lệnh bị huỷ"));
     Some(Stuck {
         pg,
         proxy,
@@ -552,11 +560,11 @@ fn a_cancel_still_on_the_way_holds_back_the_next_command_and_does_not_hit_it() {
     let proxy = Proxy::start(pg.port, &[Mode::Delay], Mode::Forward);
     let c = open_via(&pg, &proxy);
     let monitor = pg.conn();
-    let (t, id, m) = start_sleeper(&c, 60);
+    let (first, id, m) = start_sleeper(&c, 60);
     wait_until_active(&monitor, &m);
     cancel(id);
-    assert_eq!(err_code(&join_within(t, 10, "lệnh bị huỷ")), "cancelled");
 
+    // Lệnh bị huỷ còn chờ server (tối đa 5 s), lệnh kế gửi ngay phải xếp sau nó.
     let next = marker("next");
     let (conn, sql) = (c.id(), format!("select 42, pg_sleep(2), '{next}'"));
     let t = std::thread::spawn(move || exec(conn, &sql));
@@ -568,7 +576,12 @@ fn a_cancel_still_on_the_way_holds_back_the_next_command_and_does_not_hit_it() {
         reached_early = active_count(&monitor, &next) == "1";
         std::thread::sleep(Duration::from_millis(20));
     }
+    assert!(
+        !first.is_finished(),
+        "lệnh bị huỷ trả kết quả khi server chưa nhận yêu cầu huỷ"
+    );
     proxy.release();
+    assert_cancelled_statement(&join_within(first, 4, "lệnh bị huỷ"));
     let r = join_within(t, 30, "lệnh kế");
     assert_eq!(first_cell(&r), "42", "lệnh kế bị huỷ nhầm: {r}");
     assert!(

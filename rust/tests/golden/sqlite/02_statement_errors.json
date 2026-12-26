@@ -32,7 +32,8 @@
             "kind": "affected",
             "sql": "SELEC 2;"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "syntax error in the middle"
@@ -52,7 +53,8 @@
             "kind": "affected",
             "sql": "SELEC 2"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "syntax error alone"
@@ -72,7 +74,8 @@
             "kind": "affected",
             "sql": "SELECT * FROM nope"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "no such table"
@@ -106,7 +109,8 @@
             "kind": "affected",
             "sql": "INSERT INTO uq VALUES(1);"
           }
-        ]
+        ],
+        "wrote": true
       }
     },
     "step": "constraint violation then more"
@@ -115,7 +119,8 @@
     "response": {
       "ok": true,
       "result": {
-        "statements": []
+        "statements": [],
+        "wrote": false
       }
     },
     "step": "empty sql"
@@ -124,7 +129,8 @@
     "response": {
       "ok": true,
       "result": {
-        "statements": []
+        "statements": [],
+        "wrote": false
       }
     },
     "step": "only comment"
@@ -144,7 +150,8 @@
             "kind": "affected",
             "sql": "SELECT abs(x) FROM (SELECT 1 AS x UNION ALL SELECT -9223372036854775807-1)"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "runtime error in first page"
@@ -182,7 +189,8 @@
             "kind": "affected",
             "sql": "SELECT abs(x) FROM (SELECT 1 AS x UNION ALL SELECT -9223372036854775807-1);"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "runtime error in non-last select"
@@ -211,7 +219,8 @@
             ],
             "sql": "SELECT abs(x) FROM (SELECT 1 AS x UNION ALL SELECT -9223372036854775807-1)"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "runtime error after first page: execute"
@@ -259,7 +268,8 @@
             ],
             "sql": "SELECT 4"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "connection still usable"

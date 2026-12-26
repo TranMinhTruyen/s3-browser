@@ -24,6 +24,8 @@ pub const CURSOR_NOT_FOUND: &str = "cursorNotFound";
 pub const SQL_ERROR: &str = "sqlError";
 pub const TABLE_NOT_FOUND: &str = "tableNotFound";
 pub const CANCELLED: &str = "cancelled";
+/// Câu của script chưa được gửi đi vì script bị huỷ.
+pub const NOT_RUN: &str = "notRun";
 pub const READ_ONLY: &str = "readOnly";
 
 // ---- Tham số ----
@@ -284,6 +286,8 @@ pub struct StatementResult {
 #[derive(Serialize)]
 pub struct ExecuteResult {
     pub statements: Vec<StatementResult>,
+    /// Script đã ghi (và commit) gì đó, kể cả khi bị huỷ sau đó.
+    pub wrote: bool,
 }
 
 /// Kết quả `fetch`: trang dòng tiếp theo; `done` khi cursor hết dòng.
@@ -296,7 +300,7 @@ pub struct FetchResult {
 /// Thay đổi làm `commit` dừng.
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub struct CommitFailure {
-    /// `update`, `insert` hoặc `delete`.
+    /// `update`, `insert`, `delete` hoặc `cancelled`.
     pub kind: &'static str,
     /// Giá trị nhận diện dòng (cột khoá hoặc cột đã nhập), ≤ 200 ký tự.
     pub key: String,

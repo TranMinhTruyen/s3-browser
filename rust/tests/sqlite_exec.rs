@@ -501,7 +501,7 @@ fn cancel_infinite_execute_then_conn_reusable() {
             json!({"connId": conn, "sql": INFINITE, "pageSize": 500, "maxPageBytes": MAX_BYTES}),
         )
     });
-    assert_eq!(err_code(&r), "cancelled");
+    assert_eq!(codes(&r), ["cancelled"], "{r}");
     let r = db.exec("SELECT 42");
     assert_eq!(rows(&statements(&r)[0])[0], json!(["42"]));
 }
@@ -539,7 +539,7 @@ fn cancel_only_affects_target_request() {
             json!({"connId": conn, "sql": INFINITE, "pageSize": 500, "maxPageBytes": MAX_BYTES}),
         )
     });
-    assert_eq!(err_code(&r), "cancelled");
+    assert_eq!(codes(&r), ["cancelled"], "{r}");
     // connection khác không bị ảnh hưởng
     assert_eq!(
         rows(&statements(&exec(other, "SELECT 1"))[0])[0],
@@ -626,7 +626,9 @@ fn cancel_queued_request_does_not_interrupt_running_one() {
             cancel(id1);
             r1_done = rx1.recv_timeout(Duration::from_millis(20)).is_ok();
         }
-        assert_eq!(err_code(&h1.join().unwrap()), "cancelled");
+        // Request đang chạy: kết quả theo từng câu; request còn xếp hàng: lỗi cấp request.
+        let r1 = h1.join().unwrap();
+        assert_eq!(codes(&r1), ["cancelled"], "{r1}");
         cancel(id2);
         assert_eq!(err_code(&h2.join().unwrap()), "cancelled");
         // conn dùng lại được
@@ -646,7 +648,7 @@ fn stale_cancel_does_not_hit_next_request() {
                 json!({"connId": conn, "sql": INFINITE, "pageSize": 500, "maxPageBytes": MAX_BYTES}),
             )
         });
-        assert_eq!(err_code(&r), "cancelled");
+        assert_eq!(codes(&r), ["cancelled"], "{r}");
         // cancel muộn của request cũ chạy song song với request kế tiếp
         let (tx, rx) = mpsc::channel::<()>();
         let stopper = thread::spawn(move || {
@@ -678,4 +680,249 @@ fn close_with_queued_request_returns_valid_responses() {
         assert!(r2["ok"].is_boolean());
         assert_eq!(err_code(&exec(c, "SELECT 1")), "connNotFound");
     }
+}
+
+// ---------- N7: huỷ trả kết quả theo từng câu, `wrote` ----------
+
+/// Mã lỗi từng câu (chuỗi rỗng khi câu thành công).
+fn codes(r: &Value) -> Vec<String> {
+    statements(r)
+        .iter()
+        .map(|s| s["error"]["code"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+fn count_of(db: &Db, table: &str) -> u64 {
+    let r = db.exec(&format!("SELECT count(*) FROM {table}"));
+    rows(&statements(&r)[0])[0][0]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+/// Chạy `sql`, đợi cho chắc request đã rời hàng đợi rồi mới huỷ.
+fn cancel_while_running(db: &Db, sql: String) -> Value {
+    let (conn, id) = (db.conn, next_id());
+    let (tx, rx) = mpsc::channel();
+    let h = thread::spawn(move || {
+        let r = call_with_id(
+            id,
+            "execute",
+            json!({"connId": conn, "sql": sql, "pageSize": 500, "maxPageBytes": MAX_BYTES}),
+        );
+        let _ = tx.send(());
+        r
+    });
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+    while rx.recv_timeout(Duration::from_millis(20)).is_err() {
+        cancel(id);
+    }
+    h.join().unwrap()
+}
+
+#[test]
+fn cancel_on_the_second_statement_keeps_the_first_and_marks_the_rest_not_run() {
+    let db = Db::new();
+    ok(&db.exec("CREATE TABLE t(a)"));
+    let watcher = db.open_more();
+    let sql = format!("INSERT INTO t VALUES(1); {INFINITE}; DELETE FROM t; SELECT 1");
+    let (conn, id) = (db.conn, next_id());
+    let (tx, rx) = mpsc::channel();
+    let h = thread::spawn(move || {
+        let r = call_with_id(
+            id,
+            "execute",
+            json!({"connId": conn, "sql": sql, "pageSize": 500, "maxPageBytes": MAX_BYTES}),
+        );
+        let _ = tx.send(());
+        r
+    });
+    // Chỉ huỷ sau khi connection khác thấy câu 1 đã commit.
+    loop {
+        let seen = exec(watcher, "SELECT count(*) FROM t");
+        if seen["ok"] == true && seen["result"]["statements"][0]["rows"][0][0] == "1" {
+            break;
+        }
+        assert!(rx.recv_timeout(Duration::from_millis(5)).is_err());
+    }
+    while rx.recv_timeout(Duration::from_millis(20)).is_err() {
+        cancel(id);
+    }
+    let r = h.join().unwrap();
+    call("close", json!({"connId": watcher}));
+    assert_eq!(codes(&r), ["", "cancelled", "notRun", "notRun"], "{r}");
+    assert_eq!(statements(&r)[0]["rowsAffected"], 1, "{r}");
+    assert_eq!(statements(&r)[1]["error"]["message"], "", "{r}");
+    assert_eq!(ok(&r)["wrote"], true, "{r}");
+    assert_eq!(count_of(&db, "t"), 1, "DELETE không được chạy");
+}
+
+#[test]
+fn cancel_on_the_first_statement_wrote_nothing() {
+    let db = Db::new();
+    ok(&db.exec("CREATE TABLE t(a)"));
+    let r = cancel_while_running(&db, format!("{INFINITE}; INSERT INTO t VALUES(1)"));
+    assert_eq!(codes(&r), ["cancelled", "notRun"], "{r}");
+    assert_eq!(ok(&r)["wrote"], false, "{r}");
+    assert_eq!(count_of(&db, "t"), 0);
+}
+
+#[test]
+fn cancelled_insert_is_rolled_back_and_not_counted_as_a_write() {
+    let db = Db::new();
+    ok(&db.exec("CREATE TABLE t(a)"));
+    let r = cancel_while_running(&db, format!("INSERT INTO t {INFINITE}"));
+    assert_eq!(codes(&r), ["cancelled"], "{r}");
+    assert_eq!(ok(&r)["wrote"], false, "{r}");
+    assert_eq!(count_of(&db, "t"), 0);
+}
+
+#[test]
+fn cancelled_insert_returning_reports_what_is_really_in_the_table() {
+    const N: u64 = 200_000;
+    for delay in [1, 20, 60, 150] {
+        let db = Db::new();
+        ok(&db.exec("CREATE TABLE t(a)"));
+        let sql = format!("INSERT INTO t {} RETURNING a", series(N));
+        let (conn, id) = (db.conn, next_id());
+        let (tx, rx) = mpsc::channel();
+        let h = thread::spawn(move || {
+            let r = call_with_id(
+                id,
+                "execute",
+                json!({"connId": conn, "sql": sql, "pageSize": 4_000_000_000u64, "maxPageBytes": 4_000_000_000u64}),
+            );
+            let _ = tx.send(());
+            r
+        });
+        let mut wait = delay;
+        while rx.recv_timeout(Duration::from_millis(wait)).is_err() {
+            cancel(id);
+            wait = 5;
+        }
+        let r = h.join().unwrap();
+        let in_table = count_of(&db, "t");
+        if r["ok"] == false {
+            // Huỷ khi còn xếp hàng: chưa chạy gì.
+            assert_eq!(err_code(&r), "cancelled", "{r}");
+            assert_eq!(in_table, 0, "lỗi cấp request mà bảng đã có dòng");
+            continue;
+        }
+        let st = &statements(&r)[0];
+        if st["error"]["code"].is_string() {
+            assert_eq!(st["error"]["code"], "cancelled");
+            assert_eq!(in_table, 0, "báo đã huỷ mà dòng vẫn được ghi");
+            assert_eq!(ok(&r)["wrote"], false);
+        } else {
+            assert_eq!(rows(st).len() as u64, in_table);
+            assert_eq!(in_table, N);
+            assert_eq!(ok(&r)["wrote"], true);
+        }
+    }
+}
+
+// Huỷ ở bất kỳ thời điểm nào (kể cả sau câu cuối): lỗi cấp request chỉ khi chưa chạy gì.
+#[test]
+fn a_cancel_at_any_moment_never_hides_a_committed_write() {
+    let db = Db::new();
+    ok(&db.exec("CREATE TABLE t(a)"));
+    let mut expected = 0;
+    for _ in 0..300 {
+        let (conn, id) = (db.conn, next_id());
+        let h = thread::spawn(move || {
+            call_with_id(
+                id,
+                "execute",
+                json!({"connId": conn, "sql": "INSERT INTO t VALUES(1); SELECT 1",
+                       "pageSize": 500, "maxPageBytes": MAX_BYTES}),
+            )
+        });
+        while !h.is_finished() {
+            cancel(id);
+            thread::yield_now();
+        }
+        let r = h.join().unwrap();
+        if r["ok"] == true && statements(&r)[0]["error"].is_null() {
+            expected += 1;
+            assert_eq!(ok(&r)["wrote"], true, "{r}");
+        }
+        assert_eq!(count_of(&db, "t"), expected, "{r}");
+    }
+}
+
+#[test]
+fn wrote_is_true_only_when_something_was_committed() {
+    let db = Db::new();
+    let wrote = |sql: &str| {
+        let r = db.exec(sql);
+        ok(&r)["wrote"].as_bool().unwrap()
+    };
+    assert!(wrote("CREATE TABLE t(a UNIQUE)"));
+    assert!(!wrote("SELECT * FROM t"));
+    assert!(!wrote(""));
+    assert!(wrote("INSERT INTO t VALUES(1)"));
+    assert!(!wrote("UPDATE t SET a = 2 WHERE a = 99"));
+    assert!(!wrote("INSERT INTO t VALUES(1)"), "câu lỗi không ghi gì");
+    assert!(!wrote("BEGIN; INSERT INTO t VALUES(2); ROLLBACK"));
+    assert!(wrote("BEGIN; INSERT INTO t VALUES(3); COMMIT"));
+    assert!(!wrote("BEGIN; INSERT INTO t VALUES(4)"), "chưa commit");
+    assert!(
+        wrote("COMMIT"),
+        "COMMIT ở lần chạy sau của transaction đang mở"
+    );
+    assert!(
+        wrote("INSERT INTO t VALUES(5); SELEC"),
+        "lỗi cú pháp sau câu ghi"
+    );
+}
+
+#[test]
+fn rg_n7_02_a_cancel_leaves_no_interrupt_behind_for_later_statements() {
+    let db = Db::new();
+    for _ in 0..30 {
+        let r = db.exec(&series(1200));
+        let cur = statements(&r)[0]["cursorId"].as_u64().unwrap();
+        // Huỷ khi cursor đang mở: lúc đang fetch, rồi huỷ muộn một id đã xong.
+        let (conn, id) = (db.conn, next_id());
+        run_and_cancel(id, move || {
+            call_with_id(
+                id,
+                "fetch",
+                json!({"connId": conn, "cursorId": cur, "pageSize": PAGE, "maxPageBytes": MAX_BYTES}),
+            )
+        });
+        cancel(id);
+        let r = db.exec("SELECT 42");
+        assert_eq!(rows(&statements(&r)[0])[0], json!(["42"]), "{r}");
+        assert!(statements(&r)[0]["error"].is_null(), "{r}");
+    }
+    let id = next_id();
+    let conn = db.conn;
+    run_and_cancel(id, move || {
+        call_with_id(
+            id,
+            "execute",
+            json!({"connId": conn, "sql": INFINITE, "pageSize": 500, "maxPageBytes": MAX_BYTES}),
+        )
+    });
+    let r = db.exec(&series(1200));
+    let cur = statements(&r)[0]["cursorId"].as_u64().unwrap();
+    assert_eq!(ok(&fetch(db.conn, cur))["rows"][0], json!(["501"]));
+}
+
+#[test]
+fn cancelled_script_lists_a_trigger_and_a_long_statement_once_each() {
+    let db = Db::new();
+    ok(&db.exec("CREATE TABLE t(a)"));
+    let trigger = "CREATE TRIGGER tr AFTER INSERT ON t BEGIN DELETE FROM t; DELETE FROM t; END;";
+    let long = format!("SELECT '{}'", "x".repeat(600));
+    let r = cancel_while_running(&db, format!("{INFINITE}; {trigger} {long}"));
+    assert_eq!(codes(&r), ["cancelled", "notRun", "notRun"], "{r}");
+    let st = statements(&r);
+    assert_eq!(st[1]["sql"], trigger, "{r}");
+    assert_eq!(st[2]["sql"], long, "{r}");
+    assert_eq!(ok(&r)["wrote"], false, "{r}");
+    let r = db.exec("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'");
+    assert_eq!(statements(&r)[0]["rows"], json!([["0"]]));
 }

@@ -136,6 +136,18 @@ describe('SqlTabActionBar', () => {
     expect(handlers.onClickExecute).not.toHaveBeenCalled();
   });
 
+  it('F17 step 10: the Cancel button is loading, locked and named "Canceling..." while the statement stops', () => {
+    const handlers = setup({ isConnected: true, running: true, canceling: true });
+    const button = screen.getByRole('button', { name: 'Canceling...' });
+
+    fireEvent.click(button);
+
+    expect(button).toHaveAttribute('data-loading', 'true');
+    expect(button).toBeDisabled();
+    expect(handlers.onClickCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
+  });
+
   it('disables Connect when already connected but keeps Run SQL enabled', () => {
     setup({ isConnected: true });
     expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();

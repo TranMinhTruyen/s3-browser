@@ -3,6 +3,7 @@ import { javascriptLanguage } from '@codemirror/lang-javascript';
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it, vi } from 'vitest';
 import { mongoCompletionSource } from '@/pages/sql/utils/editorCompletions';
+import { parsedState } from '@/test/_helpers/parsedState';
 
 vi.mock('@codemirror/language', async importOriginal => ({
   ...(await importOriginal<typeof import('@codemirror/language')>()),
@@ -31,7 +32,7 @@ const VALUE_FUNCTIONS = ['ObjectId', 'ISODate', 'NumberLong', 'NumberInt', 'Doub
 /** `doc` có một dấu `|` đánh dấu con trỏ; `explicit` nghĩa là người dùng bấm Ctrl+Space. */
 const at = (doc: string, explicit = true) => {
   const pos = doc.indexOf('|');
-  const state = EditorState.create({ doc: doc.replace('|', ''), extensions: [javascriptLanguage] });
+  const state = parsedState(EditorState.create({ doc: doc.replace('|', ''), extensions: [javascriptLanguage] }));
   const source: CompletionSource = mongoCompletionSource(['users']);
   const result = source(new CompletionContext(state, pos, explicit)) as CompletionResult | null;
   return { result, pos };

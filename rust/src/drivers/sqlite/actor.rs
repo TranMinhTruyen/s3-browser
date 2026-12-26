@@ -18,18 +18,22 @@
 use super::{raw, schema, split};
 use crate::context::CancelSignal;
 use crate::drivers::actor::{Driver, Methods, Running};
+use crate::drivers::cancel_wait::{
+    CancelWait, cancelled_statement, committed_write, is_write, push_not_run, settle_cancelled,
+};
 use crate::drivers::commit::{self, Dialect, Param, Planned};
 use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, Peeked, affected_statement, cancelled, rows_statement,
     statement_error,
 };
 use crate::protocol::{
-    CANCELLED, CommitParams, CommitResult, DbError, DbResult, READ_ONLY, SQL_ERROR,
+    CANCELLED, CommitParams, CommitResult, DbError, DbResult, ExecuteResult, READ_ONLY, SQL_ERROR,
     SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
     TableInfoResult, TableParams, TableRowsParams,
 };
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{AssertSqlSafe, Connection};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -42,6 +46,18 @@ pub struct Held<'c> {
     stmt: raw::Stmt<'c>,
     /// Dòng (hoặc lỗi) đã đọc trước khi trang đầy, dùng làm đầu trang sau.
     peeked: Option<Peeked>,
+    /// Khai báo sau `stmt` để `shield` tắt sau khi câu đã finalize.
+    _shield: Option<Shield>,
+}
+
+/// Giữ `shield` của connection đang bật (xem `SqliteInterrupt`): SQLite ghi xong hết ở dòng đầu của
+/// `... RETURNING`, ngắt khi đọc tiếp sẽ rollback cả câu, hoặc cả transaction đang mở.
+struct Shield(Arc<AtomicBool>);
+
+impl Drop for Shield {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 /// `Held` là cursor của SQLite: mỗi trang đọc bằng `read_page` (đồng bộ, `block_in_place`).
@@ -50,8 +66,17 @@ impl Cursor for Held<'_> {
         self.cursor_id
     }
 
-    async fn next_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
-        read_page(&mut self.stmt, &mut self.peeked, limits, cancel.flag())
+    fn is_user(&self) -> bool {
+        true
+    }
+
+    async fn next_page(&mut self, limits: Limits, wait: &CancelWait<'_>) -> DbResult<Page> {
+        let flag = wait.signal().flag();
+        if wait.is_user() {
+            read_user_page(self, limits, flag, false)
+        } else {
+            read_page(&mut self.stmt, &mut self.peeked, limits, flag)
+        }
     }
 }
 
@@ -72,7 +97,12 @@ impl Cursor for PagedTable<'_> {
         self.cursor_id
     }
 
-    async fn next_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
+    fn is_user(&self) -> bool {
+        false
+    }
+
+    async fn next_page(&mut self, limits: Limits, wait: &CancelWait<'_>) -> DbResult<Page> {
+        let cancel = wait.signal();
         // `offset` là số nguyên tự sinh, không phải input người dùng.
         let sql = format!("{} LIMIT -1 OFFSET {}", self.base_sql, self.offset);
         let page = {
@@ -100,11 +130,22 @@ pub struct Session {
     conn: SqliteConnection,
     /// Mở chỉ đọc: `commit` bị từ chối trước khi chạm connection.
     read_only: bool,
+    /// Bật thì `s3b_cancel`, `close` không ngắt connection.
+    shield: Arc<AtomicBool>,
 }
 
 impl Session {
     pub fn new(conn: SqliteConnection, read_only: bool) -> Self {
-        Self { conn, read_only }
+        Self {
+            conn,
+            read_only,
+            shield: Arc::default(),
+        }
+    }
+
+    /// Cờ dùng chung với `Interrupt` của connection.
+    pub fn shield(&self) -> Arc<AtomicBool> {
+        self.shield.clone()
     }
 }
 
@@ -130,12 +171,26 @@ impl Driver for Session {
         cancel: &CancelSignal,
         cursor_id: u64,
         running: &Running,
-    ) -> (DbResult<Vec<StatementResult>>, Option<Held<'a>>) {
+    ) -> (DbResult<ExecuteResult>, Option<Held<'a>>) {
+        let open_before = in_transaction(&mut self.conn).await;
         // `held` là `Some` khi còn dòng và cần giữ cursor; `&mut self.conn` mượn connection cho `execute`.
-        let (res, held) = execute(&mut self.conn, sql, limits, cancel.flag(), cursor_id).await;
+        let (res, mut held) = execute(&mut self.conn, sql, limits, cancel.flag(), cursor_id).await;
+        // Bật TRƯỚC `done`: mọi lần ngắt chạy dưới khoá mà `done` cũng lấy nên không lọt vào cursor.
+        if let Some(cursor) = &mut held
+            && !cursor.stmt.is_readonly()
+        {
+            self.shield.store(true, Ordering::SeqCst);
+            cursor._shield = Some(Shield(self.shield.clone()));
+        }
         // Gỡ `running` TRƯỚC khi kiểm cờ huỷ (xem `drop_cursor_if_cancelled`).
         running.done();
-        drop_cursor_if_cancelled(res, held, cancel.flag())
+        let mut statements = match res {
+            Ok(statements) => statements,
+            Err(e) => return (Err(e), None),
+        };
+        let held = settle_cancelled(&mut statements, held, &CancelWait::user(cancel)).await;
+        let wrote = committed_write(open_before, &statements);
+        (Ok(ExecuteResult { statements, wrote }), held)
     }
 
     async fn table_rows<'a>(
@@ -401,12 +456,53 @@ fn read_page(
     })
 }
 
+/// Script bị huỷ: `current` là câu `cancelled`, mỗi câu trong `after` là một câu `notRun`.
+fn cancel_rest(out: &mut Vec<StatementResult>, current: &str, after: &[u8], start: Instant) {
+    out.push(cancelled_statement(out.len(), current, start));
+    let mut rest = after;
+    let mut texts = Vec::new();
+    while !split::only_trivia(rest) {
+        let (one, tail) = rest.split_at(split::next_statement(rest).len());
+        if !split::only_trivia(one) {
+            texts.push(String::from_utf8_lossy(one).trim().to_owned());
+        }
+        rest = tail;
+    }
+    let first = out.len();
+    push_not_run(out, (first..).zip(texts.iter().map(String::as_str)));
+}
+
+/// Trang của câu người dùng chạy: không dừng vì cờ huỷ, chỉ `sqlite3_interrupt` mới ngắt. Câu ghi
+/// bị ngắt ở dòng đọc trước đã rollback cả câu nên cũng là `cancelled`.
+fn read_user_page(
+    held: &mut Held<'_>,
+    limits: Limits,
+    cancel: &AtomicBool,
+    write: bool,
+) -> DbResult<Page> {
+    let never = AtomicBool::new(false);
+    let page = read_page(&mut held.stmt, &mut held.peeked, limits, &never);
+    let lost = page.is_err() || (write && matches!(held.peeked, Some(Err(_))));
+    if lost && cancel.load(Ordering::SeqCst) {
+        return Err(cancelled());
+    }
+    page
+}
+
+/// Lỗi khoá handle thì coi là không trong transaction: `execute` ngay sau đó sẽ báo lỗi.
+async fn in_transaction(conn: &mut SqliteConnection) -> bool {
+    conn.lock_handle()
+        .await
+        .is_ok_and(|mut handle| raw::in_transaction(&mut handle))
+}
+
 /// Chạy lần lượt các câu trong `sql`, dừng ở câu lỗi đầu tiên (lỗi từng câu nằm trong
 /// `StatementResult.error`, không làm hỏng cả request). Câu cuối là SELECT còn dòng thì trả
 /// cursor để actor giữ (Q3).
 ///
 /// Trả `(kết quả, cursor)`; `Held<'c>` mượn `conn` nên `conn` chỉ dùng lại được sau khi bỏ cursor.
-/// Lỗi cấp request (`Err`) chỉ dành cho huỷ hoặc lỗi nội bộ; lỗi SQL nằm trong từng câu.
+/// Huỷ thì câu đang xét là `cancelled`, các câu sau `notRun`; lỗi cấp request (`Err`) chỉ dành cho
+/// lỗi nội bộ.
 async fn execute<'c>(
     conn: &'c mut SqliteConnection,
     sql: &str,
@@ -418,15 +514,22 @@ async fn execute<'c>(
     let mut offset = 0;
     let mut out: Vec<StatementResult> = Vec::new();
     loop {
-        if cancel.load(Ordering::SeqCst) {
-            return (Err(cancelled()), None);
-        }
         let rest = &bytes[offset..];
         if split::only_trivia(rest) {
             return (Ok(out), None);
         }
         let start = Instant::now();
         let index = out.len();
+        // Huỷ trước khi có câu đã prepare: tự cắt câu đầu của phần còn lại.
+        let cancel_unprepared = |mut out: Vec<StatementResult>| {
+            let current = split::next_statement(rest);
+            let text = String::from_utf8_lossy(current);
+            cancel_rest(&mut out, text.trim(), &rest[current.len()..], start);
+            (Ok(out), None)
+        };
+        if cancel.load(Ordering::SeqCst) {
+            return cancel_unprepared(out);
+        }
 
         // Prepare lười ngay trước khi chạy để câu sau thấy được thay đổi schema của câu trước.
         // `lock_handle` mượn connection để gọi SQLite C API trong `raw`; hết khối `match` là trả lại.
@@ -438,7 +541,7 @@ async fn execute<'c>(
             Ok(p) => p,
             // `s3b_cancel` có thể bật cờ ngay sau kiểm tra đầu vòng lặp rồi interrupt làm prepare
             // lỗi `interrupted`: đó là huỷ chứ không phải lỗi SQL của câu.
-            Err(_) if cancel.load(Ordering::SeqCst) => return (Err(cancelled()), None),
+            Err(_) if cancel.load(Ordering::SeqCst) => return cancel_unprepared(out),
             Err(msg) => {
                 let text = String::from_utf8_lossy(split::first_statement(rest));
                 out.push(statement_error(index, text.trim(), start, msg));
@@ -456,13 +559,22 @@ async fn execute<'c>(
             }
             continue;
         };
-        let is_last = split::only_trivia(&bytes[offset..]);
+        let after = &bytes[offset..];
+        let is_last = split::only_trivia(after);
+        // Chưa chạy gì của câu này: bỏ luôn, `read_user_page` không xem cờ trước bước đầu.
+        if cancel.load(Ordering::SeqCst) {
+            cancel_rest(&mut out, &text, after, start);
+            return (Ok(out), None);
+        }
 
         // Không có cột: INSERT/UPDATE/DDL... chạy rồi báo số dòng bị ảnh hưởng.
         if columns.is_empty() {
             match run_affected(conn, &text, cancel).await {
                 Ok(n) => out.push(affected_statement(index, text, n, start)),
-                Err(e) if e.code == CANCELLED => return (Err(e), None),
+                Err(e) if e.code == CANCELLED => {
+                    cancel_rest(&mut out, &text, after, start);
+                    return (Ok(out), None);
+                }
                 Err(e) => {
                     out.push(statement_error(index, &text, start, e.message));
                     return (Ok(out), None);
@@ -471,17 +583,20 @@ async fn execute<'c>(
             continue;
         }
 
+        let write = is_write(&text);
         if !is_last {
             // Q3: chỉ câu cuối giữ cursor; câu trước chỉ lấy trang đầu rồi bỏ phần còn lại.
             let page = match open_cursor(conn, &text, cursor_id).await {
-                Ok(mut held) => read_page(&mut held.stmt, &mut held.peeked, limits, cancel),
+                Ok(mut held) => read_user_page(&mut held, limits, cancel, write),
                 Err(e) => Err(e),
             };
             match page {
                 Ok(page) => out.push(rows_statement(index, text, columns, page, None, start)),
-                Err(e) if e.code == CANCELLED => return (Err(e), None),
                 // `open_cursor` không biết cờ huỷ: interrupt làm prepare lỗi vẫn là huỷ.
-                Err(_) if cancel.load(Ordering::SeqCst) => return (Err(cancelled()), None),
+                Err(_) if cancel.load(Ordering::SeqCst) => {
+                    cancel_rest(&mut out, &text, after, start);
+                    return (Ok(out), None);
+                }
                 Err(e) => {
                     out.push(statement_error(index, &text, start, e.message));
                     return (Ok(out), None);
@@ -493,13 +608,16 @@ async fn execute<'c>(
         // Câu cuối: mọi nhánh bên dưới đều return, nên borrow `'c` của cursor không chặn vòng lặp.
         let mut held = match open_cursor(conn, &text, cursor_id).await {
             Ok(held) => held,
-            Err(_) if cancel.load(Ordering::SeqCst) => return (Err(cancelled()), None),
+            Err(_) if cancel.load(Ordering::SeqCst) => {
+                cancel_rest(&mut out, &text, after, start);
+                return (Ok(out), None);
+            }
             Err(e) => {
                 out.push(statement_error(index, &text, start, e.message));
                 return (Ok(out), None);
             }
         };
-        return match read_page(&mut held.stmt, &mut held.peeked, limits, cancel) {
+        return match read_user_page(&mut held, limits, cancel, write) {
             Ok(page) => {
                 let done = page.done;
                 let cursor = (!done).then_some(cursor_id);
@@ -507,7 +625,10 @@ async fn execute<'c>(
                 // `done` thì `held` bị drop ở cuối khối: câu được finalize, nhả connection.
                 (Ok(out), if done { None } else { Some(held) })
             }
-            Err(e) if e.code == CANCELLED => (Err(e), None),
+            Err(e) if e.code == CANCELLED => {
+                cancel_rest(&mut out, &text, after, start);
+                (Ok(out), None)
+            }
             Err(e) => {
                 out.push(statement_error(index, &text, start, e.message));
                 (Ok(out), None)
@@ -535,6 +656,7 @@ async fn open_cursor<'c>(
         cursor_id,
         stmt,
         peeked: None,
+        _shield: None,
     })
 }
 
@@ -600,6 +722,10 @@ async fn table_rows<'c>(
     let sql = table_sql(p);
     let limits = Limits::new(p.page_size, p.max_page_bytes);
     let (res, held) = execute(conn, &sql, limits, cancel.flag(), cursor_id).await;
+    // `execute` là đường của người dùng (trả câu `cancelled`); tab Data huỷ là lỗi cả request.
+    if cancel.is_cancelled() {
+        return (Err(cancelled()), None);
+    }
     // `and_then`: chỉ chạy closure khi `res` là `Ok`; lấy câu đầu tiên, lỗi của câu đó thành lỗi cả request.
     let first = res.and_then(|statements| {
         let first = statements.into_iter().next();

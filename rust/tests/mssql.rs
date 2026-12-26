@@ -15,8 +15,155 @@ use mssql_common::*;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
+/// R16: `execute` đã bắt đầu thì luôn thành công; câu bị huỷ mang mã `cancelled`.
+fn assert_cancelled_statement(r: &Value) {
+    let all = ok(r)["statements"].as_array().unwrap();
+    assert_eq!(all.last().unwrap()["error"]["code"], "cancelled", "{r}");
+}
+
+/// Câu người dùng chạy chờ server đủ 5 giây sau huỷ, không hơn.
+fn assert_waited_the_deadline(elapsed: Duration) {
+    assert!(
+        elapsed >= Duration::from_millis(4500) && elapsed < Duration::from_secs(7),
+        "{elapsed:?}"
+    );
+}
+
 fn st(r: &Value, i: usize) -> &Value {
     &statements(r)[i]
+}
+
+/// Bảng `rows` dòng x 2 KB: trang 3000 dòng (6 MB) lớn hơn mọi buffer socket nên `fetch` phải chờ
+/// van; 20 000 dòng (40 MB) thì phần sau trang đó lớn hơn hạn mức van của các test dưới.
+fn wide_table(monitor: &Conn, rows: u32) -> String {
+    let t = format!("dbo.{}", marker("t_wide"));
+    ok(&monitor.exec(&format!(
+        "CREATE TABLE {t}(n int PRIMARY KEY, v int NOT NULL, pad nchar(1000) NOT NULL)"
+    )));
+    ok(&monitor.exec(&format!(
+        "INSERT INTO {t} SELECT TOP {rows} ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), 0, N'x' \
+         FROM sys.all_objects a CROSS JOIN sys.all_objects b"
+    )));
+    t
+}
+
+/// Mở cursor (trang đầu 10 dòng) cho `sql` qua van, đóng van, `fetch` 3000 dòng, huỷ khi nó đang
+/// chờ, nửa giây sau cho van thêm `after` byte. Trả response, thời gian từ lúc huỷ và cursor.
+fn cancel_a_stalled_fetch(
+    proxy: &ValveProxy,
+    c: &Conn,
+    sql: &str,
+    after: i64,
+) -> (Value, Duration, u64) {
+    let r = c.exec_page(sql, 10, MAX_BYTES);
+    let cursor = st(&r, 0)["cursorId"].as_u64().expect("phải còn cursor");
+    proxy.close_after(0);
+    let (conn, id) = (c.id, next_id());
+    let t = std::thread::spawn(move || {
+        call_with_id(
+            id,
+            "fetch",
+            json!({"connId": conn, "cursorId": cursor, "pageSize": 3000, "maxPageBytes": MAX_BYTES}),
+        )
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!t.is_finished(), "fetch phải đang chờ server");
+    let t0 = Instant::now();
+    cancel(id);
+    std::thread::sleep(Duration::from_millis(500));
+    proxy.close_after(after);
+    let r = t.join().unwrap();
+    (r, t0.elapsed(), cursor)
+}
+
+/// Chạy `WAITFOR` 30 s trên `c` rồi huỷ: quá hạn chờ nên connection bị bỏ.
+fn cancel_a_waitfor(monitor: &Conn, c: &Conn) {
+    let m = marker("q56_wait");
+    let id = next_id();
+    let t = c.exec_in_thread(id, &format!("WAITFOR DELAY '00:00:30' /* {m} */"));
+    wait_until_active(monitor, &m);
+    cancel(id);
+    assert_cancelled_statement(&t.join().unwrap());
+}
+
+/// `tableRows` của `c` (đang ở `tempdb`) trên bảng bị connection khác khoá, rồi huỷ.
+fn cancel_blocked_table_rows_in_tempdb(s: &Server, c: &Conn) {
+    let monitor = s.conn();
+    let holder = s.conn();
+    ok(&holder.exec("USE tempdb"));
+    let table = marker("t_lock");
+    ok(&holder.exec(&format!("CREATE TABLE dbo.{table}(a int primary key)")));
+    ok(&holder.exec(&format!(
+        "BEGIN TRANSACTION; SELECT * FROM dbo.{table} WITH (TABLOCKX, HOLDLOCK)"
+    )));
+    let id = next_id();
+    let params = json!({
+        "connId": c.id, "schema": "dbo", "table": table,
+        "pageSize": 100, "maxPageBytes": MAX_BYTES
+    });
+    let t = std::thread::spawn(move || call_with_id(id, "tableRows", params));
+    wait_until_active(&monitor, &table);
+    cancel(id);
+    let r = t.join().unwrap();
+    assert_eq!(err_code(&r), "cancelled", "{r}");
+    ok(&holder.exec("ROLLBACK TRANSACTION"));
+    ok(&holder.exec(&format!("DROP TABLE dbo.{table}")));
+}
+
+fn page_len(r: &Value) -> usize {
+    ok(r)["rows"].as_array().map_or(0, Vec::len)
+}
+
+/// Cặp bảng cha/con trống và tên khoá ngoại sẽ tạo (dùng làm needle cho proxy).
+struct FkTables {
+    monitor: Conn,
+    parent: String,
+    child: String,
+    name: String,
+}
+
+impl FkTables {
+    fn new(s: &Server) -> Self {
+        let (parent, child, name) = (marker("fkp"), marker("fkc"), marker("fkname"));
+        let monitor = s.conn();
+        ok(&monitor.exec(&format!("CREATE TABLE dbo.{parent}(id int PRIMARY KEY)")));
+        ok(&monitor.exec(&format!("CREATE TABLE dbo.{child}(pid int)")));
+        Self {
+            monitor,
+            parent,
+            child,
+            name,
+        }
+    }
+
+    fn params(&self, conn: u64) -> Value {
+        json!({
+            "connId": conn, "schema": "dbo", "table": self.child, "column": "pid",
+            "refSchema": "dbo", "refTable": self.parent, "refColumn": "id", "name": self.name,
+            "onDelete": "NO ACTION", "onUpdate": "NO ACTION", "dryRun": false
+        })
+    }
+
+    fn needle(&self) -> Vec<u8> {
+        self.name
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    }
+
+    fn count(&self) -> Value {
+        self.monitor.first(&format!(
+            "SELECT COUNT(*) FROM sys.foreign_keys WHERE name = '{}'",
+            self.name
+        ))
+    }
+
+    fn drop_tables(&self) {
+        ok(&self.monitor.exec(&format!("DROP TABLE dbo.{}", self.child)));
+        ok(&self
+            .monitor
+            .exec(&format!("DROP TABLE dbo.{}", self.parent)));
+    }
 }
 
 fn code_of(statement: &Value) -> &str {
@@ -767,8 +914,9 @@ SELECT 3");
         assert_eq!(st(&r, 2)["rows"][0][0], "3");
     }
 
-    /// B1 (c): huỷ do người dùng thì KHÔNG có notice (Q23 = A): lệnh kế chạy ngay trên connection mới.
-    fn a_user_cancel_does_not_produce_the_reset_notice(s: &Server) {
+    /// B1 (c), Q56: phiên sạch (không có gì để mất) bị huỷ thì KHÔNG có notice: lệnh kế chạy ngay
+    /// trên connection mới.
+    fn a_user_cancel_of_a_clean_session_reconnects_silently(s: &Server) {
         let monitor = s.conn();
         let c = s.conn();
         let m = marker("b1_cancel");
@@ -776,7 +924,7 @@ SELECT 3");
         let t = c.exec_in_thread(id, &format!("WAITFOR DELAY '00:00:30'; SELECT '{m}' AS m"));
         wait_until_active(&monitor, &m);
         cancel(id);
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        assert_cancelled_statement(&t.join().unwrap());
         let r = c.exec("SELECT 1
 GO
 SELECT 2");
@@ -945,16 +1093,17 @@ GO
         wait_until_active(&monitor, &m);
         let t0 = Instant::now();
         ok(&call("close", json!({"connId": c.id})));
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        // R16: ngắt kết nối lúc câu đang chạy chờ câu đó tối đa 5 s.
+        assert!(t0.elapsed() < Duration::from_secs(7), "{:?}", t0.elapsed());
+        assert_cancelled_statement(&t.join().unwrap());
         assert_eq!(err_code(&c.exec("SELECT 1")), "connNotFound");
         wait_until_gone(&monitor, &m);
     }
 
     // ---- huỷ ----
 
-    /// Plan: huỷ `WAITFOR DELAY '00:00:30'` -> `cancelled` trong < 2 giây; connection dùng được sau
-    /// đó nhưng là connection MỚI cùng cấu hình (Q23 = A): bảng `#temp`, `USE`, `SET` mất.
+    /// R16: huỷ `WAITFOR DELAY '00:00:30'` -> chờ 5 s, câu `cancelled` trong <= 7 giây; connection dùng
+    /// được sau đó nhưng là connection MỚI cùng cấu hình (Q23 = A): bảng `#temp`, `USE`, `SET` mất.
     fn cancel_waitfor_returns_cancelled_fast_and_reconnects_with_a_fresh_session(s: &Server) {
         let monitor = s.conn();
         let c = s.conn();
@@ -970,10 +1119,11 @@ GO
         let t0 = Instant::now();
         cancel(id);
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        assert_cancelled_statement(&r);
+        assert_waited_the_deadline(t0.elapsed());
 
-        // Lệnh kế nối lại: session mới, mất trạng thái của session cũ.
+        // Q56: lệnh đầu không chạy mà báo mất phiên; lệnh hai nối lại: session mới.
+        assert!(is_reset_notice(&c.exec("SELECT 1")));
         assert_eq!(c.first("SELECT 1"), "1");
         assert_ne!(c.link(), old_link);
         assert_eq!(c.first("SELECT DB_NAME()"), "master");
@@ -1013,9 +1163,374 @@ GO
             std::thread::yield_now();
         }
         let r = t.join().unwrap();
+        // R16: `fetch` của SQL người dùng chạy chờ 5 s; trang chưa đầy nên vẫn là `cancelled`.
         assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert_waited_the_deadline(t0.elapsed());
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
         assert_eq!(c.first("SELECT 7"), "7");
+    }
+
+    /// R16: SQL Server không có lệnh huỷ riêng, câu ghi xong trong hạn phải được báo là đã xong.
+    fn a_write_that_finishes_within_the_deadline_after_cancel_succeeds(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        ok(&c.exec("CREATE TABLE #done(a int)"));
+        let m = marker("cdone");
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("WAITFOR DELAY '00:00:02'; INSERT #done VALUES (1) /* {m} */"));
+        wait_until_active(&monitor, &m);
+        cancel(id);
+        let r = t.join().unwrap();
+        let x = st(&r, 0);
+        assert!(x["error"].is_null(), "{r}");
+        assert_eq!(x["kind"], "affected", "{r}");
+        // Không hỏi được số dòng vì đã huỷ thì bỏ trống, không bịa.
+        assert!(x["rowsAffected"].is_null() || x["rowsAffected"] == 1, "{r}");
+        assert_eq!(r["result"]["wrote"], true, "{r}");
+        assert_eq!(c.first("SELECT CAST(COUNT(*) AS int) FROM #done"), "1");
+    }
+
+    fn cancel_in_a_script_keeps_finished_statements_and_marks_the_rest_not_run(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        let table = format!("dbo.{}", marker("s3b_cancel_log"));
+        ok(&monitor.exec(&format!("CREATE TABLE {table}(a int)")));
+        let m = marker("cscript");
+        let sql = format!(
+            "INSERT {table} VALUES (1)\nGO\nWAITFOR DELAY '00:00:20' /* {m} */\nGO\nINSERT {table} VALUES (3)"
+        );
+        let id = next_id();
+        let t = c.exec_in_thread(id, &sql);
+        wait_until_active(&monitor, &m);
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        let elapsed = t0.elapsed();
+        let rows = monitor.first(&format!("SELECT CAST(SUM(a) AS int) FROM {table}"));
+        ok(&monitor.exec(&format!("DROP TABLE {table}")));
+        assert_eq!(statements(&r).len(), 3, "{r}");
+        assert!(st(&r, 0)["error"].is_null(), "{r}");
+        assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
+        assert_eq!(code_of(st(&r, 1)), "cancelled", "{r}");
+        assert_eq!(code_of(st(&r, 2)), "notRun", "{r}");
+        assert_eq!(st(&r, 2)["kind"], "affected", "{r}");
+        assert_eq!(st(&r, 2)["elapsedMs"], 0, "{r}");
+        assert_eq!(r["result"]["wrote"], true, "{r}");
+        assert_eq!(rows, "1");
+        assert_waited_the_deadline(elapsed);
+    }
+
+    // RG-N6-01: `tableRows` (lệnh của app) đang chờ khoá thì huỷ ngay, câu mới chạy được.
+    fn rg_n6_01_cancel_table_rows_then_the_next_statement_runs(s: &Server) {
+        let monitor = s.conn();
+        let holder = s.conn();
+        let table = marker("t_rows");
+        ok(&holder.exec(&format!("CREATE TABLE dbo.{table}(a int primary key)")));
+        ok(&holder.exec(&format!("INSERT dbo.{table} VALUES (1), (2)")));
+        ok(&holder.exec(&format!("BEGIN TRANSACTION; SELECT * FROM dbo.{table} WITH (TABLOCKX, HOLDLOCK)")));
+        let c = s.conn();
+        let id = next_id();
+        let params = json!({
+            "connId": c.id, "schema": "dbo", "table": table,
+            "pageSize": 100, "maxPageBytes": MAX_BYTES
+        });
+        let request = params.clone();
+        let t = std::thread::spawn(move || call_with_id(id, "tableRows", request));
+        wait_until_active(&monitor, &table);
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        ok(&holder.exec("ROLLBACK TRANSACTION"));
+        assert_eq!(c.first("SELECT 1"), "1");
+        let r = call("tableRows", params);
+        assert_eq!(ok(&r)["rows"].as_array().map(Vec::len), Some(2), "{r}");
+        ok(&holder.exec(&format!("DROP TABLE dbo.{table}")));
+    }
+
+    // ---- Q56: huỷ làm mất phiên thì báo một lần ----
+
+    /// Huỷ làm mất transaction: `INSERT` kế tiếp không được chạy ngoài transaction trong im lặng.
+    fn a_cancel_that_loses_a_transaction_reports_the_reset_once(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        let table = format!("dbo.{}", marker("t_q56"));
+        ok(&monitor.exec(&format!("CREATE TABLE {table}(a int)")));
+        ok(&c.exec("BEGIN TRAN"));
+        ok(&c.exec(&format!("INSERT {table} VALUES (1)")));
+        cancel_a_waitfor(&monitor, &c);
+
+        let insert = format!("INSERT {table} VALUES (2)");
+        let r = c.exec(&insert);
+        assert_eq!(
+            message_of(st(&r, 0)),
+            "connection was reset (session state lost: transaction, database, #temp, SET); run again",
+            "{r}"
+        );
+        let count = format!("SELECT CAST(COUNT(*) AS int) FROM {table}");
+        assert_eq!(monitor.first(&count), "0");
+        ok(&c.exec(&insert));
+        assert_eq!(monitor.first(&count), "1");
+        ok(&monitor.exec(&format!("DROP TABLE {table}")));
+    }
+
+    /// `fetch` bị huỷ có trang nhưng phần còn lại không đọc bỏ được: connection bị bỏ thì database
+    /// đã `USE` mất, phải báo.
+    fn a_cancelled_fetch_that_drops_the_connection_reports_the_reset(s: &Server) {
+        let proxy = valve_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        ok(&c.exec("USE tempdb"));
+        let sql = "SELECT TOP 20000 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n, \
+                   REPLICATE(N'x', 1000) AS pad FROM sys.all_objects a CROSS JOIN sys.all_objects b";
+        // 12 MB: đủ cho trang 3000 dòng (6 MB), không đủ cho cả 40 MB.
+        let (r, _, _) = cancel_a_stalled_fetch(&proxy, &c, sql, 12_000_000);
+        proxy.open();
+        assert_eq!(page_len(&r), 3000);
+        let r = c.exec("SELECT DB_NAME()");
+        assert!(is_reset_notice(&r), "{r}");
+        assert_eq!(c.first("SELECT DB_NAME()"), "master");
+    }
+
+    /// Huỷ mà câu xong trong hạn: connection còn nguyên nên không báo gì.
+    fn a_cancel_that_keeps_the_connection_produces_no_notice(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        ok(&c.exec("USE tempdb"));
+        let link = c.link();
+        let m = marker("q56_keep");
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("WAITFOR DELAY '00:00:02' /* {m} */"));
+        wait_until_active(&monitor, &m);
+        cancel(id);
+        ok(&t.join().unwrap());
+        let r = c.exec("SELECT DB_NAME()");
+        assert!(!is_reset_notice(&r), "{r}");
+        assert_eq!(first_cell(&r), "tempdb");
+        assert_eq!(c.link(), link);
+    }
+
+    /// `UPDATE ... SET` không phải lệnh đổi trạng thái phiên: huỷ sau đó không báo gì.
+    fn a_cancel_after_an_update_set_produces_no_notice(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        let table = format!("dbo.{}", marker("t_upd"));
+        ok(&monitor.exec(&format!("CREATE TABLE {table}(a int); INSERT {table} VALUES (1)")));
+        ok(&c.exec(&format!("UPDATE {table} SET a = 2")));
+        let link = c.link();
+        cancel_a_waitfor(&monitor, &c);
+        let r = c.exec("SELECT 1");
+        assert!(!is_reset_notice(&r), "{r}");
+        assert_eq!(first_cell(&r), "1");
+        assert_ne!(c.link(), link, "connection phải đã bị thay");
+        assert_eq!(monitor.first(&format!("SELECT a FROM {table}")), "2");
+        ok(&monitor.exec(&format!("DROP TABLE {table}")));
+    }
+
+    // RG-N6-02: `tableRows` (lệnh của app) bị huỷ làm bỏ connection: câu kế chạy được, không notice.
+    fn rg_n6_02_cancel_table_rows_in_a_used_database_reconnects_silently(s: &Server) {
+        let c = s.conn();
+        ok(&c.exec("USE tempdb"));
+        let link = c.link();
+        cancel_blocked_table_rows_in_tempdb(s, &c);
+        let r = c.exec("SELECT 1");
+        assert!(!is_reset_notice(&r), "{r}");
+        assert_eq!(first_cell(&r), "1");
+        assert_ne!(c.link(), link, "connection phải đã bị thay");
+    }
+
+    /// Lần huỷ trước của người dùng giữ được connection thì không để lại dấu cho lần app huỷ sau.
+    fn an_app_cancel_after_a_user_cancel_that_kept_the_connection_stays_silent(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        ok(&c.exec("USE tempdb"));
+        let m = marker("q56_mark");
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("WAITFOR DELAY '00:00:02' /* {m} */"));
+        wait_until_active(&monitor, &m);
+        cancel(id);
+        ok(&t.join().unwrap());
+        cancel_blocked_table_rows_in_tempdb(s, &c);
+        let r = c.exec("SELECT 1");
+        assert!(!is_reset_notice(&r), "{r}");
+        assert_eq!(first_cell(&r), "1");
+    }
+
+    /// R16 bước 6: `@@ROWCOUNT` chỉ là của câu cuối trong batch nên batch không cuối vẫn tính là ghi.
+    fn a_write_in_a_batch_whose_last_statement_changes_no_row_still_counts(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        let (a, b) = (format!("dbo.{}", marker("t_wa")), format!("dbo.{}", marker("t_wb")));
+        ok(&monitor.exec(&format!(
+            "CREATE TABLE {a}(v int); CREATE TABLE {b}(v int); INSERT {a} VALUES (0)"
+        )));
+        let r = c.exec(&format!(
+            "UPDATE {a} SET v = 1; UPDATE {b} SET v = 1 WHERE 1 = 0\nGO\nSELECT 1"
+        ));
+        assert!(st(&r, 0)["error"].is_null(), "{r}");
+        assert_eq!(r["result"]["wrote"], true, "{r}");
+        assert_eq!(monitor.first(&format!("SELECT v FROM {a}")), "1");
+        ok(&monitor.exec(&format!("DROP TABLE {a}; DROP TABLE {b}")));
+    }
+
+    /// Server không trả lời sau huỷ: chờ 5 giây rồi báo câu `cancelled`, lệnh sau nối lại.
+    fn a_server_that_never_answers_after_cancel_is_abandoned_in_five_seconds(s: &Server) {
+        let m = marker("chang");
+        let needle = m.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let proxy = hold_reply_proxy(s.port, needle);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("SELECT '{m}'"));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("câu chưa tới proxy");
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        let elapsed = t0.elapsed();
+        drop(proxy.release);
+        assert_cancelled_statement(&r);
+        assert_waited_the_deadline(elapsed);
+        assert_eq!(c.first("SELECT 2"), "2");
+    }
+
+    /// R16: set đã xong trong CÙNG batch được giữ khi set sau bị huỷ.
+    fn a_finished_result_set_in_the_same_batch_survives_cancel(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        let m = marker("csame");
+        let id = next_id();
+        let t = c.exec_in_thread(
+            id,
+            &format!(
+                "SELECT 1 AS a; SELECT 2 AS b; RAISERROR('', 0, 1) WITH NOWAIT; \
+                 WAITFOR DELAY '00:00:20' /* {m} */"
+            ),
+        );
+        wait_until_active(&monitor, &m);
+        cancel(id);
+        let r = t.join().unwrap();
+        let codes: Vec<&str> = statements(&r).iter().map(code_of).collect();
+        assert_eq!(codes, ["", "cancelled"], "{r}");
+        assert_eq!(st(&r, 0)["rows"], json!([["1"]]), "{r}");
+        assert_eq!(c.first("SELECT 3"), "3");
+    }
+
+    /// R16: `fetch` bị huỷ mà trang về trong hạn: câu chỉ đọc giao trang đó rồi bỏ cursor.
+    fn a_fetch_whose_page_arrives_after_cancel_returns_it_and_drops_the_cursor(s: &Server) {
+        let proxy = valve_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let sql = "SELECT TOP 20000 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n, \
+                   REPLICATE(N'x', 1000) AS pad FROM sys.all_objects a CROSS JOIN sys.all_objects b";
+        let (r, elapsed, cursor) = cancel_a_stalled_fetch(&proxy, &c, sql, i64::MAX);
+        assert_eq!(page_len(&r), 3000);
+        assert!(elapsed < Duration::from_secs(4), "{elapsed:?}");
+        let again = c.fetch_page(cursor, 10, MAX_BYTES);
+        assert!(again["error"]["code"].is_string(), "cursor phải bị bỏ: {again}");
+        assert_eq!(c.first("SELECT 2"), "2");
+    }
+
+    /// R16: `fetch` mà server im sau lúc huỷ: 5 giây rồi `cancelled`, lệnh sau nối lại.
+    fn a_fetch_never_answered_after_cancel_is_abandoned_in_five_seconds(s: &Server) {
+        let proxy = valve_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let sql = "SELECT TOP 20000 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n, \
+                   REPLICATE(N'x', 1000) AS pad FROM sys.all_objects a CROSS JOIN sys.all_objects b";
+        let (r, elapsed, _) = cancel_a_stalled_fetch(&proxy, &c, sql, 0);
+        proxy.open();
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert_waited_the_deadline(elapsed);
+        assert_eq!(c.first("SELECT 2"), "2");
+    }
+
+    /// R16: cursor của câu ghi: huỷ `fetch` thì đọc bỏ tới hết để câu ghi được giữ.
+    fn cancelling_a_fetch_of_a_write_drains_the_cursor_so_the_write_is_kept(s: &Server) {
+        let monitor = s.conn();
+        // Phần còn lại phải đọc bỏ kịp hạn cả ở build debug khi máy đang tải: chỉ 3000 dòng.
+        let table = wide_table(&monitor, 6000);
+        let proxy = valve_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let sql = format!("UPDATE {table} SET v = 1 OUTPUT inserted.n, inserted.pad");
+        let (r, elapsed, cursor) = cancel_a_stalled_fetch(&proxy, &c, &sql, i64::MAX);
+        assert_eq!(page_len(&r), 3000);
+        assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
+        let again = c.fetch_page(cursor, 10, MAX_BYTES);
+        assert!(again["error"]["code"].is_string(), "cursor phải bị bỏ: {again}");
+        assert_eq!(
+            monitor.first(&format!("SELECT COUNT(*) FROM {table} WHERE v = 1")),
+            "6000"
+        );
+        ok(&monitor.exec(&format!("DROP TABLE {table}")));
+    }
+
+    /// R16: câu ghi mà đọc bỏ không kịp hạn thì không được báo thành công.
+    fn cancelling_a_fetch_of_a_write_that_cannot_be_drained_in_time_is_cancelled(s: &Server) {
+        let monitor = s.conn();
+        let table = wide_table(&monitor, 20_000);
+        let proxy = valve_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let sql = format!("UPDATE {table} SET v = 1 OUTPUT inserted.n, inserted.pad");
+        // 12 MB: đủ cho trang 3000 dòng (6 MB), không đủ cho cả 40 MB.
+        let (r, elapsed, _) = cancel_a_stalled_fetch(&proxy, &c, &sql, 12_000_000);
+        proxy.open();
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert_waited_the_deadline(elapsed);
+        assert_eq!(c.first("SELECT 2"), "2");
+        ok(&monitor.exec(&format!("DROP TABLE {table}")));
+    }
+
+    /// R16: câu chỉ đọc trong transaction đọc bỏ không kịp hạn: trang đã đọc vẫn được giao.
+    /// Q56: huỷ làm mất transaction nên lệnh kế báo reset một lần.
+    fn cancelling_a_fetch_of_a_read_in_a_transaction_past_the_deadline_keeps_the_page(s: &Server) {
+        let monitor = s.conn();
+        let table = wide_table(&monitor, 20_000);
+        let proxy = valve_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        ok(&c.exec("BEGIN TRANSACTION"));
+        let sql = format!("SELECT n, pad FROM {table}");
+        let (r, elapsed, _) = cancel_a_stalled_fetch(&proxy, &c, &sql, 12_000_000);
+        proxy.open();
+        assert_eq!(page_len(&r), 3000);
+        assert_waited_the_deadline(elapsed);
+        assert!(is_reset_notice(&c.exec("SELECT 1")));
+        assert_eq!(c.first("SELECT 2"), "2");
+        ok(&monitor.exec(&format!("DROP TABLE {table}")));
+    }
+
+    /// R16: tạo khoá ngoại do người dùng bấm: trả lời tới sau lúc huỷ nhưng trong hạn thì là đã tạo.
+    fn a_foreign_key_whose_reply_arrives_after_cancel_is_created(s: &Server) {
+        let fk = FkTables::new(s);
+        let proxy = hold_reply_proxy(s.port, fk.needle());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let id = next_id();
+        let params = fk.params(c.id);
+        let t = std::thread::spawn(move || call_with_id(id, "createForeignKey", params));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("câu chưa tới proxy");
+        cancel(id);
+        std::thread::sleep(Duration::from_secs(1));
+        proxy.release.send(()).unwrap();
+        let r = t.join().unwrap();
+        assert!(ok(&r)["sql"].as_str().unwrap().contains(&fk.name), "{r}");
+        assert_eq!(fk.count(), "1");
+        fk.drop_tables();
+    }
+
+    /// R16: server không trả lời: chờ 5 giây rồi `cancelled`, lệnh sau nối lại.
+    fn a_foreign_key_never_answered_after_cancel_is_abandoned_in_five_seconds(s: &Server) {
+        let fk = FkTables::new(s);
+        let proxy = hold_reply_proxy(s.port, fk.needle());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let id = next_id();
+        let params = fk.params(c.id);
+        let t = std::thread::spawn(move || call_with_id(id, "createForeignKey", params));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("câu chưa tới proxy");
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        let elapsed = t0.elapsed();
+        drop(proxy.release);
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert_waited_the_deadline(elapsed);
+        assert_eq!(c.first("SELECT 2"), "2");
+        fk.drop_tables();
     }
 
     fn cancelling_an_unknown_or_finished_request_changes_nothing(s: &Server) {
@@ -1044,7 +1559,7 @@ GO
         let t = a.exec_in_thread(id, &format!("WAITFOR DELAY '00:00:30'; SELECT '{m}'"));
         wait_until_active(&monitor, &m);
         cancel(id);
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        assert_cancelled_statement(&t.join().unwrap());
         let f = b.fetch_page(cursor, 100, MAX_BYTES);
         assert_eq!(ok(&f)["rows"].as_array().unwrap().len(), 90);
         assert_eq!(ok(&f)["done"], true);

@@ -7,6 +7,7 @@
     "connect": "接続",
     "execute": "SQLを実行",
     "cancel": "実行をキャンセル",
+    "canceling": "キャンセル中...",
     "openFile": "SQLファイルを開く (Ctrl+O)",
     "saveFile": "保存 (Ctrl+S)",
     "saveMenu": "その他の保存オプション",
@@ -32,9 +33,12 @@
     "rowsAffected": "{{n}} 行が影響を受けました",
     "rowsReturned": "{{n}} 行を返しました",
     "elapsed": "{{seconds}} s",
-    "cancelled": "実行をキャンセルしました。"
+    "cancelled": "実行をキャンセルしました。",
+    "statementCancelled": "キャンセルしました",
+    "statementNotRun": "未実行"
   },
   "toast": {
+    "savedAfterClose": "キャンセルする前に、SQL はサーバーに保存されていました。",
     "noProfile": "先にデータベースプロファイルを選択してください。",
     "emptySql": "実行するSQLがありません。",
     "formatAll": "SQLを整形しました。",

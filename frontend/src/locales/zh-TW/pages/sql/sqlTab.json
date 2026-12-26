@@ -7,6 +7,7 @@
     "connect": "連線",
     "execute": "執行 SQL",
     "cancel": "取消執行",
+    "canceling": "正在取消...",
     "openFile": "開啟 SQL 檔案 (Ctrl+O)",
     "saveFile": "儲存 (Ctrl+S)",
     "saveMenu": "更多儲存選項",
@@ -32,9 +33,12 @@
     "rowsAffected": "影響 {{n}} 筆資料",
     "rowsReturned": "傳回 {{n}} 筆資料",
     "elapsed": "{{seconds}} s",
-    "cancelled": "已取消執行。"
+    "cancelled": "已取消執行。",
+    "statementCancelled": "已取消",
+    "statementNotRun": "未執行"
   },
   "toast": {
+    "savedAfterClose": "在取消之前，SQL 已儲存到伺服器。",
     "noProfile": "請先選擇資料庫設定檔。",
     "emptySql": "沒有可執行的 SQL。",
     "formatAll": "SQL 已格式化。",

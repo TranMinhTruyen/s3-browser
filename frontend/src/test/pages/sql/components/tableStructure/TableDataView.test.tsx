@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { CancelDbRequest } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { useImperativeHandle } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
@@ -14,6 +15,10 @@ import { fillOf, fillsByName } from '@/test/_helpers/buttonFill';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
+vi.mock('@wails/S3Browser/internal/handlers/dbhandler', async importOriginal => ({
+  ...(await importOriginal<typeof import('@wails/S3Browser/internal/handlers/dbhandler')>()),
+  CancelDbRequest: vi.fn(),
+}));
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
 vi.mock('@/components/modals/lazyModals', () => ({ showDateTimePickerModal: vi.fn() }));
 vi.mock('@/pages/sql/hooks/useTableRows', () => ({ useTableRows: vi.fn() }));
@@ -344,7 +349,7 @@ describe('TableDataView', () => {
           inserts: [[null, null]],
           deletes: [],
         },
-        expect.any(AbortSignal)
+        expect.objectContaining({ requestId: expect.any(String), cancelled: false })
       );
       await waitFor(() => expect(screen.getByText('Changed rows: 0')).toBeInTheDocument());
       expect(button('Delete row')).toBeDisabled();
@@ -478,17 +483,19 @@ describe('TableDataView', () => {
       await act(async () => call.resolve({ ok: true, applied: 1 }));
     });
 
-    it('aborts the running commit when the view unmounts and then touches no state or reload', async () => {
+    it('F18 step 2: cancels the running commit when the view unmounts and then touches no state or reload', async () => {
+      vi.mocked(CancelDbRequest).mockResolvedValue({ result: true, messageList: [], body: true } as never);
       const call = deferred();
       commitMock.mockReturnValue(call.promise);
       const { unmount } = renderView();
       fireEvent.click(button('Add row'));
       fireEvent.click(button('Commit'));
       await waitFor(() => expect(commitMock).toHaveBeenCalledTimes(1));
-      const signal = commitMock.mock.calls[0][1];
-      expect(signal.aborted).toBe(false);
+      const request = commitMock.mock.calls[0][1];
+      expect(request.cancelled).toBe(false);
       unmount();
-      expect(signal.aborted).toBe(true);
+      expect(request.cancelled).toBe(true);
+      expect(CancelDbRequest).toHaveBeenCalledExactlyOnceWith({ requestId: request.requestId });
       await act(async () => call.resolve({ ok: true, applied: 1 }));
       expect(refresh).not.toHaveBeenCalled();
     });

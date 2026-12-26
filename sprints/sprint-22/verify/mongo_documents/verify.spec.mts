@@ -1,6 +1,6 @@
 // Verify sprint-22, branch SP-22/mongo_documents. Kịch bản: scenario.md cùng thư mục.
 // Chạy từ frontend/: E2E_DIR=../sprints/sprint-22/verify/mongo_documents node_modules/.bin/playwright test
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -52,7 +52,20 @@ const PG = { name: 'VF MGD PG', container: process.env.E2E_PG_CONTAINER ?? 's3b-
 const SQLITE = { name: 'VF MGD SQLite' };
 const MYSQL = { name: 'VF MGD MySQL', container: process.env.E2E_MYSQL_CONTAINER ?? 's3b-test-mysql' };
 const REDIS = { name: 'VF MGD Redis', container: process.env.E2E_REDIS_CONTAINER ?? 's3b-test-redis' };
+// SQL Server nằm ở profile Docker `mssql` riêng (VF-MGD-20).
+const MSSQL = { name: 'VF MGD MSSQL', container: process.env.E2E_MSSQL_CONTAINER ?? 's3b-test-mssql' };
 const PROFILES = {
+  [MSSQL.name]: {
+    provider: 'sqlserver',
+    config: {
+      host: DB_HOST,
+      port: Number(process.env.MSSQL_PORT ?? 10033),
+      database: 'master',
+      username: 'sa',
+      sslMode: 'prefer',
+    },
+    secret: DB_PASSWORD,
+  },
   [MONGO.name]: {
     provider: 'mongodb',
     config: {
@@ -2552,4 +2565,414 @@ test.describe('Toolbar icon, bỏ chọn, Expand/Collapse All, lỗi dòng (R4, 
       }
     }
   }
+});
+
+// ---------- Huỷ SQL (R16, VF-MGD-19 tới VF-MGD-23) ----------
+
+const CANCEL_TABLE = 'e2e_mgd_cancel';
+const BIG_TABLE = 'e2e_mgd_big';
+const BIG_ROWS = 500_000;
+const CANCEL_SETUP = `
+SET client_min_messages = warning;
+DROP TABLE IF EXISTS public.${CANCEL_TABLE};
+CREATE TABLE public.${CANCEL_TABLE} (id int PRIMARY KEY, name text);
+INSERT INTO public.${CANCEL_TABLE} VALUES (1, 'a');
+DROP TABLE IF EXISTS public.${BIG_TABLE};
+CREATE TABLE public.${BIG_TABLE} (id int PRIMARY KEY, name text);
+INSERT INTO public.${BIG_TABLE} SELECT i, 'name ' || i FROM generate_series(1, ${BIG_ROWS}) AS i;
+`;
+// Ngủ 50 ms mỗi 1.000 dòng để Fetch All chạy khoảng 10 s, đủ lâu để bỏ tick giữa chừng.
+const SLOW_SELECT =
+  'SELECT i, pg_sleep(CASE WHEN i % 1000 = 0 THEN 0.05 ELSE 0 END)::text AS pause FROM generate_series(1, 200000) AS i';
+const PSQL = ['psql', '-U', 'postgres', '-d', 's3b', '-v', 'ON_ERROR_STOP=1'];
+
+/** Đọc trạng thái trên PostgreSQL bằng phiên riêng; trả về một giá trị. */
+const psql = (sql: string) =>
+  spawnSync('docker', ['exec', '-i', PG.container, ...PSQL, '-tAq'], { encoding: 'utf8', input: sql }).stdout.trim();
+const activeCount = (like: string) =>
+  psql(
+    `SELECT count(*) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND state = 'active' AND query LIKE '%${like}%';`
+  );
+const SQLCMD = ['/opt/mssql-tools18/bin/sqlcmd', '-C', '-b', '-S', 'localhost', '-U', 'sa', '-P', DB_PASSWORD];
+const MSSQL_SETUP = `DROP TABLE IF EXISTS dbo.${CANCEL_TABLE}; CREATE TABLE dbo.${CANCEL_TABLE} (id int PRIMARY KEY, name nvarchar(20));`;
+/** Đọc trạng thái trên SQL Server bằng phiên riêng; trả về một giá trị. */
+const mssql = (sql: string) => {
+  const args = ['exec', MSSQL.container, ...SQLCMD, '-h', '-1', '-W', '-Q', `SET NOCOUNT ON; ${sql}`];
+  return spawnSync('docker', args, { encoding: 'utf8' }).stdout.trim();
+};
+const waitforCount = () =>
+  mssql(
+    'SELECT COUNT(*) FROM sys.dm_exec_requests r JOIN sys.dm_exec_sessions s ' +
+      "ON s.session_id = r.session_id WHERE s.is_user_process = 1 AND r.command = 'WAITFOR'"
+  );
+
+/** Mở tab SQL mới dùng hồ sơ `name` (đã kết nối). */
+async function newQuery(page: Page, name: string) {
+  await button(page, 'common', 'tab.add').click();
+  const combos = page.locator('[aria-haspopup="listbox"]:visible');
+  await combos.first().click();
+  await page.getByRole('option').filter({ hasText: name }).first().click();
+  // Hồ sơ, database và ô cỡ chữ.
+  await expect(combos).toHaveCount(3);
+}
+
+async function openQuery(page: Page, name: string) {
+  await openProfile(page, name);
+  await newQuery(page, name);
+}
+
+async function runSql(page: Page, sql: string) {
+  await page.locator('.cm-content').filter({ visible: true }).first().click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText(sql);
+  await button(page, TAB, 'tooltip.execute').click();
+}
+
+const sqlPanel = (page: Page, name: string) =>
+  page.getByRole('tabpanel', { name, exact: true }).filter({ visible: true });
+const rowCountText = new RegExp(`^${escapeRe(t(TS, 'loadedRows', { total: '' }))}`);
+const loadedCount = async (panel: Locator) =>
+  Number((await panel.getByText(rowCountText).innerText()).replace(/\D/g, ''));
+
+type Canceling = { since: number; until?: number; locked: boolean; spinning: boolean; runLocked: boolean };
+type Watched = Window & { canceling?: Canceling };
+
+/** Ghi trạng thái nút Huỷ, Run ngay khi vào "Canceling..." (trên PostgreSQL chỉ kéo dài vài ms) và thời lượng. */
+const watchCanceling = (page: Page) =>
+  page.evaluate(
+    ({ canceling, run }) => {
+      const state = window as Watched;
+      state.canceling = undefined;
+      const observer = new MutationObserver(() => {
+        const stop = document.querySelector<HTMLButtonElement>(`button[aria-label="${canceling}"]`);
+        if (!stop) {
+          if (!state.canceling) return;
+          state.canceling.until = performance.now();
+          observer.disconnect();
+          return;
+        }
+        if (state.canceling) return;
+        let scope = stop.parentElement;
+        while (scope && !scope.querySelector(`button[aria-label="${run}"]`)) scope = scope.parentElement;
+        state.canceling = {
+          since: performance.now(),
+          locked: stop.disabled,
+          spinning: stop.dataset.loading === 'true',
+          runLocked: !!scope?.querySelector<HTMLButtonElement>(`button[aria-label="${run}"]`)?.disabled,
+        };
+      });
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    },
+    { canceling: t(TAB, 'tooltip.canceling'), run: t(TAB, 'tooltip.execute') }
+  );
+const cancelingState = (page: Page) => page.evaluate(() => (window as Watched).canceling);
+
+/** Gỡ CSS ẩn toast mà `hideToasts` đã thêm (VF-MGD-22 kiểm toast). */
+const showToasts = (page: Page) =>
+  page.evaluate(() => {
+    for (const style of document.querySelectorAll('style')) {
+      if (style.textContent === '[data-sonner-toaster]{display:none !important}') style.remove();
+    }
+  });
+
+async function closeSqlTab(page: Page) {
+  const tabs = tabStrip(page).getByRole('tab');
+  const count = await tabs.count();
+  await button(selectedTab(page), 'common', 'tab.close').click();
+  await button(page.getByRole('dialog'), TAB, 'fileChoice.dontSave').click();
+  await expect(tabs).toHaveCount(count - 1);
+}
+
+/** Cuộn lưới kết quả xuống cuối. */
+const scrollEnd = (panel: Locator) =>
+  panel
+    .locator('[data-row="0"] [data-col="0"]')
+    .first()
+    .evaluate(cell => {
+      let el = cell.parentElement;
+      while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) {
+        el = el.parentElement;
+      }
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+
+test.describe('Huỷ SQL (R16)', () => {
+  let blocked: string | null = null;
+  let mssqlBlocked: string | null = null;
+
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(180_000);
+    await removeProfiles(browser);
+    blocked = docker(PG.container, PSQL, CANCEL_SETUP);
+    mssqlBlocked = docker(MSSQL.container, [...SQLCMD, '-Q', MSSQL_SETUP]);
+  });
+  test.beforeEach(() => {
+    const reason = test.info().title.startsWith('VF-MGD-20') ? mssqlBlocked : blocked;
+    test.skip(reason !== null, reason ?? '');
+    test.setTimeout(120_000);
+  });
+  test.afterAll(async ({ browser }) => {
+    test.setTimeout(120_000);
+    if (blocked === null)
+      docker(PG.container, PSQL, `DROP TABLE IF EXISTS public.${CANCEL_TABLE}, public.${BIG_TABLE};`);
+    if (mssqlBlocked === null) mssql(`DROP TABLE IF EXISTS dbo.${CANCEL_TABLE}`);
+    await removeProfiles(browser);
+  });
+
+  test('VF-MGD-19 Huỷ lượt chạy PostgreSQL: nút Huỷ khoá và quay, Messages 5 dòng, DELETE không chạy', async ({
+    page,
+  }) => {
+    // Đủ cao để cả 5 dòng Messages nằm trong khung nhìn.
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openQuery(page, PG.name);
+    await runSql(
+      page,
+      `INSERT INTO public.${CANCEL_TABLE} VALUES (10, 'ins'); SELECT 1; SELECT pg_sleep(20); ` +
+        `DELETE FROM public.${CANCEL_TABLE} WHERE id = 1; SELECT 2;`
+    );
+    await expect.poll(() => activeCount('SELECT pg_sleep(20)'), { timeout: 15_000 }).toBe('1');
+    const stop = button(page, TAB, 'tooltip.cancel');
+    const run = button(page, TAB, 'tooltip.execute');
+    await expect(stop).toBeEnabled();
+    await expect(run).toBeDisabled();
+    await shot(page, 'VF-MGD-19-01', [
+      { target: stop, text: 'Đang chạy pg_sleep(20): nút Huỷ', detail: 'Mong đợi: bật\nThực tế: bật', zoom: true },
+      { target: run, text: 'Nút Run', detail: 'Mong đợi: khoá\nThực tế: khoá' },
+    ]);
+    await watchCanceling(page);
+    await stop.click();
+    const messages = sqlPanel(page, t(TAB, 'result.messages'));
+    const rows = messages.locator('[data-index]');
+    await expect(rows).toHaveCount(5, { timeout: 10_000 });
+    const state = await cancelingState(page);
+    expect(state).toMatchObject({ locked: true, spinning: true, runLocked: true });
+    const expected = [
+      t(TAB, 'message.rowsAffected', { n: 1 }),
+      t(TAB, 'message.rowsReturned', { n: 1 }),
+      t(TAB, 'message.statementCancelled'),
+      t(TAB, 'message.statementNotRun'),
+      t(TAB, 'message.statementNotRun'),
+    ];
+    for (const [i, text] of expected.entries()) {
+      await expect(rows.nth(i)).toContainText(text);
+      await expect(rows.nth(i)).not.toContainText(/DBE\d/);
+      // Câu bị huỷ và câu chưa chạy: dòng trạng thái đúng bằng chữ, không kèm thời gian hay lỗi.
+      if (i >= 2) await expect(rows.nth(i).getByText(text, { exact: true })).toBeVisible();
+    }
+    await expect(messages.getByText(t(TAB, 'message.cancelled'), { exact: true })).toHaveCount(0);
+    await expect(run).toBeEnabled();
+    await expect(stop).toBeHidden();
+    const ids = psql(`SELECT string_agg(id::text, ',' ORDER BY id) FROM public.${CANCEL_TABLE};`);
+    expect(ids).toBe('1,10');
+    const notes: Note[] = [];
+    for (const [i, text] of expected.entries()) {
+      notes.push({
+        target: rows.nth(i),
+        text: `Câu #${i + 1}: ${text}`,
+        detail: `Mong đợi: ${text}\nThực tế: ${text}`,
+      });
+    }
+    notes.push({
+      target: run,
+      text: 'Run bật lại sau khi huỷ',
+      detail:
+        `Lúc "Canceling...": Huỷ khoá=${state?.locked}, quay=${state?.spinning}, Run khoá=${state?.runLocked}\n` +
+        `Bảng: mong đợi id 1,10 (INSERT có, DELETE không chạy); thực tế ${ids}`,
+    });
+    await shot(page, 'VF-MGD-19-02', notes);
+  });
+
+  test('VF-MGD-20 Huỷ WAITFOR trên SQL Server: Canceling... khoảng 5 s rồi Canceled, chạy tiếp được', async ({
+    page,
+  }) => {
+    await openQuery(page, MSSQL.name);
+    await runSql(page, "WAITFOR DELAY '00:00:20'");
+    await expect.poll(waitforCount, { timeout: 15_000 }).toBe('1');
+    await watchCanceling(page);
+    await button(page, TAB, 'tooltip.cancel').click();
+    const waiting = button(page, TAB, 'tooltip.canceling');
+    await expect(waiting).toBeDisabled();
+    await shot(page, 'VF-MGD-20-01', [
+      {
+        target: waiting,
+        text: 'Canceling...: nút Huỷ khoá, quay',
+        detail: 'Mong đợi: khoá và quay khoảng 5 s\nThực tế: khoá',
+        zoom: true,
+      },
+      { target: button(page, TAB, 'tooltip.execute'), text: 'Run khoá', detail: 'Mong đợi: khoá\nThực tế: khoá' },
+    ]);
+    const rows = sqlPanel(page, t(TAB, 'result.messages')).locator('[data-index]');
+    const canceled = rows.getByText(t(TAB, 'message.statementCancelled'), { exact: true });
+    await expect(canceled).toBeVisible({ timeout: 15_000 });
+    await expect(rows).toHaveCount(1);
+    const state = await cancelingState(page);
+    expect(state).toMatchObject({ locked: true, spinning: true, runLocked: true });
+    const ms = Math.round((state?.until ?? 0) - (state?.since ?? 0));
+    expect(ms).toBeGreaterThanOrEqual(4000);
+    expect(ms).toBeLessThanOrEqual(7000);
+    await shot(page, 'VF-MGD-20-02', [
+      { target: canceled, text: 'Canceled', detail: `Mong đợi: Canceling... khoảng 5 s\nThực tế: ${ms} ms` },
+    ]);
+    await runSql(page, 'SELECT 1');
+    const result = sqlPanel(page, t(TAB, 'result.title', { n: 1 }));
+    const count = result.getByText(t(TS, 'loadedRows', { total: '1' }), { exact: true });
+    await expect(count).toBeVisible({ timeout: 15_000 });
+    await shot(page, 'VF-MGD-20-03', [
+      { target: count, text: 'SELECT 1 ngay sau khi huỷ có kết quả', detail: 'Mong đợi: 1 dòng\nThực tế: 1 dòng' },
+    ]);
+    await runSql(page, `WAITFOR DELAY '00:00:03'; INSERT INTO dbo.${CANCEL_TABLE} VALUES (30, 'wait')`);
+    await expect.poll(waitforCount, { intervals: [100], timeout: 10_000 }).toBe('1');
+    await button(page, TAB, 'tooltip.cancel').click();
+    await expect(button(page, TAB, 'tooltip.execute')).toBeEnabled({ timeout: 15_000 });
+    await expect(rows).toHaveCount(1);
+    // Dòng trạng thái chỉ có thời gian chạy: không "Canceled", không số dòng.
+    const elapsed = rows.getByText(/^\d+\.\d{3} s$/);
+    await expect(elapsed).toBeVisible();
+    await expect(rows).not.toContainText('row(s) affected');
+    const inserted = mssql(`SELECT COUNT(*) FROM dbo.${CANCEL_TABLE} WHERE id = 30`);
+    expect(inserted).toBe('1');
+    await shot(page, 'VF-MGD-20-04', [
+      {
+        target: elapsed,
+        text: 'WAITFOR 3 s; INSERT, huỷ ngay: chỉ có thời gian',
+        detail: `Mong đợi: chỉ thời gian, không "0 row(s) affected"; dòng id 30 có trong bảng\nThực tế: ${await elapsed.innerText()}; số dòng id 30 = ${inserted}`,
+        zoom: true,
+      },
+    ]);
+  });
+
+  test('VF-MGD-21 Bỏ tick Fetch All của kết quả SQL: ô khoá, kết quả bị cắt, cuộn cuối không tải thêm', async ({
+    page,
+  }) => {
+    await openQuery(page, PG.name);
+    await runSql(page, SLOW_SELECT);
+    const result = sqlPanel(page, t(TAB, 'result.title', { n: 1 }));
+    const fetchAll = result.getByRole('checkbox', { name: t(TS, 'fetchAll'), exact: true });
+    await expect(fetchAll).toBeEnabled({ timeout: 15_000 });
+    const first = await loadedCount(result);
+    await fetchAll.check();
+    await expect.poll(() => loadedCount(result), { intervals: [100] }).toBeGreaterThan(first);
+    await fetchAll.uncheck();
+    await expect(fetchAll).toBeDisabled();
+    const [head, tail] = t(TAB, 'result.firstRowsOnly', { count: '#' }).split('#');
+    const cut = result.getByText(new RegExp(`^${escapeRe(head)}\\d+${escapeRe(tail)}$`));
+    await expect(cut).toBeVisible({ timeout: 10_000 });
+    const loaded = await loadedCount(result);
+    expect(loaded).toBeLessThan(200_000);
+    await expect(cut).toHaveText(t(TAB, 'result.firstRowsOnly', { count: loaded }));
+    await expect(fetchAll).toBeDisabled();
+    const count = result.getByText(rowCountText);
+    await shot(page, 'VF-MGD-21-01', [
+      { target: fetchAll, text: 'Ô Fetch All sau khi bỏ tick', detail: 'Mong đợi: khoá\nThực tế: khoá', zoom: true },
+      { target: cut, text: 'Dòng báo kết quả bị cắt', detail: `Mong đợi: số dòng < 200000\nThực tế: ${loaded}` },
+      { target: count, text: 'Số dòng đã tải', detail: `Mong đợi: ${loaded}\nThực tế: ${loaded}` },
+    ]);
+    await scrollEnd(result);
+    const last = result.locator(`[data-row="${loaded - 1}"]`).first();
+    await expect(last).toBeVisible();
+    // Chờ đủ lâu để một lượt tải thêm (nếu có) kịp về.
+    await page.waitForTimeout(2000);
+    expect(await loadedCount(result)).toBe(loaded);
+    await shot(page, 'VF-MGD-21-02', [
+      { target: last, text: 'Đã cuộn tới dòng cuối', detail: `Mong đợi: dòng ${loaded}\nThực tế: dòng ${loaded}` },
+      { target: count, text: 'Số dòng sau 2 s', detail: `Mong đợi: ${loaded}\nThực tế: ${loaded}` },
+    ]);
+  });
+
+  test('VF-MGD-22 Đóng tab SQL khi đang ghi: chỉ báo khi server đã ghi; đóng khi đang SELECT thì im lặng', async ({
+    page,
+  }) => {
+    await openQuery(page, PG.name);
+    await showToasts(page);
+    const toasts = page.locator('[data-sonner-toast]');
+    const savedToast = page.getByText(t(TAB, 'toast.savedAfterClose'), { exact: true });
+    const insert = `INSERT INTO public.${CANCEL_TABLE} VALUES (22`;
+    const holder = spawn('docker', ['exec', '-i', PG.container, ...PSQL, '-q'], {
+      stdio: ['pipe', 'ignore', 'ignore'],
+    });
+    try {
+      holder.stdin.write(`BEGIN; LOCK TABLE public.${CANCEL_TABLE} IN SHARE MODE;\n`);
+      const locks =
+        `SELECT count(*) FROM pg_locks WHERE relation = 'public.${CANCEL_TABLE}'::regclass ` +
+        "AND mode = 'ShareLock' AND granted;";
+      await expect.poll(() => psql(locks), { timeout: 15_000 }).toBe('1');
+      await runSql(page, `${insert}, 'close')`);
+      await expect.poll(() => activeCount(insert), { timeout: 15_000 }).toBe('1');
+      await expect(toasts).toHaveCount(0, { timeout: 15_000 });
+      await shot(page, 'VF-MGD-22-01', [
+        {
+          target: button(page, TAB, 'tooltip.cancel'),
+          text: 'INSERT đang chờ khoá bảng',
+          detail: 'Mong đợi: lượt chạy chưa xong\nThực tế: còn nút Huỷ',
+        },
+        { target: selectedTab(page), text: 'Tab sắp đóng', detail: 'Mong đợi: tab đang chạy\nThực tế: tab đang chọn' },
+      ]);
+      await closeSqlTab(page);
+    } finally {
+      // Nhả khoá ngay sau khi đóng tab (trong 2 s).
+      holder.stdin.end('COMMIT;\n');
+    }
+    await expect.poll(() => activeCount(insert), { timeout: 15_000 }).toBe('0');
+    // Chờ phản hồi về tới app: toast (nếu có) hiện ngay khi phản hồi về.
+    await page.waitForTimeout(1500);
+    const shown = await savedToast.isVisible();
+    const inserted = psql(`SELECT count(*) FROM public.${CANCEL_TABLE} WHERE id = 22;`) === '1';
+    expect({ shown, inserted }).toEqual({ shown: inserted, inserted });
+    if (!shown) await expect(toasts).toHaveCount(0);
+    const outcome = shown ? 'có toast đã lưu, dòng id 22 có trong bảng' : 'không toast, không có dòng id 22';
+    const detail = `Mong đợi: toast và dòng cùng có, hoặc cùng không\nThực tế: ${outcome}`;
+    await shot(page, 'VF-MGD-22-02', [
+      { target: tabStrip(page), text: 'Tab đã đóng', detail },
+      ...(shown ? [{ target: savedToast, text: 'Toast: SQL đã được lưu trên server', detail }] : []),
+    ]);
+
+    await newQuery(page, PG.name);
+    await runSql(page, 'SELECT pg_sleep(20)');
+    await expect.poll(() => activeCount('SELECT pg_sleep(20)'), { timeout: 15_000 }).toBe('1');
+    await expect(toasts).toHaveCount(0, { timeout: 15_000 });
+    await closeSqlTab(page);
+    await expect.poll(() => activeCount('SELECT pg_sleep(20)'), { timeout: 10_000 }).toBe('0');
+    await page.waitForTimeout(1500);
+    await expect(toasts).toHaveCount(0);
+    await shot(page, 'VF-MGD-22-03', [
+      {
+        target: tabStrip(page),
+        text: 'Đã đóng tab đang chạy SELECT pg_sleep(20)',
+        detail: 'Mong đợi: không toast\nThực tế: 0 toast, câu trên server đã dừng',
+      },
+    ]);
+  });
+
+  test('VF-MGD-23 Tab Data bảng lớn: bỏ tick Fetch All thì dừng ngay', async ({ page }) => {
+    const db = await openDb(page, await openProfile(page, PG.name), 's3b');
+    await expandTo(db, 'public');
+    const schema = after(db, 'public');
+    await expandTo(schema, t(NAV, 'tree.tables'));
+    const tables = after(schema, t(NAV, 'tree.tables'));
+    await expandTo(tables, BIG_TABLE);
+    await after(tables, BIG_TABLE).dblclick();
+    const data = sqlPanel(page, t(TS, 'tab.data'));
+    const fetchAll = data.getByRole('checkbox', { name: t(TS, 'fetchAll'), exact: true });
+    await expect(fetchAll).toBeEnabled({ timeout: 30_000 });
+    const first = await loadedCount(data);
+    await fetchAll.check();
+    await expect.poll(() => loadedCount(data), { intervals: [50] }).toBeGreaterThan(first);
+    const started = Date.now();
+    await fetchAll.uncheck();
+    await expect(data.getByText(t(TS, 'loadingMore'), { exact: true })).toBeHidden({ timeout: 1000 });
+    const ms = Date.now() - started;
+    expect(ms).toBeLessThanOrEqual(1000);
+    const loaded = await loadedCount(data);
+    expect(loaded).toBeLessThan(BIG_ROWS);
+    await page.waitForTimeout(1500);
+    expect(await loadedCount(data)).toBe(loaded);
+    await shot(page, 'VF-MGD-23-01', [
+      { target: fetchAll, text: 'Bỏ tick: dừng ngay', detail: `Mong đợi: ≤ 1000 ms\nThực tế: ${ms} ms`, zoom: true },
+      {
+        target: data.getByText(rowCountText),
+        text: 'Số dòng giữ nguyên sau 1,5 s',
+        detail: `Mong đợi: < ${BIG_ROWS} và không tăng\nThực tế: ${loaded}`,
+      },
+    ]);
+  });
 });

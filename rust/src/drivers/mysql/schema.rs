@@ -13,6 +13,7 @@
 use super::Shared;
 use super::actor::{broken, drive};
 use crate::context::CancelSignal;
+use crate::drivers::cancel_wait::CancelWait;
 use crate::protocol::{
     ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
     MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn, SQL_ERROR, SchemaMetadataResult,
@@ -39,7 +40,7 @@ async fn query<T: FromRow + Send + 'static>(
     }
     // `_op` giữ cờ `busy` bật tới hết hàm để huỷ được câu đang chạy.
     let _op = shared.begin(cancel)?;
-    drive(conn.query(sql), cancel, shared).await
+    drive(conn.query(sql), &CancelWait::app(cancel), shared).await
 }
 
 /// Chạy câu có tham số `?` (thường là cặp (schema, table), hoặc chỉ `(schema,)`), trả mọi dòng.
@@ -54,7 +55,7 @@ async fn exec<T: FromRow + Send + 'static, P: Into<Params> + Send>(
         return Err(broken());
     }
     let _op = shared.begin(cancel)?;
-    drive(conn.exec(sql, key), cancel, shared).await
+    drive(conn.exec(sql, key), &CancelWait::app(cancel), shared).await
 }
 
 /// Database của server cho người dùng chọn, sắp theo tên.

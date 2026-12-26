@@ -180,6 +180,11 @@ func (h *DbHandler) FetchRows(ctx context.Context, input models.FetchRowsInput) 
 	return h.db.FetchRows(ctx, input)
 }
 
+// CancelDbRequest huỷ thao tác SQL theo requestId; trả về ngay, không chờ thao tác dừng.
+func (h *DbHandler) CancelDbRequest(input models.CancelDbRequestInput) models.Output[bool] {
+	return h.db.CancelDbRequest(input)
+}
+
 // CloseDbTab đóng kết nối của tab.
 func (h *DbHandler) CloseDbTab(input models.CloseDbTabInput) models.Output[bool] {
 	return h.db.CloseDbTab(input)

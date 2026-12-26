@@ -129,6 +129,8 @@
     "DBE033": "Enter a password of at least 8 characters.",
     "DBW001": "{applied} change(s) before it were already saved because this MongoDB server is not a replica set and cannot roll back. The data was reloaded.",
     "DBW002": "Profile [{name}] imported. These file paths do not exist on this computer: {fields}. Edit the profile to choose them again.",
+    "DBW003": "The script timed out after {timeout}. Statements that finished are listed in Messages.",
+    "DBW004": "The connection was closed before the script finished. Statements that finished are listed in Messages.",
     "DBS001": "Committed {count} change(s).",
     "DBS002": "Foreign key [{name}] was created.",
     "DBS003": "Export profile [{name}] success.",

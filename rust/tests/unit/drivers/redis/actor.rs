@@ -2,10 +2,11 @@ use super::super::tests::{Answer, Fake, session_for};
 use super::*;
 use crate::context::{self, CancelSignal};
 use crate::drivers::actor::{run, unsupported};
+use crate::drivers::cancel_wait::CancelWait;
 use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    ExecuteParams, ExecuteResult, FetchParams, FetchResult, INVALID_REQUEST, SchemaMetadataParams,
-    SchemaMetadataResult, TableParams, TableRowsParams,
+    ExecuteParams, ExecuteResult, FetchParams, FetchResult, INVALID_REQUEST, NOT_RUN,
+    SchemaMetadataParams, SchemaMetadataResult, TableParams, TableRowsParams,
 };
 use serde_json::{Value as Json, json};
 use std::sync::Arc;
@@ -92,14 +93,20 @@ async fn send_returns_the_reply_and_passes_arguments_untouched() {
     let mut s = session_for(&fake, 0).await;
     let cancel = CancelSignal::new();
     let value = s
-        .send(&args(&["ECHO", "a\r\nb", "é ", ""]), &cancel)
+        .send(
+            &args(&["ECHO", "a\r\nb", "é ", ""]),
+            &CancelWait::app(&cancel),
+        )
         .await
         .expect("chạy được");
     assert_eq!(value, redis::Value::BulkString(b"hello".to_vec()));
     let sent = fake.commands_of(0).pop().expect("có lệnh");
     assert_eq!(sent, ["ECHO", "a\r\nb", "é ", ""]);
     let bin = s
-        .send(&[b"ECHO".to_vec(), vec![0xff, 0x00, 0x80]], &cancel)
+        .send(
+            &[b"ECHO".to_vec(), vec![0xff, 0x00, 0x80]],
+            &CancelWait::app(&cancel),
+        )
         .await;
     assert!(bin.is_ok(), "đối số nhị phân không làm hỏng lệnh");
 }
@@ -110,7 +117,7 @@ async fn send_turns_a_server_error_into_sql_error_and_keeps_the_connection() {
     let mut s = session_for(&fake, 0).await;
     let cancel = CancelSignal::new();
     let e = s
-        .send(&args(&["WRONGTYPE", "k"]), &cancel)
+        .send(&args(&["WRONGTYPE", "k"]), &CancelWait::app(&cancel))
         .await
         .expect_err("lỗi");
     assert_eq!(e.code, SQL_ERROR);
@@ -119,7 +126,7 @@ async fn send_turns_a_server_error_into_sql_error_and_keeps_the_connection() {
         "WRONGTYPE Operation against a key holding the wrong kind of value"
     );
     assert!(s.live.is_some(), "lỗi của server không làm mất connection");
-    s.send(&args(&["GET", "k"]), &cancel)
+    s.send(&args(&["GET", "k"]), &CancelWait::app(&cancel))
         .await
         .expect("lệnh sau vẫn chạy");
     assert_eq!(fake.accepted(), 1);
@@ -130,14 +137,14 @@ async fn a_cancelled_request_drops_the_connection_and_the_next_one_reconnects() 
     let fake = fake_db().await;
     let mut s = session_for(&fake, 0).await;
     let e = s
-        .send(&args(&["GET", "k"]), &cancelled_signal())
+        .send(&args(&["GET", "k"]), &CancelWait::app(&cancelled_signal()))
         .await
         .expect_err("đã huỷ");
     assert_eq!(e.code, CANCELLED);
     assert!(s.live.is_none());
     fake.wait_closed(1).await;
     assert_eq!(fake.count("GET"), 0, "lệnh đã huỷ không được gửi");
-    s.send(&args(&["GET", "k"]), &CancelSignal::new())
+    s.send(&args(&["GET", "k"]), &CancelWait::app(&CancelSignal::new()))
         .await
         .expect("nối lại rồi chạy");
     assert!(s.live.is_some());
@@ -149,8 +156,10 @@ async fn reconnect_selects_the_remembered_database_not_zero() {
     let fake = fake_db().await;
     let mut s = session_for(&fake, 0).await;
     s.target.db = 4;
-    let _ = s.send(&args(&["GET", "k"]), &cancelled_signal()).await;
-    s.send(&args(&["GET", "k"]), &CancelSignal::new())
+    let _ = s
+        .send(&args(&["GET", "k"]), &CancelWait::app(&cancelled_signal()))
+        .await;
+    s.send(&args(&["GET", "k"]), &CancelWait::app(&CancelSignal::new()))
         .await
         .expect("nối lại");
     let second = fake.commands_of(1);
@@ -166,7 +175,8 @@ async fn cancelling_a_blocking_command_drops_the_connection() {
     let mut s = session_for(&fake, 0).await;
     let cancel = CancelSignal::new();
     let blpop = args(&["BLPOP", "q", "0"]);
-    let (res, ()) = tokio::join!(s.send(&blpop, &cancel), async {
+    let wait = CancelWait::app(&cancel);
+    let (res, ()) = tokio::join!(s.send(&blpop, &wait), async {
         fake.wait_for("BLPOP", 1).await;
         cancel.cancel();
     });
@@ -174,7 +184,7 @@ async fn cancelling_a_blocking_command_drops_the_connection() {
     assert!(s.live.is_none());
     fake.wait_closed(1).await;
     // Sau đó lệnh thường vẫn chạy.
-    s.send(&args(&["GET", "k"]), &CancelSignal::new())
+    s.send(&args(&["GET", "k"]), &CancelWait::app(&CancelSignal::new()))
         .await
         .expect("nối lại");
 }
@@ -185,13 +195,13 @@ async fn a_dropped_network_connection_is_a_sql_error_and_reconnects_next_time() 
     let mut s = session_for(&fake, 0).await;
     let cancel = CancelSignal::new();
     let e = s
-        .send(&args(&["DROPME"]), &cancel)
+        .send(&args(&["DROPME"]), &CancelWait::app(&cancel))
         .await
         .expect_err("mất mạng");
     assert_eq!(e.code, SQL_ERROR);
     assert!(!e.message.is_empty());
     assert!(s.live.is_none(), "lỗi mạng phải thả connection");
-    s.send(&args(&["GET", "k"]), &cancel)
+    s.send(&args(&["GET", "k"]), &CancelWait::app(&cancel))
         .await
         .expect("nối lại");
     assert_eq!(fake.accepted(), 2);
@@ -203,10 +213,12 @@ async fn a_dropped_network_connection_is_a_sql_error_and_reconnects_next_time() 
 async fn reconnect_to_a_closed_port_reports_open_failed() {
     let mut fake = fake_db().await;
     let mut s = session_for(&fake, 0).await;
-    let _ = s.send(&args(&["GET", "k"]), &cancelled_signal()).await;
+    let _ = s
+        .send(&args(&["GET", "k"]), &CancelWait::app(&cancelled_signal()))
+        .await;
     fake.stop_listening().await;
     let e = s
-        .send(&args(&["GET", "k"]), &CancelSignal::new())
+        .send(&args(&["GET", "k"]), &CancelWait::app(&CancelSignal::new()))
         .await
         .expect_err("không nối lại được");
     assert_eq!(e.code, OPEN_FAILED);
@@ -228,9 +240,11 @@ async fn reconnect_that_is_refused_by_the_server_reports_its_text() {
     })
     .await;
     let mut s = session_for(&fake, 0).await;
-    let _ = s.send(&args(&["GET", "k"]), &cancelled_signal()).await;
+    let _ = s
+        .send(&args(&["GET", "k"]), &CancelWait::app(&cancelled_signal()))
+        .await;
     let e = s
-        .send(&args(&["GET", "k"]), &CancelSignal::new())
+        .send(&args(&["GET", "k"]), &CancelWait::app(&CancelSignal::new()))
         .await
         .expect_err("bị từ chối");
     assert_eq!(e.code, OPEN_FAILED);
@@ -250,10 +264,12 @@ async fn reconnect_gives_up_after_the_connect_timeout() {
     })
     .await;
     let mut s = session_for(&fake, 0).await;
-    let _ = s.send(&args(&["GET", "k"]), &cancelled_signal()).await;
+    let _ = s
+        .send(&args(&["GET", "k"]), &CancelWait::app(&cancelled_signal()))
+        .await;
     let started = tokio::time::Instant::now();
     let e = s
-        .send(&args(&["GET", "k"]), &CancelSignal::new())
+        .send(&args(&["GET", "k"]), &CancelWait::app(&CancelSignal::new()))
         .await
         .expect_err("hết giờ");
     assert_eq!(e.code, OPEN_FAILED);
@@ -271,11 +287,14 @@ async fn a_cancel_while_reconnecting_stops_the_attempt() {
     })
     .await;
     let mut s = session_for(&fake, 0).await;
-    let _ = s.send(&args(&["GET", "k"]), &cancelled_signal()).await;
+    let _ = s
+        .send(&args(&["GET", "k"]), &CancelWait::app(&cancelled_signal()))
+        .await;
     let cancel = CancelSignal::new();
     let started = std::time::Instant::now();
     let get = args(&["GET", "k"]);
-    let (res, ()) = tokio::join!(s.send(&get, &cancel), async {
+    let wait = CancelWait::app(&cancel);
+    let (res, ()) = tokio::join!(s.send(&get, &wait), async {
         fake.wait_for("HELLO", 2).await;
         cancel.cancel();
     });
@@ -291,10 +310,12 @@ async fn a_cancel_while_reconnecting_stops_the_attempt() {
 async fn a_request_cancelled_before_reconnecting_does_not_open_a_socket() {
     let fake = fake_db().await;
     let mut s = session_for(&fake, 0).await;
-    let _ = s.send(&args(&["GET", "k"]), &cancelled_signal()).await;
+    let _ = s
+        .send(&args(&["GET", "k"]), &CancelWait::app(&cancelled_signal()))
+        .await;
     assert_eq!(fake.accepted(), 1);
     let e = s
-        .send(&args(&["GET", "k"]), &cancelled_signal())
+        .send(&args(&["GET", "k"]), &CancelWait::app(&cancelled_signal()))
         .await
         .expect_err("huỷ");
     assert_eq!(e.code, CANCELLED);
@@ -366,7 +387,7 @@ async fn the_last_command_keeps_a_cursor_when_rows_remain() {
     assert_eq!(held.id(), 7);
     let cancel = CancelSignal::new();
     let page = held
-        .next_page(Limits::new(2, 1 << 20), &cancel)
+        .next_page(Limits::new(2, 1 << 20), &CancelWait::app(&cancel))
         .await
         .expect("trang 2");
     assert_eq!(
@@ -375,13 +396,13 @@ async fn the_last_command_keeps_a_cursor_when_rows_remain() {
     );
     assert!(!page.done);
     let page = held
-        .next_page(Limits::new(2, 1 << 20), &cancel)
+        .next_page(Limits::new(2, 1 << 20), &CancelWait::app(&cancel))
         .await
         .expect("trang 3");
     assert_eq!(page.rows, vec![vec![Some("5".to_owned())]]);
     assert!(page.done);
     let page = held
-        .next_page(Limits::new(2, 1 << 20), &cancel)
+        .next_page(Limits::new(2, 1 << 20), &CancelWait::app(&cancel))
         .await
         .expect("hết");
     assert!(page.rows.is_empty() && page.done);
@@ -548,39 +569,60 @@ async fn after_a_cancel_the_next_command_runs_in_the_selected_database() {
     let mut s = session_for(&fake, 0).await;
     exec(&mut s, "SELECT 5", 10, &CancelSignal::new()).await;
     let e = exec(&mut s, "GET k", 10, &cancelled_signal()).await;
-    assert_eq!(e.res.as_ref().err().map(|e| e.code), Some(CANCELLED));
+    assert_eq!(codes(&e), [NOT_RUN]);
     exec(&mut s, "GET k", 10, &CancelSignal::new()).await;
-    let second = fake.commands_of(1);
-    let select = second
-        .iter()
-        .position(|c| c == &["SELECT", "5"])
-        .expect("SELECT 5");
-    let get = second.iter().position(|c| c[0] == "GET").expect("GET");
-    assert!(select < get, "chọn DB trước khi chạy lệnh: {second:?}");
+    // Connection nào nhận `GET` cũng phải đã chọn DB 5 trước đó.
+    let mut gets = 0;
+    for n in 0..fake.accepted() {
+        let commands = fake.commands_of(n);
+        let Some(get) = commands.iter().position(|c| c[0] == "GET") else {
+            continue;
+        };
+        gets += 1;
+        let select = commands.iter().position(|c| c == &["SELECT", "5"]);
+        assert!(
+            select.is_some_and(|select| select < get),
+            "chọn DB trước khi chạy lệnh: {commands:?}"
+        );
+    }
+    assert_eq!(gets, 1, "lệnh đã huỷ không được gửi");
 }
 
 // ---- huỷ ----
 
 #[tokio::test]
-async fn a_cancel_returns_an_error_even_when_earlier_commands_succeeded() {
+async fn a_cancel_keeps_earlier_results_and_marks_the_rest() {
     let fake = fake_db().await;
     let mut s = session_for(&fake, 0).await;
     let cancel = CancelSignal::new();
-    let (e, ()) = tokio::join!(exec(&mut s, "GET a\nBLPOP q 0", 10, &cancel), async {
-        fake.wait_for("BLPOP", 1).await;
-        cancel.cancel();
-    });
-    assert_eq!(e.res.err().map(|e| e.code), Some(CANCELLED));
+    let (e, ()) = tokio::join!(
+        exec(&mut s, "GET a\nBLPOP q 0\nSET b 1", 10, &cancel),
+        async {
+            fake.wait_for("BLPOP", 1).await;
+            // `BLPOP` không bao giờ trả lời: cho đồng hồ ảo chạy qua hạn chờ.
+            tokio::time::pause();
+            cancel.cancel();
+        }
+    );
+    assert_eq!(codes(&e), ["", CANCELLED, NOT_RUN]);
     assert!(e.held.is_none());
     assert!(s.live.is_none());
 }
 
 #[tokio::test]
-async fn a_cancelled_request_with_a_syntax_error_after_it_is_still_cancelled() {
+async fn a_cancelled_script_does_not_add_the_syntax_error_after_it() {
     let fake = fake_db().await;
     let mut s = session_for(&fake, 0).await;
     let e = exec(&mut s, "GET a\nGET 'x", 10, &cancelled_signal()).await;
-    assert_eq!(e.res.err().map(|e| e.code), Some(CANCELLED));
+    assert_eq!(codes(&e), [NOT_RUN]);
+}
+
+/// Mã lỗi từng câu (chuỗi rỗng khi câu thành công).
+fn codes(e: &Executed) -> Vec<String> {
+    statements(e)
+        .iter()
+        .map(|s| s["error"]["code"].as_str().unwrap_or("").to_owned())
+        .collect()
 }
 
 // ---- Held / fill ----
@@ -606,7 +648,7 @@ async fn pages_keep_order_without_gaps_or_repeats() {
     let mut sizes = Vec::new();
     loop {
         let page = held
-            .next_page(Limits::new(3, 1 << 20), &cancel)
+            .next_page(Limits::new(3, 1 << 20), &CancelWait::app(&cancel))
             .await
             .unwrap();
         sizes.push(page.rows.len());
@@ -627,13 +669,13 @@ async fn an_exact_multiple_of_the_page_size_ends_with_an_empty_done_page_or_a_do
     };
     let cancel = CancelSignal::new();
     let a = held
-        .next_page(Limits::new(2, 1 << 20), &cancel)
+        .next_page(Limits::new(2, 1 << 20), &CancelWait::app(&cancel))
         .await
         .unwrap();
     assert_eq!(texts(&a), ["1", "2"]);
     assert!(!a.done);
     let b = held
-        .next_page(Limits::new(2, 1 << 20), &cancel)
+        .next_page(Limits::new(2, 1 << 20), &CancelWait::app(&cancel))
         .await
         .unwrap();
     assert_eq!(texts(&b), ["3", "4"]);
@@ -652,14 +694,15 @@ async fn max_page_bytes_cuts_a_page_but_always_returns_at_least_one_row() {
         reply: Reply::new(big),
     };
     let cancel = CancelSignal::new();
-    let first = held.next_page(Limits::new(100, 8), &cancel).await.unwrap();
+    let wait = CancelWait::app(&cancel);
+    let first = held.next_page(Limits::new(100, 8), &wait).await.unwrap();
     assert_eq!(first.rows.len(), 2, "dừng khi đủ 8 byte");
-    let second = held.next_page(Limits::new(100, 1), &cancel).await.unwrap();
+    let second = held.next_page(Limits::new(100, 1), &wait).await.unwrap();
     assert_eq!(second.rows.len(), 1, "luôn có ít nhất một dòng");
-    let third = held.next_page(Limits::new(100, 0), &cancel).await.unwrap();
+    let third = held.next_page(Limits::new(100, 0), &wait).await.unwrap();
     assert_eq!(third.rows.len(), 1);
     let rest = held
-        .next_page(Limits::new(100, 1 << 20), &cancel)
+        .next_page(Limits::new(100, 1 << 20), &wait)
         .await
         .unwrap();
     assert_eq!(rest.rows.len(), 1);
@@ -674,7 +717,7 @@ async fn a_page_size_of_zero_still_makes_progress() {
     };
     let cancel = CancelSignal::new();
     let page = held
-        .next_page(Limits::new(0, 1 << 20), &cancel)
+        .next_page(Limits::new(0, 1 << 20), &CancelWait::app(&cancel))
         .await
         .unwrap();
     assert_eq!(texts(&page), ["1"]);
@@ -688,7 +731,10 @@ async fn an_empty_reply_gives_one_empty_done_page() {
         reply: int_reply(0),
     };
     let page = held
-        .next_page(Limits::new(10, 1 << 20), &CancelSignal::new())
+        .next_page(
+            Limits::new(10, 1 << 20),
+            &CancelWait::app(&CancelSignal::new()),
+        )
         .await
         .unwrap();
     assert!(page.rows.is_empty());
@@ -896,9 +942,18 @@ async fn cancelling_a_running_request_through_the_actor_reports_cancelled_and_re
     let cancel = live_cancel();
     let (res, ()) = tokio::join!(rig.execute_with("BLPOP q 0", 10, cancel.clone()), async {
         fake.wait_for("BLPOP", 1).await;
+        // `BLPOP` không bao giờ trả lời: cho đồng hồ ảo chạy qua hạn chờ.
+        tokio::time::pause();
         cancel.cancel();
     });
-    assert_eq!(err_of(res).code, CANCELLED);
+    tokio::time::resume();
+    let res = res.expect("request đã bắt đầu vẫn thành công");
+    let got: Vec<_> = res
+        .statements
+        .iter()
+        .map(|s| s.error.as_ref().map(|e| e.code))
+        .collect();
+    assert_eq!(got, [Some(CANCELLED)]);
     fake.wait_closed(1).await;
     // Lệnh kế tiếp nối lại và chạy.
     let ok = rig.execute("GET k", 10).await.expect("nối lại");

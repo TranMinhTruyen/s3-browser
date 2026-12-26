@@ -92,9 +92,17 @@
 - 2026-12-24 [frontend] [sprint-22] tabs: kéo tab đang khuất một phần trong dải tràn thì thả/Esc xong vẫn khuất — chọn tab lúc bắt đầu kéo nên lúc thả không đổi tab chọn, không ai cuộn nó vào tầm nhìn — cuộn tab đang chọn vào tầm nhìn cả khi kết thúc/huỷ kéo, kiểm với dải tràn.
 - 2026-12-24 [frontend] [sprint-22] tabs: thu lề để tab cuối sát nút cuộn thì tab khuất một phần lúc dải chưa cuộn hết bị cắt sát nút (khe 0px) — lề âm áp cho cả trạng thái tràn đang cuộn giữa chừng — đổi khoảng cách ở dải cuộn phải kiểm cả đầu, giữa và cuối dải.
 - 2026-12-25 [rust] [test] [sprint-22] postgres cancel: huỷ xong câu kế tiếp bị huỷ nhầm khi server nằm sau proxy cổng của container — proxy trả EOF cho FIN của client trước khi server đọc `CancelRequest` — không gửi FIN trên kết nối huỷ (như libpq), chờ server đóng có giới hạn thời gian.
+- 2026-12-25 [frontend] [wails] [sprint-22] huỷ lời gọi Wails v3 reject promise ngay và bỏ response đến muộn (`callIPC` trả `null`) — muốn hiện kết quả server sau khi huỷ thì FE không được cancel lời gọi theo cách hiện tại.
+- 2026-12-26 [rust] [sprint-22] mysql cancel: huỷ câu đọc trong transaction treo tới 30 s rồi hỏng kết nối, mất transaction mà câu vẫn báo thành công — lối huỷ chọn theo "huỷ an toàn" không tính câu đọc đang trong transaction — test huỷ phải có ca trong transaction và ca quá hạn chờ.
+- 2026-12-26 [rust] [sprint-22] postgres cancel: huỷ câu đọc trong transaction chờ tới 30 s — plan và code chỉ xét câu ngoài transaction — mỗi đường huỷ kiểm cả trong và ngoài transaction.
+- 2026-12-26 [rust] [sprint-22] mysql cancel: bỏ kết nối khi hết hạn huỷ thì tab kẹt, mọi Run sau báo kết nối đã đóng — chỉ nối lại khi đổi hồ sơ hoặc mở tab mới — driver nào tự đóng kết nối phải có đường nối lại và test câu kế tiếp.
+- 2026-12-26 [frontend] [sprint-22] Fetch All: rời tab rồi lỗi về muộn vẫn hiện toast — `dbObjectSource` không xét tab còn chờ — mọi đường lỗi bất đồng bộ phải kiểm nơi nhận còn chờ trước khi báo.
+- 2026-12-26 [rust] [test] [sprint-22] thêm biến thể/trường chỉ để test dùng nên phải `allow(dead_code)` — test đọc chi tiết nội bộ — assert qua hành vi công khai.
 
 ## Tóm tắt cũ
 
+- 2026-12-26 [rust] [test] [sprint-22] mysql cancel: nhánh đánh dấu kết nối hỏng khi dòng vẫn đổ về sau hạn huỷ không có test riêng — test hạn chờ chỉ phủ ca server im — mỗi lối bỏ kết nối cần một case riêng
+- 2026-12-26 [frontend] [test] [sprint-22] editor/CodeMirror: test gợi ý fail ngẫu nhiên khi chạy cả bộ — cây cú pháp mới phân tích một phần khi quá ngân sách 20 ms — chờ cây đầy đủ bằng `frontend/src/test/_helpers/parsedState.ts` trước khi assert
 <!-- Khi file vượt 150 dòng: gộp các mục cũ nhất thành dòng ngắn ở đây (giữ ngày, sprint). -->
 
 - (chưa có)

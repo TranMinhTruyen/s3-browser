@@ -1027,3 +1027,40 @@ fn rg_n3_02_ascii_and_length_object_id_errors_are_unchanged() {
     assert!(e.starts_with("invalid command: "), "{e}");
     assert!(e.contains(" at line 1 column 15 "), "{e}");
 }
+
+// ---- `writes()` của `aggregate` ----
+
+#[test]
+fn aggregate_ending_in_out_or_merge_writes() {
+    for text in [
+        r#"{"aggregate":"c","pipeline":[{"$out":"t"}]}"#,
+        r#"{"aggregate":"c","pipeline":[{"$match":{}},{"$out":{"db":"d","coll":"t"}}],"cursor":{}}"#,
+        r#"{"aggregate":"c","pipeline":[{"$merge":"t"}]}"#,
+        r#"{"aggregate":"c","pipeline":[{"$sort":{"a":1}},{"$merge":{"into":"t"}}],"$db":"x"}"#,
+        r#"{"aggregate":1,"pipeline":[{"$documents":[{"a":1}]},{"$out":"t"}]}"#,
+        r#"db.c.aggregate([{$match: {}}, {$out: "t"}])"#,
+        r#"db.c.aggregate([{$merge: {into: "t"}}])"#,
+    ] {
+        assert!(only(text).writes(), "{text}");
+    }
+}
+
+#[test]
+fn aggregate_without_a_final_write_stage_does_not_write() {
+    for text in [
+        r#"{"aggregate":"c"}"#,
+        r#"{"aggregate":"c","pipeline":[]}"#,
+        r#"{"aggregate":"c","pipeline":{"$out":"t"}}"#,
+        r#"{"aggregate":"c","pipeline":["$out"]}"#,
+        r#"{"aggregate":"c","pipeline":[{}]}"#,
+        r#"{"aggregate":"c","pipeline":[{"$match":{"$out":"t"}}]}"#,
+        r#"{"aggregate":"c","pipeline":[{"$out":"t"},{"$match":{}}]}"#,
+        r#"db.c.aggregate([{$match: {a: "$merge"}}])"#,
+        // Lệnh cursor khác `aggregate` không ghi dù có khoá `pipeline`.
+        r#"{"listCollections":1,"pipeline":[{"$out":"t"}]}"#,
+        r#"{"listIndexes":"c","pipeline":[{"$merge":"t"}]}"#,
+        r#"{"find":"c","pipeline":[{"$out":"t"}]}"#,
+    ] {
+        assert!(!only(text).writes(), "{text}");
+    }
+}

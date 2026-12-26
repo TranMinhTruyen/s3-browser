@@ -7,6 +7,7 @@
     "connect": "Kết nối",
     "execute": "Chạy SQL",
     "cancel": "Huỷ thực thi",
+    "canceling": "Đang huỷ...",
     "openFile": "Mở file SQL (Ctrl+O)",
     "saveFile": "Lưu (Ctrl+S)",
     "saveMenu": "Thêm tuỳ chọn lưu",
@@ -32,9 +33,12 @@
     "rowsAffected": "{{n}} dòng bị ảnh hưởng",
     "rowsReturned": "Trả về {{n}} dòng",
     "elapsed": "{{seconds}} s",
-    "cancelled": "Đã huỷ thực thi."
+    "cancelled": "Đã huỷ thực thi.",
+    "statementCancelled": "Đã huỷ",
+    "statementNotRun": "Chưa chạy"
   },
   "toast": {
+    "savedAfterClose": "SQL đã được lưu trên server trước khi kịp huỷ.",
     "noProfile": "Hãy chọn hồ sơ cơ sở dữ liệu trước.",
     "emptySql": "Không có SQL để chạy.",
     "formatAll": "Đã định dạng SQL.",

@@ -585,7 +585,7 @@ redis! {
         // `Conn::drop` gọi lại `close` trên connection đã đóng: bỏ qua lỗi, không panic.
     }
 
-    /// B1: `close` khi đang có `BLPOP` chặn vô hạn: close xong < 2 giây, câu đó nhận `cancelled`,
+    /// B1: `close` khi đang có `BLPOP` chặn vô hạn: close xong < 7 giây, câu đó nhận `cancelled`,
     /// `exec` sau đó là `connNotFound`, server không còn client bị chặn.
     fn close_cancels_a_blocked_blpop_and_returns_fast(s: &Server) {
         let monitor = s.conn();
@@ -596,8 +596,9 @@ BLPOP {k} 0"));
         wait_until_blocked(&monitor, &name);
         let t0 = Instant::now();
         ok(&call("close", json!({"connId": c.id})));
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        assert!(t0.elapsed() < Duration::from_secs(7), "{:?}", t0.elapsed());
+        let r = t.join().unwrap();
+        assert_eq!(code_of(stmt(&r, 1)), "cancelled", "{r}");
         assert_eq!(err_code(&c.exec("PING")), "connNotFound");
         wait_until_gone(&monitor, &name);
     }
@@ -630,8 +631,13 @@ BLPOP {k} 0"));
         let t0 = Instant::now();
         cancel(id);
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        // Câu đã chạy giữ kết quả; câu đang chặn bị huỷ sau hạn chờ trả lời.
+        assert_eq!(stmt(&r, 0)["kind"], "rows", "{r}");
+        assert!(stmt(&r, 0)["error"].is_null(), "{r}");
+        assert_eq!(code_of(stmt(&r, 1)), "cancelled", "{r}");
+        let waited = t0.elapsed();
+        assert!(waited >= Duration::from_millis(4500) && waited < Duration::from_secs(7), "{waited:?}");
+        assert_eq!(ok(&r)["wrote"], false, "{r}");
         // Connection bị thả nên server không còn client bị chặn.
         wait_until_gone(&monitor, &name);
         assert!(!s.password_leaks_in(&r));
@@ -648,7 +654,8 @@ BLPOP {k} 0"));
         let t = c.exec_in_thread(id, &format!("CLIENT SETNAME {name}\nBLPOP {k} 0"));
         wait_until_blocked(&monitor, &name);
         cancel(id);
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        let r = t.join().unwrap();
+        assert_eq!(code_of(stmt(&r, 1)), "cancelled", "{r}");
         // Lệnh kế nối lại (client mới không còn tên) và vẫn ở DB 13, không phải DB lúc mở.
         assert!(c.text("CLIENT INFO").contains(" db=13 "));
         assert_eq!(c.text(&format!("GET {seen}")), "in13");
@@ -671,14 +678,84 @@ BLPOP {k} 0"));
         // `cancel` an toàn dù request đã xong (id lạ thì bỏ qua).
         cancel(id);
         let r = t.join().unwrap();
-        let ok_or_cancelled = r["ok"] == true || err_code(&r) == "cancelled";
-        assert!(ok_or_cancelled, "{r}");
+        // Reply của `DEBUG SLEEP 2` tới trong hạn chờ: request thành công, không bị báo là đã huỷ.
+        assert!(stmt(&r, 0)["error"].is_null(), "{r}");
+        let second = &stmt(&r, 1)["error"]["code"];
+        assert!(second.is_null() || second == "notRun", "{r}");
+        assert_eq!(ok(&r)["wrote"], true, "{r}");
         assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
         // Dù kết thúc bằng cách nào, connection dùng lại được (có thể phải chờ server hết ngủ).
         assert_eq!(c.text("PING"), "PONG");
         assert_eq!(c.text(&format!("GET {sig}")), "1");
         c.exec(&format!("SET {k} 1"));
         assert!(c.text("CLIENT INFO").split(' ').any(|f| f == "db=12"));
+    }
+
+    fn cancel_keeps_the_write_before_it_and_does_not_run_the_one_after(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        let name = client_name("s3b_test_partial");
+        let (a, k, b) = (c.key("a"), c.key("nokey"), c.key("b"));
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("CLIENT SETNAME {name}\nSET {a} 1\nBLPOP {k} 30\nSET {b} 1"));
+        wait_until_blocked(&monitor, &name);
+        cancel(id);
+        let r = t.join().unwrap();
+        assert!(stmt(&r, 1)["error"].is_null(), "{r}");
+        assert_eq!(code_of(stmt(&r, 2)), "cancelled", "{r}");
+        assert_eq!(code_of(stmt(&r, 3)), "notRun", "{r}");
+        assert_eq!(ok(&r)["wrote"], true, "{r}");
+        assert_eq!(c.cell(&format!("GET {b}")), None, "lệnh sau lệnh bị huỷ không được chạy");
+        assert_eq!(c.text(&format!("GET {a}")), "1");
+    }
+
+    fn a_reply_that_arrives_after_the_cancel_is_kept_and_the_rest_is_not_run(s: &Server) {
+        let monitor = s.conn();
+        let c = s.conn();
+        let name = client_name("s3b_test_late");
+        let (k, b) = (c.key("nokey"), c.key("b"));
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("CLIENT SETNAME {name}\nBLPOP {k} 2\nSET {b} 1"));
+        wait_until_blocked(&monitor, &name);
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        assert!(stmt(&r, 1)["error"].is_null(), "{r}");
+        assert_eq!(code_of(stmt(&r, 2)), "notRun", "{r}");
+        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+        assert_eq!(c.cell(&format!("GET {b}")), None);
+    }
+
+    fn wrote_follows_the_commands_that_ran(s: &Server) {
+        let c = s.conn();
+        let (k, list) = (c.key("wrote"), c.key("wrote_list"));
+        let wrote = |text: String| {
+            let r = c.exec(&text);
+            ok(&r)["wrote"].as_bool().unwrap()
+        };
+        assert!(wrote(format!("SET {k} abc")));
+        assert!(!wrote(format!("GET {k}\nMGET {k}\nTTL {k}\nEXISTS {k}\nTYPE {k}\nPING\nDBSIZE")));
+        assert!(!wrote(format!("LRANGE {list} 0 -1\nHGETALL {list}\nSCAN 0\nINFO server\nCONFIG GET databases")));
+        assert!(!wrote(format!("get {k}")), "tên lệnh không phân biệt hoa thường");
+        assert!(wrote(format!("RPUSH {list} 1")));
+        assert!(!wrote(format!("INCR {k}")), "lệnh lỗi không ghi gì");
+        assert!(wrote(format!("SET {k} 2\nGET 'x")), "lỗi cú pháp sau câu ghi");
+        assert!(wrote(format!("GET {k}\nDEL {k} {list}")));
+    }
+
+    fn rg_n7_01_cancelling_schema_metadata_returns_cancelled_at_once(s: &Server) {
+        let proxy = hold_reply_proxy(s.port, b"DOCS".to_vec());
+        let c = s.conn_with(json!({"port": proxy.port}));
+        let (conn, id) = (c.id, next_id());
+        let t = std::thread::spawn(move || call_with_id(id, "schemaMetadata", json!({"connId": conn})));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("COMMAND DOCS đã tới server");
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        let _ = proxy.release.send(());
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert!(t0.elapsed() <= Duration::from_secs(1), "{:?}", t0.elapsed());
+        assert_eq!(c.text("PING"), "PONG");
     }
 
     fn cancel_of_an_unknown_or_finished_request_is_harmless(s: &Server) {
@@ -699,7 +776,8 @@ BLPOP {k} 0"));
         let t = c.exec_in_thread(id, &format!("CLIENT SETNAME {name}\nBLPOP {k} 0"));
         wait_until_blocked(&monitor, &name);
         cancel(id);
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        let r = t.join().unwrap();
+        assert_eq!(code_of(stmt(&r, 1)), "cancelled", "{r}");
         // Request mới (id mới) không bị ảnh hưởng bởi cờ huỷ của request cũ.
         for _ in 0..3 {
             assert_eq!(c.text("PING"), "PONG");

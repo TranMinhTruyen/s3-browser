@@ -470,4 +470,74 @@
 | 2026-12-25 | code-reviewer-recheck | 125 | CẦN REVIEW ĐẦY ĐỦ (hunk FFI/huỷ mới) → code-reviewer 126 |
 | 2026-12-25 | code-reviewer | 126 | ĐẠT; low Q5 (comment actor.rs) + Q2, Q3, Q4, C2, B2; có sẵn: commit/DML có thể trả cancelled khi server đã ghi |
 | 2026-12-25 | verifier | 124 | ĐẠT lớp Rust với DB thật: 2188 pass, 0 fail; ship tiếp vào PR #85 |
+| 2026-12-25 | git-flow | ship | f44a6b51 vào PR #85; người dùng chốt sửa thêm khe huỷ DML/commit PostgreSQL trong PR này |
+| 2026-12-25 | rust-tester | 127 | 26 test huỷ khi ghi (18 FAIL đúng chủ đích); người dùng chốt: mọi SQL chờ server, script trả kết quả từng câu → planner |
+| 2026-12-25 | planner | — | CẦN ĐIỀU TRA 9 mục trước khi lập việc con huỷ SQL → investigator |
+| 2026-12-25 | investigator | bs-19 | huỷ SQL: phải sửa Rust, Go, FE; người dùng chốt mọi driver trong PR #85 → planner |
+| 2026-12-25 | planner | — | R16 "Huỷ SQL": hỏi Q49–Q55, người dùng đã trả lời → planner lập plan/sql_cancel.md |
+| 2026-12-25 | planner | — | SẴN SÀNG: R16 6 task, 11 RG, 5 case VF; chờ người dùng duyệt |
+| 2026-12-25 | người dùng | — | duyệt plan R16 (trong PR #85), cho sửa rust.md dòng 18, 37 → rust-tester N5 |
+| 2026-12-25 | rust-tester | 128 (chưa ghi) | chạm maxTurns khi viết test N5; đã sửa 9 file test, thêm cancel_wait.rs → gọi lại lần 1 |
+| 2026-12-25 | rust-tester | 128 | XONG: test N5 + RG-N5-01..03, đỏ cố ý → rust-native N5 |
+| 2026-12-25 | rust-native | 129 | chạm maxTurns khi làm N5 (code chính đã viết, chưa kiểm xong) → gọi lại lần 1 |
+| 2026-12-25 | rust-native | 129 | XONG N5 + rust.md; test cần tester xem; PERF-N5-01 vượt 3% → rust-tester, planner |
+| 2026-12-25 | planner | — | PERF-N5-01: đổi cách đo, giữ 3%, verifier đo sau N7; test cũ mục 3, 4 được đổi theo plan |
+| 2026-12-25 | rust-tester | 130 | XONG N5: verify rust --require-db ĐẠT, không lỗi code → rust-tester viết trước N6 |
+| 2026-12-25 | rust-tester | 131 | XONG: test N6 đỏ cố ý (MySQL, SQL Server) → rust-native N6 |
+| 2026-12-25 | rust-native | 132 | XONG code N6; 4 case fail, 2 điểm SQL Server → rust-tester, planner |
+| 2026-12-25 | rust-tester | 133 | XONG N6 bổ sung: verify rust --require-db PASS 2310/0 |
+| 2026-12-25 | planner | — | điểm 1, 2 đã chốt; Q56: người dùng chọn "Báo cả câu đã huỷ" → planner ghi plan |
+| 2026-12-25 | planner | — | Q56 = N6 bước 7 (chỉ SQL Server) → rust-tester test đỏ bước 6, 7 |
+| 2026-12-25 | rust-tester | 134 | XONG: test đỏ N6 bước 6, 7; 2 điểm báo planner (tách câu theo `;`, abandon đặt `lost`) → planner |
+| 2026-12-25 | planner | — | sửa quy tắc SET; app huỷ đúng lúc trang về: chấp nhận rủi ro → rust-native N6 bước 6, 7 |
+| 2026-12-25 | rust-native | 135 | XONG N6 bước 6, 7: verify rust --require-db ĐẠT; notice có thể bị lệnh app tiêu mất → planner, rust-tester N7 |
+| 2026-12-25 | planner | — | notice reset: connection theo tab, không sửa code/test |
+| 2026-12-25 | rust-tester | 136 | XONG: test đỏ N7; test cũ đổi ngoài danh sách plan → planner |
+| 2026-12-25 | planner | — | duyệt test cũ N5–N7, bác 2 test redis → rust-tester sửa |
+| 2026-12-25 | rust-tester | 137 | XONG: sửa test cũ theo planner → rust-native N7 |
+| 2026-12-25 | rust-native | 138 | BLOCKED: N7 code xong, test pass; clippy FAIL 2 dòng file test → rust-tester, planner |
+| 2026-12-25 | planner | — | N7 thêm b7, b8 (3 lỗi), xoá test trùng → rust-tester sau log 139 |
+| 2026-12-25 | rust-tester | 139 | XONG: clippy sạch, 1 fail (b8); tái hiện mất dữ liệu SQLite RETURNING → planner |
+| 2026-12-25 | planner | — | thêm N6 b8, N7 b9 (mất dữ liệu SQLite, reset thừa) → rust-tester sau log 140 |
+| 2026-12-25 | rust-tester | 140 | XONG: test đỏ N7 b7, b8; hỏi `$merge` lỗi giữa chừng → planner, rust-tester N6 b8 + N7 b9 |
+| 2026-12-25 | planner | — | `$merge` lỗi → `wrote` false, không đổi plan |
+| 2026-12-25 | rust-tester | 141 | XONG: test đỏ N6 b8, N7 b9 → rust-native |
+| 2026-12-25 | rust-native | 142 | XONG N6 b8, N7 b7–b9: verify rust --require-db ĐẠT → go-tester B2, rust-tester bổ sung |
+| 2026-12-25 | rust-tester | 144 | XONG: bổ sung 2 test `is_complete`; ghi vấn đề có sẵn SQL chứa NUL |
+| 2026-12-26 | go-tester | 143 | XONG: test đỏ B2, RG-B2-01/02 → go-backend |
+| 2026-12-26 | go-backend | 145 | DỪNG: B2 xong, bindings THÀNH CÔNG; 3 lỗi lint file test → go-tester, react-tester F17/F18 |
+| 2026-12-26 | go-tester | 146 | XONG: sửa lint, verify go ĐẠT → B2 XONG |
+| 2026-12-26 | react-tester | 147 | XONG: test đỏ F17/F18 → planner (danh sách test cũ), rồi react-frontend |
+| 2026-12-26 | planner | 148 | SẴN SÀNG: bổ sung test cũ được phép sửa → react-frontend F17, F18 |
+| 2026-12-26 | react-frontend | 149 | XONG: F17, F18; P1/P2 → planner; e2e-writer; dòng chưa test → react-tester |
+| 2026-12-26 | planner | 150 | SẴN SÀNG: P1, P2 cần sửa → go-tester B2 b7 |
+| 2026-12-26 | go-tester | 152 | XONG: test đỏ B2 b7 → go-backend |
+| 2026-12-26 | e2e-writer | 151 | XONG: VF-MGD-19..23 (VF-MGD-20 cần profile mssql) |
+| 2026-12-26 | go-backend | 153 | XONG: B2 b7, bindings → react-tester F17 b12/b13, F18 b4 |
+| 2026-12-26 | react-tester | 154 | XONG: 14 test đỏ F17 b12/b13, F18 b4 → react-frontend |
+| 2026-12-26 | react-frontend | 155 | XONG: F17 b12/b13, F18 b4 → verifier 156 + code-reviewer 157 |
+| 2026-12-26 | code-reviewer | 157 | CHƯA ĐẠT: B1 high, B2/B3 medium → hỏi người dùng B3, planner |
+| 2026-12-26 | orchestrator | - | Tạm dừng theo yêu cầu; verifier 156 và planner 158 chưa có kết quả, chạy lại khi tiếp tục |
+| 2026-12-26 | orchestrator | - | Tiếp tục: doctor ĐẠT, hash khớp → gọi lại planner 158 |
+| 2026-12-26 | planner | 158 | SẴN SÀNG: B1→N6 b9, B2→N5 b13, B3→N6 b10, C1→N5 b14; chỉ Rust → rust-tester 159 |
+| 2026-12-26 | rust-tester | 159 | XONG: viết trước N5 b13, N6 b9/b10 (đỏ); T-1 → planner 160; rust-native 161 |
+| 2026-12-26 | planner | 160 | SẴN SÀNG: T-1 đồng ý; chờ rust-native 161 |
+| 2026-12-26 | rust-native | 161 | XONG: B1–B3, C1; verify rust ĐẠT → verifier 162, recheck 163, planner 164 (P1) |
+| 2026-12-26 | code-reviewer-recheck | 163 | CẦN REVIEW ĐẦY ĐỦ → code-reviewer 165 |
+| 2026-12-26 | planner | 164 | SẴN SÀNG: P1 giữ code, chỉ sửa câu plan |
+| 2026-12-26 | code-reviewer | 165 | ĐẠT (low C2, C3, T1) → chờ verifier 162 |
+| 2026-12-26 | verifier | 162 | Playwright 23/23; 2 FAIL ngoài R16 (biome, 1 flake vitest) → hỏi người dùng |
+| 2026-12-26 | orchestrator | - | Người dùng chốt sửa test DbProfileModal trước ship → react-tester 166 |
+| 2026-12-26 | react-tester 166 | fe (test) | XONG: tăng testTimeout cho DbProfileModal.test.tsx, vitest 6382/6382 → verifier 167 + code-reviewer-recheck 168 |
+| 2026-12-26 | code-reviewer-recheck | 168 | ĐẠT (low C4: comment test) → chờ verifier 167 |
+| 2026-12-26 | verifier | 167 | vitest 4/6382 hết hạn ở 3 file khác, biome (file người dùng) → hỏi người dùng |
+| 2026-12-26 | orchestrator | - | Người dùng chốt đặt testTimeout chung → react-frontend 169 + react-tester 170 |
+| 2026-12-26 | react-frontend 169 + react-tester 170 | fe | XONG: testTimeout chung trong vite.config.ts, gỡ override riêng → verifier 171 + code-reviewer-recheck 172 |
+| 2026-12-26 | code-reviewer-recheck | 172 | ĐẠT (low C4, C5) → chờ verifier 171 |
+| 2026-12-26 | verifier | 171 | 6381/6382, 1 test ngoài R16 fail (editorCompletions.explicit) → hỏi người dùng |
+| 2026-12-26 | orchestrator | - | Người dùng chốt sửa editorCompletions.explicit rồi verify cả bộ → react-tester 173 |
+| 2026-12-26 | react-tester 173 | fe (test) | XONG: editorCompletions hết phụ thuộc tải; còn 4 case SqlEditor → react-tester 174 |
+| 2026-12-26 | react-tester 174 | fe (test) | XONG: 4 case SqlEditor → verifier 175 + code-reviewer-recheck 176 |
+| 2026-12-26 | code-reviewer-recheck | 176 | ĐẠT, không phát hiện mới → chờ verifier 175 |
+| 2026-12-26 | verifier | 175 | ĐẠT (vitest 6382/6382; biome chỉ file người dùng) → ship R16 |
 <!-- end -->

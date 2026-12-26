@@ -53,6 +53,50 @@ pub struct Command {
     doc: Document,
 }
 
+/// Lệnh `Kind::Plain` chỉ đọc; tên ngoài danh sách coi là có ghi.
+const READ_COMMANDS: [&str; 17] = [
+    "ping",
+    "hello",
+    "isMaster",
+    "ismaster",
+    "buildInfo",
+    "count",
+    "distinct",
+    "explain",
+    "listDatabases",
+    "dbStats",
+    "collStats",
+    "dataSize",
+    "serverStatus",
+    "connectionStatus",
+    "hostInfo",
+    "currentOp",
+    "getParameter",
+];
+
+impl Command {
+    /// Lệnh chạy xong thì có ghi dữ liệu/schema không.
+    pub fn writes(&self) -> bool {
+        match self.kind {
+            Kind::Write => true,
+            Kind::Find => false,
+            // `aggregate` kết thúc bằng `$out`/`$merge` ghi kết quả vào collection.
+            Kind::Cursor => self
+                .doc
+                .get_array("pipeline")
+                .ok()
+                .filter(|_| self.doc.contains_key("aggregate"))
+                .and_then(|stages| stages.last()?.as_document())
+                .is_some_and(|stage| stage.contains_key("$out") || stage.contains_key("$merge")),
+            Kind::Plain => !self
+                .doc
+                .keys()
+                .next()
+                .is_some_and(|name| READ_COMMANDS.contains(&name.as_str())),
+        }
+    }
+}
+
 /// Lỗi cú pháp ở một lệnh.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {

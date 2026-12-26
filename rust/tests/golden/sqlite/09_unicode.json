@@ -85,7 +85,8 @@
             ],
             "sql": "SELECT id, s, length(s), length(CAST(s AS BLOB)) FROM u ORDER BY id"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "unicode text"
@@ -123,7 +124,8 @@
             ],
             "sql": "SELECT 1 AS \"tên cột\", 2 AS \"日本\", 3 AS \"😀\""
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "unicode column names"

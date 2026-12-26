@@ -3,6 +3,7 @@ import { Check, ChevronsLeftRight, Plus, RefreshCw, RotateCcw, Trash2, Undo2 } f
 import { type ChangeEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sqlDateTimeTarget } from '@/common/utils/dateTimeValue';
+import { createDbRequest, type DbRequest } from '@/common/utils/dbRequest';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
 import { type GridEdit, type GridPicker, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
@@ -53,7 +54,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
   const readOnly = useDbProfileStore(s => s.dbProfiles[profileId]?.config.readOnly === true);
   const [selectedRows, setSelectedRows] = useState<number[]>([]);
   const [committing, setCommitting] = useState(false);
-  const commitAbortRef = useRef<AbortController | null>(null);
+  const commitRef = useRef<DbRequest | null>(null);
   const gridRef = useRef<DataGridHandle>(null);
 
   // Khi còn thay đổi đang chờ, đóng tab sẽ yêu cầu xác nhận.
@@ -132,7 +133,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
   const onClickDelete = useCallback(() => toggleDeleteRows(selectedRows), [toggleDeleteRows, selectedRows]);
 
   // Huỷ lời gọi Commit đang chạy khi đóng tab.
-  useEffect(() => () => commitAbortRef.current?.abort(), []);
+  useEffect(() => () => commitRef.current?.cancel(), []);
 
   /** Ghi các thay đổi đang chờ; xong (hoặc MongoDB standalone đã ghi một phần) thì bỏ chúng và nạp lại. */
   const onClickCommit = useCallback(async () => {
@@ -144,14 +145,15 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
       !(await ConfirmModal.show({ type: 'warning', confirmCode: 'C000018', params: { total, count: deletes } }))
     )
       return;
-    const controller = new AbortController();
-    commitAbortRef.current = controller;
+    const request = createDbRequest();
+    commitRef.current = request;
     setCommitting(true);
     const { ok, applied } = await commitTableChanges(
       toCommitInput({ tabId, profileId, database, schema, table }, columns, cs),
-      controller.signal
+      request
     );
-    if (controller.signal.aborted) return;
+    if (request.cancelled) return;
+    commitRef.current = null;
     if (ok || (isMongo && applied > 0)) {
       rollback();
       setSelectedRows([]);

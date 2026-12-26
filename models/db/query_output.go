@@ -18,7 +18,7 @@ type StatementError struct {
 // StatementResult là kết quả của một câu lệnh. Kind là "rows" (Columns, Rows và CursorId khi Done là false)
 // hoặc "affected" (RowsAffected). Trang có thể chứa ít hàng hơn page size mà Done vẫn chưa bật.
 // Truncated nghĩa là còn hàng chưa đọc nhưng không thể tải thêm (chỉ câu lệnh cuối cùng giữ cursor).
-// Cells chứa văn bản; cell nil là NULL.
+// Cells chứa văn bản; cell nil là NULL. RowsAffected nil là không rõ số dòng.
 type StatementResult struct {
 	Index        int             `json:"index"`
 	Sql          string          `json:"sql"`
@@ -28,7 +28,7 @@ type StatementResult struct {
 	CursorId     *uint64         `json:"cursorId"`
 	Done         bool            `json:"done"`
 	Truncated    bool            `json:"truncated"`
-	RowsAffected int64           `json:"rowsAffected"`
+	RowsAffected *int64          `json:"rowsAffected"`
 	ElapsedMs    int64           `json:"elapsedMs"`
 	Error        *StatementError `json:"error"`
 
@@ -45,6 +45,8 @@ func (r StatementResult) WithRaw(raw json.RawMessage) StatementResult {
 // ExecuteSqlOutput liệt kê các câu lệnh đã chạy; câu lệnh thất bại nằm cuối cùng và có Error.
 type ExecuteSqlOutput struct {
 	Statements []StatementResult `json:"statements"`
+	// Wrote cho biết script đã ghi dữ liệu và đã lưu, kể cả khi bị huỷ giữa chừng.
+	Wrote bool `json:"wrote"`
 
 	raw json.RawMessage // see StatementResult.raw
 }
