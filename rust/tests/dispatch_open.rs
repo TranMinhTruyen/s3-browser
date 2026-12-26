@@ -544,7 +544,10 @@ impl Stub {
                                 actor_interrupts.1.notified().await;
                                 Err(cancelled())
                             }
-                            Behavior::Reply => Ok(ExecuteResult { statements: vec![] }),
+                            Behavior::Reply => Ok(ExecuteResult {
+                                statements: vec![],
+                                wrote: false,
+                            }),
                         };
                         reg.set_running(conn, 0);
                         let _ = job.reply.send(result);

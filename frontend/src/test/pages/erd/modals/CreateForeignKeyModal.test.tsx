@@ -1,14 +1,18 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CreateForeignKey } from '@wails/S3Browser/internal/handlers/dbhandler';
+import { CancelDbRequest, CreateForeignKey } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import CreateForeignKeyModal from '@/pages/erd/modals/CreateForeignKeyModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { erdRequest } from '@/test/_helpers/erd';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
-vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({ CreateForeignKey: vi.fn() }));
+vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
+  CancelDbRequest: vi.fn(),
+  CreateForeignKey: vi.fn(),
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 
 const bindingMock = vi.mocked(CreateForeignKey);
@@ -65,6 +69,7 @@ describe('CreateForeignKeyModal', () => {
   beforeEach(() => {
     useModalStackStore.getState().reset();
     bindingMock.mockReset().mockResolvedValue(ok());
+    vi.mocked(CancelDbRequest).mockReset().mockResolvedValue(ok(true));
     for (const fn of Object.values(toast)) vi.mocked(fn).mockReset();
   });
 
@@ -100,6 +105,14 @@ describe('CreateForeignKeyModal', () => {
 
       const holder = screen.getByRole('dialog').closest('[style*="--modal-size"]') as HTMLElement;
       expect(holder.style.getPropertyValue('--modal-size')).toBe('36rem');
+    });
+
+    it('SP-22 F16: leaves the dialog corner to the default radius', async () => {
+      await open();
+      const content = screen.getByRole('dialog');
+
+      expect(content).toHaveClass('mantine-Modal-content');
+      expect(content.style.getPropertyValue('--paper-radius')).toBe('');
     });
   });
 
@@ -345,6 +358,20 @@ describe('CreateForeignKeyModal', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
+    it('RG-F18-01: a failure while the dialog is open is shown in it and cancels nothing', async () => {
+      const u = user();
+      const { result } = await open();
+      await settle();
+      bindingMock.mockResolvedValue(failed([dbError()]));
+
+      await u.click(createButton());
+      await flush();
+
+      expect(within(screen.getByRole('alert')).getByText('Cannot insert row [fk]: bad type')).toBeInTheDocument();
+      expect(result()).toBeUndefined();
+      expect(CancelDbRequest).not.toHaveBeenCalled();
+    });
+
     it('clears the previous error when it runs again, and can then succeed', async () => {
       const u = user();
       const { promise } = await open();
@@ -406,6 +433,77 @@ describe('CreateForeignKeyModal', () => {
         expect(toast.success).not.toHaveBeenCalled();
       }
     );
+
+    /** Bấm Create rồi Cancel khi câu lệnh còn chạy; trả hàm kết thúc câu lệnh đó. */
+    const closeWhileRunning = async () => {
+      const u = user();
+      let finish!: (value: never) => void;
+      bindingMock.mockImplementation(((input: { dryRun: boolean }) =>
+        input.dryRun ? Promise.resolve(ok()) : new Promise(resolve => (finish = resolve))) as never);
+      await open();
+      await settle();
+      await u.click(createButton());
+      await flush();
+      await u.click(screen.getByRole('button', { name: 'Cancel' }));
+      await flush();
+      return (value: never) => finish(value);
+    };
+
+    it('F18 step 3: closing while the statement runs asks native to cancel that request', async () => {
+      await closeWhileRunning();
+
+      const sent = calls(false)[0][0] as { requestId?: string };
+      expect(sent.requestId).toEqual(expect.any(String));
+      expect(CancelDbRequest).toHaveBeenCalledExactlyOnceWith({ requestId: sent.requestId });
+    });
+
+    it('F18 step 3: still reports the foreign key that was created after the dialog closed', async () => {
+      const finish = await closeWhileRunning();
+      const created = {
+        moduleName: 'db',
+        messageCode: 'DBS002',
+        messageType: 'S',
+        params: { name: 'fk_orders_user_id' },
+      };
+
+      finish(ok({ sql: SQL }, [created]));
+      await flush();
+
+      expect(vi.mocked(toast.success).mock.calls.map(c => c[0])).toEqual([
+        'Foreign key [fk_orders_user_id] was created.',
+      ]);
+    });
+
+    it('F18 step 3: stays silent when the statement failed after the dialog closed', async () => {
+      const finish = await closeWhileRunning();
+
+      finish(failed([dbError()]));
+      await flush();
+
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('F18 step 4: stays silent when the call itself throws after the dialog closed', async () => {
+      const u = user();
+      let fail!: (reason: unknown) => void;
+      bindingMock.mockImplementation(((input: { dryRun: boolean }) =>
+        input.dryRun ? Promise.resolve(ok()) : new Promise((_resolve, reject) => (fail = reject))) as never);
+      const { promise } = await open();
+      await settle();
+      await u.click(createButton());
+      await flush();
+      await u.click(screen.getByRole('button', { name: 'Cancel' }));
+      await flush();
+
+      fail(new Error('network'));
+      await flush();
+
+      await expect(promise).resolves.toEqual({ status: 'aborted' });
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+    });
 
     it('ignores the late answer of an aborted statement', async () => {
       const u = user();
@@ -478,5 +576,11 @@ describe('CreateForeignKeyModal', () => {
       expect(screen.queryByText(message)).not.toBeInTheDocument();
       await settle(2);
     });
+  });
+
+  it('SP-22 F7: fills Cancel red and Create green', async () => {
+    await open();
+
+    expect(fillsByName('Cancel', 'Create')).toEqual({ Cancel: 'red', Create: 'green' });
   });
 });

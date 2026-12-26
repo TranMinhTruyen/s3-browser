@@ -8,6 +8,7 @@ import { type DbProfile, useDbProfileStore } from '@/pages/sql/stores/dbProfileS
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
 import { pgProfile } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { declared, styleRules } from '@/test/_helpers/styleRules';
 
 const scheme = vi.hoisted(() => ({ value: 'light' as 'light' | 'dark' }));
 vi.mock('@mantine/core', async importActual => {
@@ -177,6 +178,72 @@ describe('DbProfileItem', () => {
     });
   });
 
+  // SP-22 F4 bước 1 (UI-1): vạch màu không còn là phần tử, để ô trạng thái là con đầu của Card (hết khe trắng).
+  describe('profile card without a stripe element (F4)', () => {
+    it.each([
+      ['connected', true],
+      ['disconnected', false],
+    ])('has the status cell as the first child of a %s card and keeps --profile-color', (_n, isConnected) => {
+      renderItem({ isConnected, color: '#ff0000' });
+
+      expect(card().firstElementChild).toBe(status());
+      expect(card().children).toHaveLength(2);
+      expect(card().style.getPropertyValue('--profile-color')).toBe('#ff0000');
+    });
+
+    it('draws the left stripe with the ::before of the card', () => {
+      renderItem({ color: '#ff0000' });
+      const before = styleRules(s =>
+        Array.from(card().classList).some(name => s === `.${name}::before` || s === `.${name}:before`)
+      );
+
+      expect(declared(before, 'content')).toBe('""');
+      expect(declared(before, 'position')).toBe('absolute');
+      expect(declared(before, 'width')).toBe('0.25rem');
+      expect(declared(before, 'background-color')).toBe('var(--profile-color)');
+    });
+  });
+
+  // RG-F4-01: thao tác trên thẻ giữ như cũ.
+  describe('card interaction (RG-F4-01)', () => {
+    it.each([
+      ['connected', true],
+      ['disconnected', false],
+    ])('does not connect on a single click on a %s card', (_n, isConnected) => {
+      renderItem({ isConnected });
+
+      fireEvent.click(status());
+      fireEvent.click(screen.getByText('My PG'));
+
+      expect(onConnect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['connected', true],
+      ['disconnected', false],
+    ])('connects once on a double click on the status cell of a %s card', (_n, isConnected) => {
+      renderItem({ isConnected });
+
+      fireEvent.doubleClick(status());
+
+      expect(onConnect.mock.calls).toEqual([['p1']]);
+    });
+
+    it('lets the shared context menu find the profile from the status cell and the name', () => {
+      const seen: (string | undefined)[] = [];
+      const listener = (e: Event) =>
+        seen.push((e.target as HTMLElement).closest<HTMLElement>('[data-profile-key]')?.dataset.profileKey);
+      document.addEventListener('contextmenu', listener);
+      renderItem();
+
+      fireEvent.contextMenu(status());
+      fireEvent.contextMenu(screen.getByText('My PG'));
+      document.removeEventListener('contextmenu', listener);
+
+      expect(seen).toEqual(['p1', 'p1']);
+    });
+  });
+
   describe('object tree toggle', () => {
     it('has no chevron while the profile is not connected', () => {
       renderItem({ isConnected: false });
@@ -237,5 +304,11 @@ describe('DbProfileItem', () => {
       expect(card().style.color).not.toBe('var(--mantine-color-black)');
       expect(card().style.color).not.toBe('var(--mantine-color-white)');
     });
+  });
+
+  it('SP-22 F8 (guard): the tree arrow keeps no background', () => {
+    renderItem({ isConnected: true });
+
+    expect(screen.getByRole('button', { name: /(Show|Hide) objects/ })).toHaveClass('ds-quiet');
   });
 });

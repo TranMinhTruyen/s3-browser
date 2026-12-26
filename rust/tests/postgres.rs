@@ -544,9 +544,9 @@ fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred() {
     };
     let c = pg.conn();
     let m = marker("peek");
-    // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 30 s ở server. Huỷ lúc đó phải ra
-    // `cancelled` ngay (< 15 s, kéo xa hai mốc để máy chậm không lẫn với chờ hết `pg_sleep`), không
-    // được hoãn lỗi huỷ để trả trang 1.
+    // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 30 s ở server. Huỷ lúc đó thì câu
+    // đó là `cancelled` (trong 7 s, xa mốc chờ hết `pg_sleep`), câu sau `notRun`; không được hoãn
+    // lỗi huỷ để trả trang 1.
     // Lưu ý (T3): test chỉ kiểm hồi quy kết quả cuối (`cancelled`, nhanh, connection còn dùng được),
     // KHÔNG khoá nhánh `e.code != CANCELLED` của B1: lỗi huỷ khó tới đúng lúc `is_full()` một cách
     // tất định (race). Ở Postgres lần chờ đi qua `Fail::Cancelled` (`select biased`) nên huỷ ra
@@ -575,8 +575,7 @@ fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred() {
         let t0 = Instant::now();
         cancel(id);
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
+        assert_statement_codes(&r, &["cancelled", "notRun"], t0);
         assert_eq!(
             c.first("select 1"),
             "1",
@@ -799,10 +798,29 @@ fn copy_in_a_script_stops_the_script_there() {
 
 // ---- huỷ ----
 
-/// Huỷ `sql` (chứa `marker`) khi nó đã chạy ở server: phải ra `cancelled` nhanh và connection
-/// `c` dùng tiếp được. Câu ngủ 60 s, giới hạn 30 s (kéo xa hai mốc để máy chậm không lẫn với
-/// "huỷ bị mất, lệnh kế chờ hết `pg_sleep`"; huỷ cần connection mới, driver chặn trên 5 s).
-fn assert_cancelled_quickly_and_usable(pg: &Server, c: &Conn, sql: &str, marker: &str) {
+/// `execute` bị huỷ lúc đang chạy trả `ok` kèm mã từng câu (`""` = xong), trong tối đa 7 s.
+fn assert_statement_codes(r: &Value, codes: &[&str], since: Instant) {
+    assert_eq!(r["ok"], true, "{r}");
+    let got: Vec<&str> = statements(r).iter().map(code_of).collect();
+    assert_eq!(got, codes, "{r}");
+    assert_eq!(ok(r)["wrote"], false, "{r}");
+    assert!(
+        since.elapsed() <= Duration::from_secs(7),
+        "{:?}",
+        since.elapsed()
+    );
+}
+
+/// Huỷ `sql` (chứa `marker`) khi nó đã chạy ở server: các câu phải ra đúng `codes` nhanh và
+/// connection `c` dùng tiếp được. Câu ngủ 60 s, giới hạn lệnh sau 30 s (kéo xa hai mốc để máy chậm
+/// không lẫn với "huỷ bị mất, lệnh kế chờ hết `pg_sleep`").
+fn assert_cancelled_quickly_and_usable(
+    pg: &Server,
+    c: &Conn,
+    sql: &str,
+    marker: &str,
+    codes: &[&str],
+) {
     let monitor = pg.conn();
     let id = next_id();
     let t = c.exec_in_thread(id, sql);
@@ -810,8 +828,7 @@ fn assert_cancelled_quickly_and_usable(pg: &Server, c: &Conn, sql: &str, marker:
     let t0 = Instant::now();
     cancel(id);
     let r = t.join().unwrap();
-    assert_eq!(err_code(&r), "cancelled", "{r}");
-    assert!(t0.elapsed() < Duration::from_secs(30), "{:?}", t0.elapsed());
+    assert_statement_codes(&r, codes, t0);
     // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo tới khi câu xong (~60s): phải bấm giờ cả bước này.
     assert_eq!(
         c.first("select 1"),
@@ -834,7 +851,7 @@ fn cancel_a_running_binary_query_returns_cancelled() {
     let m = marker("cb");
     // Cột int4 + text: đọc nhị phân.
     let sql = format!("select 1 as x, '{m}' as m from pg_sleep(60)");
-    assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
+    assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m, &["cancelled"]);
 }
 
 #[test]
@@ -846,7 +863,7 @@ fn cancel_a_running_simple_query_returns_cancelled() {
     let m = marker("cs");
     // Cột `void` và `money` ngoài danh sách: chạy bằng simple query.
     let sql = format!("select pg_sleep(60), 1::money, '{m}'");
-    assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
+    assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m, &["cancelled"]);
 }
 
 #[test]
@@ -857,7 +874,7 @@ fn cancel_in_a_script_stops_the_whole_request() {
     let c = pg.conn();
     let m = marker("cscript");
     let sql = format!("select 1; select 1 as x, '{m}' as m from pg_sleep(60); select 3");
-    assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
+    assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m, &["", "cancelled", "notRun"]);
 }
 
 #[test]
@@ -869,7 +886,7 @@ fn cancel_repeatedly_never_leaves_the_connection_broken() {
     for i in 0..8 {
         let m = marker(&format!("loop{i}"));
         let sql = format!("select 1 as x, '{m}' as m from pg_sleep(60)");
-        assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
+        assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m, &["cancelled"]);
     }
     // Lần huỷ nào cũng không để sót yêu cầu huỷ làm hỏng câu sau.
     for i in 0..20 {
@@ -919,7 +936,7 @@ fn cancel_inside_a_transaction_aborts_it_but_rollback_recovers() {
     wait_until_active(&monitor, &m);
     let t0 = Instant::now();
     cancel(id);
-    assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+    assert_statement_codes(&t.join().unwrap(), &["cancelled"], t0);
     // Server đánh dấu transaction là aborted: `rollback` phải chạy được rồi mọi thứ bình thường.
     let r = c.exec("rollback");
     assert_eq!(st(&r, 0)["kind"], "affected", "{r}");
@@ -1343,7 +1360,7 @@ fn cancel_cycle(monitor: &Conn, c: &Conn, mode: &str) -> Duration {
     let t0 = Instant::now();
     cancel(id);
     let r = t.join().unwrap();
-    assert_eq!(err_code(&r), "cancelled", "{mode}: {r}");
+    assert_statement_codes(&r, &["cancelled"], t0);
     assert_eq!(c.first("select 1"), "1", "{mode}");
     let took = t0.elapsed();
     // Huỷ bị mất thì lệnh kế chờ hết `pg_sleep(60)`.

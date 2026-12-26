@@ -7,6 +7,7 @@ import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import MfaCodeModal from '@/pages/s3/modals/connect/MfaCodeModal';
 import { useProfileStore } from '@/pages/s3/stores/profileStore';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ ReauthConnection: vi.fn() }));
@@ -207,5 +208,11 @@ describe('MfaCodeModal', () => {
       expect(screen.queryByText('MFA code is required')).not.toBeInTheDocument();
       expect(callIPCMock).not.toHaveBeenCalled();
     });
+  });
+
+  it('SP-22 F7: fills Cancel red and Renew green', async () => {
+    await open(profile());
+
+    expect(fillsByName('Cancel', 'Renew')).toEqual({ Cancel: 'red', Renew: 'green' });
   });
 });

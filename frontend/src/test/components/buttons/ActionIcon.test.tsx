@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import classes from '@/components/buttons/ActionIcon.module.css';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 describe('ActionIcon', () => {
@@ -158,5 +159,18 @@ describe('ActionIcon', () => {
       </ActionIcon.Group>
     );
     expect(screen.getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('SP-22 F7: is filled gray by default and follows the colour and variant of the caller', () => {
+    renderWithProviders(
+      <>
+        <ActionIcon tooltip="Plain" />
+        <ActionIcon tooltip="Red" color="red" />
+        <ActionIcon tooltip="Subtle" variant="subtle" />
+      </>
+    );
+
+    expect(fillsByName('Plain', 'Red')).toEqual({ Plain: 'gray', Red: 'red' });
+    expect(screen.getByRole('button', { name: 'Subtle' })).toHaveAttribute('data-variant', 'subtle');
   });
 });

@@ -37,7 +37,7 @@ type DbTreeRowProps = {
 
 /**
  * Một node của cây đối tượng: độ thụt lề, chevron, biểu tượng và tên. Click chọn; click đúp mở bảng hoặc mở database.
- * Database chưa mở có biểu tượng xám, đang mở có vòng tải thay chevron.
+ * Biểu tượng có màu theo loại. Database chưa mở có biểu tượng mờ, đang mở có vòng tải thay chevron.
  */
 function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable, onOpenDatabase }: DbTreeRowProps) {
   const { t } = useTranslation('sqlNavbar');
@@ -86,7 +86,7 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
       </span>
       <Icon
         size="1rem"
-        color="var(--ds-muted)"
+        color={`var(--ds-kind-${meta.kind})`}
         opacity={isDatabase && meta.state !== 'ready' ? 0.5 : undefined}
         className={classes.icon}
       />

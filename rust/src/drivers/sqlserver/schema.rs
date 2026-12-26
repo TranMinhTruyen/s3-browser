@@ -13,6 +13,7 @@
 use super::Conn;
 use super::actor::drive;
 use crate::context::CancelSignal;
+use crate::drivers::cancel_wait::CancelWait;
 use crate::protocol::{
     ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
     MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn, SchemaMetadataResult, SchemaNode,
@@ -36,8 +37,8 @@ async fn rows(
     sql: &str,
     params: &[&dyn ToSql],
 ) -> DbResult<Vec<Row>> {
-    let stream = drive(client.query(sql, params), cancel, stale).await?;
-    drive(stream.into_first_result(), cancel, stale).await
+    let stream = drive(client.query(sql, params), &CancelWait::app(cancel), stale).await?;
+    drive(stream.into_first_result(), &CancelWait::app(cancel), stale).await
 }
 
 /// Ô `i` của dòng thành `T`; lỗi kiểu thành `internal`, ô NULL là `None`.

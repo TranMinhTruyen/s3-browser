@@ -10,6 +10,7 @@ import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { useSettingStore } from '@/common/stores/settingStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import HistoryModal from '@/pages/s3/modals/history/HistoryModal';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 // jsdom không có layout nên virtualizer thật sẽ không render hàng nào: thay bằng cách render mọi hàng.
@@ -387,5 +388,14 @@ describe('HistoryModal', () => {
       expect(virtual.measure).toHaveBeenCalledTimes(1);
       expect(secondRowOffset()).toBe('translateY(9px)');
     });
+  });
+
+  it('SP-22 F7: fills the footer Close button gray and leaves the header X without a fill', async () => {
+    callIPCMock.mockResolvedValueOnce(pageOf([item('a')]));
+    open();
+    await flush();
+
+    expect(fillOf(closeFooterButton())).toBe('gray');
+    expect(closeHeaderButton()).toHaveClass('ds-quiet');
   });
 });

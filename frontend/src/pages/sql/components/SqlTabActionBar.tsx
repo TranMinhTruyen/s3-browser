@@ -1,12 +1,11 @@
 import { Box, Divider, Group, Menu } from '@mantine/core';
-import { AArrowDown, AArrowUp, Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
+import { Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
 import { type MouseEvent, memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SQL_EDITOR_FONT_MAX, SQL_EDITOR_FONT_MIN } from '@/common/cnst/settingConst';
-import { useSettingStore } from '@/common/stores/settingStore';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import Button from '@/components/buttons/Button';
 import Combobox from '@/components/inputs/combobox/Combobox';
+import EditorFontSizeInput from '@/pages/sql/components/EditorFontSizeInput';
 import { REOPEN_ENCODINGS } from '@/pages/sql/utils/sqlFile';
 
 type SqlTabActionBarProps = {
@@ -24,6 +23,8 @@ type SqlTabActionBarProps = {
   onClickExecute: () => void;
   /** Đang thực thi truy vấn: Execute bị tắt và nút Cancel được hiển thị. */
   running: boolean;
+  /** Đã bấm Cancel, đang chờ server dừng. */
+  canceling?: boolean;
   onClickCancel: () => void;
   /** Encoding của file gắn với tab; null là tab nháp (menu chỉ có "Lưu với encoding"). */
   fileEncoding: string | null;
@@ -52,6 +53,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     onClickConnect,
     onClickExecute,
     running,
+    canceling,
     onClickCancel,
     fileEncoding,
     fileBom,
@@ -62,8 +64,6 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     onSaveWithEncoding,
   } = props;
   const { t } = useTranslation('sqlTab');
-  const fontSize = useSettingStore(s => s.sqlEditorFontSize);
-  const changeFontSize = useSettingStore(s => s.changeSqlEditorFontSize);
 
   const onClickSaveAsItem = useCallback(() => void onClickSaveAs(), [onClickSaveAs]);
   const onClickEncodingItem = useCallback(
@@ -76,9 +76,6 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     [onSelectEncoding, onSaveWithEncoding]
   );
 
-  const onClickDecreaseFont = useCallback(() => changeFontSize(-1), [changeFontSize]);
-  const onClickIncreaseFont = useCallback(() => changeFontSize(1), [changeFontSize]);
-
   // Encoding hiện tại không thuộc danh sách thì thêm ở cuối.
   const encodings: readonly string[] =
     fileEncoding && !(REOPEN_ENCODINGS as readonly string[]).includes(fileEncoding)
@@ -89,17 +86,17 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
 
   return (
     <Group gap="xs" p="0.25rem" wrap="nowrap" style={{ flexShrink: 0 }}>
-      <ActionIcon onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
+      <ActionIcon color="blue" onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
         <FolderOpen />
       </ActionIcon>
 
-      <ActionIcon onClick={onClickSave} tooltip={t('tooltip.saveFile')}>
+      <ActionIcon color="green" onClick={onClickSave} tooltip={t('tooltip.saveFile')}>
         <Save />
       </ActionIcon>
 
       <Menu position="bottom-start" withinPortal>
         <Menu.Target>
-          <ActionIcon tooltip={t('tooltip.saveMenu')}>
+          <ActionIcon color="green" tooltip={t('tooltip.saveMenu')}>
             <ChevronDown />
           </ActionIcon>
         </Menu.Target>
@@ -132,6 +129,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
       )}
 
       <ActionIcon
+        color="blue"
         onClick={onClickConnect}
         tooltip={t('tooltip.connect')}
         loading={busy && !isConnected}
@@ -140,12 +138,22 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         <PlugZap />
       </ActionIcon>
 
-      <ActionIcon onClick={onClickExecute} tooltip={t('tooltip.execute')} disabled={!isConnected || running || busy}>
+      <ActionIcon
+        color="green"
+        onClick={onClickExecute}
+        tooltip={t('tooltip.execute')}
+        disabled={!isConnected || running || busy}
+      >
         <Play />
       </ActionIcon>
 
       {running && (
-        <ActionIcon onClick={onClickCancel} tooltip={t('tooltip.cancel')} color="red">
+        <ActionIcon
+          onClick={onClickCancel}
+          tooltip={canceling ? t('tooltip.canceling') : t('tooltip.cancel')}
+          loading={canceling}
+          color="red"
+        >
           <Square />
         </ActionIcon>
       )}
@@ -153,7 +161,6 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
       <Menu position="bottom-start" withinPortal>
         <Menu.Target>
           <Button
-            variant="light"
             h="2.125rem"
             px="0.625rem"
             style={{ flexShrink: 0 }}
@@ -196,21 +203,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         </Menu.Dropdown>
       </Menu>
 
-      <ActionIcon
-        onClick={onClickDecreaseFont}
-        tooltip={t('tooltip.fontDecrease')}
-        disabled={fontSize === SQL_EDITOR_FONT_MIN}
-      >
-        <AArrowDown />
-      </ActionIcon>
-
-      <ActionIcon
-        onClick={onClickIncreaseFont}
-        tooltip={t('tooltip.fontIncrease')}
-        disabled={fontSize === SQL_EDITOR_FONT_MAX}
-      >
-        <AArrowUp />
-      </ActionIcon>
+      <EditorFontSizeInput />
     </Group>
   );
 }

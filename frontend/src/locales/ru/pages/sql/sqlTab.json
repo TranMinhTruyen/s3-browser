@@ -7,11 +7,11 @@
     "connect": "Подключиться",
     "execute": "Выполнить SQL",
     "cancel": "Отменить выполнение",
+    "canceling": "Отмена...",
     "openFile": "Открыть файл SQL (Ctrl+O)",
     "saveFile": "Сохранить (Ctrl+S)",
     "saveMenu": "Другие варианты сохранения",
-    "fontDecrease": "Уменьшить шрифт редактора (Ctrl+-)",
-    "fontIncrease": "Увеличить шрифт редактора (Ctrl++)"
+    "fontSize": "Размер шрифта редактора (8–32 px)"
   },
   "search": {
     "placeholderProfile": "Поиск профиля",
@@ -33,9 +33,12 @@
     "rowsAffected": "Затронуто строк: {{n}}",
     "rowsReturned": "Возвращено строк: {{n}}",
     "elapsed": "{{seconds}} с",
-    "cancelled": "Выполнение отменено."
+    "cancelled": "Выполнение отменено.",
+    "statementCancelled": "Отменено",
+    "statementNotRun": "Не выполнено"
   },
   "toast": {
+    "savedAfterClose": "SQL уже сохранён на сервере, прежде чем его удалось отменить.",
     "noProfile": "Сначала выберите профиль базы данных.",
     "emptySql": "Нет SQL для выполнения.",
     "formatAll": "SQL отформатирован.",

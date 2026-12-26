@@ -541,7 +541,7 @@ describe('DbProfiles', () => {
 
         await waitFor(() => expect(profile('mock-pg-local')).toBeUndefined());
         expect(confirmMock).toHaveBeenCalledTimes(1);
-        expect(confirmMock).toHaveBeenCalledWith({ type: 'warning', confirmCode: 'C000002' });
+        expect(confirmMock).toHaveBeenCalledWith({ type: 'warning', confirmCode: 'C000002', danger: true });
         expect(useSqlTabStore.getState().tabList[tabId].profileId).toBeNull();
         expect(toast.success).toHaveBeenCalledWith('Deleted Local PostgreSQL');
         await waitFor(() => expect(screen.queryByText('Local PostgreSQL')).not.toBeInTheDocument());
@@ -584,6 +584,19 @@ describe('DbProfiles', () => {
         expect(profile('mock-pg-local')).toBeDefined();
         expect(useSqlTabStore.getState().tabList[tabId].profileId).toBe('mock-pg-local');
         expect(toast.success).not.toHaveBeenCalled();
+      });
+
+      it('SP-22 F7: marks only the delete confirmation as dangerous, not the disconnect one', async () => {
+        useDbProfileStore.getState().setConnected('mock-pg-local', true);
+        renderWithProviders(<DbProfiles />);
+
+        await clickMenuItem(userEvent.setup(), 'Local PostgreSQL', 'Delete');
+
+        await waitFor(() => expect(profile('mock-pg-local')).toBeUndefined());
+        expect(confirmMock.mock.calls.map(c => c[0])).toEqual([
+          { type: 'warning', confirmCode: 'C000003' },
+          { type: 'warning', confirmCode: 'C000002', danger: true },
+        ]);
       });
     });
 

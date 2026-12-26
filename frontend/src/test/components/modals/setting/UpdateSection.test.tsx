@@ -5,6 +5,7 @@ import { Browser } from '@wailsio/runtime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUpdateStore } from '@/common/stores/updateStore';
 import UpdateSection from '@/components/modals/setting/UpdateSection';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wailsio/runtime', async () =>
@@ -57,13 +58,13 @@ describe('UpdateSection', () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 
-  it('styles the check and GitHub buttons as outline pills and Download as a filled pill', () => {
+  it('styles the check, GitHub and Download buttons as filled pills', () => {
     set({ state: 'available', releaseUrl: 'https://github.com/x/releases/v1.1.0' });
     renderWithProviders(<UpdateSection />);
 
     for (const [name, variant] of [
-      ['Check for updates', 'outline'],
-      ['View on GitHub', 'outline'],
+      ['Check for updates', 'filled'],
+      ['View on GitHub', 'filled'],
       ['Download', 'filled'],
     ]) {
       const button = screen.getByRole('button', { name });
@@ -156,5 +157,23 @@ describe('UpdateSection', () => {
     await user.click(screen.getByRole('button', { name: 'View on GitHub' }));
 
     expect(Browser.OpenURL).toHaveBeenCalledExactlyOnceWith('https://github.com/x/releases/v1.1.0');
+  });
+
+  it('SP-22 F7: fills Check and View on GitHub gray, Download blue', async () => {
+    set({ state: 'available', releaseUrl: 'https://github.com/x/releases/v1.1.0' });
+    renderWithProviders(<UpdateSection />);
+
+    expect(fillsByName('Check for updates', 'View on GitHub', 'Download')).toEqual({
+      'Check for updates': 'gray',
+      'View on GitHub': 'gray',
+      Download: 'blue',
+    });
+  });
+
+  it('SP-22 F7: fills Update now green', async () => {
+    set({ state: 'ready' });
+    renderWithProviders(<UpdateSection />);
+
+    expect(fillsByName('Update now')).toEqual({ 'Update now': 'green' });
   });
 });

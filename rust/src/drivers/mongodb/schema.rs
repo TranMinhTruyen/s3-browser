@@ -10,6 +10,7 @@
 
 use super::actor::{Session, bad_reply, drive};
 use crate::context::CancelSignal;
+use crate::drivers::cancel_wait::CancelWait;
 use crate::drivers::common::cancelled;
 use crate::protocol::{
     DbError, DbResult, ListDatabasesResult, MetaSchema, MetaTable, SQL_ERROR, SchemaMetadataResult,
@@ -28,7 +29,7 @@ pub async fn list_databases(
     let cmd = doc! { "listDatabases": 1, "nameOnly": true, "authorizedDatabases": true };
     let reply = drive(
         session.client.database(super::ADMIN_DB).run_command(cmd),
-        cancel,
+        &CancelWait::app(cancel),
     )
     .await?;
     let mut databases: Vec<String> = match reply.get("databases") {
@@ -51,7 +52,11 @@ pub async fn schema_tree(session: &Session, cancel: &CancelSignal) -> DbResult<S
     let raw = RawDocumentBuf::try_from(&doc! { "listCollections": 1, "nameOnly": true })
         .map_err(|e| DbError::internal(e.to_string()))?;
     let db = session.client.database(&session.db);
-    let mut cursor = drive(db.run_raw_cursor_command(raw).batch(), cancel).await?;
+    let mut cursor = drive(
+        db.run_raw_cursor_command(raw).batch(),
+        &CancelWait::app(cancel),
+    )
+    .await?;
 
     let mut node = SchemaNode {
         name: session.db.clone(),
@@ -137,7 +142,8 @@ pub async fn collection_exists(
     cancel: &CancelSignal,
 ) -> DbResult<bool> {
     let cmd = doc! { "listCollections": 1, "nameOnly": true, "filter": { "name": name } };
-    let reply: Document = drive(client.database(database).run_command(cmd), cancel).await?;
+    let wait = CancelWait::app(cancel);
+    let reply: Document = drive(client.database(database).run_command(cmd), &wait).await?;
     let found = reply
         .get_document("cursor")
         .and_then(|c| c.get_array("firstBatch"))

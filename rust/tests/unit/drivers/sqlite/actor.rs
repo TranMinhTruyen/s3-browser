@@ -356,9 +356,93 @@ async fn execute_error_in_non_last_select_stops_rest() {
 async fn execute_cancelled_before_start() {
     let mut conn = mem().await;
     let cancel = AtomicBool::new(true);
-    let (res, held) = execute(&mut conn, "SELECT 1", limits(10, BIG), &cancel, 1).await;
-    assert_eq!(res.err().unwrap().code, CANCELLED);
+    let (res, held) = execute(&mut conn, "SELECT 1; SELECT 2", limits(10, BIG), &cancel, 1).await;
+    let st = res.expect("execute đã bắt đầu trả kết quả theo từng câu");
+    let codes: Vec<_> = st
+        .iter()
+        .map(|s| s.error.as_ref().map(|e| e.code))
+        .collect();
+    assert_eq!(codes, [Some(CANCELLED), Some("notRun")]);
     assert!(held.is_none());
+}
+
+// Phần còn lại được tách trọn câu: câu dài hơn mức cắt của câu lỗi không sinh thêm mục `notRun`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancelled_script_keeps_long_statements_whole() {
+    let mut conn = mem().await;
+    let cancel = AtomicBool::new(true);
+    let long = format!("SELECT '{};{}'", "x".repeat(600), "y".repeat(600));
+    let sql = format!("{long}; {long}");
+    let (res, held) = execute(&mut conn, &sql, limits(10, BIG), &cancel, 1).await;
+    let st = res.expect("huỷ không phải lỗi request");
+    assert_eq!(st.len(), 2);
+    assert_eq!(st[0].sql, format!("{long};"));
+    assert_eq!(st[1].sql, long);
+    assert!(held.is_none());
+}
+
+// Trigger có `;` bên trong vẫn là một câu (một mục), kể cả khi chính nó là câu bị huỷ.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancelled_script_with_a_trigger_runs_nothing() {
+    let mut conn = mem().await;
+    let cancel = AtomicBool::new(true);
+    let trigger = "CREATE TRIGGER tr AFTER INSERT ON t BEGIN DELETE FROM t; DELETE FROM t; END;";
+    let sql = format!("{trigger} CREATE TABLE t(a); {trigger} INSERT INTO t VALUES (1)");
+    let (res, held) = execute(&mut conn, &sql, limits(10, BIG), &cancel, 1).await;
+    let st = res.expect("huỷ không phải lỗi request");
+    let got: Vec<_> = st
+        .iter()
+        .map(|s| (s.error.as_ref().map(|e| e.code), s.sql.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (Some(CANCELLED), trigger),
+            (Some("notRun"), "CREATE TABLE t(a);"),
+            (Some("notRun"), trigger),
+            (Some("notRun"), "INSERT INTO t VALUES (1)"),
+        ]
+    );
+    assert!(held.is_none());
+    drop(held);
+    let count = "SELECT count(*) FROM sqlite_master";
+    let cancel = AtomicBool::new(false);
+    let (res, _) = execute(&mut conn, count, limits(10, BIG), &cancel, 2).await;
+    assert_eq!(
+        res.unwrap()[0].rows.as_ref().unwrap()[0][0].as_deref(),
+        Some("0")
+    );
+}
+
+// Script chỉ có khoảng trắng và comment không có câu nào để báo đã huỷ.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn execute_of_trivia_only_ignores_the_cancel_flag() {
+    let mut conn = mem().await;
+    let cancel = AtomicBool::new(true);
+    let (res, held) = execute(&mut conn, "  -- note\n  ", limits(10, BIG), &cancel, 1).await;
+    assert_eq!(res.ok().map(|st| st.len()), Some(0));
+    assert!(held.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_query_tab_cursor_waits_for_its_page_after_a_cancel() {
+    let mut conn = mem().await;
+    let cancel = AtomicBool::new(false);
+    let mut held = open_cursor(&mut conn, &series(9), 1).await.ok().unwrap();
+    read_page(&mut held.stmt, &mut held.peeked, limits(2, BIG), &cancel).unwrap();
+    assert!(held.is_user());
+    let signal = CancelSignal::new();
+    signal.cancel();
+    let page = held
+        .next_page(limits(2, BIG), &CancelWait::user(&signal))
+        .await
+        .expect("trang vẫn tới dù đã huỷ");
+    assert_eq!(first_col(&page), ["3", "4"]);
+    let e = held
+        .next_page(limits(2, BIG), &CancelWait::app(&signal))
+        .await
+        .err();
+    assert_eq!(e.map(|e| e.code), Some(CANCELLED));
 }
 
 /// RETURNING có cột nên đi đường cursor, và việc ghi thật sự xảy ra kể cả khi chỉ đọc một phần.
@@ -502,7 +586,7 @@ async fn hold_closed_channel_returns_none() {
 /// Fetch mang cờ huỷ đã bật: `hold` trả `cancelled`, bỏ cursor (finalize) và kết thúc; connection
 /// dùng lại và đóng sạch được.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn hold_fetch_with_cancel_flag_replies_cancelled_and_drops_cursor() {
+async fn hold_fetch_with_cancel_flag_replies_the_arrived_page_and_drops_cursor() {
     let mut conn = mem().await;
     let cancel = AtomicBool::new(false);
     let (_, held) = execute(&mut conn, &series(5), limits(2, BIG), &cancel, 5).await;
@@ -514,7 +598,11 @@ async fn hold_fetch_with_cancel_flag_replies_cancelled_and_drops_cursor() {
     job.cancel.cancel();
     tx.send(fetch).await.ok().unwrap();
     assert!(hold(0, held.unwrap(), &mut rx).await.is_none());
-    assert_eq!(fetch_rx.await.unwrap().err().unwrap().code, CANCELLED);
+    // Trang đã tới thì trả trang đó, cursor bị bỏ.
+    let page = fetch_rx.await.unwrap().expect("trang đã tới");
+    assert_eq!(page.rows.len(), 2);
+    assert_eq!(page.rows[0][0].as_deref(), Some("3"));
+    assert!(!page.done);
     let (res, held) = execute(&mut conn, "SELECT 1", limits(10, BIG), &cancel, 6).await;
     assert!(held.is_none());
     drop(held);

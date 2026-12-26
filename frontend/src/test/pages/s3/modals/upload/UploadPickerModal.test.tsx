@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import UploadPickerModal, { type UploadPickerResult } from '@/pages/s3/modals/upload/UploadPickerModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const h = vi.hoisted(() => ({ visibleRows: Number.POSITIVE_INFINITY }));
@@ -627,14 +628,11 @@ describe('UploadPickerModal', () => {
       expect(removeSelectedBtn(0)).toBeDisabled();
     });
 
-    it('styles "Remove selected" as a light red button using the Mantine variant colors', () => {
+    it('styles "Remove selected" as a filled red button', () => {
       open();
       const btn = removeSelectedBtn(0);
-      expect(btn).toHaveAttribute('data-variant', 'light');
-      const style = btn.getAttribute('style') ?? '';
-      expect(style).toContain('var(--mantine-color-red-light)');
-      expect(style).toContain('var(--mantine-color-red-light-color)');
-      expect(style).not.toContain('color-mix');
+      expect(btn).toHaveAttribute('data-variant', 'filled');
+      expect(btn.getAttribute('style') ?? '').toContain('var(--mantine-color-red-filled)');
     });
 
     it('removes the ticked files and keeps the unticked ones', async () => {
@@ -760,5 +758,64 @@ describe('UploadPickerModal', () => {
       await flush();
       expect(settled).not.toHaveBeenCalled();
     });
+  });
+
+  it('SP-22 F7: fills Select files gray, Remove selected and Cancel red, Upload green', async () => {
+    open();
+    await flush();
+
+    expect(fillsByName('Select files', 'Remove selected (0)', 'Cancel', 'Upload (0)')).toEqual({
+      'Select files': 'gray',
+      'Remove selected (0)': 'red',
+      Cancel: 'red',
+      'Upload (0)': 'green',
+    });
+  });
+
+  it('SP-22 F16: draws Select files and Remove selected as pills that still work', async () => {
+    vi.mocked(callIPC).mockResolvedValue(output([group('', [file('a.txt')])]) as never);
+    const { user } = open();
+    await flush();
+    const select = screen.getByRole('button', { name: 'Select files' });
+    const remove = () => screen.getByRole('button', { name: /^Remove selected/ });
+
+    expect(select).toHaveClass('ds-pill');
+    expect(remove()).toHaveClass('ds-pill');
+    await user.click(select);
+    expect(callIPC).toHaveBeenCalledExactlyOnceWith(PickFiles, []);
+    await user.click(remove());
+
+    expect(screen.getByText('No files added yet')).toBeInTheDocument();
+  });
+
+  it('RG-F16-01: keeps Select files and Remove selected inert while locked or loading', async () => {
+    let resolve!: (body: FilesDroppedOutput) => void;
+    vi.mocked(callIPC).mockImplementation((() => new Promise(r => (resolve = r))) as never);
+    const { user } = open();
+    await flush();
+    const select = () => screen.getByRole('button', { name: 'Select files' });
+    const remove = (n: number) => screen.getByRole('button', { name: `Remove selected (${n})` });
+    expect(remove(0)).toBeDisabled();
+    await drop(output([group('g', [file('g/a.txt')])]));
+
+    await user.click(select());
+    expect(select()).toBeDisabled();
+    expect(select()).toHaveAttribute('data-loading', 'true');
+    expect(remove(1)).toBeDisabled();
+    await user.click(select());
+    await user.click(remove(1));
+    expect(callIPC).toHaveBeenCalledExactlyOnceWith(PickFiles, []);
+    expect(screen.getByRole('checkbox', { name: 'a.txt' })).toBeChecked();
+    expect(fillsByName('Select files', 'Remove selected (1)')).toEqual({
+      'Select files': 'gray',
+      'Remove selected (1)': 'red',
+    });
+
+    await act(async () => resolve(output([])));
+
+    expect(select()).toBeEnabled();
+    expect(select()).not.toHaveAttribute('data-loading');
+    await user.click(remove(1));
+    expect(screen.queryByRole('checkbox', { name: 'a.txt' })).not.toBeInTheDocument();
   });
 });

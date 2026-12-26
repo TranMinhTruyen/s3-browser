@@ -338,10 +338,7 @@ impl CancelTarget {
                 return;
             };
             let _ = socket.set_nodelay(true);
-            let stream = DrainOnShutdown {
-                inner: socket,
-                shut: false,
-            };
+            let stream = DrainOnShutdown { inner: socket };
             let _ = match &self.tls {
                 Some(cfg) => {
                     let mut make = MakeRustlsConnect::new(ClientConfig::clone(cfg));
@@ -360,16 +357,16 @@ impl CancelTarget {
     }
 }
 
-/// Socket mà `shutdown` (bước cuối của `cancel_query_raw`: gửi FIN sau khi ghi `CancelRequest`)
-/// chỉ xong khi server đã đóng đầu bên kia (đọc tới EOF).
+/// Socket mà `shutdown` (bước cuối của `cancel_query_raw`, sau khi ghi `CancelRequest`) không
+/// gửi FIN, chỉ xong khi server đã đóng đầu bên kia (đọc tới EOF).
 ///
-/// Vì sao: postmaster xử lý `CancelRequest` (gửi tín hiệu cho backend) rồi mới đóng socket, nên
+/// Vì sao: server xử lý `CancelRequest` (gửi tín hiệu cho backend) rồi mới đóng socket, nên
 /// EOF nghĩa là tín hiệu đã gửi. Không chờ thì lệnh kế tiếp có thể tới backend trước tín hiệu
-/// và bị huỷ nhầm. Dữ liệu đọc được (nếu có, ví dụ `close_notify` của TLS) bị bỏ.
+/// và bị huỷ nhầm. Không gửi FIN (giống `PQcancel` của libpq) vì proxy trên đường (cổng publish
+/// của Docker) có thể đáp FIN bằng EOF ngay khi server còn chưa đọc yêu cầu. Dữ liệu đọc được
+/// (nếu có) bị bỏ.
 struct DrainOnShutdown {
     inner: TcpStream,
-    /// Đã gửi FIN; các lần poll sau chỉ đọc tiếp.
-    shut: bool,
 }
 
 impl AsyncRead for DrainOnShutdown {
@@ -396,10 +393,6 @@ impl AsyncWrite for DrainOnShutdown {
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        if !self.shut {
-            std::task::ready!(Pin::new(&mut self.inner).poll_shutdown(cx))?;
-            self.shut = true;
-        }
         let mut scratch = [0u8; 64];
         let mut buf = ReadBuf::new(&mut scratch);
         loop {

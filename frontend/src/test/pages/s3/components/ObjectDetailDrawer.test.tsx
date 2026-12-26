@@ -4,6 +4,7 @@ import { ObjectDetailOutput, ObjectItem } from '@wails/S3Browser/models/bucket';
 import { callIPC } from '@/common/utils/ipcUtils';
 import ObjectDetailDrawer from '@/pages/s3/components/ObjectDetailDrawer';
 import { useTabListStore } from '@/pages/s3/stores/tabListStore';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ GetObjectDetail: vi.fn() }));
@@ -196,5 +197,13 @@ describe('ObjectDetailDrawer', () => {
 
     expect(await screen.findByText('empty')).toBeInTheDocument();
     expect(metadataEntries()).toEqual([['empty', '-']]);
+  });
+
+  it('SP-22 F8: the retry button after a failed load is filled blue', async () => {
+    callIPCMock.mockResolvedValueOnce(null);
+    openItem(itemA);
+    renderDrawer();
+
+    expect(fillOf(await screen.findByRole('button', { name: 'Retry' }))).toBe('blue');
   });
 });

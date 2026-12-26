@@ -93,7 +93,7 @@ function BucketItem(props: BucketItemProps) {
       className={classes.card}
     >
       <Card.Section inheritPadding px="0.5rem" withBorder className={classes.iconSection} style={ICON_SECTION_STYLE}>
-        <Folder size="1.25rem" />
+        <Folder size="1.25rem" color="var(--ds-kind-database)" />
       </Card.Section>
       <Card.Section inheritPadding px="xs" style={CONTENT_SECTION_STYLE}>
         {/* miw=0 lets the flex item shrink, so a long bucket name is truncated instead of overflowing. */}

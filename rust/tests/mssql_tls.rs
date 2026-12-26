@@ -204,8 +204,9 @@ mssql! {
         assert!(is_encrypted(&c));
     }
 
-    /// Huỷ qua TLS: `cancelled` nhanh; connection nối lại vẫn mã hoá, vẫn packet lớn, session mới.
-    fn cancel_over_tls_is_fast_and_the_new_connection_is_still_encrypted(s: &Server) {
+    /// Huỷ qua TLS: chờ đủ hạn 5 s (Q55) rồi câu `cancelled`; connection nối lại vẫn mã hoá, vẫn
+    /// packet lớn, session mới.
+    fn cancel_over_tls_waits_the_deadline_and_the_new_connection_is_still_encrypted(s: &Server) {
         let monitor = s.conn();
         let c = s.connect("require");
         let old_link = c.link();
@@ -217,8 +218,14 @@ mssql! {
         let t0 = Instant::now();
         cancel(id);
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        let elapsed = t0.elapsed();
+        let statements = ok(&r)["statements"].as_array().unwrap();
+        assert_eq!(statements.len(), 1, "{r}");
+        assert_eq!(statements[0]["error"]["code"], "cancelled", "{r}");
+        assert!(
+            elapsed >= Duration::from_millis(4500) && elapsed < Duration::from_secs(7),
+            "{elapsed:?}"
+        );
 
         assert_eq!(c.first("SELECT 1"), "1");
         assert_ne!(c.link(), old_link);

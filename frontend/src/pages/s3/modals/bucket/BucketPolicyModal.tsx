@@ -117,10 +117,10 @@ export default createMantineModal<BucketPolicyModalProps, boolean>(
           <Divider />
 
           <Group p="0.5rem" justify="space-between" wrap="nowrap">
-            <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
+            <Button className="ds-pill" color="red" onClick={onClickCancel}>
               {t('common:button.cancel')}
             </Button>
-            <Button className="ds-pill" variant="filled" onClick={onClickSave} disabled={!canSave}>
+            <Button className="ds-pill" color="green" onClick={onClickSave} disabled={!canSave}>
               {t('save')}
             </Button>
           </Group>

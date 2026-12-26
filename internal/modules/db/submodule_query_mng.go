@@ -71,6 +71,8 @@ type submoduleQueryMng struct {
 	app    *application.App
 	native *submoduleNativeMng
 	conns  *submoduleConnMng
+	// cancels là registry dùng chung với conns.
+	cancels *cancelRegistry
 }
 
 // newSubmoduleQueryMng tạo bộ chạy truy vấn.
@@ -80,13 +82,19 @@ func newSubmoduleQueryMng(
 	native *submoduleNativeMng,
 	conns *submoduleConnMng,
 ) *submoduleQueryMng {
-	m := &submoduleQueryMng{logger: logger.With("submodules", "query"), app: app, native: native, conns: conns}
+	m := &submoduleQueryMng{
+		logger:  logger.With("submodules", "query"),
+		app:     app,
+		native:  native,
+		conns:   conns,
+		cancels: conns.cancels,
+	}
 	app.HandleStream("db-fetch-rows", m.streamFetchAll)
 	return m
 }
 
 // streamFetchAll drains a cursor page by page and sends each page over Wails Stream.
-// Closing the frontend stream cancels the active native call through c.Context().
+// Closing the frontend stream or CancelDbRequest cancels the active native call.
 func (m *submoduleQueryMng) streamFetchAll(c *application.StreamConn) {
 	defer func() { _ = c.Close() }()
 
@@ -108,14 +116,18 @@ func (m *submoduleQueryMng) streamFetchAll(c *application.StreamConn) {
 		)
 	}()
 
+	// One registration covers the whole stream, so a cancel between two pages is not lost.
+	ctx, release := m.cancels.begin(c.Context(), input.RequestId)
+	defer release()
+
 	for {
-		if c.Context().Err() != nil {
+		if ctx.Err() != nil {
 			outcome = "cancelled"
 			return
 		}
 		// Stream mode always uses the normal bounded page size. The `all` flag
 		// on the regular FetchRows method deliberately remains a single-call API.
-		page := m.fetchRows(c.Context(), models.FetchRowsInput{TabId: input.TabId, CursorId: input.CursorId})
+		page := m.fetchRows(ctx, models.FetchRowsInput{TabId: input.TabId, CursorId: input.CursorId})
 		pageRaw, err := json.Marshal(page)
 		if err != nil {
 			outcome = "encode_error"
@@ -134,6 +146,9 @@ func (m *submoduleQueryMng) streamFetchAll(c *application.StreamConn) {
 		bytesSent += int64(len(pageRaw))
 		if !page.Result {
 			outcome = "query_error"
+			if ctx.Err() != nil {
+				outcome = "cancelled"
+			}
 			return
 		}
 
@@ -190,13 +205,16 @@ func tabFail[T any](
 	return failCall(ctx, output, err, queryTimeout, params)
 }
 
-// execute chạy câu SQL của tab. Lỗi câu lệnh được trả về bên trong kết quả câu lệnh dưới dạng DBE006.
+// execute chạy câu SQL của tab. Lỗi câu lệnh được trả về bên trong kết quả câu lệnh dưới dạng DBE006; câu bị huỷ
+// hoặc chưa chạy giữ mã "cancelled", "notRun".
 func (m *submoduleQueryMng) execute(
 	ctx context.Context,
 	input models.ExecuteSqlInput,
 ) models.Output[models.ExecuteSqlOutput] {
 	output := models.NewOutput[models.ExecuteSqlOutput]()
 
+	ctx, release := m.cancels.begin(ctx, input.RequestId)
+	defer release()
 	ctx, cancel := withCallContext(ctx, m.app.Context(), queryTimeout)
 	defer cancel()
 
@@ -226,13 +244,46 @@ func (m *submoduleQueryMng) execute(
 		logCallFailure(ctx, m.logger, "execute failed", err, "tabId", input.TabId)
 		return failCall(ctx, output, err, queryTimeout, nil)
 	}
+	stopped, finished := false, false
 	for i := range res.Statements {
-		if e := res.Statements[i].Error; e != nil {
+		e := res.Statements[i].Error
+		switch {
+		case e == nil:
+			finished = true
+		case e.Code == codeCancelled || e.Code == codeNotRun:
+			stopped = true
+		default:
 			e.Code = errorCodeMessage(e.Code)
 		}
 	}
+	if stopped {
+		return stoppedScript(ctx, res, finished)
+	}
 	output.Body = res
 	return output
+}
+
+// stoppedScript dựng kết quả của script dừng giữa chừng. Người dùng huỷ: không thông báo. Hết giờ hoặc kết nối bị đóng:
+// cảnh báo nếu đã có câu chạy xong, ngược lại là lỗi như một lời gọi thất bại.
+func stoppedScript(
+	ctx context.Context,
+	res models.ExecuteSqlOutput,
+	finished bool,
+) models.Output[models.ExecuteSqlOutput] {
+	output := models.NewOutput[models.ExecuteSqlOutput]()
+	if !isCallCanceled(ctx) && !finished {
+		return failCall(ctx, output, &nativeError{Code: codeCancelled}, queryTimeout, nil)
+	}
+
+	output.Body = res
+	switch {
+	case isCallCanceled(ctx):
+		return output
+	case ctx.Err() != nil: // deadline exceeded
+		return *output.AddMessage(models.NewParamsMessage(cnst.MessageTypeWarn, cnst.Db, DBW003, "",
+			map[string]any{"timeout": timeoutText(queryTimeout)}))
+	}
+	return *output.AddMessage(models.NewMessage(cnst.MessageTypeWarn, cnst.Db, DBW004, ""))
 }
 
 // openTableRows đọc trang đầu tiên của các hàng trong bảng.
@@ -274,6 +325,8 @@ func (m *submoduleQueryMng) commitChanges(
 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Db, DBE001, ""))
 	}
 
+	ctx, release := m.cancels.begin(ctx, input.RequestId)
+	defer release()
 	ctx, cancel := withCallContext(ctx, m.app.Context(), queryTimeout)
 	defer cancel()
 
@@ -310,6 +363,9 @@ func (m *submoduleQueryMng) commitChanges(
 		return *output.AddMessage(models.NewParamsMessage(cnst.MessageTypeSuccess, cnst.Db, DBS001, "",
 			map[string]any{"count": res.Applied}))
 	}
+	if res.Failure.Kind == codeCancelled {
+		return cancelledCommit(ctx, output, res.Applied)
+	}
 
 	// DBE024-026 đã chứa thông báo DB trong params "detail", errorDetail để rỗng để toast không lặp lại.
 	code, ok := commitFailureCodes[res.Failure.Kind]
@@ -324,6 +380,26 @@ func (m *submoduleQueryMng) commitChanges(
 		msgs = append(msgs, models.NewParamsMessage(cnst.MessageTypeWarn, cnst.Db, DBW001, "",
 			map[string]any{"applied": res.Applied}))
 	}
+	return output.ThrowError(msgs...)
+}
+
+// cancelledCommit báo lần ghi dừng giữa chừng sau khi đã lưu applied thay đổi (MongoDB không phải replica set):
+// luôn có DBW001, đứng trước là DBE015 khi hết giờ hoặc DBE004 khi kết nối bị đóng.
+func cancelledCommit(
+	ctx context.Context,
+	output models.Output[models.CommitTableChangesOutput],
+	applied int,
+) models.Output[models.CommitTableChangesOutput] {
+	msgs := []models.Message{}
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		msgs = append(msgs, models.NewParamsMessage(cnst.MessageTypeError, cnst.Db, DBE015, "",
+			map[string]any{"timeout": timeoutText(queryTimeout)}))
+	case ctx.Err() == nil:
+		msgs = append(msgs, closedMessage())
+	}
+	msgs = append(msgs, models.NewParamsMessage(cnst.MessageTypeWarn, cnst.Db, DBW001, "",
+		map[string]any{"applied": applied}))
 	return output.ThrowError(msgs...)
 }
 
@@ -343,6 +419,8 @@ func (m *submoduleQueryMng) fetchRows(
 	if input.All {
 		size, maxBytes, timeout = unlimited, unlimited, 0
 	}
+	ctx, release := m.cancels.begin(ctx, input.RequestId)
+	defer release()
 	ctx, cancel := withCallContext(ctx, m.app.Context(), timeout)
 	defer cancel()
 

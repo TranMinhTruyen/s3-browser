@@ -76,6 +76,8 @@ panic = "unwind"
 [features]
 # Đo thêm pha đọc/đổi chuỗi cho bench; mặc định tắt nên DLL phát hành không có code đo.
 bench-timing = []
+# Đếm byte cấp phát cho example `mongo_parse_mem`; mặc định tắt nên DLL phát hành không có code đo.
+bench-alloc = []
 
 [dev-dependencies]
 mysql_common = { version = "0.37.3", default-features = false }
@@ -86,6 +88,10 @@ tokio = { version = "1.54.1", features = ["test-util"] }
 [[example]]
 name = "db_bench"
 test = true
+
+[[example]]
+name = "mongo_parse_mem"
+required-features = ["bench-alloc"]
 
 [profile.dev]
 debug = 0

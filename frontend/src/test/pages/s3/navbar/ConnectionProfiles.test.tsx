@@ -586,7 +586,7 @@ describe('ConnectionProfiles', () => {
 
       await waitFor(() => expect(profiles().a).toBeUndefined());
       expect(confirmMock).toHaveBeenCalledTimes(1);
-      expect(confirmMock).toHaveBeenCalledWith({ type: 'warning', confirmCode: 'C000002' });
+      expect(confirmMock).toHaveBeenCalledWith({ type: 'warning', confirmCode: 'C000002', danger: true });
       expect(callIPCMock).toHaveBeenCalledWith(DeleteProfileById, [
         { id: 'a', name: 'a-name', version: off.version, authConfig: off.authConfig, authSecret: {} },
       ]);
@@ -788,5 +788,20 @@ describe('ConnectionProfiles', () => {
       );
       expect(document.querySelectorAll('[data-menu-dropdown]')).toHaveLength(1);
     });
+  });
+
+  it('SP-22 F7: marks only the delete confirmation as dangerous, not the disconnect one', async () => {
+    confirmMock.mockResolvedValue(true);
+    ipcResult.set(DeleteProfileById, { id: 'a' });
+    const user = userEvent.setup();
+    renderProfiles({ a: profile('a', { isConnected: true }) });
+
+    await clickMenuItem(user, 'a-name', 'Delete');
+
+    await waitFor(() => expect(profiles().a).toBeUndefined());
+    expect(confirmMock.mock.calls.map(c => c[0])).toEqual([
+      { type: 'warning', confirmCode: 'C000003' },
+      { type: 'warning', confirmCode: 'C000002', danger: true },
+    ]);
   });
 });

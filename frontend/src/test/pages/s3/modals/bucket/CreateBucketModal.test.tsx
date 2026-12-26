@@ -6,6 +6,7 @@ import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import CreateBucketModal from '@/pages/s3/modals/bucket/CreateBucketModal';
 import { useMasterDataStore } from '@/pages/s3/stores/masterDataStore';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ CreateBucket: vi.fn() }));
@@ -337,5 +338,11 @@ describe('CreateBucketModal', () => {
     await act(async () => finish());
 
     await expect(result).resolves.toBe(false);
+  });
+
+  it('SP-22 F7: fills Cancel red and Create green', async () => {
+    await open();
+
+    expect(fillsByName('Cancel', 'Create')).toEqual({ Cancel: 'red', Create: 'green' });
   });
 });

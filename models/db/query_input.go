@@ -24,6 +24,8 @@ type ExecuteSqlInput struct {
 	Sql       string `json:"sql"`
 	// Database là database của postgres; rỗng = database đăng nhập. SQLite bỏ qua.
 	Database string `json:"database,omitempty"`
+	// RequestId dùng để huỷ bằng CancelDbRequest; rỗng = không huỷ theo id.
+	RequestId string `json:"requestId,omitempty"`
 }
 
 // OpenTableRowsInput đọc các hàng trong bảng qua kết nối của tab TabId.
@@ -42,6 +44,13 @@ type FetchRowsInput struct {
 	CursorId uint64 `json:"cursorId"`
 	// All đọc mọi hàng còn lại trong một lần gọi, không giới hạn số trang, cho đến khi hoàn tất hoặc bị hủy.
 	All bool `json:"all"`
+	// RequestId dùng để huỷ bằng CancelDbRequest; rỗng = không huỷ theo id.
+	RequestId string `json:"requestId,omitempty"`
+}
+
+// CancelDbRequestInput chỉ định thao tác SQL cần huỷ.
+type CancelDbRequestInput struct {
+	RequestId string `json:"requestId"`
 }
 
 // CloseDbTabInput đóng kết nối của tab TabId.
@@ -64,4 +73,6 @@ type CreateForeignKeyInput struct {
 	OnDelete  string `json:"onDelete"`
 	OnUpdate  string `json:"onUpdate"`
 	DryRun    bool   `json:"dryRun"`
+	// RequestId dùng để huỷ bằng CancelDbRequest; rỗng = không huỷ theo id.
+	RequestId string `json:"requestId,omitempty"`
 }

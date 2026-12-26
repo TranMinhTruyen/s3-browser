@@ -1,12 +1,14 @@
-import { Center, Group, Loader, Stack, Text, Tooltip } from '@mantine/core';
+import { Center, Group, Loader, Stack, Text } from '@mantine/core';
 import { Check, ChevronsLeftRight, Plus, RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { type ChangeEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sqlDateTimeTarget } from '@/common/utils/dateTimeValue';
-import Button from '@/components/buttons/Button';
+import { createDbRequest, type DbRequest } from '@/common/utils/dbRequest';
+import ActionIcon from '@/components/buttons/ActionIcon';
 import DataGrid, { type DataGridHandle } from '@/components/display/dataGrid/DataGrid';
 import { type GridEdit, type GridPicker, isAllDeletedLoaded } from '@/components/display/dataGrid/useGridEdit';
 import MongoDocumentView from '@/components/display/mongoView/MongoDocumentView';
+import TruncatedText from '@/components/display/TruncatedText';
 import CheckBoxInput from '@/components/inputs/CheckBoxInput';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import { showDateTimePickerModal } from '@/components/modals/lazyModals';
@@ -52,7 +54,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
   const readOnly = useDbProfileStore(s => s.dbProfiles[profileId]?.config.readOnly === true);
   const [selectedRows, setSelectedRows] = useState<number[]>([]);
   const [committing, setCommitting] = useState(false);
-  const commitAbortRef = useRef<AbortController | null>(null);
+  const commitRef = useRef<DbRequest | null>(null);
   const gridRef = useRef<DataGridHandle>(null);
 
   // Khi còn thay đổi đang chờ, đóng tab sẽ yêu cầu xác nhận.
@@ -131,7 +133,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
   const onClickDelete = useCallback(() => toggleDeleteRows(selectedRows), [toggleDeleteRows, selectedRows]);
 
   // Huỷ lời gọi Commit đang chạy khi đóng tab.
-  useEffect(() => () => commitAbortRef.current?.abort(), []);
+  useEffect(() => () => commitRef.current?.cancel(), []);
 
   /** Ghi các thay đổi đang chờ; xong (hoặc MongoDB standalone đã ghi một phần) thì bỏ chúng và nạp lại. */
   const onClickCommit = useCallback(async () => {
@@ -143,14 +145,15 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
       !(await ConfirmModal.show({ type: 'warning', confirmCode: 'C000018', params: { total, count: deletes } }))
     )
       return;
-    const controller = new AbortController();
-    commitAbortRef.current = controller;
+    const request = createDbRequest();
+    commitRef.current = request;
     setCommitting(true);
     const { ok, applied } = await commitTableChanges(
       toCommitInput({ tabId, profileId, database, schema, table }, columns, cs),
-      controller.signal
+      request
     );
-    if (controller.signal.aborted) return;
+    if (request.cancelled) return;
+    commitRef.current = null;
     if (ok || (isMongo && applied > 0)) {
       rollback();
       setSelectedRows([]);
@@ -169,73 +172,54 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
 
   return (
     <Stack gap={0} h="100%">
-      <Group gap="0.25rem" p="0.25rem" style={{ flexShrink: 0, borderBottom: '1px solid var(--ds-hairline)' }}>
-        <Button
-          size="xs"
-          color="gray"
-          leftSection={<RefreshCw size="1rem" />}
-          disabled={committing}
-          onClick={onClickRefresh}
-        >
-          {t('edit.refresh')}
-        </Button>
-        <Button size="xs" leftSection={<Plus size="1rem" />} disabled={committing} onClick={addRow}>
-          {t('edit.addRow')}
-        </Button>
-        <Button
-          size="xs"
-          color="red"
-          leftSection={restore ? <RotateCcw size="1rem" /> : <Trash2 size="1rem" />}
+      <Group gap="xs" p="0.25rem" wrap="nowrap" style={{ flexShrink: 0, borderBottom: '1px solid var(--ds-hairline)' }}>
+        <ActionIcon color="blue" tooltip={t('edit.refresh')} disabled={committing} onClick={onClickRefresh}>
+          <RefreshCw />
+        </ActionIcon>
+        <ActionIcon color="blue" tooltip={t('edit.addRow')} disabled={committing} onClick={addRow}>
+          <Plus />
+        </ActionIcon>
+        <ActionIcon
+          tooltip={restore ? t('edit.restoreRow') : t('edit.deleteRow')}
+          color={restore ? 'gray' : 'red'}
           disabled={selectedRows.length === 0 || committing}
           onClick={onClickDelete}
         >
-          {restore ? t('edit.restoreRow') : t('edit.deleteRow')}
-        </Button>
-        {/* The span receives the hover: a disabled button sends no mouse events to the tooltip. */}
-        <Tooltip label={t('edit.commitReadOnly')} openDelay={300} disabled={!readOnly}>
-          <span style={{ display: 'inline-flex' }}>
-            <Button
-              size="xs"
-              leftSection={<Check size="1rem" />}
-              disabled={!dirty || readOnly || committing || loadingMore}
-              loading={committing}
-              onClick={onClickCommit}
-            >
-              {t('edit.commit')}
-            </Button>
-          </span>
-        </Tooltip>
-        <Button
-          size="xs"
-          color="gray"
-          leftSection={<Undo2 size="1rem" />}
-          disabled={!dirty || committing}
-          onClick={rollback}
+          {restore ? <RotateCcw /> : <Trash2 />}
+        </ActionIcon>
+        <ActionIcon
+          color="green"
+          tooltip={readOnly ? t('edit.commitReadOnly') : t('edit.commit')}
+          aria-label={t('edit.commit')}
+          disabled={!dirty || readOnly || committing || loadingMore}
+          loading={committing}
+          onClick={onClickCommit}
         >
-          {t('edit.rollback')}
-        </Button>
+          <Check />
+        </ActionIcon>
+        <ActionIcon tooltip={t('edit.rollback')} disabled={!dirty || committing} onClick={rollback}>
+          <Undo2 />
+        </ActionIcon>
         {isMongo ? null : (
-          <Button
-            size="xs"
-            color="gray"
-            leftSection={<ChevronsLeftRight size="1rem" />}
+          <ActionIcon
+            tooltip={t('edit.fitColumns')}
             disabled={columns.length === 0 || rows.length === 0}
             onClick={onClickFitColumns}
           >
-            {t('edit.fitColumns')}
-          </Button>
+            <ChevronsLeftRight />
+          </ActionIcon>
         )}
-        <Text size="xs" c="var(--ds-muted)" ml="0.25rem">
+        <TruncatedText size="xs" c="var(--ds-muted)" ml="0.25rem">
           {t('edit.changedRows', { total: changedCount })}
-        </Text>
+        </TruncatedText>
         {/* Rows already loaded stay in the grid; the checkbox is only live while there is more to read or a read runs. */}
-        <Group gap="0.5rem" ml="auto" pr="0.5rem" wrap="nowrap">
-          <Text size="xs" c="var(--ds-muted)">
+        <Group gap="0.5rem" ml="auto" pr="0.5rem" wrap="nowrap" miw={0}>
+          <TruncatedText size="xs" c="var(--ds-muted)">
             {t('loadedRows', { total: rows.length.toLocaleString(i18n.language) })}
-          </Text>
+          </TruncatedText>
           {fetchAll && loadingMore ? <Loader size="1rem" /> : null}
           {/* The label is a Text like the row count, so both texts line up (the Mantine label sits differently). */}
-          <Group gap="0.375rem" wrap="nowrap">
+          <Group gap="0.375rem" wrap="nowrap" miw={0}>
             <CheckBoxInput
               id={fetchAllId}
               size="xs"
@@ -243,15 +227,17 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
               disabled={fetchAllDisabled}
               onChange={onChangeFetchAll}
             />
-            <Text
-              component="label"
-              htmlFor={fetchAllId}
-              size="xs"
-              c="var(--ds-muted)"
-              style={{ cursor: fetchAllDisabled ? 'not-allowed' : 'pointer' }}
-            >
-              {t('fetchAll')}
-            </Text>
+            <label htmlFor={fetchAllId} style={{ minWidth: 0 }}>
+              <TruncatedText
+                span
+                display="block"
+                size="xs"
+                c="var(--ds-muted)"
+                style={{ cursor: fetchAllDisabled ? 'not-allowed' : 'pointer' }}
+              >
+                {t('fetchAll')}
+              </TruncatedText>
+            </label>
           </Group>
         </Group>
       </Group>

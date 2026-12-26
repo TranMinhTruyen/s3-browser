@@ -73,7 +73,7 @@ export default createMantineModal<DateTimePickerModalProps, string>(props => {
                     onDateChange={setMonth}
                     locale={dayjsLocale(i18n.language)}
                   />
-                  <Button size="xs" className="ds-pill" variant="outline" onClick={onClickToday}>
+                  <Button size="xs" className="ds-pill" color="gray" onClick={onClickToday}>
                     {t('picker.today')}
                   </Button>
                 </>
@@ -97,10 +97,10 @@ export default createMantineModal<DateTimePickerModalProps, string>(props => {
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button className="ds-pill" variant="outline" onClick={mantine.props.onClose}>
+          <Button className="ds-pill" color="red" onClick={mantine.props.onClose}>
             {t('common:button.cancel')}
           </Button>
-          <Button className="ds-pill" variant="filled" onClick={onClickOk} disabled={kind !== 'date' && time === ''}>
+          <Button className="ds-pill" color="green" onClick={onClickOk} disabled={kind !== 'date' && time === ''}>
             {t('common:button.OK')}
           </Button>
         </Group>

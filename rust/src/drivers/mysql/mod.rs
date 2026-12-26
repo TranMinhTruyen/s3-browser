@@ -38,7 +38,7 @@ use crate::protocol::{
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Opts, OptsBuilder, SslOpts};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::runtime::Handle;
 
@@ -63,15 +63,17 @@ pub(super) struct Shared {
     /// Cấu hình nối của connection phụ gửi `KILL QUERY`: cùng host/user/TLS với connection gốc,
     /// không có lệnh `INIT`. Chứa mật khẩu nên chỉ nằm trong RAM, không bao giờ in ra.
     kill_opts: Opts,
-    /// Id thread của connection gốc trên server (`KILL QUERY` nhắm vào nó).
-    thread_id: u32,
+    /// Id thread của connection gốc trên server (`KILL QUERY` nhắm vào nó); đổi khi nối lại.
+    thread_id: AtomicU32,
     /// Số thứ tự của lần chạy câu/đọc trang gần nhất (tăng mỗi lần `begin`).
     seq: AtomicU64,
     /// Đang có một câu/lần đọc trang chạy phía server (từ `begin` tới khi `Op` bị thả).
     busy: AtomicBool,
     /// Connection hỏng không dùng tiếp được (câu bị huỷ mà server không kết thúc, hoặc đọc bỏ
-    /// quá hạn): giao thức đã lệch nhịp nên actor từ chối mọi lệnh sau đó.
+    /// quá hạn): giao thức đã lệch nhịp nên actor từ chối mọi lệnh sau đó, trừ `execute` khi `lost`.
     broken: AtomicBool,
+    /// Hỏng vì người dùng huỷ: lần `execute` sau được nối lại (`Session::ensure_connected`).
+    lost: AtomicBool,
     /// `interrupt` chạy ở thread của Go (ngoài runtime) nên giữ `Handle` để spawn task.
     handle: Handle,
 }
@@ -100,6 +102,23 @@ impl Shared {
     /// Đánh dấu connection hỏng.
     pub(super) fn mark_broken(&self) {
         self.broken.store(true, Ordering::SeqCst);
+    }
+
+    /// Connection hỏng vì người dùng huỷ.
+    pub(super) fn mark_lost(&self) {
+        self.lost.store(true, Ordering::SeqCst);
+        self.mark_broken();
+    }
+
+    pub(super) fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::SeqCst)
+    }
+
+    /// Connection mới đã thay connection hỏng; `KILL` từ đây nhắm vào `thread_id` mới.
+    pub(super) fn revive(&self, thread_id: u32) {
+        self.thread_id.store(thread_id, Ordering::SeqCst);
+        self.lost.store(false, Ordering::SeqCst);
+        self.broken.store(false, Ordering::SeqCst);
     }
 
     /// Còn đúng lần chạy `seq` đang chạy phía server không (dùng để không `KILL` nhầm câu sau).
@@ -146,10 +165,11 @@ pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
 
     let shared = Arc::new(Shared {
         kill_opts,
-        thread_id: conn.id(),
+        thread_id: AtomicU32::new(conn.id()),
         seq: AtomicU64::new(0),
         busy: AtomicBool::new(false),
         broken: AtomicBool::new(false),
+        lost: AtomicBool::new(false),
         handle: Handle::current(),
     });
     let session = actor::Session::new(conn, shared.clone());
@@ -224,6 +244,17 @@ async fn connect(
     Err(last)
 }
 
+/// Connection thay cho connection bị bỏ vì người dùng huỷ: cấu hình của lần nối đã thành công
+/// (`kill_opts`, cùng kiểu TLS) cộng `INIT`, trong `CONNECT_TIMEOUT`.
+pub(super) async fn reconnect(shared: &Shared) -> DbResult<Conn> {
+    let opts = OptsBuilder::from_opts(shared.kill_opts.clone()).init(vec![INIT]);
+    let failed = |reason: String| DbError::new(OPEN_FAILED, format!("reconnect failed: {reason}"));
+    tokio::time::timeout(CONNECT_TIMEOUT, Conn::new(Opts::from(opts)))
+        .await
+        .map_err(|_| failed("connection timed out".to_owned()))?
+        .map_err(|e| failed(error_text(&e)))
+}
+
 /// Lỗi của `mysql_async` thành chuỗi: lỗi từ server có dạng `ERROR 1045 (28000): ...` giống
 /// client `mysql`. Không chứa mật khẩu (câu "using password: YES" của server chỉ nói có dùng
 /// hay không).
@@ -249,9 +280,8 @@ pub(super) async fn kill_query(shared: &Shared, only_seq: Option<u64>) {
             return;
         };
         if only_seq.is_none_or(|seq| shared.is_running(seq)) {
-            let _ = conn
-                .query_drop(format!("KILL QUERY {}", shared.thread_id))
-                .await;
+            let thread_id = shared.thread_id.load(Ordering::SeqCst);
+            let _ = conn.query_drop(format!("KILL QUERY {thread_id}")).await;
         }
         let _ = conn.disconnect().await;
     };

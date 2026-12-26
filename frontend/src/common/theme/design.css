@@ -16,10 +16,13 @@
   --ds-accent-fill: #06c;
   --ds-focus: #0071e3;
 
-  /* sm: nút, ô nhập, node; lg: thẻ lớn, hộp thoại; pill: nút hành động chính, ô tìm. */
+  /* md: góc của tab, mọi hộp chữ nhật; sm: chỉ ô cao tới 22px ở cỡ Vừa; pill: nút trong hộp thoại, ô tìm. */
   --ds-radius-sm: 0.5rem;
-  --ds-radius-lg: 1.125rem;
+  --ds-radius-md: 0.6875rem;
   --ds-radius-pill: 624.9375rem;
+
+  /* Khoảng trong dải tab (giữa tab, dưới tab và quanh nút); làm tròn vì 0.25rem ra px lẻ ở cỡ nhỏ/lớn, khi vẽ thành khe rộng hẹp khác nhau. */
+  --ds-tab-gap: round(nearest, 0.25rem, 1px);
 
   /* Thanh tiêu đề: đen và trung tính ở cả hai theme, như global-nav của design. */
   --ds-nav: #000;
@@ -75,6 +78,21 @@
   --ds-warning: #ffa94d;
 }
 
+/*
+ * Màu icon theo loại đối tượng (cây SQL, danh sách bucket và thư mục).
+ * Đặt trên body: PostCSS của Mantine đổi light-dark() thành `[data-mantine-color-scheme='dark'] <selector>`,
+ * selector này không khớp được :root.
+ */
+body {
+  --ds-kind-database: light-dark(var(--mantine-color-violet-8), var(--mantine-color-violet-4));
+  --ds-kind-schema: light-dark(var(--mantine-color-grape-8), var(--mantine-color-grape-4));
+  --ds-kind-group: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4));
+  --ds-kind-table: var(--ds-accent);
+  --ds-kind-view: light-dark(var(--mantine-color-teal-8), var(--mantine-color-teal-4));
+  --ds-kind-index: light-dark(var(--mantine-color-orange-8), var(--mantine-color-orange-4));
+  --ds-kind-trigger: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4));
+}
+
 /* ---------- 2. Gắn Mantine vào token ---------- */
 
 :root:root {
@@ -112,10 +130,10 @@
   --mantine-color-black: #1d1d1f;
   --mantine-radius-xs: 0.3125rem;
   --mantine-radius-sm: var(--ds-radius-sm);
-  --mantine-radius-md: 0.6875rem;
-  --mantine-radius-lg: var(--ds-radius-lg);
+  --mantine-radius-md: var(--ds-radius-md);
+  --mantine-radius-lg: var(--ds-radius-md);
   --mantine-radius-xl: var(--ds-radius-pill);
-  --mantine-radius-default: var(--ds-radius-sm);
+  --mantine-radius-default: var(--ds-radius-md);
 
   /* Không đổ bóng: chiều sâu đến từ màu bề mặt, viền mảnh và backdrop-filter. */
   --mantine-shadow-xs: none;
@@ -232,10 +250,6 @@
   color: var(--ds-nav-muted);
 }
 
-.ds-nav .ds-quiet.ds-quiet[aria-pressed="true"] {
-  background-color: var(--ds-nav-active);
-}
-
 .ds-nav .mantine-focus-auto:focus-visible {
   outline-color: var(--mantine-color-blue-4);
 }
@@ -268,6 +282,50 @@
   background-color: var(--ds-surface);
 }
 
+/*
+ * Nút nền đặc: green và gray mặc định không đủ tương phản hoặc chìm vào nền tối, nên ghi đè riêng trên nút để badge và
+ * chữ trạng thái giữ nguyên màu.
+ */
+/* stylelint-disable selector-class-pattern -- tên class tĩnh của Mantine */
+.mantine-Button-root,
+.mantine-ActionIcon-root {
+  --mantine-color-green-filled: #1f7a33;
+  --mantine-color-green-filled-hover: #19662b;
+  --mantine-color-gray-filled: #6e6e73;
+  --mantine-color-gray-filled-hover: #515154;
+}
+
+/* Ô cao tới 22px ở cỡ Vừa: bo của tab sẽ làm chúng trông như hình tròn. */
+.mantine-Checkbox-input,
+.mantine-CloseButton-root,
+.mantine-ActionIcon-root[data-size="xs"],
+.mantine-ActionIcon-root[data-size="sm"] {
+  --mantine-radius-default: var(--ds-radius-sm);
+}
+
+/* Lặp class để thắng luật của Mantine. */
+.mantine-Code-root.mantine-Code-root {
+  border-radius: var(--ds-radius-md);
+}
+/* stylelint-enable selector-class-pattern */
+
+/* Dải kéo của Splitter: trong suốt, hiện màu nhấn khi rê, kéo hoặc focus bằng phím; ::before mở rộng vùng nắm. */
+.ds-split.ds-split {
+  background-color: transparent;
+}
+
+.ds-split.ds-split::before {
+  content: "";
+  position: absolute;
+  inset: 0 -0.25rem;
+}
+
+.ds-split.ds-split:hover,
+.ds-split.ds-split[data-active],
+.ds-split.ds-split:focus-visible {
+  background-color: var(--ds-accent);
+}
+
 /* Tên màn hình hoặc đối tượng (tagline). */
 .ds-title {
   font-size: var(--mantine-font-size-md);
@@ -288,7 +346,7 @@
   border-radius: var(--ds-radius-pill);
 }
 
-/* Nút icon trung tính; đang bật (aria-pressed) thì dùng màu nhấn. */
+/* Nút icon trung tính. */
 .ds-quiet.ds-quiet {
   background-color: transparent;
   color: var(--ds-ink);
@@ -311,13 +369,9 @@
   background-color: color-mix(in srgb, var(--ds-danger) 10%, transparent);
 }
 
-.ds-quiet.ds-quiet[aria-pressed="true"] {
-  color: var(--ds-accent);
-}
-
 /* Hàng chọn được trong danh sách. */
 .ds-row {
-  border-radius: var(--ds-radius-sm);
+  border-radius: var(--ds-radius-md);
   cursor: pointer;
 }
 

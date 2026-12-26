@@ -64,9 +64,166 @@ fn wait_until_gone(monitor: &Conn, marker: &str) {
     });
 }
 
-/// Huỷ `sql` (chứa `marker`) khi nó đã chạy ở server: phải ra `cancelled` nhanh và connection
-/// `c` dùng tiếp được.
-fn assert_cancelled_quickly_and_usable(s: &Server, c: &Conn, sql: &str, marker: &str) {
+/// Mã lỗi từng câu của một response `execute` thành công (`""` = câu không lỗi).
+fn codes(r: &Value) -> Vec<&str> {
+    ok(r)["statements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(code_of)
+        .collect()
+}
+
+/// Câu `notRun`: kind `affected`, không tốn thời gian, không thông báo.
+fn assert_not_run(statement: &Value) {
+    assert_eq!(statement["kind"], "affected", "{statement}");
+    assert_eq!(statement["elapsedMs"], 0, "{statement}");
+    assert_eq!(message_of(statement), "", "{statement}");
+}
+
+/// Bảng một dòng (a = 1, b = 0) đang bị connection khác giữ khoá dòng tới khi drop: câu cần khoá đó
+/// chờ ở server và `KILL QUERY` luôn làm nó lỗi (khác `select sleep()`, bị KILL vẫn trả 1).
+struct RowLock {
+    holder: Conn,
+    table: String,
+}
+
+impl RowLock {
+    fn new(s: &Server) -> Self {
+        let table = format!("s3b.{}", marker("t_lock"));
+        let holder = s.conn();
+        ok(&holder.exec(&format!(
+            "create table {table}(a int primary key, b int) engine = innodb"
+        )));
+        ok(&holder.exec(&format!("insert into {table} values (1, 0)")));
+        ok(&holder.exec("begin"));
+        ok(&holder.exec(&format!("update {table} set b = 1 where a = 1")));
+        Self { holder, table }
+    }
+
+    fn select(&self, marker: &str) -> String {
+        format!(
+            "select * from {} where a = 1 and '{marker}' = '{marker}' for update",
+            self.table
+        )
+    }
+}
+
+impl Drop for RowLock {
+    fn drop(&mut self) {
+        let _ = self.holder.exec("rollback");
+        let _ = self.holder.exec(&format!("drop table {}", self.table));
+    }
+}
+
+/// Cặp bảng cha/con trống và tên khoá ngoại sẽ tạo (dùng làm needle cho proxy).
+struct FkTables {
+    monitor: Conn,
+    parent: String,
+    child: String,
+    name: String,
+}
+
+impl FkTables {
+    fn new(s: &Server) -> Self {
+        let (parent, child, name) = (marker("fkp"), marker("fkc"), marker("fkname"));
+        let monitor = s.conn();
+        ok(&monitor.exec(&format!(
+            "create table s3b.{parent}(id int primary key) engine = innodb"
+        )));
+        ok(&monitor.exec(&format!(
+            "create table s3b.{child}(pid int) engine = innodb"
+        )));
+        Self {
+            monitor,
+            parent,
+            child,
+            name,
+        }
+    }
+
+    fn params(&self, conn: u64) -> Value {
+        json!({
+            "connId": conn, "schema": "s3b", "table": self.child, "column": "pid",
+            "refSchema": "s3b", "refTable": self.parent, "refColumn": "id", "name": self.name,
+            "onDelete": "NO ACTION", "onUpdate": "NO ACTION", "dryRun": false
+        })
+    }
+
+    fn count(&self) -> Value {
+        self.monitor.first(&format!(
+            "select count(*) from information_schema.referential_constraints \
+             where constraint_name = '{}'",
+            self.name
+        ))
+    }
+
+    fn drop_tables(&self) {
+        ok(&self.monitor.exec(&format!("drop table s3b.{}", self.child)));
+        ok(&self
+            .monitor
+            .exec(&format!("drop table s3b.{}", self.parent)));
+    }
+}
+
+/// Nguồn dòng rộng (~1 KB mỗi dòng) gần như vô tận: không đọc bỏ hết được trong hạn nào.
+fn wide_rows(marker: &str) -> String {
+    format!(
+        "with recursive c(x) as (select 1 union all select x+1 from c where x<500) \
+         select a.x, repeat('x', 1000) as w, '{marker}' as m from c a, c b, c d"
+    )
+}
+
+/// Câu lỗi của lần Run đầu sau khi nối lại một phiên đã có trạng thái (plan sql_cancel, N6 b10).
+const SESSION_RESET: &str = "connection was reset (session state lost: transaction, database, \
+                             temporary tables, SET); run again";
+
+/// Lần Run báo mất trạng thái: đúng một câu lỗi `sqlError`, các câu sau không chạy.
+fn assert_session_reset(r: &Value) {
+    assert_eq!(codes(r), ["sqlError"], "{r}");
+    assert_eq!(message_of(st(r, 0)), SESSION_RESET, "{r}");
+}
+
+/// Làm `c` (mở qua `proxy`, needle là `marker`) mất connection do người dùng huỷ: câu đã tới
+/// server nhưng trả lời không về, quá 5 giây thì bị bỏ.
+fn lose_by_cancel(c: &Conn, proxy: &HoldProxy, marker: &str) {
+    let id = next_id();
+    let t = c.exec_in_thread(id, &format!("select '{marker}'"));
+    proxy
+        .held
+        .recv_timeout(Duration::from_secs(10))
+        .expect("câu chưa tới proxy");
+    let t0 = Instant::now();
+    cancel(id);
+    let r = t.join().unwrap();
+    let elapsed = t0.elapsed();
+    proxy.release.send(()).unwrap();
+    assert_eq!(codes(&r), ["cancelled"], "{r}");
+    assert!(
+        elapsed >= Duration::from_millis(4500) && elapsed < Duration::from_secs(7),
+        "{elapsed:?}"
+    );
+}
+
+fn table_rows(conn: u64, table: &str) -> Value {
+    call(
+        "tableRows",
+        json!({
+            "connId": conn, "schema": "s3b", "table": table,
+            "pageSize": 100, "maxPageBytes": MAX_BYTES
+        }),
+    )
+}
+
+/// Huỷ `sql` (chứa `marker`) khi nó đã chạy ở server: `execute` thành công với đúng mã từng câu
+/// trong hạn, và connection `c` dùng tiếp được. Trả response.
+fn assert_cancelled_quickly_and_usable(
+    s: &Server,
+    c: &Conn,
+    sql: &str,
+    marker: &str,
+    expected: &[&str],
+) -> Value {
     let monitor = s.conn();
     let id = next_id();
     let t = c.exec_in_thread(id, sql);
@@ -74,19 +231,20 @@ fn assert_cancelled_quickly_and_usable(s: &Server, c: &Conn, sql: &str, marker: 
     let t0 = Instant::now();
     cancel(id);
     let r = t.join().unwrap();
-    assert_eq!(err_code(&r), "cancelled", "{r}");
-    assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
-    // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo tới khi câu xong (~30s): phải bấm giờ cả bước này.
+    assert_eq!(codes(&r), expected, "{r}");
+    assert!(t0.elapsed() < Duration::from_secs(7), "{:?}", t0.elapsed());
+    // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo: phải bấm giờ cả bước này.
     assert_eq!(
         c.first("select 1"),
         "1",
         "connection phải dùng được sau khi huỷ"
     );
     assert!(
-        t0.elapsed() < Duration::from_secs(5),
+        t0.elapsed() < Duration::from_secs(7),
         "lệnh sau huỷ bị treo: {:?}",
         t0.elapsed()
     );
+    r
 }
 
 both! {
@@ -547,8 +705,19 @@ both! {
         let t0 = Instant::now();
         cancel(id);
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
+        // Huỷ SQL (R16): lỗi theo từng câu. Câu 1 tuỳ server: `KILL` làm nó lỗi (`cancelled`) hoặc
+        // xong kịp (trả trang 1, bị cắt); câu 2 chắc chắn chưa chạy.
+        let codes = codes(&r);
+        assert_eq!(codes.len(), 2, "{r}");
+        assert_eq!(codes[1], "notRun", "{r}");
+        if codes[0].is_empty() {
+            assert_eq!(st(&r, 0)["rows"].as_array().unwrap().len(), 1, "{r}");
+            assert_eq!(st(&r, 0)["truncated"], true, "{r}");
+            assert!(st(&r, 0)["cursorId"].is_null(), "{r}");
+        } else {
+            assert_eq!(codes[0], "cancelled", "{r}");
+        }
+        assert!(t0.elapsed() < Duration::from_secs(7), "{:?}", t0.elapsed());
         assert_eq!(c.first("select 1"), "1", "connection phải dùng được sau khi huỷ");
     }
 
@@ -686,23 +855,16 @@ both! {
         assert_eq!(err_code(&exec(id, "select 1")), "connNotFound");
     }
 
-    /// P2 + T2: đang trong transaction (`BEGIN`) và còn cursor gần như vô tận (tích 3 lần
-    /// `information_schema.columns`, hàng chục tỷ dòng): `close` không được treo vì đọc bỏ. Khoá cận
-    /// trên < 3 giây. Lưu ý: MySQL không phân biệt được code cũ và mới ở test này, vì `disconnect`
-    /// đọc bỏ cũng bị chặn ở 2 giây (< 3 giây), nên đây chỉ là cận trên, không bắt hồi quy T2.
+    /// P2 + T2: đang trong transaction (`BEGIN`) và còn cursor lớn (`endless_rows`, 125 triệu dòng,
+    /// dòng đầu có ngay): `close` không được treo vì đọc bỏ (cận trên < 3 giây, gồm 2 giây hạn
+    /// `disconnect`), câu đang gửi dở và thread của connection phải biến khỏi server.
     fn close_inside_a_transaction_with_a_big_cursor_is_fast(s: &Server) {
         let monitor = s.conn();
         let c = s.conn();
+        let tid = c.thread_id();
         ok(&c.exec("begin"));
         let m = marker("p2_close");
-        let r = c.exec_page(
-            &format!(
-                "select a.table_name, '{m}' as m from information_schema.columns a, \
-                 information_schema.columns b, information_schema.columns d"
-            ),
-            10,
-            MAX_BYTES,
-        );
+        let r = c.exec_page(&endless_rows(&m), 10, MAX_BYTES);
         assert_eq!(st(&r, 0)["done"], false, "{r}");
         wait_until_active(&monitor, &m);
         let t0 = Instant::now();
@@ -710,6 +872,9 @@ both! {
         assert!(t0.elapsed() < Duration::from_secs(3), "{:?}", t0.elapsed());
         assert_eq!(err_code(&c.exec("select 1")), "connNotFound");
         wait_until_gone(&monitor, &m);
+        wait_for(Duration::from_secs(10), "thread của connection đã close", || {
+            !thread_exists(&monitor, &tid)
+        });
     }
 
     /// B4: connection hỏng phía client thì `close` vẫn gọi `disconnect` (không chỉ thả): xong
@@ -1007,45 +1172,228 @@ both! {
     // ---- huỷ ----
 
     fn cancel_a_running_select_returns_cancelled_and_the_next_statement_runs(s: &Server) {
+        let lock = RowLock::new(s);
         let c = s.conn();
         let m = marker("c1");
-        assert_cancelled_quickly_and_usable(s, &c, &format!("select sleep(30), '{m}' as m"), &m);
+        let r = assert_cancelled_quickly_and_usable(s, &c, &lock.select(&m), &m, &["cancelled"]);
+        assert_eq!(r["result"]["wrote"], false, "{r}");
     }
 
     fn cancel_in_a_script_stops_the_whole_request(s: &Server) {
+        let lock = RowLock::new(s);
         let c = s.conn();
+        ok(&c.exec("create temporary table t_log(a int) engine = innodb"));
         let m = marker("cscript");
-        let sql = format!("select 1; select sleep(30), '{m}' as m; select 3");
-        assert_cancelled_quickly_and_usable(s, &c, &sql, &m);
+        let sql = format!(
+            "insert into t_log values (1); {}; insert into t_log values (3); select 4",
+            lock.select(&m)
+        );
+        let r = assert_cancelled_quickly_and_usable(s, &c, &sql, &m, &["", "cancelled", "notRun", "notRun"]);
+        assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
+        assert_eq!(st(&r, 1)["kind"], "affected", "{r}");
+        assert_not_run(st(&r, 2));
+        assert_not_run(st(&r, 3));
+        // Câu 1 autocommit đã ghi thật.
+        assert_eq!(r["result"]["wrote"], true, "{r}");
+        assert_eq!(c.first("select group_concat(a) from t_log"), "1");
     }
 
     fn cancel_a_write_blocked_on_a_row_lock_returns_cancelled(s: &Server) {
-        // `sleep()` trong INSERT bị KILL vẫn trả 1 mà không lỗi nên dùng khoá dòng để chặn ghi.
-        let table = marker("t_lock");
-        let holder = s.conn();
-        ok(&holder.exec(&format!("create table s3b.{table}(a int primary key, b int) engine = innodb")));
-        ok(&holder.exec(&format!("insert into s3b.{table} values (1, 0)")));
-        ok(&holder.exec("begin"));
-        ok(&holder.exec(&format!("update s3b.{table} set b = 1 where a = 1")));
+        let lock = RowLock::new(s);
         let c = s.conn();
         let m = marker("cw");
-        let sql = format!("update s3b.{table} set b = 2 where a = 1 and '{m}' = '{m}'");
-        assert_cancelled_quickly_and_usable(s, &c, &sql, &m);
-        ok(&holder.exec("rollback"));
-        assert_eq!(c.first(&format!("select b from s3b.{table}")), "0");
-        ok(&c.exec(&format!("drop table s3b.{table}")));
+        let sql = format!("update {} set b = 2 where a = 1 and '{m}' = '{m}'", lock.table);
+        let r = assert_cancelled_quickly_and_usable(s, &c, &sql, &m, &["cancelled"]);
+        assert_eq!(r["result"]["wrote"], false, "{r}");
+        ok(&lock.holder.exec("rollback"));
+        assert_eq!(c.first(&format!("select b from {}", lock.table)), "0");
+    }
+
+    /// R16: `KILL QUERY` chỉ ngắt `sleep()`, câu ghi vẫn xong: phải báo đúng là đã ghi.
+    fn a_write_that_finishes_after_cancel_is_reported_as_done(s: &Server) {
+        let c = s.conn();
+        ok(&c.exec("create temporary table t_done(a int) engine = innodb"));
+        let m = marker("cdone");
+        let sql = format!(
+            "insert into t_done values (sleep(20) + 0 * length('{m}')); insert into t_done values (9)"
+        );
+        // MariaDB trả ERROR 1317 và không ghi gì; MySQL cho `sleep()` trả 1 rồi ghi tiếp.
+        let done = !s.is_mariadb();
+        let codes = if done { ["", "notRun"] } else { ["cancelled", "notRun"] };
+        let r = assert_cancelled_quickly_and_usable(s, &c, &sql, &m, &codes);
+        if done {
+            assert_eq!(st(&r, 0)["kind"], "affected", "{r}");
+            assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
+        }
+        assert_eq!(r["result"]["wrote"], done, "{r}");
+        assert_eq!(c.first("select count(*) from t_done"), if done { "1" } else { "0" });
+    }
+
+    /// R16: trả lời của câu ghi tới sau lúc bấm huỷ nhưng trong hạn: báo đúng là đã ghi.
+    fn a_write_whose_reply_arrives_after_cancel_is_reported_as_done(s: &Server) {
+        let m = marker("cheld");
+        let proxy = hold_reply_proxy(s.port, m.clone().into_bytes());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        ok(&c.exec("create temporary table t_held(a int) engine = innodb"));
+        let id = next_id();
+        let t = c.exec_in_thread(
+            id,
+            &format!("insert into t_held values (length('{m}')); insert into t_held values (9)"),
+        );
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("câu chưa tới proxy");
+        cancel(id);
+        std::thread::sleep(Duration::from_millis(500));
+        proxy.release.send(()).unwrap();
+        let r = t.join().unwrap();
+        assert_eq!(codes(&r), ["", "notRun"], "{r}");
+        assert_eq!(st(&r, 0)["rowsAffected"], 1, "{r}");
+        assert_eq!(r["result"]["wrote"], true, "{r}");
+        assert_eq!(c.first("select count(*) from t_held"), "1");
+    }
+
+    /// R16: tạo khoá ngoại do người dùng bấm: trả lời tới sau lúc huỷ nhưng trong hạn thì là đã tạo.
+    fn a_foreign_key_whose_reply_arrives_after_cancel_is_created(s: &Server) {
+        let fk = FkTables::new(s);
+        let proxy = hold_reply_proxy(s.port, fk.name.clone().into_bytes());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let id = next_id();
+        let params = fk.params(c.id);
+        let t = std::thread::spawn(move || call_with_id(id, "createForeignKey", params));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("câu chưa tới proxy");
+        cancel(id);
+        std::thread::sleep(Duration::from_secs(1));
+        proxy.release.send(()).unwrap();
+        let r = t.join().unwrap();
+        assert!(ok(&r)["sql"].as_str().unwrap().contains(&fk.name), "{r}");
+        assert_eq!(fk.count(), "1");
+        fk.drop_tables();
+    }
+
+    /// R16: server không trả lời: chờ 5 giây (không phải 10) rồi `cancelled` và bỏ kết nối.
+    fn a_foreign_key_never_answered_after_cancel_is_abandoned_in_five_seconds(s: &Server) {
+        let fk = FkTables::new(s);
+        let proxy = hold_reply_proxy(s.port, fk.name.clone().into_bytes());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let id = next_id();
+        let params = fk.params(c.id);
+        let t = std::thread::spawn(move || call_with_id(id, "createForeignKey", params));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("câu chưa tới proxy");
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        let elapsed = t0.elapsed();
+        drop(proxy.release);
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert!(
+            elapsed >= Duration::from_millis(4500) && elapsed < Duration::from_secs(7),
+            "{elapsed:?}"
+        );
+        // Q57: phiên sạch, lần Run kế nối lại im lặng.
+        assert_eq!(c.first("select 1"), "1");
+        fk.drop_tables();
+    }
+
+    /// R16: `fetch` cursor của câu người dùng mà server im sau lúc huỷ: 5 giây rồi `cancelled`.
+    fn a_fetch_never_answered_after_cancel_is_abandoned_in_five_seconds(s: &Server) {
+        let proxy = valve_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let r = c.exec_page(
+            "with recursive c(x) as (select 1 union all select x+1 from c where x<200) \
+             select a.x, repeat('x', 1000) from c a, c b",
+            10,
+            MAX_BYTES,
+        );
+        let cursor = st(&r, 0)["cursorId"].as_u64().expect("phải còn cursor");
+        proxy.close_after(0);
+        let (conn, id) = (c.id, next_id());
+        let t = std::thread::spawn(move || {
+            call_with_id(
+                id,
+                "fetch",
+                json!({"connId": conn, "cursorId": cursor, "pageSize": 10000, "maxPageBytes": MAX_BYTES}),
+            )
+        });
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!t.is_finished(), "fetch phải đang chờ server");
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        let elapsed = t0.elapsed();
+        proxy.open();
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert!(
+            elapsed >= Duration::from_millis(4500) && elapsed < Duration::from_secs(7),
+            "{elapsed:?}"
+        );
+        // Q57: phiên sạch, lần Run kế nối lại im lặng.
+        assert_eq!(c.first("select 1"), "1");
+    }
+
+    /// Server không trả lời sau huỷ: câu người dùng chạy chờ 5 giây (không phải 10) rồi bỏ kết nối.
+    fn a_server_that_never_answers_after_cancel_is_abandoned_in_five_seconds(s: &Server) {
+        let m = marker("chang");
+        let proxy = hold_reply_proxy(s.port, m.clone().into_bytes());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("select '{m}'; select 2"));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("câu chưa tới proxy");
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        let elapsed = t0.elapsed();
+        drop(proxy.release);
+        assert_eq!(codes(&r), ["cancelled", "notRun"], "{r}");
+        assert!(
+            elapsed >= Duration::from_millis(4500) && elapsed < Duration::from_secs(7),
+            "{elapsed:?}"
+        );
     }
 
     fn cancel_repeatedly_never_leaves_the_connection_broken(s: &Server) {
+        let lock = RowLock::new(s);
         let c = s.conn();
         for i in 0..6 {
             let m = marker(&format!("loop{i}"));
-            assert_cancelled_quickly_and_usable(s, &c, &format!("select sleep(30), '{m}' as m"), &m);
+            assert_cancelled_quickly_and_usable(s, &c, &lock.select(&m), &m, &["cancelled"]);
         }
         // Lần huỷ nào cũng không để sót yêu cầu huỷ làm hỏng câu sau.
         for i in 0..20 {
             assert_eq!(c.first(&format!("select {i}")), i.to_string());
         }
+    }
+
+    // RG-N6-01: `tableRows` (lệnh của app) đang chờ khoá thì huỷ được, câu mới chạy được.
+    fn rg_n6_01_cancel_table_rows_then_the_next_statement_runs(s: &Server) {
+        let table = marker("t_rows");
+        let holder = s.conn();
+        ok(&holder.exec(&format!("create table s3b.{table}(a int primary key) engine = innodb")));
+        ok(&holder.exec(&format!("insert into s3b.{table} values (1), (2)")));
+        ok(&holder.exec(&format!("lock tables s3b.{table} write")));
+        let c = s.conn();
+        let id = next_id();
+        let params = json!({
+            "connId": c.id, "schema": "s3b", "table": table,
+            "pageSize": 100, "maxPageBytes": MAX_BYTES
+        });
+        let (conn_params, t) = (params.clone(), std::thread::spawn(move || call_with_id(id, "tableRows", params)));
+        let monitor = s.conn();
+        let blocked = format!(
+            "select count(*) from information_schema.processlist where id <> connection_id() \
+             and state like '%lock%' and info like '%{table}%'"
+        );
+        wait_for(Duration::from_secs(10), "tableRows chờ khoá", || {
+            monitor.first(&blocked) != "0"
+        });
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert!(t0.elapsed() < Duration::from_secs(7), "{:?}", t0.elapsed());
+        ok(&holder.exec("unlock tables"));
+        assert_eq!(c.first("select 1"), "1");
+        let r = call("tableRows", conn_params);
+        assert_eq!(ok(&r)["rows"].as_array().map(Vec::len), Some(2), "{r}");
+        ok(&holder.exec(&format!("drop table s3b.{table}")));
     }
 
     fn cancel_after_the_request_finished_does_not_touch_the_next_one(s: &Server) {
@@ -1072,6 +1420,8 @@ both! {
     }
 
     fn cancel_inside_a_transaction_keeps_the_transaction(s: &Server) {
+        // Khai báo trước `c` để drop sau: transaction của `c` đang giữ metadata lock của bảng.
+        let lock = RowLock::new(s);
         let c = s.conn();
         ok(&c.exec("create temporary table t_tx(a int) engine = innodb"));
         ok(&c.exec("begin"));
@@ -1079,17 +1429,18 @@ both! {
         let m = marker("ctx");
         let monitor = s.conn();
         let id = next_id();
-        let t = c.exec_in_thread(id, &format!("select sleep(30), '{m}' as m"));
+        let t = c.exec_in_thread(id, &lock.select(&m));
         wait_until_active(&monitor, &m);
         let t0 = Instant::now();
         cancel(id);
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        let r = t.join().unwrap();
+        assert_eq!(codes(&r), ["cancelled"], "{r}");
         // KILL QUERY chỉ dừng câu, transaction và dữ liệu đã ghi vẫn còn.
         assert_eq!(c.first("select count(*) from t_tx"), "1");
         ok(&c.exec("rollback"));
         assert_eq!(c.first("select count(*) from t_tx"), "0");
-        // Huỷ bị mất thì lệnh kế tiếp treo tới khi `sleep(30)` xong.
-        assert!(t0.elapsed() < Duration::from_secs(5), "lệnh sau huỷ bị treo: {:?}", t0.elapsed());
+        // Huỷ bị mất thì lệnh kế tiếp treo.
+        assert!(t0.elapsed() < Duration::from_secs(7), "lệnh sau huỷ bị treo: {:?}", t0.elapsed());
     }
 
     // ---- bỏ cursor ----
@@ -1267,5 +1618,284 @@ both! {
         assert_eq!(c.first("select count(*) from t_ac"), "1");
         ok(&c.exec("rollback"));
         assert_eq!(c.first("select count(*) from t_ac"), "0");
+    }
+
+    // ---- R16: bỏ cursor của câu đọc trong transaction ----
+
+    // RG-N6-04: bỏ cursor trong transaction khi không huỷ: không lỗi, transaction còn nguyên.
+    fn rg_n6_04_abandoning_a_cursor_in_a_transaction_then_commit_keeps_the_row(s: &Server) {
+        let table = marker("t_rg4");
+        let monitor = s.conn();
+        ok(&monitor.exec(&format!("create table s3b.{table}(a int) engine = innodb")));
+        let c = s.conn();
+        let tid = c.thread_id();
+        ok(&c.exec("begin"));
+        ok(&c.exec(&format!("insert into s3b.{table} values (1)")));
+        // 1.000.000 dòng nhỏ: đủ lớn để còn cursor, đủ nhỏ để đọc bỏ hết cũng được.
+        let r = c.exec_page(
+            "with recursive c(x) as (select 1 union all select x+1 from c where x<1000) \
+             select a.x from c a, c b",
+            10,
+            MAX_BYTES,
+        );
+        assert_eq!(st(&r, 0)["done"], false, "{r}");
+        assert_eq!(c.first("select 42"), "42");
+        let r = c.exec("commit");
+        assert_eq!(codes(&r), [""], "{r}");
+        assert_eq!(monitor.first(&format!("select count(*) from s3b.{table}")), "1");
+        assert_eq!(c.thread_id(), tid);
+        ok(&monitor.exec(&format!("drop table s3b.{table}")));
+    }
+
+    fn abandoning_a_big_read_cursor_inside_a_transaction_kills_it(s: &Server) {
+        let c = s.conn();
+        let monitor = s.conn();
+        let tid = c.thread_id();
+        ok(&c.exec("create temporary table t_kill(a int) engine = innodb"));
+        ok(&c.exec("begin"));
+        ok(&c.exec("insert into t_kill values (1)"));
+        let m = marker("txbig");
+        let r = c.exec_page(&endless_rows(&m), 10, MAX_BYTES);
+        assert_eq!(st(&r, 0)["done"], false, "{r}");
+        let t0 = Instant::now();
+        assert_eq!(c.first("select 42"), "42");
+        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+        wait_until_gone(&monitor, &m);
+        ok(&c.exec("commit"));
+        assert_eq!(c.first("select count(*) from t_kill"), "1");
+        assert_eq!(c.thread_id(), tid);
+    }
+
+    fn cancelling_a_fetch_inside_a_transaction_kills_the_read(s: &Server) {
+        let proxy = lost_second_connection_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let tid = c.thread_id();
+        ok(&c.exec("create temporary table t_cf(a int) engine = innodb"));
+        ok(&c.exec("begin"));
+        ok(&c.exec("insert into t_cf values (1)"));
+        let r = c.exec_page(&wide_rows(&marker("txfetch")), 10, MAX_BYTES);
+        let cursor = st(&r, 0)["cursorId"].as_u64().expect("phải còn cursor");
+        proxy.close_after(0);
+        let (conn, id) = (c.id, next_id());
+        let t = std::thread::spawn(move || {
+            call_with_id(
+                id,
+                "fetch",
+                json!({"connId": conn, "cursorId": cursor, "pageSize": 10000, "maxPageBytes": MAX_BYTES}),
+            )
+        });
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!t.is_finished(), "fetch phải đang chờ server");
+        let t0 = Instant::now();
+        cancel(id);
+        std::thread::sleep(Duration::from_millis(500));
+        proxy.open();
+        let r = t.join().unwrap();
+        let elapsed = t0.elapsed();
+        assert!(elapsed <= Duration::from_secs(6), "{elapsed:?}");
+        assert_eq!(ok(&r)["done"], false);
+        assert!(!ok(&r)["rows"].as_array().unwrap().is_empty());
+        let r = c.exec("commit");
+        assert_eq!(codes(&r), [""], "{r}");
+        assert_eq!(c.first("select count(*) from t_cf"), "1");
+        assert_eq!(c.thread_id(), tid);
+    }
+
+    fn cancelling_while_a_middle_select_is_read_in_a_transaction_kills_it(s: &Server) {
+        let proxy = lost_second_connection_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let monitor = s.conn();
+        let tid = c.thread_id();
+        ok(&c.exec("create temporary table t_cm(a int) engine = innodb"));
+        ok(&c.exec("begin"));
+        ok(&c.exec("insert into t_cm values (1)"));
+        let m = marker("txmid");
+        proxy.close_after(0);
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("{}; select 2", wide_rows(&m)));
+        wait_until_active(&monitor, &m);
+        let t0 = Instant::now();
+        cancel(id);
+        std::thread::sleep(Duration::from_millis(500));
+        proxy.open();
+        let r = t.join().unwrap();
+        let elapsed = t0.elapsed();
+        assert!(elapsed <= Duration::from_secs(6), "{elapsed:?}");
+        assert_eq!(codes(&r), ["", "notRun"]);
+        assert!(!st(&r, 0)["rows"].as_array().unwrap().is_empty());
+        let r = c.exec("commit");
+        assert_eq!(codes(&r), [""], "{r}");
+        assert_eq!(c.first("select count(*) from t_cm"), "1");
+        assert_eq!(c.thread_id(), tid);
+    }
+
+    fn a_read_that_cannot_be_drained_after_cancel_is_abandoned_in_five_seconds(s: &Server) {
+        let table = marker("t_stuck");
+        let monitor = s.conn();
+        ok(&monitor.exec(&format!("create table s3b.{table}(a int) engine = innodb")));
+        let proxy = lost_second_connection_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let tid = c.thread_id();
+        ok(&c.exec("begin"));
+        ok(&c.exec(&format!("insert into s3b.{table} values (1)")));
+        let m = marker("stuck");
+        // Đủ cho trang đầu, sau đó van đóng: câu đang được đọc bỏ (`settle`) không nhận thêm gì.
+        proxy.close_after(64 * 1024);
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("{}; select 2", wide_rows(&m)));
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!t.is_finished(), "phải đang đọc bỏ");
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        let elapsed = t0.elapsed();
+        proxy.open();
+        assert_eq!(codes(&r), ["", "notRun"]);
+        assert!(
+            elapsed >= Duration::from_millis(4500) && elapsed < Duration::from_secs(7),
+            "{elapsed:?}"
+        );
+        // Connection bị bỏ do huỷ: lần Run sau nối lại và báo mất transaction, không connNotFound.
+        assert_session_reset(&c.exec("select 1"));
+        assert_eq!(c.first(&format!("select count(*) from s3b.{table}")), "0");
+        wait_for(Duration::from_secs(10), "thread cũ đóng", || {
+            !thread_exists(&monitor, &tid)
+        });
+        ok(&monitor.exec(&format!("drop table s3b.{table}")));
+    }
+
+    // ---- R16/Q57: nối lại sau khi người dùng huỷ làm mất connection ----
+
+    fn a_clean_session_lost_by_cancel_reconnects_silently_on_the_next_run(s: &Server) {
+        let table = marker("t_clean");
+        let monitor = s.conn();
+        ok(&monitor.exec(&format!("create table s3b.{table}(a int primary key) engine = innodb")));
+        ok(&monitor.exec(&format!("insert into s3b.{table} values (1), (2)")));
+        let m = marker("lclean");
+        let proxy = hold_reply_proxy(s.port, m.clone().into_bytes());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        lose_by_cancel(&c, &proxy, &m);
+        // Chỉ lần Run nối lại: lệnh của app trên connection đã mất vẫn connNotFound.
+        let r = table_rows(c.id, &table);
+        assert_eq!(err_code(&r), "connNotFound", "{r}");
+        assert_eq!(c.first("select 1"), "1");
+        // Connection mới đã chọn lại database và chạy lại câu INIT.
+        assert_eq!(c.first("select database()"), "s3b");
+        assert_eq!(c.first("select @@session.net_write_timeout"), "3600");
+        let r = table_rows(c.id, &table);
+        assert_eq!(ok(&r)["rows"].as_array().map(Vec::len), Some(2), "{r}");
+        ok(&monitor.exec(&format!("drop table s3b.{table}")));
+    }
+
+    fn a_transaction_lost_by_cancel_is_reported_once_then_runs_work(s: &Server) {
+        let table = marker("t_dirty");
+        let monitor = s.conn();
+        ok(&monitor.exec(&format!("create table s3b.{table}(a int) engine = innodb")));
+        let m = marker("ldirty");
+        let proxy = hold_reply_proxy(s.port, m.clone().into_bytes());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let tid = c.thread_id();
+        ok(&c.exec("begin"));
+        ok(&c.exec(&format!("insert into s3b.{table} values (1)")));
+        lose_by_cancel(&c, &proxy, &m);
+        assert_session_reset(&c.exec(&format!("select 1; insert into s3b.{table} values (2)")));
+        // Dòng trong transaction đã mất, câu sau câu báo lỗi không chạy.
+        assert_eq!(c.first(&format!("select count(*) from s3b.{table}")), "0");
+        assert_ne!(c.thread_id(), tid);
+        wait_for(Duration::from_secs(10), "thread cũ đóng", || {
+            !thread_exists(&monitor, &tid)
+        });
+        ok(&monitor.exec(&format!("drop table s3b.{table}")));
+    }
+
+    fn a_changed_database_lost_by_cancel_is_reported_once(s: &Server) {
+        let m = marker("luse");
+        let proxy = hold_reply_proxy(s.port, m.clone().into_bytes());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        // `USE` không phải câu đầu: trạng thái tính theo từng câu.
+        ok(&c.exec("select 1; use information_schema"));
+        lose_by_cancel(&c, &proxy, &m);
+        assert_session_reset(&c.exec("select database()"));
+        assert_eq!(c.first("select database()"), "s3b");
+    }
+
+    fn a_committed_transaction_still_counts_as_session_state_after_cancel(s: &Server) {
+        let table = marker("t_done_tx");
+        let monitor = s.conn();
+        ok(&monitor.exec(&format!("create table s3b.{table}(a int) engine = innodb")));
+        let m = marker("ldone");
+        let proxy = hold_reply_proxy(s.port, m.clone().into_bytes());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        ok(&c.exec("begin"));
+        ok(&c.exec(&format!("insert into s3b.{table} values (1)")));
+        ok(&c.exec("commit"));
+        lose_by_cancel(&c, &proxy, &m);
+        assert_session_reset(&c.exec("select 1"));
+        assert_eq!(c.first(&format!("select count(*) from s3b.{table}")), "1");
+        ok(&monitor.exec(&format!("drop table s3b.{table}")));
+    }
+
+    fn a_reconnect_that_is_cancelled_or_fails_keeps_the_session_lost(s: &Server) {
+        let table = marker("t_retry");
+        let monitor = s.conn();
+        ok(&monitor.exec(&format!("create table s3b.{table}(a int) engine = innodb")));
+        let proxy = valve_proxy(s.port);
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        let tid = c.thread_id();
+        ok(&c.exec("begin"));
+        ok(&c.exec(&format!("insert into s3b.{table} values (1)")));
+        proxy.close_after(0);
+        let id = next_id();
+        let t = c.exec_in_thread(id, "select 1");
+        std::thread::sleep(Duration::from_millis(500));
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        assert_eq!(codes(&r), ["cancelled"], "{r}");
+        assert!(t0.elapsed() < Duration::from_secs(7), "{:?}", t0.elapsed());
+
+        // Huỷ khi đang nối lại (van còn đóng): về ngay.
+        let id = next_id();
+        let t = c.exec_in_thread(id, "select 1; select 2");
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!t.is_finished(), "phải đang nối lại");
+        let t0 = Instant::now();
+        cancel(id);
+        let r = t.join().unwrap();
+        assert!(t0.elapsed() <= Duration::from_secs(1), "{:?}", t0.elapsed());
+        assert_eq!(codes(&r), ["cancelled", "notRun"], "{r}");
+
+        // Nối lại thất bại: báo lỗi nối, vẫn chưa mất thông báo trạng thái.
+        let r = c.exec("select 1; select 2");
+        assert_eq!(codes(&r), ["sqlError"], "{r}");
+        assert!(message_of(st(&r, 0)).starts_with("reconnect failed:"), "{r}");
+
+        proxy.open();
+        assert_session_reset(&c.exec("select 1; select 2"));
+        assert_eq!(c.first("select 1"), "1");
+        assert_eq!(c.first(&format!("select count(*) from s3b.{table}")), "0");
+        wait_for(Duration::from_secs(10), "thread cũ đóng", || {
+            !thread_exists(&monitor, &tid)
+        });
+        ok(&monitor.exec(&format!("drop table s3b.{table}")));
+    }
+
+    fn after_reconnecting_cancel_stops_the_statement_of_the_new_thread(s: &Server) {
+        let monitor = s.conn();
+        let m = marker("lagain");
+        let proxy = hold_reply_proxy(s.port, m.clone().into_bytes());
+        let c = s.conn_with("disable", json!({"port": proxy.port}));
+        lose_by_cancel(&c, &proxy, &m);
+        assert_eq!(c.first("select 1"), "1");
+        let slow = marker("lslow");
+        let id = next_id();
+        let t = c.exec_in_thread(id, &format!("select sleep(30), '{slow}'"));
+        wait_until_active(&monitor, &slow);
+        let t0 = Instant::now();
+        cancel(id);
+        t.join().unwrap();
+        assert!(t0.elapsed() <= Duration::from_secs(2), "{:?}", t0.elapsed());
+        wait_until_gone(&monitor, &slow);
+        assert_eq!(c.first("select 2"), "2");
     }
 }

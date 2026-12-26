@@ -139,6 +139,7 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
     statements,
     cancelled,
     running,
+    canceling,
     loadingMore,
     fetchAll,
     run,
@@ -284,6 +285,7 @@ function SqlTabDetail({ tabId }: SqlTabDetailProps) {
         onClickConnect={onClickConnect}
         onClickExecute={onExecute}
         running={running}
+        canceling={canceling}
         onClickCancel={cancel}
         fileEncoding={fileEncoding}
         fileBom={fileBom}

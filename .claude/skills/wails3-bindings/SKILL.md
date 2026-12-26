@@ -6,6 +6,8 @@ allowed-tools: Bash(go tool wails3 generate bindings *), Bash(go build *), Bash(
 
 # Sinh và kiểm tra Wails v3 bindings
 
+> **Trong repo S3Browser chạy bằng `s3b-check bindings`** (Phần A + B, in đúng mẫu "Kết quả trả về") hoặc `s3b-check bindings --check` (chỉ Phần B, không sinh). Chỉ làm tay theo các bước dưới khi tool không có.
+
 Skill có hai phần. **Phần A** (sinh bindings) chỉ `go-backend` hoặc session chính được chạy. **Phần B** (kiểm tra) thì `verifier` cũng được chạy, nhưng **không được chạy Phần A**: nếu Phần B phát hiện bindings cũ, báo lại để `go-backend` sinh lại.
 
 Mọi lệnh chạy ở gốc repo (trừ `tsc` chạy trong `frontend/`). Không bao giờ sửa tay `frontend/bindings/**`.

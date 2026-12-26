@@ -12,6 +12,8 @@
 
 /// Vòng lặp actor chung và hợp đồng `Driver` của từng database.
 pub mod actor;
+/// Huỷ request: chờ server bao lâu và kết quả của script bị huỷ giữa chừng.
+pub mod cancel_wait;
 /// Dựng câu INSERT/UPDATE/DELETE của lệnh `commit`.
 pub mod commit;
 /// Phần dùng chung: giới hạn trang, dựng kết quả, giữ cursor, hex.

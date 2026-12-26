@@ -138,6 +138,7 @@ function ConnectionProfiles() {
       const confirmDelete = await ConfirmModal.show({
         type: 'warning',
         confirmCode: 'C000002',
+        danger: true,
       });
       if (!confirmDelete) return;
 

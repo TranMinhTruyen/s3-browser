@@ -169,7 +169,12 @@ function AuthOidcFields({ form }: Pick<AuthFieldsProps, 'form'>) {
         rightSection={
           <CopyButton value={redirectUri}>
             {({ copied, copy }) => (
-              <ActionIcon size="sm" onClick={copy} tooltip={copied ? t('form.button.copied') : t('form.button.copy')}>
+              <ActionIcon
+                size="sm"
+                color="gray"
+                onClick={copy}
+                tooltip={copied ? t('form.button.copied') : t('form.button.copy')}
+              >
                 {copied ? <Check size="0.875rem" /> : <Copy size="0.875rem" />}
               </ActionIcon>
             )}
@@ -184,11 +189,17 @@ function AuthOidcFields({ form }: Pick<AuthFieldsProps, 'form'>) {
           </Text>
 
           {session.status === 'waiting' ? (
-            <Button key="oidc-cancel" className="ds-pill" variant="outline" onClick={onClickCancelOidc}>
+            <Button key="oidc-cancel" className="ds-pill" color="red" onClick={onClickCancelOidc}>
               {t('form.button.oidcCancel')}
             </Button>
           ) : (
-            <Button key="oidc-login" disabled={!clientId.trim() || !issuerUrl.trim()} onClick={onClickLoginOidc}>
+            <Button
+              key="oidc-login"
+              className="ds-pill"
+              color="blue"
+              disabled={!clientId.trim() || !issuerUrl.trim()}
+              onClick={onClickLoginOidc}
+            >
               {t('form.button.oidcLogin')}
             </Button>
           )}

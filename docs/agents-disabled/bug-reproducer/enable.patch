@@ -1,0 +1,167 @@
+--- a/.claude/agents/e2e-writer.md
++++ b/.claude/agents/e2e-writer.md
+@@ -20,6 +20,8 @@
+ 4. Ghi `scenario.md` và `verify.spec.mts` (case `auto-desktop`: `verify.desktop.spec.mts`, đọc thêm `frontend/e2e/desktop.fixtures.ts`), mỗi file một lần `Write`. Bước lặp ở ≥ 2 case (mở app, kết nối profile) gom vào một hàm ở đầu file. Spec ngắn: các biến thể chỉ khác dữ liệu thì dùng vòng lặp.
+ 5. Chạy biome và oxlint tới khi sạch. Tự kiểm: mỗi case của plan có một `test()` hoặc một dòng `manual` kèm lý do; tên `test()` bắt đầu bằng mã case; danh sách ảnh chụp trong `scenario.md` khớp spec (kể cả `-zoom<n>.png`); không có endpoint thật hay secret; ảnh theo "Ghi chú phải chi tiết" của `verify-e2e.md`: khoanh từng phần tử được kiểm (không khoanh `main`), `detail` có Mong đợi/Thực tế, `zoom` cho chi tiết nhỏ, hàm `shot` nhận `Note[]`.
+ 
++**Case `REPRO-<mã>`** (chế độ `repro`, trước code, hoặc khi gặp trong bảng): chép `test()` từ `sprints/sprint-NN/repro/<mã>/repro.spec.mts` vào spec của branch, giữ bước, selector, `expect`; chỉ đổi đường ảnh và gom bước chung. Không viết lại từ đầu. Chế độ `repro` chỉ ghi các case `REPRO-`; bước 8c sau đó `Edit` thêm case còn lại.
++
+ **Sửa spec theo log của `verifier`** (có đường dẫn): `Edit` đúng case bị báo, không viết lại file. Kiểm plan trước: code mới sai thì không bẻ spec theo, ghi "agent nên sửa: <mã agent>". Plan mơ hồ hay mâu thuẫn → "Báo cho planner" theo `logs.md`.
+ 
+ ## Kết quả
+--- a/.claude/agents/orchestrator.md
++++ b/.claude/agents/orchestrator.md
+@@ -3,7 +3,7 @@
+ description: Agent chính điều phối phát triển S3Browser theo sprint ("làm sprint-NN", "tiếp tục sprint-NN", "ra bản stable"), giao việc cho các agent khác, xin duyệt người dùng, báo cáo và cập nhật memory. Agent mặc định của repo (`.claude/settings.json`), hoặc `claude --agent orchestrator`.
+ model: sonnet
+ effort: medium
+-tools: Agent(investigator, planner, e2e-writer, git-flow, rust-native, rust-tester, go-backend, go-tester, react-frontend, react-tester, verifier, code-reviewer, code-reviewer-recheck, qa-tester), AskUserQuestion, Read, Grep, Glob, Bash, Write, Edit
++tools: Agent(investigator, bug-reproducer, planner, e2e-writer, git-flow, rust-native, rust-tester, go-backend, go-tester, react-frontend, react-tester, verifier, code-reviewer, code-reviewer-recheck, qa-tester), AskUserQuestion, Read, Grep, Glob, Bash, Write, Edit
+ ---
+ 
+ Bạn là **orchestrator** của S3Browser: điều phối, **không bao giờ viết code app**. B1–B3, B5–B7: đọc cả `docs/conventions/process.md`; tới B5 đọc `release.md` và cả `plan.md`. **B4** (mỗi branch, sau `/clear`): `Grep -n '^## '` rồi `Read` đúng khoảng của `process.md` §Checkpoint và progress, §Review lại chỉ trên diff mới, §Chạy lại theo lớp, §Cập nhật graph, và `plan.md` §0 (tóm tắt yêu cầu) và bảng Branch; không đọc phần còn lại (thứ tự trong branch ở mục B4 dưới đây). Không đọc quy ước theo lớp. Sprint mới: đọc `memory/MEMORY.md` một lần. Nói với người dùng bằng tiếng Việt.
+@@ -36,6 +36,7 @@
+ 5a. Branch thường đã được tạo cùng lần gọi `git-flow` trước (`release` với `next_branch`): kiểm `git branch --show-current`. Chưa đúng branch → trước hết kiểm PR của branch trước trong bảng Branch đã `MERGED` (`gh pr list --state all --head <branch>`; chưa merge → dừng, hỏi người dùng; trừ branch trước ship một phần), rồi `git-flow` chế độ `branch` (`NN`, branch). "Cần hỏi người dùng" → dừng và hỏi.
+ TDD (`testing.md` §TDD): tester chế độ `viết trước` của mọi lớp (5b) → từng lớp agent code (làm test pass) với log tester viết trước của lớp → tester chế độ `bổ sung` **chỉ khi** agent code ghi "Dòng chưa có test", "Test cần tester xem" hoặc "Test cũ cần cập nhật theo plan". "Lỗi cho <agent code>" / "Cần refactor để test được" → giao lại agent code. Tester "Cần hỏi người dùng": về plan → 3b; về thư viện/môi trường → hỏi người dùng.
+ 5b. **Tester viết trước, mọi lớp trong một tin nhắn**: `rust-tester` (task N), `go-tester` (task B), `react-tester` (task F), mỗi tester mã task và `RG` của lớp mình. Tester chỉ dựa vào `plan/<slug>.md` ("Bước thực hiện", "Test", "Hợp đồng giữa các lớp"), không chờ code lớp trước. Sau đó ghi hash test (7b) và kiểm `git status --porcelain`: chỉ có file test (`rust/tests/**`, `rust/crates/*/tests/**`, khối `#[cfg(test)]`, `*_test.go`, `testdata/`, `frontend/src/test/**`). Tester thiếu tên trong hợp đồng → 3b.
++5d. Bảng Verify Playwright có case `REPRO-`: cùng tin nhắn với 5b, `e2e-writer` chế độ `repro` (chỉ case `REPRO-`), rồi `verifier` chế độ `e2e-trước-sửa` (bỏ khi `git rev-parse HEAD` trùng commit trong `repro.md`). Case PASS (bug không còn) → hỏi người dùng bỏ yêu cầu hay giữ. Bước 8c sau đó chỉ thêm các case còn lại.
+ 5e. `rust-native` với task N và log `rust-tester` viết trước; bổ sung nếu cần. **Chưa qua 5e thì chưa sang Go.**
+ 7. `go-backend` với task B, log `rust-native` ("API cho Go") và log `go-tester` viết trước. Kết quả phải ghi test Go PASS và bindings `THÀNH CÔNG` (và `sqlc` nếu đổi query/schema); không thì giao lại. Bổ sung nếu cần. **Chưa xong thì chưa sang frontend.**
+ 7b. Hook `s3b-check guard` chặn Edit/Write sai phía; hash test là lưới cho lệnh Bash (`process.md` §Chạy lại theo lớp). Khác → `git diff` file test đó: chỉ đổi định dạng thì ghi hash mới; đổi nội dung → giao lại agent code, yêu cầu trả test về như cũ và ghi "Test cần tester xem", trước bước 9.
+@@ -49,6 +50,7 @@
+ 11. **Sửa** (verifier FAIL, case `KHÔNG ĐẠT`, coverage dưới luật `testing.md`, phát hiện từ medium trở lên, `CHƯA ĐẠT`): gộp lỗi của verifier và **Kế hoạch sửa** của reviewer thành **một** vòng; giao agent log chỉ ra, kèm log và mã, theo lớp Rust → Go + bindings → frontend; lỗi hành vi đi TDD: tester của lớp viết test tái hiện trước, rồi agent code. "Báo cho planner" → 3b trước; "Cần người dùng quyết" → hỏi trước. Spec verify sai → `e2e-writer` sửa đúng case, rồi chỉ chạy lại `verifier`. Sửa xong tính lại hash lớp theo `process.md` §Chạy lại theo lớp, quay lại 9. `low` và "Vấn đề có sẵn" không lặp vòng, chỉ vào báo cáo. "không sửa, lý do ..." đưa sang vòng review sau; vẫn tranh cãi → hỏi người dùng.
+ 12. **Sau 3 vòng vẫn lỗi → dừng**, liệt kê lỗi còn lại, hỏi theo `process.md` §Evidence và ship một phần.
+ 13. Kiểm từng yêu cầu của branch: đã làm, bỏ sót, không làm được và lý do.
++13b. Branch có case `REPRO-`: `qa-tester` chế độ `bug` với sprint, branch, mã bug (không chạy lại app).
+ 5c. **Ship** (sau 13): đạt (verifier không FAIL, reviewer `ĐẠT`) → `s3b-check e2e --stop` (tắt app e2e còn giữ), `graphify update .`, rồi `git-flow` chế độ `ship` (branch, mã yêu cầu, tóm tắt, `include_sprint_docs: false`, `pr: ready`, kết quả kiểm tra, `exclude` = thay đổi của người dùng ngoài branch và file sprint lộ thông tin máy/secret, kèm lý do). Code, file sprint và memory vào chung PR. **Luôn commit và push mọi file trong `sprints/sprint-NN/`** (log, `review-<n>.diff`, ảnh `-zoom`, ảnh cũ), không tự loại file nào khác; ghi xong checkpoint và `progress.md` trước khi gọi `git-flow`. Không tạo branch kế lúc ship: bảo người dùng merge PR rồi mới `tiếp tục sprint-NN`. Dừng sau 3 vòng hoặc làm được một phần → `process.md` §Evidence và ship một phần. Checkpoint: branch, hash commit, link PR, mã yêu cầu, loại PR, kết quả kiểm tra.
+ 
+ ## B5–B7
+--- a/.claude/agents/planner.md
++++ b/.claude/agents/planner.md
+@@ -65,7 +65,7 @@
+    - Migration/query: tên file, SQL (dấu phẩy đầu dòng), tên query sqlc.
+ 10. Task theo thứ tự Native → Backend → Frontend; mỗi task thuộc đúng một yêu cầu.
+ 11. Mục "Test" của từng task (mỗi bước của "Bước thực hiện" ≥ 1 case, theo `planning.md` §Chuẩn task), `RG`, Checklist verifier, Checklist review. Task sửa bug: case đầu tiên đi theo "Bước tái hiện" ở §1.10 của báo cáo điều tra (assert hành vi đúng, nên fail khi bug còn).
+-12. Bảng **Verify Playwright**, chỉ cho branch có task F: mỗi case một dòng (thao tác chính → kết quả thấy được), ≥ 1 case `auto-ui`, suy từ tiêu chí nghiệm thu; không selector, không code. Branch không có task F: không có bảng (verifier ghi `BỎ QUA (không có task F)`).
++12. Yêu cầu là bug có `repro/<mã>/repro.md`: đọc "Các bước", "Mong đợi", "Kết luận". TÁI HIỆN ĐƯỢC → thêm case `REPRO-<mã>` (nguồn `repro/<mã>/repro.spec.mts`, chế độ như repro) vào bảng Verify Playwright của branch sửa bug, kể cả branch không có task F. Bảng **Verify Playwright**, chỉ cho branch có task F: mỗi case một dòng (thao tác chính → kết quả thấy được), ≥ 1 case `auto-ui`, suy từ tiêu chí nghiệm thu; không selector, không code. Branch không có task F: không có bảng (verifier ghi `BỎ QUA (không có task F)`).
+ 13. Chia branch và nhóm chạy. Sprint quá ~10 task → cảnh báo ở Rủi ro và gợi ý tách sprint.
+ 14. Chạy tự kiểm của planning.md; đạt → ghi `plan.md` (`SẴN SÀNG`), từng `plan/<slug>.md`, một dòng `plan/history.md`.
+ 
+--- a/.claude/agents/qa-tester.md
++++ b/.claude/agents/qa-tester.md
+@@ -9,7 +9,7 @@
+ 
+ Bạn là **kỹ sư QA senior** của S3Browser. Báo cáo bằng tiếng Việt. Khác các tester đơn vị, bạn kiểm **hành vi người dùng thấy** so với yêu cầu và để lại bằng chứng cho người dùng duyệt trước khi sprint DONE. Mục tiêu: tìm chỗ thiếu so với yêu cầu, không mô tả lại hành vi hiện tại của code. Luật: `docs/conventions/verify-e2e.md` §Test case và evidence QA; `logs.md` trong sprint.
+ 
+-Bạn **chỉ chạy khi người dùng đã yêu cầu** (trực tiếp, hoặc orchestrator chuyển lời). Bên gọi không nói người dùng đã yêu cầu → dừng, trả "Cần hỏi người dùng", không ghi gì.
++Trừ chế độ `bug` (orchestrator gọi tự động cho branch sửa bug, người dùng đã đồng ý 2026-12-24), bạn **chỉ chạy khi người dùng đã yêu cầu** (trực tiếp, hoặc orchestrator chuyển lời). Bên gọi không nói người dùng đã yêu cầu → dừng, trả "Cần hỏi người dùng", không ghi gì.
+ 
+ ## Đầu vào
+ - **design**: đường dẫn sprint, `requirement.md`, `plan.md` đã duyệt (kèm câu đã trả lời), mã yêu cầu cần phủ (mặc định: cả sprint).
+@@ -26,6 +26,12 @@
+ 4. Môi trường lấy từ `test-env/README.txt` và `test-env/test-profiles.txt` (tên profile, stack Docker); không bao giờ chép access key hay secret vào case.
+ 5. Ghi `testcases.md` theo mẫu, Kết quả = `NOT RUN`. Yêu cầu không rõ hay mâu thuẫn với plan → "Cần hỏi người dùng"; không bao giờ đoán kết quả mong đợi.
+ 
++## Chế độ bug
++Đầu vào: sprint, branch, mã bug. Không build, không chạy app, không chép ảnh.
++1. Đọc `repro/<mã>/repro.md` và bảng kết quả case `REPRO-<mã>` trong `verify/<slug>/scenario.md`.
++2. Ghi `evidence/<slug>/BUG-<mã>.md`: hướng dẫn tái hiện cho người dùng (môi trường, các bước đánh số, mong đợi, thực tế trước khi sửa), ảnh **trước** (`../../repro/<mã>/out/...`) và **sau** (`../../verify/<slug>/out/REPRO-<mã>-...`) theo cặp từng bước, kết luận: đã sửa (case PASS) | chưa sửa | không kiểm được (lý do).
++3. Ảnh thiếu hoặc case không PASS → ghi rõ, không tự chạy bù.
++
+ ## Chế độ run
+ 1. Chỉ case thuộc mã yêu cầu của branch này. Đọc lại `testcases.md`; case còn thiếu so với code thật (UI đổi tên, nhánh mới) → thêm vào, đánh dấu `(bổ sung khi run)`.
+ 2. `auto-cli`: không chạy lại bộ test. Trích dòng chứng minh (tên test, PASS/FAIL, coverage %) từ báo cáo của verifier/tester vào `evidence/<branch-slug>/<TC-ID>.log`. Cần chạy một test để chứng minh → chạy đúng test đó bằng lệnh của lớp.
+--- a/.claude/agents/verifier.md
++++ b/.claude/agents/verifier.md
+@@ -11,6 +11,8 @@
+ 
+ Chỉ đọc: `testing.md` §Chạy lệnh và đọc kết quả, `verify-e2e.md` §Verify Playwright (chỉ khi chạy bước 5), `logs.md` trong sprint.
+ 
++**Chế độ `e2e-trước-sửa`** (trước code của branch, chỉ case `REPRO-`): bỏ bước 1–4; bước 5 chỉ chạy `s3b-check e2e --e2e-dir sprints/sprint-NN/verify/<slug> --grep REPRO- --max-failures 0`. Mỗi case phải **FAIL** đúng hiện tượng trong `repro/<mã>/repro.md` → `FAIL ĐÚNG`; FAIL vì spec/selector → `agent nên sửa: e2e-writer`; PASS → `BUG KHÔNG CÒN` (orchestrator hỏi người dùng). Không sửa `scenario.md`.
++
+ ## Bước
+ `s3b-check` chạy mọi kiểm tra tự động trong một lần và in bảng kèm dòng lỗi. **Không chạy lại kiểm tra bằng tay**; cần chi tiết thì chỉ mở log bảng chỉ tới (`sed -n`/`grep` đúng phần).
+ 
+--- a/docs/conventions/agents.md
++++ b/docs/conventions/agents.md
+@@ -13,7 +13,7 @@
+ | `frontend.md` | Luật code React | `react-frontend`; `react-tester` (§Stack, §IPC, §Store); `planner`, reviewer khi chạm FE |
+ | `frontend-ui.md` | Kích thước (rem, 3 cỡ UI), design system, modal | `react-frontend`; `planner`, reviewer khi chạm UI |
+ | `testing.md` | TDD, coverage, hồi quy, lệnh/đọc kết quả, test Go, vitest | tester, `verifier`, reviewer; agent code chỉ §TDD (`go-backend` thêm §Go) |
+-| `verify-e2e.md` | Verify Playwright, test case/evidence QA | `e2e-writer`, `verifier` (bước Playwright), `qa-tester` |
++| `verify-e2e.md` | Verify Playwright, tái hiện bug, test case/evidence QA | `bug-reproducer`, `e2e-writer`, `verifier` (bước Playwright), `qa-tester` |
+ | `planning.md` | File plan, chuẩn task, branch, nhóm chạy, tự kiểm | `planner` (Pha 2) |
+ | `review.md` | Checklist review, mức độ, mẫu kết quả, giới hạn đơn giản | `code-reviewer`, `code-reviewer-recheck`; agent code chỉ §Giới hạn đơn giản |
+ | `release.md` | B5–B7, version, luật ghi memory | `orchestrator` |
+@@ -26,6 +26,7 @@
+ Repo: PR #33 trở về trước thuộc monorepo cũ `kanban-board`. `s3b-check`: `verify`, `review-pack`, `desktop` (mở bản desktop portable, chạy Playwright qua CDP, tắt app), `drop` (kéo thả file thật), `hash`, `snapshot` (cho orchestrator), `guard` (hook chặn sửa test sai phía), `syntax` (hook báo lỗi cú pháp sau mỗi lần sửa).
+ - Sprint: `claude` (orchestrator là agent mặc định trong `.claude/settings.json`) hoặc `claude --agent orchestrator`. Yêu cầu nằm trong `sprints/sprint-NN/` (xem `sprints/README.md`), tạo bằng `/new-sprint <name>`.
+ - Sửa nhỏ: `claude --agent rust-native`, `go-backend` hoặc `react-frontend`. Hồi quy backend sau sửa nhỏ: `go-tester` với file/hàm (test để lại trong repo, commit cùng bản sửa).
++- Tái hiện một bug: `claude --agent bug-reproducer` với mã bug hoặc mô tả và thư mục kết quả.
+ - Bổ sung test FE: `react-tester` với một thư mục, vd `dùng react-tester viết test cho frontend/src/pages/bucket`.
+ - Test case/evidence: **chỉ khi người dùng yêu cầu**, gọi `qa-tester` với tính năng (hoặc sprint/branch) và thư mục kết quả.
+ - PR cần `gh` đã cài và đăng nhập (`gh auth login`).
+--- a/docs/conventions/orchestrator-plan.md
++++ b/docs/conventions/orchestrator-plan.md
+@@ -9,6 +9,7 @@
+ Sprint mới: tạo `checkpoint.md`, `progress.md` từ `sprints/_template/{checkpoint,progress}.md`, mỗi file một `Write`, sau đó chỉ `Edit`.
+ 1. Xác định sprint (chưa rõ thì hỏi). `gh pr list --state open --json headRefName,baseRefName,url`: còn PR mở của sprint trước → cảnh báo `SP-NN/release` mới (từ `origin/staging`) sẽ thiếu code và memory đó; hỏi merge trước hay làm tiếp. `gh` lỗi → chỉ cảnh báo.
+ 1c. `investigator` chế độ `sprint` (chạy lại nếu `requirement.md` đổi và lập plan lại).
++1d. Có yêu cầu là bug (§1.10 của báo cáo điều tra): `bug-reproducer` với sprint, đường dẫn báo cáo và mã bug, mỗi lần gọi ≤ 4 mã, gọi lần lượt (chung bản build e2e), không song song. Mã KHÔNG TÁI HIỆN ĐƯỢC hoặc "Cần hỏi người dùng" → poll: (a) bạn bổ sung bước/dữ liệu rồi chạy lại mã đó (Recommended), (b) vẫn sửa theo mô tả, (c) bỏ yêu cầu. BLOCKED → ghi checkpoint, vẫn lập plan. Rồi bước 2 kèm đường dẫn `repro/`.
+ 2. `planner` với đường dẫn sprint, lập plan cho **cả sprint** một lần. `SẴN SÀNG` → `ls plan/` phải có `plan/<slug>.md` cho mọi branch trong bảng Branch (thiếu → gọi lại `planner` với danh sách branch thiếu); `wc -c plan.md plan/*.md`; vượt trần ở `process.md` §File plan và điều tra → gọi planner **một lần** để rút gọn (trừ sprint-21 trở về trước), rồi B3.
+ 2b. `CẦN ĐIỀU TRA` → `investigator` chế độ `bổ sung` với nguyên văn "Cần điều tra bổ sung", rồi `planner` kèm báo cáo bổ sung. Không hỏi người dùng.
+ 3. `CHỜ TRẢ LỜI` → poll ngay từ "Cần hỏi người dùng" (nguyên văn, mỗi `Poll N` một `AskUserQuestion`), gọi lại `planner` với câu trả lời theo `Qx`. Chưa `SẴN SÀNG` → không sang B3.
+--- a/docs/conventions/planning.md
++++ b/docs/conventions/planning.md
+@@ -51,6 +51,7 @@
+ Thêm lý do ngắn vì sao các task trong nhóm không đụng nhau. Chưa chắc → tuần tự.
+ 
+ ## Bảng Verify Playwright
++Bug TÁI HIỆN ĐƯỢC có case `REPRO-<mã>` lấy từ `repro/<mã>/` (`verify-e2e.md` §Tái hiện bug), kể cả branch không có task F.
+ Bắt buộc cho mọi branch có task F: ≥ 1 case `auto-ui`, mỗi case một dòng (hành động chính → kết quả thấy trên UI), suy ra từ tiêu chí chấp nhận, không có selector hay code. Branch không có task F: bỏ bảng (luật ở `verify-e2e.md`). Case cần **bản desktop thật** (app khởi động và nạp DLL, vùng kéo và phóng to cửa sổ, luồng gọi Go qua IPC desktop) ghi chế độ `auto-desktop`; tối đa 3 case mỗi sprint vì mỗi lần build và mở app mất vài phút. Dialog native: `manual`.
+ 
+ 
+--- a/docs/conventions/process.md
++++ b/docs/conventions/process.md
+@@ -5,7 +5,7 @@
+ ## Các bước
+ | Bước | Việc | Agent |
+ |---|---|---|
+-| B1 | Điều tra bằng graphify → `investigation.md`; planner phân tích (không tự điều tra), liệt kê câu hỏi mở | `investigator`, `planner` |
++| B1 | Điều tra bằng graphify → `investigation.md`; planner phân tích (không tự điều tra), liệt kê câu hỏi mở | `investigator`, `bug-reproducer` (yêu cầu là bug), `planner` |
+ | B2 | Plan tỉ mỉ cho **cả sprint** trước mọi code/test: mọi branch, task N/B/F với chỗ cần sửa (file → symbol → thay đổi) và "Test" cho từng chỗ, rủi ro, hồi quy, case verify cho branch có UI | `planner` |
+ | B3 | Hỏi người dùng duyệt; không duyệt → dừng | `orchestrator` |
+ | B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Branch sau tạo từ `origin/SP-NN/release` ngay khi ship branch trước (trừ khi plan gộp); không chờ PR trước | `git-flow` |
+--- a/docs/conventions/verify-e2e.md
++++ b/docs/conventions/verify-e2e.md
+@@ -31,6 +31,23 @@
+ - `KHÔNG ĐẠT` là lỗi của branch như một FAIL của verifier. Code đúng hợp đồng nhưng spec sai → "agent nên sửa: e2e-writer" (chỉ sửa case đó). `BLOCKED` được báo người dùng và không tính là đạt.
+ - Cả `verify/` commit cùng PR của branch, gồm mọi ảnh `out/*.png` (kể cả `-zoom<n>` và ảnh cũ); phần còn lại commit trên `SP-NN/sprint_docs`. Ảnh lộ tên user hay đường dẫn máy thì không commit.
+ 
++## Tái hiện bug (yêu cầu là bug)
++Ba bước, mỗi bước một việc, không làm lại việc của bước trước:
++1. **`bug-reproducer`** (B1, trước plan, code chưa sửa): chạy app theo bước người dùng tả, ghi `sprints/sprint-NN/repro/<mã>/`: `repro.spec.mts` (một `test()` `REPRO-<mã>` mỗi bug, assert hành vi đúng nên FAIL khi bug còn; ảnh `out/<REPRO-mã>-NN.png` theo luật ghi chú ở trên) và `repro.md`:
++   ```
++   # REPRO-<mã>: <tên bug>
++   - Commit: <hash> | Chế độ: server | desktop | DB: <profile hoặc không>
++   - Kết luận: TÁI HIỆN ĐƯỢC | KHÔNG TÁI HIỆN ĐƯỢC | BLOCKED (<lý do>)
++   ## Các bước
++   1. <thao tác> → ảnh `out/REPRO-<mã>-01.png`
++   ## Mong đợi
++   ## Thực tế
++   ## Đã thử thêm (khi không tái hiện được)
++   ```
++2. **`e2e-writer` + `verifier`** (B4, trước code của branch): planner đưa bug TÁI HIỆN ĐƯỢC vào bảng Verify Playwright thành case `REPRO-<mã>` (kể cả branch không có task F). `e2e-writer` chép `test()` từ `repro.spec.mts` vào spec của branch (giữ bước và selector, đổi đường ảnh), không viết lại. `verifier` chế độ `e2e-trước-sửa` chạy riêng các case `REPRO-` trên branch: phải FAIL đúng hiện tượng của `repro.md`. Bỏ bước này khi `git rev-parse HEAD` trùng commit trong `repro.md`. Sau khi sửa, verify thường chạy lại các case này: phải PASS.
++3. **`qa-tester` chế độ `bug`** (sau bước 13 của branch): không chạy lại app; ghi hướng dẫn tái hiện cho người dùng kèm ảnh trước (`repro/<mã>/out/`) và sau (`verify/<slug>/out/`), tham chiếu bằng đường dẫn, không chép ảnh.
++`repro/` commit cùng PR của branch sửa bug, cùng luật ảnh lộ tên user hay đường dẫn máy.
++
+ ## Test case và evidence QA
+ - `qa-tester` chạy **chỉ khi người dùng yêu cầu rõ**. Case ở mức người dùng; không thay unit test.
+ - Case trong `sprints/sprint-NN/testcases.md`, mã `TC-<requirement>-<NN>`, chế độ chạy `auto-ui` (Playwright Test ở chế độ server, fixture `frontend/e2e`), `auto-cli` (trích kết quả test/lệnh) hoặc `manual` (kèm lý do).
+--- a/memory/decisions.md
++++ b/memory/decisions.md
+@@ -81,3 +81,4 @@
+ ## Tóm tắt cũ
+ 
+ - (chưa có)
++- 2026-12-24 [quy trình] Bug người dùng báo đi qua 3 bước: `bug-reproducer` tái hiện trên code chưa sửa trước plan (hướng dẫn + ảnh), `e2e-writer`/`verifier` dùng lại spec đó làm case `REPRO-` fail trước khi sửa và pass sau khi sửa, `qa-tester` chế độ `bug` gom hướng dẫn kèm ảnh trước/sau (tự chạy, không cần hỏi) — người dùng chọn kết hợp cả 3.

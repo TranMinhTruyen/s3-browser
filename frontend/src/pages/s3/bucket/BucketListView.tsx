@@ -382,7 +382,9 @@ function BucketListView(props: BucketListViewProps) {
       ) : null}
       {showLoadMore ? (
         <Center style={footerStyle} py="0.5rem">
-          <Button onClick={onClickLoadMore}>{t('search.loadMore')}</Button>
+          <Button color="blue" onClick={onClickLoadMore}>
+            {t('search.loadMore')}
+          </Button>
         </Center>
       ) : null}
     </div>

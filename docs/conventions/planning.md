@@ -45,9 +45,9 @@ Mặc định mỗi yêu cầu một branch, theo thứ tự yêu cầu.
 ## Nhóm chạy
 Trong "Thứ tự chạy" của `plan/<slug>.md`. Mặc định tuần tự; một nhóm song song chỉ khi **tất cả** đều đúng:
 - Không chung file nào, kể cả file dùng chung: locale i18n, mã thông báo, `alias.go`, `go.mod`, `Cargo.toml`, `package.json`, lockfile, code sinh (`frontend/bindings/**`, `internal/pkg/db/sqlc/**`).
-- Không task nào cần kết quả của task khác: B dùng "API cho Go" mới/đổi của N thì chờ N; F dùng bindings, model hay event mới/đổi thì chờ B và bước bindings. Hợp đồng đã chốt là chưa đủ khi task sau cần code thật để build hoặc test (không áp cho tester đỏ: test đỏ được phép chưa biên dịch).
+- Không task nào cần kết quả của task khác: B dùng "API cho Go" mới/đổi của N thì chờ N; F dùng bindings, model hay event mới/đổi thì chờ B và bước bindings. Hợp đồng đã chốt là chưa đủ khi task sau cần code thật để build hoặc test (không áp cho tester viết trước: test viết trước được phép chưa biên dịch).
 - Task B sinh lại bindings hoặc sqlc không chung nhóm với task F.
-- Mỗi task chạy cùng tester của lớp nó (tester đỏ trước); hai task cùng lớp chỉ chung nhóm khi file test của chúng cũng không trùng.
+- Mỗi task chạy cùng tester của lớp nó (tester viết trước chạy trước); hai task cùng lớp chỉ chung nhóm khi file test của chúng cũng không trùng.
 Thêm lý do ngắn vì sao các task trong nhóm không đụng nhau. Chưa chắc → tuần tự.
 
 ## Bảng Verify Playwright
@@ -70,7 +70,7 @@ Branch sửa `docs/user-guide/**`: PDF vẫn dựng bằng `docs/scripts/build-p
 - [ ] Không còn câu hỏi mở; mọi câu trả lời đã áp vào task của nó.
 - [ ] Mọi task có đủ dòng bắt buộc, không có chữ bị cấm: chạy `grep -nE 'tuỳ agent|nếu cần|có thể|v\.v\.|tương tự|\.\.\.' plan/<slug>.md`; mỗi dòng trúng đã sửa, hoặc là trích nguyên văn yêu cầu/code mẫu.
 - [ ] Mọi bước của "Bước thực hiện" có case trong "Test" (hoặc lý do không test được); mọi "Tiêu chí xong" đủ tên để viết test trước code; mọi task chạm đường nóng có case `PERF`.
-- [ ] Hợp đồng Rust ↔ Go ↔ FE, mã thông báo (chữ `en`), key i18n (chữ `en`), event đã chốt, và task của mọi lớp dùng đúng các tên đó. Go ↔ FE ghi đủ đường dẫn module binding TS, tên hàm và kiểu, vì tester đỏ của mọi lớp viết test trước khi có code.
+- [ ] Hợp đồng Rust ↔ Go ↔ FE, mã thông báo (chữ `en`), key i18n (chữ `en`), event đã chốt, và task của mọi lớp dùng đúng các tên đó. Go ↔ FE ghi đủ đường dẫn module binding TS, tên hàm và kiểu, vì tester viết trước của mọi lớp viết test trước khi có code.
 - [ ] Mọi symbol bị sửa trong bảng ảnh hưởng và mọi file trong "File bị ảnh hưởng" của `investigation.md` có `RG` hoặc lý do.
 - [ ] Mọi tiêu chí chấp nhận trong `requirement.md` ứng với ≥ 1 task và tiêu chí xong.
 - [ ] Task UI nói rõ cách giữ đúng ở cả 3 cỡ UI.

@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
 import DataGrid from '@/components/display/dataGrid/DataGrid';
 import type { GridEdit, GridPicker } from '@/components/display/dataGrid/useGridEdit';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { COPY, makeGridEdit, pick } from '@/test/_helpers/dataGrid';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
@@ -1036,6 +1037,13 @@ describe('DataGrid editable', () => {
       key('F2');
       return editor() as HTMLInputElement;
     };
+    it('SP-22 F8: fills the value picker button gray', () => {
+      renderGrid({ edit: makeEdit({ picker: makePicker() }) });
+
+      edit(1, 1);
+
+      expect(fillOf(pickBtn() as HTMLElement)).toBe('gray');
+    });
 
     it('shows the button after the input of a pickable cell only, and styles the cell for it', () => {
       renderGrid({ edit: makeEdit({ picker: makePicker() }) });
@@ -1122,5 +1130,17 @@ describe('DataGrid editable', () => {
     const calls = onSelectionChange.mock.calls.length;
     act(() => rerender(element()));
     expect(onSelectionChange.mock.calls.length).toBe(calls);
+  });
+});
+
+describe('DataGrid F2: clicking the selected row number again', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('clears the selection and reports no selected row', () => {
+    renderGrid();
+    pick(cellAt(1, -1));
+    expect(lastSelection()).toEqual([1]);
+    pick(cellAt(1, -1));
+    expect(lastSelection()).toEqual([]);
   });
 });

@@ -2,10 +2,12 @@ import { Tabs } from '@mantine/core';
 import { act, createEvent, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import chrome from '@/components/tabs/chromeTab.module.css';
 import SortableTab from '@/components/tabs/SortableTab';
 import classes from '@/components/tabs/SortableTab.module.css';
 import { motionState } from '@/test/_helpers/mockMotion';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { cascaded, declared, styleRules } from '@/test/_helpers/styleRules';
 
 const sortable = vi.hoisted(() => ({
   isDragging: false,
@@ -316,6 +318,100 @@ describe('SortableTab', () => {
       sortable.onPointerDown = undefined;
       await userEvent.keyboard(key === ' ' ? ' ' : '{Enter}');
       expect(tab).toHaveAttribute('aria-selected', 'true');
+    });
+  });
+
+  describe('UI-11: tab look (grey when not selected, one block with the content when selected)', () => {
+    const renderPair = () => {
+      renderWithProviders(
+        <Tabs value="t1">
+          <Tabs.List>
+            {['t1', 't2'].map(id => (
+              <SortableTab
+                key={id}
+                tabId={id}
+                renderLabel={renderLabel}
+                closable
+                sortable
+                onClickClose={vi.fn()}
+                onMoveTab={vi.fn()}
+              />
+            ))}
+          </Tabs.List>
+        </Tabs>
+      );
+      return screen.getAllByRole('tab') as [HTMLElement, HTMLElement];
+    };
+
+    it('gives every tab both the shared shape class and the S3/SQL colour class', () => {
+      for (const tab of renderPair()) expect(tab).toHaveClass(chrome.tab, classes.tab);
+    });
+
+    it('paints a tab that is not selected as a grey chip with a hairline border', () => {
+      const [, other] = renderPair();
+
+      expect(cascaded(other, 'background-color')).toBe('var(--ds-fill)');
+      expect(cascaded(other, 'border')).toBe('1px solid var(--ds-hairline)');
+      expect(cascaded(other, 'color')).toBe('var(--mantine-color-text)');
+    });
+
+    it('paints the selected tab with the content background and accent text', () => {
+      const [selected] = renderPair();
+
+      expect(cascaded(selected, 'background-color', 'background')).toBe('var(--chrome-bg)');
+      expect(cascaded(selected, 'color')).toBe('var(--ds-accent)');
+      expect(cascaded(selected, '--chrome-bg')).toBe('var(--mantine-color-body)');
+      expect(cascaded(selected, '--chrome-line')).toBe('var(--ds-hairline)');
+    });
+
+    it('changes only the bottom of the selected tab: same box as the others, open towards the content', () => {
+      const [selected, other] = renderPair();
+
+      expect(selected.style.padding).toBe(other.style.padding);
+      expect(selected.style.height).toBe(other.style.height);
+      expect(cascaded(selected, 'border-bottom-color')).toBe('transparent');
+      expect(cascaded(selected, 'border-end-start-radius')).toBe('0px');
+      expect(cascaded(selected, 'border-end-end-radius')).toBe('0px');
+      expect(cascaded(other, 'border-end-start-radius')).toBe('');
+      expect(cascaded(other, 'border-end-end-radius')).toBe('');
+    });
+  });
+
+  describe('SP-22 F13 + UI-17: only the left end of the strip is straight, every right foot stays', () => {
+    const CUT = 'calc(var(--chrome-foot) + 1px)';
+    // Không khai và khai 0 đều là không cắt.
+    const cut = (el: Element, side: 'left' | 'right') =>
+      declared(
+        styleRules(selector => selector.endsWith('::after') && el.matches(selector.replace('::after', ''))),
+        `--chrome-cut-${side}`
+      ).replace(/^0(px)?$/, '');
+
+    it.each([
+      ['the last of three tabs: keeps both feet', ['t1', 't2', 't3'], 't3', '', ''],
+      ['a middle tab: keeps both feet', ['t1', 't2', 't3'], 't2', '', ''],
+      ['the first of three tabs: straight on the left only', ['t1', 't2', 't3'], 't1', CUT, ''],
+      ['the only tab: straight on the left only', ['t1'], 't1', CUT, ''],
+    ])('%s', (_name, ids, active, left, right) => {
+      renderWithProviders(
+        <Tabs value={active}>
+          <Tabs.List>
+            {ids.map(id => (
+              <SortableTab
+                key={id}
+                tabId={id}
+                renderLabel={renderLabel}
+                closable
+                sortable={ids.length > 1}
+                onClickClose={vi.fn()}
+                onMoveTab={vi.fn()}
+              />
+            ))}
+          </Tabs.List>
+        </Tabs>
+      );
+      const selected = screen.getByRole('tab', { selected: true });
+
+      expect({ left: cut(selected, 'left'), right: cut(selected, 'right') }).toEqual({ left, right });
     });
   });
 

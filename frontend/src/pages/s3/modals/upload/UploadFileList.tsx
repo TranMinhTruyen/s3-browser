@@ -146,7 +146,7 @@ export const FileRow = memo(function FileRow(props: FileRowProps) {
         {formatFileSize(file.size)}
       </Text>
       {onRemoveFile && removeLabel && (
-        <ActionIcon size="sm" className="ds-quiet" data-danger onClick={onClickRemove} tooltip={removeLabel}>
+        <ActionIcon size="sm" color="red" onClick={onClickRemove} tooltip={removeLabel}>
           <Trash2 size="0.875rem" />
         </ActionIcon>
       )}

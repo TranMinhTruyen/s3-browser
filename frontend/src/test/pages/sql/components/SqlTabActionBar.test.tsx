@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import SqlTabActionBar from '@/pages/sql/components/SqlTabActionBar';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const combo = vi.hoisted(() => ({ props: {} as Record<string, any>, byValue: {} as Record<string, any> }));
@@ -135,6 +136,18 @@ describe('SqlTabActionBar', () => {
     expect(handlers.onClickExecute).not.toHaveBeenCalled();
   });
 
+  it('F17 step 10: the Cancel button is loading, locked and named "Canceling..." while the statement stops', () => {
+    const handlers = setup({ isConnected: true, running: true, canceling: true });
+    const button = screen.getByRole('button', { name: 'Canceling...' });
+
+    fireEvent.click(button);
+
+    expect(button).toHaveAttribute('data-loading', 'true');
+    expect(button).toBeDisabled();
+    expect(handlers.onClickCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
+  });
+
   it('disables Connect when already connected but keeps Run SQL enabled', () => {
     setup({ isConnected: true });
     expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
@@ -190,5 +203,74 @@ describe('SqlTabActionBar', () => {
       expect(onClickCancel).toHaveBeenCalledTimes(1);
       expect(onClickExecute).not.toHaveBeenCalled();
     });
+  });
+
+  describe('editor font size (F5)', () => {
+    const fontSizeBox = () => screen.getByRole('combobox', { name: 'Editor font size (8–32 px)' });
+
+    it('ends the bar with the font size box, after the encoding button', () => {
+      setup();
+
+      const controls = [...document.querySelectorAll('button, input:not([type="hidden"])')];
+
+      expect(controls.at(-1)).toBe(fontSizeBox());
+      expect(controls.at(-2)).toBe(screen.getByRole('button', { name: 'Encoding: UTF-8' }));
+    });
+
+    it('no longer has the two A buttons', () => {
+      setup();
+
+      expect(fontSizeBox()).toBeInTheDocument();
+      expect(document.querySelector('.lucide-a-arrow-down, .lucide-a-arrow-up')).toBeNull();
+      expect(screen.queryByRole('button', { name: /editor font size/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it('SP-22 F8: colours every editor toolbar button by its action', () => {
+    setup({ running: true });
+
+    expect(
+      fillsByName(
+        'Open SQL file (Ctrl+O)',
+        'Save (Ctrl+S)',
+        'More save options',
+        'Connect',
+        'Run SQL',
+        'Cancel execution',
+        'Encoding: UTF-8'
+      )
+    ).toEqual({
+      'Open SQL file (Ctrl+O)': 'blue',
+      'Save (Ctrl+S)': 'green',
+      'More save options': 'green',
+      Connect: 'blue',
+      'Run SQL': 'green',
+      'Cancel execution': 'red',
+      'Encoding: UTF-8': 'gray',
+    });
+  });
+
+  it.each(['Open SQL file (Ctrl+O)', 'Save (Ctrl+S)', 'More save options', 'Connect', 'Run SQL', 'Cancel execution'])(
+    'RG-F8-01: "%s" keeps its tooltip',
+    async name => {
+      setup({ running: true });
+
+      fireEvent.mouseEnter(screen.getByRole('button', { name }).parentElement as HTMLElement);
+
+      expect(await screen.findByRole('tooltip', { name })).toBeInTheDocument();
+    }
+  );
+
+  it('RG-F8-01: one click on open, save, run and cancel calls each handler exactly once', async () => {
+    const h = setup({ isConnected: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Open SQL file (Ctrl+O)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save (Ctrl+S)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+    expect(screen.queryByRole('button', { name: 'Cancel execution' })).not.toBeInTheDocument();
+
+    expect(h.onClickOpen).toHaveBeenCalledTimes(1);
+    expect(h.onClickSave).toHaveBeenCalledTimes(1);
+    expect(h.onClickExecute).toHaveBeenCalledTimes(1);
+    expect(h.onClickConnect).not.toHaveBeenCalled();
   });
 });

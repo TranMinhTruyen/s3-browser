@@ -87,7 +87,7 @@ const ObjectRow = memo(function ObjectRow(props: ObjectRowProps) {
         onClick={isFolder ? undefined : onClickSection}
       >
         {isFolder ? (
-          <Folder size="1.25rem" />
+          <Folder size="1.25rem" color="var(--ds-kind-group)" />
         ) : (
           <CheckBoxInput styles={CHECKBOX_STYLES} checked={isSelected} readOnly />
         )}

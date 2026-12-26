@@ -267,6 +267,8 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
             <Stack gap="0.25rem" p="0.5rem">
               <Group gap="xs">
                 <Button
+                  className="ds-pill"
+                  color="gray"
                   leftSection={<Upload size="1rem" />}
                   onClick={onClickPickFiles}
                   loading={isPicking}
@@ -275,8 +277,8 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
                   {t('selectFiles')}
                 </Button>
                 <Button
+                  className="ds-pill"
                   color="red"
-                  variant="light"
                   leftSection={<Trash2 size="1rem" />}
                   onClick={onClickRemoveSelected}
                   disabled={isPicking || selected.size === 0}
@@ -319,12 +321,12 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button className="ds-pill" variant="outline" onClick={onClickCancel}>
+          <Button className="ds-pill" color="red" onClick={onClickCancel}>
             {t('common:button.cancel')}
           </Button>
           <Button
             className="ds-pill"
-            variant="filled"
+            color="green"
             onClick={onClickUpload}
             disabled={!targetBucket || hasViolation || result.length === 0}
           >

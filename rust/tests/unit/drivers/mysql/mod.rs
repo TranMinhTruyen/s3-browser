@@ -4,6 +4,7 @@ use crate::drivers::common::cancelled;
 use crate::protocol::CANCELLED;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::AtomicU32;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 /// Id thread mà server giả báo trong lời chào; `conn.id()` của client phải bằng nó.
@@ -169,10 +170,11 @@ fn params(json: serde_json::Value) -> OpenParams {
 fn shared(port: u16) -> Arc<Shared> {
     Arc::new(Shared {
         kill_opts: Opts::from(base(port)),
-        thread_id: 777,
+        thread_id: AtomicU32::new(777),
         seq: AtomicU64::new(0),
         busy: AtomicBool::new(false),
         broken: AtomicBool::new(false),
+        lost: AtomicBool::new(false),
         handle: Handle::current(),
     })
 }
@@ -570,6 +572,70 @@ async fn broken_flag_is_sticky() {
     assert!(s.is_broken());
     s.mark_broken();
     assert!(s.is_broken());
+}
+
+// ---- Q57: hỏng do người dùng huỷ thì nối lại được ----
+
+#[tokio::test]
+async fn only_mark_lost_allows_a_reconnect() {
+    let s = shared(closed_port());
+    s.mark_broken();
+    assert!(!s.lost.load(Ordering::SeqCst));
+    s.mark_lost();
+    assert!(s.lost.load(Ordering::SeqCst));
+    assert!(s.is_broken());
+
+    let s = shared(closed_port());
+    s.mark_lost();
+    assert!(s.is_broken());
+}
+
+#[tokio::test]
+async fn revive_clears_the_flags_and_kill_targets_the_new_thread() {
+    let (port, mut rx) = fake_server(true);
+    let s = shared(port);
+    s.mark_lost();
+    s.revive(888);
+    assert!(!s.is_broken());
+    assert!(!s.lost.load(Ordering::SeqCst));
+    kill_query(&s, None).await;
+    assert_eq!(drain(&mut rx), ["plain", "q:KILL QUERY 888"]);
+}
+
+#[tokio::test]
+async fn reconnect_opens_a_connection_with_the_same_session_settings() {
+    let (port, mut rx) = fake_server(true);
+    let s = shared(port);
+    let conn = match reconnect(&s).await {
+        Ok(conn) => conn,
+        Err(e) => panic!("{}", e.message),
+    };
+    assert_eq!(conn.id(), THREAD_ID);
+    assert_eq!(drain(&mut rx), ["plain", &format!("q:{INIT}")]);
+    conn.disconnect().await.unwrap();
+}
+
+#[tokio::test]
+async fn reconnect_refused_by_the_server_says_why() {
+    let (port, _rx) = fake_server(false);
+    let Err(e) = reconnect(&shared(port)).await else {
+        panic!("server giả đóng socket thì không nối được");
+    };
+    assert_eq!(e.code, OPEN_FAILED);
+    assert!(e.message.starts_with("reconnect failed: "), "{}", e.message);
+    assert!(!e.message.contains(PASSWORD));
+}
+
+#[tokio::test(start_paused = true)]
+async fn reconnect_to_a_silent_server_times_out() {
+    let s = shared(silent_server());
+    let start = tokio::time::Instant::now();
+    let Err(e) = reconnect(&s).await else {
+        panic!("server không trả lời thì không nối được");
+    };
+    assert_eq!(e.code, OPEN_FAILED);
+    assert_eq!(e.message, "reconnect failed: connection timed out");
+    assert!(start.elapsed() >= CONNECT_TIMEOUT);
 }
 
 // ---- error_text ----

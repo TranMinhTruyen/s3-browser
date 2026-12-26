@@ -34,6 +34,7 @@ vi.mock('@wails/S3Browser/internal/handlers/settinghandler', () => ({ SetSqlEdit
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   ConnectDb: vi.fn(),
   CloseDbTab: vi.fn(),
+  CancelDbRequest: vi.fn(),
   ExecuteSql: vi.fn(),
   FetchRows: vi.fn(),
   GetAllDbProfile: vi.fn(),
@@ -45,11 +46,11 @@ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
 }));
 vi.mock('@/pages/sql/components/sqlResult/SqlResultPanel', () => ({ default: () => <div /> }));
 
-const DECREASE = 'Decrease editor font size (Ctrl+-)';
-const INCREASE = 'Increase editor font size (Ctrl++)';
+const FONT_SIZE = 'Editor font size (8–32 px)';
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const tabId = () => useSqlTabStore.getState().activeTab;
 const size = () => useSettingStore.getState().sqlEditorFontSize;
+const fontSizeBox = () => screen.getByRole<HTMLInputElement>('combobox', { name: FONT_SIZE });
 
 const render = (connected = false) => {
   useDbProfileStore.getState().setConnected('mock-pg-local', connected);
@@ -82,10 +83,10 @@ describe('SqlTabDetail toolbar (F3)', () => {
     (editor.view as EditorView).destroy();
   });
 
-  it('places encoding right after Run SQL, then the two font buttons', () => {
+  it('places encoding right after Run SQL, then the font size box', () => {
     render(true);
 
-    expectOrder(button('Run SQL'), button(/^Encoding: /), button(DECREASE), button(INCREASE));
+    expectOrder(button('Run SQL'), button(/^Encoding: /), fontSizeBox());
   });
 
   it('places Cancel between Run SQL and encoding while a statement runs', async () => {
@@ -96,30 +97,24 @@ describe('SqlTabDetail toolbar (F3)', () => {
 
     await act(async () => (editor.props as EditorProps).onExecute());
 
-    expectOrder(button('Run SQL'), button('Cancel execution'), button(/^Encoding: /), button(DECREASE));
+    expectOrder(button('Run SQL'), button('Cancel execution'), button(/^Encoding: /), fontSizeBox());
   });
 
-  it('changes the editor font size from the buttons, also without a connection', async () => {
+  it('changes the editor font size from the box, also without a connection', async () => {
     const user = userEvent.setup();
     render(false);
 
-    await user.click(button(INCREASE));
-    expect(size()).toBe(15);
-    await user.click(button(DECREASE));
-    await user.click(button(DECREASE));
+    await user.clear(fontSizeBox());
+    await user.type(fontSizeBox(), '20{Enter}');
 
-    expect(size()).toBe(13);
+    expect(size()).toBe(20);
   });
 
-  it.each([
-    [8, true, false],
-    [32, false, true],
-    [20, false, false],
-  ])('at %i px: decrease disabled %s, increase disabled %s', (px, decrease, increase) => {
+  it.each([8, 20, 32])('at %i px the box shows it and stays enabled', px => {
     useSettingStore.setState({ sqlEditorFontSize: px });
     render(true);
 
-    expect(button(DECREASE).hasAttribute('disabled')).toBe(decrease);
-    expect(button(INCREASE).hasAttribute('disabled')).toBe(increase);
+    expect(fontSizeBox()).toHaveValue(String(px));
+    expect(fontSizeBox()).toBeEnabled();
   });
 });

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { CancelDbRequest } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { useImperativeHandle } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
@@ -10,9 +11,14 @@ import { useTableRows } from '@/pages/sql/hooks/useTableRows';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
 import { commitTableChanges } from '@/pages/sql/utils/tableCommit';
+import { fillOf, fillsByName } from '@/test/_helpers/buttonFill';
 import { pgProfile, sqliteProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
+vi.mock('@wails/S3Browser/internal/handlers/dbhandler', async importOriginal => ({
+  ...(await importOriginal<typeof import('@wails/S3Browser/internal/handlers/dbhandler')>()),
+  CancelDbRequest: vi.fn(),
+}));
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
 vi.mock('@/components/modals/lazyModals', () => ({ showDateTimePickerModal: vi.fn() }));
 vi.mock('@/pages/sql/hooks/useTableRows', () => ({ useTableRows: vi.fn() }));
@@ -343,7 +349,7 @@ describe('TableDataView', () => {
           inserts: [[null, null]],
           deletes: [],
         },
-        expect.any(AbortSignal)
+        expect.objectContaining({ requestId: expect.any(String), cancelled: false })
       );
       await waitFor(() => expect(screen.getByText('Changed rows: 0')).toBeInTheDocument());
       expect(button('Delete row')).toBeDisabled();
@@ -477,17 +483,19 @@ describe('TableDataView', () => {
       await act(async () => call.resolve({ ok: true, applied: 1 }));
     });
 
-    it('aborts the running commit when the view unmounts and then touches no state or reload', async () => {
+    it('F18 step 2: cancels the running commit when the view unmounts and then touches no state or reload', async () => {
+      vi.mocked(CancelDbRequest).mockResolvedValue({ result: true, messageList: [], body: true } as never);
       const call = deferred();
       commitMock.mockReturnValue(call.promise);
       const { unmount } = renderView();
       fireEvent.click(button('Add row'));
       fireEvent.click(button('Commit'));
       await waitFor(() => expect(commitMock).toHaveBeenCalledTimes(1));
-      const signal = commitMock.mock.calls[0][1];
-      expect(signal.aborted).toBe(false);
+      const request = commitMock.mock.calls[0][1];
+      expect(request.cancelled).toBe(false);
       unmount();
-      expect(signal.aborted).toBe(true);
+      expect(request.cancelled).toBe(true);
+      expect(CancelDbRequest).toHaveBeenCalledExactlyOnceWith({ requestId: request.requestId });
       await act(async () => call.resolve({ ok: true, applied: 1 }));
       expect(refresh).not.toHaveBeenCalled();
     });
@@ -898,6 +906,164 @@ describe('TableDataView', () => {
       expect(mongoView.props?.edit).toMatchObject({ newRows: [], labels: { rowNew: 'New row' } });
       fireEvent.click(screen.getByTestId('mongo-view'));
       expect(loadMore).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('F1: icon toolbar', () => {
+    const button = (name: string) => screen.getByRole('button', { name });
+    const select = (rows: number[]) => act(() => grid.edit.onSelectionChange(rows));
+    const setProfile = (profile: ReturnType<typeof sqliteProfile>) =>
+      useDbProfileStore.setState({ dbProfiles: toProfileMap(profile) });
+    const writable = () => setProfile(sqliteProfile('p1'));
+    const readOnly = () => setProfile(sqliteProfile('p1', { config: { filePath: 'C:/p1.db', readOnly: true } }));
+    const hoverTooltip = async (name: string) => {
+      // Nút bị khoá không phát sự kiện chuột nên rê vào lớp bọc của nó.
+      await userEvent.hover(button(name).parentElement as HTMLElement);
+      return screen.findByRole('tooltip');
+    };
+    const NAMES = ['Refresh', 'Add row', 'Delete row', 'Commit', 'Rollback', 'Fit columns to data'];
+
+    it('draws the six buttons as icons only, in the same order', () => {
+      writable();
+      renderView();
+      const found = NAMES.map(button);
+      for (const el of found) {
+        expect(el).toHaveClass('mantine-ActionIcon-root');
+        expect(el).toHaveTextContent(/^$/);
+        expect(el.querySelector('svg')).toBeInTheDocument();
+      }
+      for (let i = 1; i < found.length; i++) {
+        expect(found[i - 1].compareDocumentPosition(found[i])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      }
+      expect(document.querySelector('.mantine-Button-root')).not.toBeInTheDocument();
+    });
+
+    it.each(NAMES)('shows "%s" in the tooltip of its button, enabled or not', async name => {
+      writable();
+      renderView();
+      expect(await hoverTooltip(name)).toHaveTextContent(name);
+    });
+
+    it('SP-22 F8: colours every data toolbar button by its action', () => {
+      writable();
+      renderView();
+
+      expect(fillsByName('Refresh', 'Add row', 'Delete row', 'Commit', 'Rollback', 'Fit columns to data')).toEqual({
+        Refresh: 'blue',
+        'Add row': 'blue',
+        'Delete row': 'red',
+        Commit: 'green',
+        Rollback: 'gray',
+        'Fit columns to data': 'gray',
+      });
+    });
+
+    it('SP-22 F8: Restore row is filled gray once the selected row is marked', () => {
+      writable();
+      renderView();
+      select([0]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete row' }));
+
+      expect(fillOf(screen.getByRole('button', { name: 'Restore row' }))).toBe('gray');
+    });
+
+    it('turns Delete row into a Restore row icon once the selected row is marked', async () => {
+      writable();
+      renderView();
+      select([0]);
+      expect(button('Delete row')).toHaveClass('mantine-ActionIcon-root');
+      expect(button('Delete row').getAttribute('style')).toContain('red');
+      fireEvent.click(button('Delete row'));
+      expect(button('Restore row')).toHaveClass('mantine-ActionIcon-root');
+      expect(button('Restore row').getAttribute('style')).toContain('gray');
+      expect(await hoverTooltip('Restore row')).toHaveTextContent('Restore row');
+    });
+
+    it('explains a locked Commit in its tooltip while keeping its name', async () => {
+      readOnly();
+      renderView();
+      fireEvent.click(button('Add row'));
+      expect(button('Commit')).toBeDisabled();
+      expect(button('Commit')).toHaveClass('mantine-ActionIcon-root');
+      expect(await hoverTooltip('Commit')).toHaveTextContent('The profile is read-only.');
+    });
+  });
+
+  describe('RG-F1-01: disabled states and calls of the toolbar', () => {
+    const button = (name: string) => screen.getByRole('button', { name });
+    const setProfile = (profile: ReturnType<typeof sqliteProfile>) =>
+      useDbProfileStore.setState({ dbProfiles: toProfileMap(profile) });
+    const disabled = () =>
+      ['Refresh', 'Add row', 'Delete row', 'Commit', 'Rollback', 'Fit columns to data'].filter(name =>
+        // Nút xoá đổi tên thành Restore row khi hàng đang chọn đã đánh dấu xoá.
+        screen
+          .getByRole('button', { name: name === 'Delete row' ? /^(Delete|Restore) row$/ : name })
+          .hasAttribute('disabled')
+      );
+
+    it('clean, selected, dirty: the same buttons lock and each click acts once', async () => {
+      setProfile(sqliteProfile('p1'));
+      renderView();
+      expect(disabled()).toEqual(['Delete row', 'Commit', 'Rollback']);
+      // Refresh là handler bất đồng bộ: nút tự khoá cho tới khi xong.
+      await act(async () => void fireEvent.click(button('Refresh')));
+      expect(refresh).toHaveBeenCalledTimes(1);
+      fireEvent.click(button('Fit columns to data'));
+      expect(grid.fit).toHaveBeenCalledTimes(1);
+
+      act(() => grid.edit.onSelectionChange([0]));
+      expect(disabled()).toEqual(['Commit', 'Rollback']);
+      fireEvent.click(button('Delete row'));
+      expect([...grid.edit.deleted]).toEqual([0]);
+      expect(disabled()).toEqual([]);
+      fireEvent.click(button('Restore row'));
+      expect(grid.edit.deleted.size).toBe(0);
+
+      fireEvent.click(button('Add row'));
+      expect(grid.edit.newRows).toHaveLength(1);
+      fireEvent.click(button('Rollback'));
+      expect(grid.edit.newRows).toHaveLength(0);
+      expect(commitMock).not.toHaveBeenCalled();
+    });
+
+    it('read-only keeps only Commit locked for a dirty table', () => {
+      setProfile(sqliteProfile('p1', { config: { filePath: 'C:/p1.db', readOnly: true } }));
+      renderView();
+      act(() => grid.edit.onSelectionChange([0]));
+      fireEvent.click(button('Add row'));
+      expect(disabled()).not.toContain('Rollback');
+      expect(disabled()).toContain('Commit');
+      fireEvent.click(button('Commit'));
+      expect(commitMock).not.toHaveBeenCalled();
+    });
+
+    it('committing locks everything but Fit columns and sends one commit for repeated clicks', async () => {
+      setProfile(sqliteProfile('p1'));
+      let resolve!: (v: { ok: boolean; applied: number }) => void;
+      commitMock.mockReturnValue(
+        new Promise(r => {
+          resolve = r;
+        })
+      );
+      renderView();
+      fireEvent.click(button('Add row'));
+      act(() => grid.edit.onSelectionChange([0]));
+      fireEvent.click(button('Commit'));
+      await waitFor(() => expect(button('Commit')).toBeDisabled());
+      fireEvent.click(button('Commit'));
+      expect(disabled()).toEqual(['Refresh', 'Add row', 'Delete row', 'Commit', 'Rollback']);
+      expect(commitMock).toHaveBeenCalledTimes(1);
+      await act(async () => resolve({ ok: false, applied: 0 }));
+    });
+
+    it('MongoDB has no Fit columns and keeps the other five', () => {
+      setProfile(pgProfile('p1', { provider: 'mongodb' } as Record<string, unknown>));
+      renderView();
+      expect(screen.queryByRole('button', { name: 'Fit columns to data' })).not.toBeInTheDocument();
+      for (const name of ['Refresh', 'Add row', 'Delete row', 'Commit', 'Rollback']) {
+        expect(button(name)).toBeInTheDocument();
+      }
     });
   });
 });

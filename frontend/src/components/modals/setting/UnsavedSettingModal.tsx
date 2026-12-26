@@ -48,14 +48,14 @@ export default createMantineModal<ModalProps, UnsavedSettingChoice>(
 
           {/* Back on the left (like Cancel), actions on the right. */}
           <Group p="0.5rem" justify="space-between" wrap="nowrap">
-            <Button className="ds-pill" variant="outline" onClick={onClickBack}>
+            <Button className="ds-pill" color="gray" onClick={onClickBack}>
               {t('unsaved.button.back')}
             </Button>
             <Group gap="xs" wrap="nowrap">
-              <Button className="ds-pill" variant="outline" onClick={onClickDiscard}>
+              <Button className="ds-pill" color="gray" onClick={onClickDiscard}>
                 {t('unsaved.button.discard')}
               </Button>
-              <Button className="ds-pill" variant="filled" onClick={onClickSave}>
+              <Button className="ds-pill" color="green" onClick={onClickSave}>
                 {t('unsaved.button.save')}
               </Button>
             </Group>

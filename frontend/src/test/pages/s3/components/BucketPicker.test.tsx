@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import BucketPicker from '@/pages/s3/components/BucketPicker';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
@@ -521,5 +522,15 @@ describe('BucketPicker', () => {
     setup({ label: 'Target bucket', error: 'Choose a target bucket' });
     expect(screen.getByText('Target bucket')).toBeInTheDocument();
     expect(screen.getByText('Choose a target bucket')).toBeInTheDocument();
+  });
+
+  it('SP-22 F7: fills Load more blue', async () => {
+    answerWith(page(['a'], 'cur1'));
+    const { user } = setup();
+    await user.click(trigger());
+
+    const loadMore = (await screen.findByText('Load more')).closest('button')!;
+
+    expect(fillOf(loadMore)).toBe('blue');
   });
 });

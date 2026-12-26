@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const flush = () => act(async () => {});
@@ -85,5 +86,38 @@ describe('ConfirmModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     await expect(result).resolves.toBe(false);
+  });
+
+  it.each([
+    ['without danger', { confirmCode: 'C000001' }, 'red', 'green'],
+    ['with danger false', { confirmCode: 'C000001', danger: false }, 'red', 'green'],
+    ['for the disconnect warning C000003', { confirmCode: 'C000003' }, 'red', 'green'],
+    ['with danger', { confirmCode: 'C000002', danger: true }, 'gray', 'red'],
+  ])('SP-22 F7: fills Cancel and OK %s', async (_n, props, cancel, ok) => {
+    renderWithProviders(<div />);
+    act(() => {
+      void ConfirmModal.show({ type: 'warning', ...props });
+    });
+    await flush();
+
+    expect(fillsByName('Cancel', 'OK')).toEqual({ Cancel: cancel, OK: ok });
+  });
+
+  it.each([
+    ['C000001', 'OK', true],
+    ['C000001', 'Cancel', false],
+    ['C000012', 'OK', true],
+    ['C000012', 'Cancel', false],
+  ])('RG-F7-02: %s resolves on %s with %s', async (confirmCode, name, expected) => {
+    renderWithProviders(<div />);
+    let result: Promise<boolean | null> | undefined;
+    act(() => {
+      result = ConfirmModal.show({ type: 'info', confirmCode });
+    });
+    await flush();
+
+    await userEvent.click(screen.getByRole('button', { name }));
+
+    await expect(result).resolves.toBe(expected);
   });
 });

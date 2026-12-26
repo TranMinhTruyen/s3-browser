@@ -129,6 +129,8 @@
     "DBE033": "Geben Sie ein Passwort mit mindestens 8 Zeichen ein.",
     "DBW001": "{applied} vorherige Änderung(en) wurden bereits gespeichert, da dieser MongoDB-Server kein Replica Set ist und nicht zurückrollen kann. Die Daten wurden neu geladen.",
     "DBW002": "Profil [{name}] importiert. Diese Dateipfade existieren auf diesem Computer nicht: {fields}. Bearbeiten Sie das Profil, um sie neu auszuwählen.",
+    "DBW003": "Das Skript hat nach {timeout} das Zeitlimit überschritten. Abgeschlossene Anweisungen werden unter „Meldungen“ aufgeführt.",
+    "DBW004": "Die Verbindung wurde geschlossen, bevor das Skript abgeschlossen war. Abgeschlossene Anweisungen werden unter „Meldungen“ aufgeführt.",
     "DBS001": "{count} Änderung(en) übernommen.",
     "DBS002": "Fremdschlüssel [{name}] wurde erstellt.",
     "DBS003": "Profil [{name}] wurde exportiert.",

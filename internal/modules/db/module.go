@@ -131,6 +131,12 @@ var (
 
 	// DBW002 - Đã nhập hồ sơ [{name}] nhưng các đường dẫn file sau không tồn tại trên máy này: {fields}.
 	DBW002 = "DBW002"
+
+	// DBW003 - Script hết thời gian chờ sau {timeout}; các câu lệnh đã xong được liệt kê trong Messages.
+	DBW003 = "DBW003"
+
+	// DBW004 - Kết nối đã đóng trước khi script chạy xong; các câu lệnh đã xong được liệt kê trong Messages.
+	DBW004 = "DBW004"
 )
 
 const (
@@ -171,6 +177,7 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
 	fileNative := newSubmoduleNativeMng(logger.With("dll", fileDllName), loadFileNative)
 	q := sqlc.New(db)
 	conns := newSubmoduleConnMng(app, logger, native, q, km)
+	conns.cancels = &cancelRegistry{}
 	profiles := newSubmoduleProfileMng(app, logger, q, conns, km)
 
 	return &Module{
@@ -184,6 +191,15 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
 		sqlFileMng:     newSubmoduleSqlFileMng(app, logger, fileNative),
 		erdMng:         newSubmoduleErdMng(app, logger),
 	}
+}
+
+// CancelDbRequest huỷ thao tác SQL đang chạy (hoặc sắp chạy) theo requestId; trả về ngay, không chờ thao tác dừng.
+func (m *Module) CancelDbRequest(input models.CancelDbRequestInput) models.Output[bool] {
+	m.queryMng.cancels.cancel(input.RequestId)
+
+	output := models.NewOutput[bool]()
+	output.Body = true
+	return output
 }
 
 // ChooseSqlFiles mở hộp thoại chọn nhiều file query và trả về đường dẫn đã sắp theo tên; Body nil nếu người dùng hủy.

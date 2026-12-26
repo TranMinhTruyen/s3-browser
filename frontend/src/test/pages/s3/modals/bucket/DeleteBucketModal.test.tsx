@@ -6,6 +6,7 @@ import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import { showDeleteResultModal } from '@/components/modals/lazyModals';
 import DeleteBucketModal from '@/pages/s3/modals/bucket/DeleteBucketModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({
@@ -337,5 +338,11 @@ describe('DeleteBucketModal', () => {
 
       await expect(runDelete()).resolves.toBeNull();
     });
+  });
+
+  it('SP-22 F7: fills Cancel gray and Delete red', async () => {
+    await open();
+
+    expect(fillsByName('Cancel', 'Delete')).toEqual({ Cancel: 'gray', Delete: 'red' });
   });
 });

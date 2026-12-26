@@ -30,9 +30,12 @@ fn init_and_install_provider_can_be_repeated() {
 
 #[test]
 fn concurrent_init_is_safe() {
-    let handles: Vec<_> = (0..8).map(|_| std::thread::spawn(|| s3b_init())).collect();
+    // `s3b_init` là `extern "C"` nên không truyền thẳng cho `spawn` được trên mọi bản Rust.
+    let handles: Vec<_> = (0..8)
+        .map(|_| std::thread::spawn(|| assert_eq!(s3b_init(), 0)))
+        .collect();
     for h in handles {
-        assert_eq!(h.join().unwrap(), 0);
+        h.join().unwrap();
     }
     assert!(CryptoProvider::get_default().is_some());
 }

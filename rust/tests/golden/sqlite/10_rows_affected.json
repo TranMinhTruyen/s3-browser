@@ -46,7 +46,8 @@
             "rowsAffected": 0,
             "sql": "DROP TABLE a"
           }
-        ]
+        ],
+        "wrote": true
       }
     },
     "step": "affected counts"
@@ -115,7 +116,8 @@
             ],
             "sql": "PRAGMA user_version"
           }
-        ]
+        ],
+        "wrote": true
       }
     },
     "step": "insert returning"

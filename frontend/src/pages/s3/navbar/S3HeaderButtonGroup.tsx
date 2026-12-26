@@ -61,19 +61,19 @@ function S3HeaderButtonGroup() {
   return (
     <Stack p="0.25rem">
       <Group gap="xs">
-        <ActionIcon onClick={onClickConnect} tooltip={t('tooltip.connect')}>
+        <ActionIcon color="blue" onClick={onClickConnect} tooltip={t('tooltip.connect')}>
           <PlugZap />
         </ActionIcon>
 
-        <ActionIcon onClick={onClickCreateProfile} tooltip={t('tooltip.createProfile')}>
+        <ActionIcon color="blue" onClick={onClickCreateProfile} tooltip={t('tooltip.createProfile')}>
           <ListPlus />
         </ActionIcon>
 
-        <ActionIcon onClick={onClickImportProfile} tooltip={t('tooltip.importProfile')}>
+        <ActionIcon color="blue" onClick={onClickImportProfile} tooltip={t('tooltip.importProfile')}>
           <FileUp />
         </ActionIcon>
 
-        <ActionIcon onClick={onClickRefresh} tooltip={t('tooltip.refresh')} ml="auto">
+        <ActionIcon color="blue" onClick={onClickRefresh} tooltip={t('tooltip.refresh')} ml="auto">
           <RefreshCw />
         </ActionIcon>
       </Group>

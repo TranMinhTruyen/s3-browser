@@ -65,7 +65,7 @@
 - 2026-11-17 [sprint-19] `copy:dll` lỗi "file in use" khi app dev đang giữ DLL — tắt app trước khi build.
 - 2026-11-21 [sprint-19] `close` treo tới khi câu đang chạy xong với SQL Server/MongoDB/Redis (driver `NoInterrupt`) — `close` chỉ gọi `interrupt()` — `Registry::remove_conn(interrupt_first)` phải bật CancelSignal của mọi request của connection (lấy lock `requests` sau khi nhả `conns`).
 - 2026-11-21 [sprint-19] Tách câu PG chậm O(n²) trên SQL một dòng dài (780 KB mất 30 s) — `LineIndex` duyệt lại từ đầu dòng mỗi token — dùng con trỏ tăng dần, chỉ tính offset ở token đầu câu và `;`.
-- 2026-11-21 [sprint-19] `cargo test` xanh dù 400+ test DB tự SKIP (in bằng eprintln, bị cargo giấu) — không có Docker — `S3B_REQUIRE_DB=1` để fail; verifier ghi số SKIP và coi là chưa xác minh.
+- 2026-11-21 [sprint-19] `cargo test` pass dù 400+ test DB tự SKIP (in bằng eprintln, bị cargo giấu) — không có Docker — `S3B_REQUIRE_DB=1` để fail; verifier ghi số SKIP và coi là chưa xác minh.
 - 2026-11-21 [sprint-19] SQL Server: `in_tx`/`cancel_safe` quét từ đầu batch dễ sai (BEGIN TRY BEGIN TRAN, SELECT; UPDATE, COMMIT giữa batch) — đọc `@@TRANCOUNT` cùng round trip `@@ROWCOUNT` (`row_count`), `opens_tran`, `has_write_keyword` quét nguyên cả batch.
 - 2026-11-21 [sprint-19] Bảng tạm `##` bị xoá khi session tạo ra nó kết thúc — test đọc bảng `##` sau khi connection tạo bị thay sẽ fail — tạo bảng bằng connection `monitor` sống hết test.
 - 2026-11-21 [sprint-19] Branch local `SP-19/native_db_drivers` không chứa code R3 có trong release — kiểm `git log origin/SP-19/release` trước khi verify, tách branch sửa từ origin.
@@ -87,11 +87,22 @@
 - 2026-12-16 [test] [sprint-21] Spec Redis (cổng 10035) fail ở bước kết nối dù container healthy — Docker Desktop hỏng chuyển cổng, host gửi PING bị ECONNRESET — người dùng khởi động lại Docker Desktop, không sửa code.
 - 2026-12-16 [frontend] [sprint-21] `await Modal.show()` treo mãi khi modal thành công — `handler.hide()` không resolve promise, chỉ đóng bằng X/Escape mới trả `cancelValue` — gọi `handler.resolve(giá trị)` trước `hide()`.
 - 2026-12-16 [docs] [sprint-21] `**…。**` hoặc `**…（…）**` dính chữ CJK không hiện đậm — luật delimiter của CommonMark — đưa dấu câu ra ngoài `**`, kiểm bằng markdown-it.
-- 2026-12-14 [ci] [frontend] [sprint-21] CI đỏ mà máy xanh — `bun.lock` bị gitignore nên CI cài bản mới hơn (biome, Mantine Popover 9.9.1 ẩn option trong jsdom) — ghim biome; helper test tắt `hideDetached`.
+- 2026-12-14 [ci] [frontend] [sprint-21] CI fail mà máy pass — `bun.lock` bị gitignore nên CI cài bản mới hơn (biome, Mantine Popover 9.9.1 ẩn option trong jsdom) — ghim biome; helper test tắt `hideDetached`.
 - 2026-12-09 [frontend] [sql] [sprint-21] Reload trang khi backend còn kết nối DB thì FE không biết `isConnected` — `loadDbProfiles` không lấy trạng thái — spec phải ngắt kết nối trước khi mở page mới.
+- 2026-12-24 [frontend] [sprint-22] tabs: kéo tab đang khuất một phần trong dải tràn thì thả/Esc xong vẫn khuất — chọn tab lúc bắt đầu kéo nên lúc thả không đổi tab chọn, không ai cuộn nó vào tầm nhìn — cuộn tab đang chọn vào tầm nhìn cả khi kết thúc/huỷ kéo, kiểm với dải tràn.
+- 2026-12-24 [frontend] [sprint-22] tabs: thu lề để tab cuối sát nút cuộn thì tab khuất một phần lúc dải chưa cuộn hết bị cắt sát nút (khe 0px) — lề âm áp cho cả trạng thái tràn đang cuộn giữa chừng — đổi khoảng cách ở dải cuộn phải kiểm cả đầu, giữa và cuối dải.
+- 2026-12-25 [rust] [test] [sprint-22] postgres cancel: huỷ xong câu kế tiếp bị huỷ nhầm khi server nằm sau proxy cổng của container — proxy trả EOF cho FIN của client trước khi server đọc `CancelRequest` — không gửi FIN trên kết nối huỷ (như libpq), chờ server đóng có giới hạn thời gian.
+- 2026-12-25 [frontend] [wails] [sprint-22] huỷ lời gọi Wails v3 reject promise ngay và bỏ response đến muộn (`callIPC` trả `null`) — muốn hiện kết quả server sau khi huỷ thì FE không được cancel lời gọi theo cách hiện tại.
+- 2026-12-26 [rust] [sprint-22] mysql cancel: huỷ câu đọc trong transaction treo tới 30 s rồi hỏng kết nối, mất transaction mà câu vẫn báo thành công — lối huỷ chọn theo "huỷ an toàn" không tính câu đọc đang trong transaction — test huỷ phải có ca trong transaction và ca quá hạn chờ.
+- 2026-12-26 [rust] [sprint-22] postgres cancel: huỷ câu đọc trong transaction chờ tới 30 s — plan và code chỉ xét câu ngoài transaction — mỗi đường huỷ kiểm cả trong và ngoài transaction.
+- 2026-12-26 [rust] [sprint-22] mysql cancel: bỏ kết nối khi hết hạn huỷ thì tab kẹt, mọi Run sau báo kết nối đã đóng — chỉ nối lại khi đổi hồ sơ hoặc mở tab mới — driver nào tự đóng kết nối phải có đường nối lại và test câu kế tiếp.
+- 2026-12-26 [frontend] [sprint-22] Fetch All: rời tab rồi lỗi về muộn vẫn hiện toast — `dbObjectSource` không xét tab còn chờ — mọi đường lỗi bất đồng bộ phải kiểm nơi nhận còn chờ trước khi báo.
+- 2026-12-26 [rust] [test] [sprint-22] thêm biến thể/trường chỉ để test dùng nên phải `allow(dead_code)` — test đọc chi tiết nội bộ — assert qua hành vi công khai.
 
 ## Tóm tắt cũ
 
+- 2026-12-26 [rust] [test] [sprint-22] mysql cancel: nhánh đánh dấu kết nối hỏng khi dòng vẫn đổ về sau hạn huỷ không có test riêng — test hạn chờ chỉ phủ ca server im — mỗi lối bỏ kết nối cần một case riêng
+- 2026-12-26 [frontend] [test] [sprint-22] editor/CodeMirror: test gợi ý fail ngẫu nhiên khi chạy cả bộ — cây cú pháp mới phân tích một phần khi quá ngân sách 20 ms — chờ cây đầy đủ bằng `frontend/src/test/_helpers/parsedState.ts` trước khi assert
 <!-- Khi file vượt 150 dòng: gộp các mục cũ nhất thành dòng ngắn ở đây (giữ ngày, sprint). -->
 
 - (chưa có)

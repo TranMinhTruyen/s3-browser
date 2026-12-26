@@ -16,7 +16,8 @@ use common::*;
 use pg_common::*;
 use serde_json::json;
 use std::collections::VecDeque;
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::io::{Read, Write};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::time::{Duration, Instant};
@@ -41,6 +42,9 @@ enum Mode {
     Close,
     /// Nhận nhưng giữ im (không đọc, không đóng) tới khi `Proxy` bị drop.
     Hold,
+    /// Như cổng publish của Docker lúc chậm: client gửi FIN thì đáp EOF ngay, còn `CancelRequest`
+    /// chỉ tới server khi test gọi `Proxy::release`. Mỗi `Proxy` dùng được một lần.
+    Delay,
 }
 
 struct ProxyState {
@@ -48,11 +52,13 @@ struct ProxyState {
     script: Mutex<VecDeque<Mode>>,
     fallback: Mutex<Mode>,
     held: Mutex<Vec<TcpStream>>,
+    released: Mutex<Option<mpsc::Receiver<()>>>,
 }
 
 struct Proxy {
     port: u16,
     state: Arc<ProxyState>,
+    release: mpsc::Sender<()>,
 }
 
 impl Proxy {
@@ -60,11 +66,13 @@ impl Proxy {
     fn start(target_port: u16, script: &[Mode], fallback: Mode) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind proxy");
         let port = listener.local_addr().unwrap().port();
+        let (release, released) = mpsc::channel();
         let state = Arc::new(ProxyState {
             accepted: AtomicUsize::new(0),
             script: Mutex::new(script.iter().copied().collect()),
             fallback: Mutex::new(fallback),
             held: Mutex::new(Vec::new()),
+            released: Mutex::new(Some(released)),
         });
         let st = state.clone();
         let target = SocketAddr::from(([127, 0, 0, 1], target_port));
@@ -81,10 +89,23 @@ impl Proxy {
                     Mode::Close => drop(client),
                     Mode::Hold => st.held.lock().unwrap().push(client),
                     Mode::Forward => forward(client, target),
+                    Mode::Delay => {
+                        let released = st.released.lock().unwrap().take().unwrap();
+                        delay(client, target, released);
+                    }
                 }
             }
         });
-        Self { port, state }
+        Self {
+            port,
+            state,
+            release,
+        }
+    }
+
+    /// Cho `CancelRequest` đang bị giữ (`Mode::Delay`) đi tiếp tới server.
+    fn release(&self) {
+        self.release.send(()).expect("chưa có yêu cầu huỷ bị giữ");
     }
 
     fn set_fallback(&self, mode: Mode) {
@@ -111,11 +132,41 @@ fn forward(client: TcpStream, target: SocketAddr) {
         return;
     };
     let (mut c_write, mut s_write) = (client, server);
+    // Một đầu đóng thì đóng chiều ghi phía còn lại (luồng kia giữ bản sao socket nên drop không đủ).
     std::thread::spawn(move || {
         let _ = std::io::copy(&mut c_read, &mut s_write);
+        let _ = s_write.shutdown(Shutdown::Write);
     });
     std::thread::spawn(move || {
         let _ = std::io::copy(&mut s_read, &mut c_write);
+        let _ = c_write.shutdown(Shutdown::Write);
+    });
+}
+
+fn delay(mut client: TcpStream, target: SocketAddr, released: mpsc::Receiver<()>) {
+    std::thread::spawn(move || {
+        // `CancelRequest` không TLS dài đúng 16 byte.
+        let mut request = [0u8; 16];
+        if client.read_exact(&mut request).is_err() {
+            return;
+        }
+        let Ok(mut watch) = client.try_clone() else {
+            return;
+        };
+        std::thread::spawn(move || {
+            if matches!(watch.read(&mut [0u8; 1]), Ok(0)) {
+                let _ = watch.shutdown(Shutdown::Write);
+            }
+        });
+        if released.recv().is_err() {
+            return;
+        }
+        let Ok(mut server) = TcpStream::connect(target) else {
+            return;
+        };
+        let _ = server.write_all(&request);
+        let _ = std::io::copy(&mut server, &mut client);
+        let _ = client.shutdown(Shutdown::Write);
     });
 }
 
@@ -245,7 +296,8 @@ fn lost_first_cancel_is_resent(test: &str, first: Mode) {
     let (t, id, m) = start_sleeper(&c, 60);
     wait_until_active(&monitor, &m);
     cancel(id);
-    assert_eq!(err_code(&join_within(t, 10, "lệnh bị huỷ")), "cancelled");
+    // 12 s chỉ là chốt chống treo: 5 s chờ server, cộng tối đa 5 s nếu yêu cầu huỷ bị giữ im.
+    assert_cancelled_statement(&join_within(t, 12, "lệnh bị huỷ"));
     let started = Instant::now();
     let r = run(c.id(), "select 1 sau huỷ bị mất", 30, "select 1");
     assert_eq!(first_cell(&r), "1", "{r}");
@@ -262,6 +314,13 @@ fn a_lost_cancel_connection_closed_at_once_is_resent_and_the_next_command_runs()
 #[test]
 fn a_lost_cancel_connection_held_silent_is_resent_and_the_next_command_runs() {
     lost_first_cancel_is_resent("lost_hold", Mode::Hold);
+}
+
+/// `execute` bị huỷ lúc đang chạy trả `ok`, câu đang chạy mang mã `cancelled`.
+fn assert_cancelled_statement(r: &serde_json::Value) {
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(statements(r)[0]["error"]["code"], "cancelled", "{r}");
+    assert_eq!(ok(r)["wrote"], false, "{r}");
 }
 
 // ---- (c), (d): mọi huỷ bị mất ----
@@ -297,7 +356,7 @@ fn stuck(test: &str) -> Option<Stuck> {
     let (t, id, m) = start_sleeper(&c, 25);
     wait_until_active(&monitor, &m);
     cancel(id);
-    assert_eq!(err_code(&join_within(t, 10, "lệnh bị huỷ")), "cancelled");
+    assert_cancelled_statement(&join_within(t, 7, "lệnh bị huỷ"));
     Some(Stuck {
         pg,
         proxy,
@@ -488,4 +547,45 @@ fn a_commit_blocked_by_a_row_lock_is_cancelled_even_when_the_cancel_is_lost_and_
     assert_eq!(first_cell(&r), "a", "dữ liệu không được đổi: {r}");
     assert_no_stray_cancel(c.id());
     locker.exec(&format!("DROP TABLE IF EXISTS public.{table}"));
+}
+
+// ---- (i): yêu cầu huỷ còn trên đường (F-PGCANCEL) ----
+
+#[test]
+fn a_cancel_still_on_the_way_holds_back_the_next_command_and_does_not_hit_it() {
+    let _g = serial();
+    let Some(pg) = server("cancel_on_the_way") else {
+        return;
+    };
+    let proxy = Proxy::start(pg.port, &[Mode::Delay], Mode::Forward);
+    let c = open_via(&pg, &proxy);
+    let monitor = pg.conn();
+    let (first, id, m) = start_sleeper(&c, 60);
+    wait_until_active(&monitor, &m);
+    cancel(id);
+
+    // Lệnh bị huỷ còn chờ server (tối đa 5 s), lệnh kế gửi ngay phải xếp sau nó.
+    let next = marker("next");
+    let (conn, sql) = (c.id(), format!("select 42, pg_sleep(2), '{next}'"));
+    let t = std::thread::spawn(move || exec(conn, &sql));
+    // Cho lệnh kế đủ thời gian tới server trong lúc yêu cầu huỷ còn bị giữ. 3 giây: dài hơn một
+    // nhịp gửi lại huỷ (1 s), ngắn hơn hạn chờ server đóng connection huỷ (5 s).
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut reached_early = false;
+    while !reached_early && Instant::now() < deadline {
+        reached_early = active_count(&monitor, &next) == "1";
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        !first.is_finished(),
+        "lệnh bị huỷ trả kết quả khi server chưa nhận yêu cầu huỷ"
+    );
+    proxy.release();
+    assert_cancelled_statement(&join_within(first, 4, "lệnh bị huỷ"));
+    let r = join_within(t, 30, "lệnh kế");
+    assert_eq!(first_cell(&r), "42", "lệnh kế bị huỷ nhầm: {r}");
+    assert!(
+        !reached_early,
+        "lệnh kế tới server khi yêu cầu huỷ còn trên đường"
+    );
 }

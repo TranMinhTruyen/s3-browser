@@ -50,6 +50,8 @@ type submoduleConnMng struct {
 	native *submoduleNativeMng
 	q      *sqlc.Queries
 	km     *utils.KeyManager
+	// cancels do NewModule tạo, dùng chung với queryMng.
+	cancels *cancelRegistry
 
 	mu    sync.RWMutex
 	mains map[string]mainConn
@@ -661,6 +663,8 @@ func (m *submoduleConnMng) createForeignKey(
 		return dbConnFail(m, output, input.ProfileId, db, err)
 	}
 
+	ctx, release := m.cancels.begin(ctx, input.RequestId)
+	defer release()
 	ctx, cancel := withCallContext(ctx, m.app.Context(), queryTimeout)
 	defer cancel()
 

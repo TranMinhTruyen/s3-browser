@@ -16,7 +16,7 @@ Mục đích: orchestrator chỉ truyền đường dẫn log, và sprint bị n
   ## Thiết kế
   (chỉ agent code, mẫu ở `review.md` §Giới hạn đơn giản)
   ## Kết quả
-  (những gì bước sau cần: "API cho Go", "API cho frontend", "Wails bindings", bảng "Test đỏ", bảng RG, "Test Go", coverage, file đã đổi)
+  (những gì bước sau cần: "API cho Go", "API cho frontend", "Wails bindings", bảng "Test viết trước", bảng RG, "Test Go", coverage, file đã đổi)
   ```
 - `## Cần xử lý` chứa "Báo cho planner", "Lỗi cho <agent>", "Cần refactor để test được", "Cần hỏi người dùng", "Dòng chưa có test", "Test cần tester xem", lỗi của verifier, phát hiện và kế hoạch của reviewer. Viết chi tiết như khi trả trực tiếp: `file:line`, nguyên văn lỗi, kịch bản, cách sửa, tiêu chí xong.
 - **Trả về bên gọi** chỉ, **tối đa 8 dòng**: đường dẫn log, trạng thái, task đã làm/chưa làm, mỗi vấn đề một dòng (mã, mức độ, tóm tắt, agent nhận); nhiều vấn đề hơn → ghi số lượng, chi tiết ở log. Bảng kết quả của `verifier` và reviewer vẫn trả đủ theo mẫu của chúng.

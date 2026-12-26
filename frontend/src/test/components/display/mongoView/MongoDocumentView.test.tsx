@@ -1,12 +1,31 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MongoDocumentView from '@/components/display/mongoView/MongoDocumentView';
+import controlClasses from '@/components/inputs/segmentedControl.module.css';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { COPY, makeGridEdit } from '@/test/_helpers/dataGrid';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('sonner', () => ({ toast: { warning: vi.fn() } }));
+
+const segment = vi.hoisted(() => ({ onChange: vi.fn() }));
+// Giữ SegmentedControl thật, chỉ đếm lời gọi onChange của nơi dùng.
+vi.mock('@/components/inputs/SegmentedControl', async importOriginal => {
+  const { default: Actual } = await importOriginal<typeof import('@/components/inputs/SegmentedControl')>();
+  return {
+    default: (props: React.ComponentProps<typeof Actual>) => (
+      <Actual
+        {...props}
+        onChange={value => {
+          segment.onChange(value);
+          props.onChange?.(value);
+        }}
+      />
+    ),
+  };
+});
 
 // Các chế độ con được thay bằng stub ghi lại props; chúng có test riêng.
 const view = vi.hoisted(() => ({
@@ -20,7 +39,7 @@ vi.mock('@/components/display/mongoView/MongoGrid', () => ({
     view.grid = props;
     return (
       <div data-testid="grid-stub" data-mongo-view="grid">
-        {props.docs.count}|{[...props.expanded].join(',')}
+        {props.docs.count}|{[...(props.expanded.ids ?? props.expanded)].join(',')}
         <button type="button" onClick={() => props.onToggleColumn('["meta"]')}>
           toggle-column
         </button>
@@ -33,7 +52,7 @@ vi.mock('@/components/display/mongoView/MongoTree', () => ({
     view.tree = props;
     return (
       <div data-testid="tree-stub" data-mongo-view="tree">
-        {[...props.expanded].join(',')}
+        {[...(props.expanded.ids ?? props.expanded)].join(',')}
         <button type="button" onClick={() => props.onToggleNode('L0|[]')}>
           toggle-node
         </button>
@@ -212,5 +231,35 @@ describe('MongoDocumentView', () => {
       (view.tree as Record<string, any>).onEditError({ kind: 'exists', name: 'x' });
       expect(warning).toHaveBeenCalledWith('Field "x" already exists.');
     });
+  });
+
+  it('SP-22 F8: fills Expand all and Collapse all gray', async () => {
+    renderWithProviders(<MongoDocumentView {...base} />);
+    await mode('Tree');
+
+    expect(fillsByName('Expand all', 'Collapse all')).toEqual({ 'Expand all': 'gray', 'Collapse all': 'gray' });
+  });
+
+  it('SP-22 F8: the view switch indicator is filled blue', () => {
+    renderWithProviders(<MongoDocumentView {...base} />);
+
+    const group = screen.getByRole('radiogroup', { name: 'View' });
+    expect(group.style.getPropertyValue('--sc-color')).toBe('var(--mantine-color-blue-filled)');
+  });
+
+  it('RG-F8-03: one change of the view switch calls onChange once and keeps the text classes', async () => {
+    segment.onChange.mockClear();
+    renderWithProviders(<MongoDocumentView {...base} />);
+
+    await mode('JSON');
+
+    expect(segment.onChange).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('radio', { name: 'JSON' })).toBeChecked();
+    const group = screen.getByRole('radiogroup', { name: 'View' });
+    for (const name of ['Grid', 'Tree', 'JSON']) {
+      const inner = within(group).getByText(name);
+      expect(inner).toHaveClass(controlClasses.innerLabel);
+      expect(inner.closest('label')).toHaveClass(controlClasses.label);
+    }
   });
 });

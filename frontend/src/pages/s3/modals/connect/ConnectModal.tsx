@@ -376,7 +376,7 @@ export default createMantineModal<ConnectModalProps, false>(
               <Button
                 type="button"
                 className="ds-pill"
-                variant="outline"
+                color="blue"
                 loading={form.submitting}
                 onClick={onClickTestConnection}
               >
@@ -384,13 +384,13 @@ export default createMantineModal<ConnectModalProps, false>(
               </Button>
 
               {mode === 'connect' || mode === 'manualconnect' ? (
-                <Button type="submit" className="ds-pill" variant="filled" loading={form.submitting}>
+                <Button type="submit" className="ds-pill" color="blue" loading={form.submitting}>
                   {t('common:button.connect')}
                 </Button>
               ) : null}
 
               {mode === 'createProfile' || mode === 'editProfile' ? (
-                <Button type="submit" className="ds-pill" variant="filled" loading={form.submitting}>
+                <Button type="submit" className="ds-pill" color="green" loading={form.submitting}>
                   {t(`form.button.${mode}`)}
                 </Button>
               ) : null}

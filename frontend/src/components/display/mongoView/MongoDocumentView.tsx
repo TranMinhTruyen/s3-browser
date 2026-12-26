@@ -1,9 +1,12 @@
 import { Group, Stack } from '@mantine/core';
+import { FoldVertical, UnfoldVertical } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import ActionIcon from '@/components/buttons/ActionIcon';
 import type { GridEdit } from '@/components/display/dataGrid/useGridEdit';
 import JsonDocumentList from '@/components/display/jsonList/JsonDocumentList';
+import { COLLAPSED, EXPANDED, toggle } from '@/components/display/mongoView/expansion';
 import MongoGrid from '@/components/display/mongoView/MongoGrid';
 import MongoTree from '@/components/display/mongoView/MongoTree';
 import type { MongoEditError } from '@/components/display/mongoView/mongoValue';
@@ -15,13 +18,6 @@ type Mode = 'grid' | 'tree' | 'json';
 /** Giá trị người dùng nhập có thể rất dài: chỉ đưa phần đầu vào thông báo. */
 const MAX_MESSAGE_CHARS = 50;
 const shorten = (text: string) => (text.length > MAX_MESSAGE_CHARS ? `${text.slice(0, MAX_MESSAGE_CHARS)}…` : text);
-
-/** Bản sao của `set` với `id` được thêm hoặc bỏ. */
-const toggled = (set: ReadonlySet<string>, id: string) => {
-  const next = new Set(set);
-  if (!next.delete(id)) next.add(id);
-  return next;
-};
 
 type MongoDocumentViewProps = {
   /** Mỗi hàng là một document ở cột đầu tiên. */
@@ -51,8 +47,8 @@ function MongoDocumentView({
   const { t } = useTranslation('tableStructure');
   const [mode, setMode] = useState<Mode>('grid');
   // Giữ khi đổi chế độ; mất khi view unmount.
-  const [gridExpanded, setGridExpanded] = useState<ReadonlySet<string>>(() => new Set());
-  const [treeExpanded, setTreeExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [gridExpanded, setGridExpanded] = useState(COLLAPSED);
+  const [treeExpanded, setTreeExpanded] = useState(COLLAPSED);
   const docs = useMongoDocs({ rows, edit, onSetDocs });
 
   const gridLabels = useMemo(
@@ -101,8 +97,11 @@ function MongoDocumentView({
     [t]
   );
 
-  const onToggleColumn = useCallback((id: string) => setGridExpanded(prev => toggled(prev, id)), []);
-  const onToggleNode = useCallback((id: string) => setTreeExpanded(prev => toggled(prev, id)), []);
+  const onToggleColumn = useCallback((id: string) => setGridExpanded(prev => toggle(prev, id)), []);
+  const onToggleNode = useCallback((id: string) => setTreeExpanded(prev => toggle(prev, id)), []);
+  const setExpanded = mode === 'grid' ? setGridExpanded : setTreeExpanded;
+  const onClickExpandAll = useCallback(() => setExpanded(EXPANDED), [setExpanded]);
+  const onClickCollapseAll = useCallback(() => setExpanded(COLLAPSED), [setExpanded]);
 
   const onChangeMode = useCallback(
     (value: string) => {
@@ -155,7 +154,23 @@ function MongoDocumentView({
           </div>
         )}
       </div>
-      <Group justify="flex-end" p="0.25rem" style={{ flexShrink: 0, borderTop: '1px solid var(--ds-hairline)' }}>
+      <Group
+        justify="flex-end"
+        gap="xs"
+        wrap="nowrap"
+        p="0.25rem"
+        style={{ flexShrink: 0, borderTop: '1px solid var(--ds-hairline)' }}
+      >
+        {mode === 'json' ? null : (
+          <>
+            <ActionIcon size="sm" tooltip={t('mongo.expandAll')} onClick={onClickExpandAll}>
+              <UnfoldVertical size="1rem" />
+            </ActionIcon>
+            <ActionIcon size="sm" tooltip={t('mongo.collapseAll')} onClick={onClickCollapseAll}>
+              <FoldVertical size="1rem" />
+            </ActionIcon>
+          </>
+        )}
         <div data-mongo-switch>
           <SegmentedControl
             size="xs"

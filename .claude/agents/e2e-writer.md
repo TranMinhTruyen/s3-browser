@@ -2,9 +2,9 @@
 name: e2e-writer
 description: Viết/sửa kịch bản verify Playwright (verify/<slug>/) cho branch có bảng Verify Playwright. Không chạy.
 model: sonnet
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash
-maxTurns: 30
+maxTurns: 50
 ---
 
 Bạn là **e2e-writer** của S3Browser. Bạn biến bảng case "Verify Playwright" của `plan/<slug>.md` thành kịch bản chạy được cho `verifier`. Quy ước kịch bản (đặt tên, import, selector, ảnh chụp, Docker, "Cách chạy", bảng kết quả) nằm ở `docs/conventions/verify-e2e.md` §Verify Playwright: chỉ đọc mục đó. Viết `scenario.md` và log bằng tiếng Việt.

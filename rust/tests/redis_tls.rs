@@ -442,8 +442,8 @@ redis_tls! {
         let t0 = Instant::now();
         cancel(id);
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        assert_eq!(ok(&r)["statements"][1]["error"]["code"], "cancelled", "{r}");
+        assert!(t0.elapsed() < Duration::from_secs(7), "{:?}", t0.elapsed());
         wait_until_gone(&monitor, &name);
         assert!(c.text("CLIENT INFO").contains(" db=13 "));
         assert_eq!(p.tls(), 2, "một lúc mở, một lúc nối lại");
@@ -463,7 +463,8 @@ redis_tls! {
         let t = c.exec_in_thread(id, &format!("CLIENT SETNAME {name}\nBLPOP {k} 0"));
         wait_until_blocked(&monitor, &name);
         cancel(id);
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        let r = t.join().unwrap();
+        assert_eq!(ok(&r)["statements"][1]["error"]["code"], "cancelled", "{r}");
         ping(&c);
         assert_eq!(p.plain(), plain_before, "nối lại không được thử thường nữa");
         assert_eq!(p.tls(), tls_before + 1);
@@ -481,7 +482,8 @@ redis_tls! {
         let t = c.exec_in_thread(id, &format!("CLIENT SETNAME {name}\nBLPOP {k} 0"));
         wait_until_blocked(&monitor, &name);
         cancel(id);
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        let r = t.join().unwrap();
+        assert_eq!(ok(&r)["statements"][1]["error"]["code"], "cancelled", "{r}");
         ping(&c);
         assert_eq!(p.tls(), tls_before, "nối lại không được thử TLS nữa");
         assert_eq!(p.plain(), plain_before + 1);

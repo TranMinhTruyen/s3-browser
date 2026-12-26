@@ -25,6 +25,7 @@ const (
 	codeTableNotFound  = "tableNotFound"
 	codeInternal       = "internal"
 	codeCancelled      = "cancelled"
+	codeNotRun         = "notRun"
 	codeReadOnly       = "readOnly"
 )
 

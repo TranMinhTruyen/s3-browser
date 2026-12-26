@@ -133,7 +133,7 @@ function DbProfiles() {
         if (!confirmDisconnect) return;
       }
 
-      const confirmDelete = await ConfirmModal.show({ type: 'warning', confirmCode: 'C000002' });
+      const confirmDelete = await ConfirmModal.show({ type: 'warning', confirmCode: 'C000002', danger: true });
       if (!confirmDelete) return;
       if (!(await confirmDiscardEdits(key, profile.name))) return;
 

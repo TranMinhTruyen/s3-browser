@@ -98,7 +98,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
 }
 
 /// Đường dẫn (tương đối với gốc repo hoặc tuyệt đối) phải có thật và nằm trong repo.
-fn inside_repo(root: &Path, p: &str) -> Result<PathBuf, String> {
+pub fn inside_repo(root: &Path, p: &str) -> Result<PathBuf, String> {
     let raw = PathBuf::from(p);
     let full = if raw.is_absolute() { raw } else { root.join(raw) };
     let full = full.canonicalize().map_err(|e| format!("{p}: {e}"))?;
@@ -223,7 +223,7 @@ struct TestEnv<'a> {
 }
 
 /// Lệnh test cố định: Playwright của `frontend/` với config desktop.
-fn playwright(root: &Path) -> PathBuf {
+pub fn playwright(root: &Path) -> PathBuf {
     let bin = if cfg!(windows) { "playwright.exe" } else { "playwright" };
     root.join("frontend/node_modules/.bin").join(bin)
 }

@@ -23,6 +23,7 @@ import {
   useGridEdit,
 } from '@/components/display/dataGrid/useGridEdit';
 import { type Cell, cellOf, useGridSelection } from '@/components/display/dataGrid/useGridSelection';
+import { type Expansion, isOpen } from '@/components/display/mongoView/expansion';
 import classes from '@/components/display/mongoView/MongoGrid.module.css';
 import {
   bsonType,
@@ -59,6 +60,9 @@ const onMouseDownToggle = (e: React.MouseEvent) => {
 };
 const onDoubleClickToggle = (e: React.MouseEvent) => e.stopPropagation();
 
+/** Expand All chỉ tự mở cột Document. */
+const isColumnOpen = (expanded: Expansion, col: MongoColumn) => isOpen(expanded, col.id, col.type === 'Document');
+
 type MongoGridProps = {
   /** Kết quả `useMongoDocs` của `MongoDocumentView`. */
   docs: MongoDocs;
@@ -72,8 +76,8 @@ type MongoGridProps = {
     collapse: string;
     deleteField: string;
   };
-  /** Id các cột Document/Array đang mở rộng; state ở cha để giữ khi đổi chế độ xem. */
-  expanded: ReadonlySet<string>;
+  /** Cột Document/Array đang mở rộng; state ở cha để giữ khi đổi chế độ xem. */
+  expanded: Expansion;
   onToggleColumn: (id: string) => void;
   hasMore?: boolean;
   loading?: boolean;
@@ -109,7 +113,7 @@ function MongoGrid(props: MongoGridProps) {
     const walk = (list: readonly MongoColumn[]) => {
       for (const col of list) {
         out.push(col);
-        if (col.container && expanded.has(col.id)) walk(docs.childrenOf(col.path));
+        if (col.container && isColumnOpen(expanded, col)) walk(docs.childrenOf(col.path));
       }
     };
     walk(docs.childrenOf([]));
@@ -346,7 +350,7 @@ function MongoGrid(props: MongoGridProps) {
       {virtualColumns.map(vc => {
         const column = cols[vc.index];
         if (!column) return null;
-        const open = expanded.has(column.id);
+        const open = isColumnOpen(expanded, column);
         return (
           <div
             key={vc.key}
@@ -438,7 +442,6 @@ function MongoGrid(props: MongoGridProps) {
                   {pickable && (
                     <ActionIcon
                       size="xs"
-                      variant="subtle"
                       tooltip={pickLabel}
                       data-pick-value
                       onMouseDown={keepEditorFocus}
@@ -459,7 +462,7 @@ function MongoGrid(props: MongoGridProps) {
               sel.kind === 'col'
                 ? sel.cols.has(vc.index)
                 : rowRange !== null && vc.index >= rowRange.c1 && vc.index <= rowRange.c2;
-            const open = nested && expanded.has(column.id);
+            const open = nested && isColumnOpen(expanded, column);
             return (
               <div
                 key={vc.key}

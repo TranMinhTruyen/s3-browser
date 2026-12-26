@@ -201,13 +201,13 @@ function ErdDiagram({ tabId }: { tabId: string }) {
       />
       <Panel position="bottom-left">
         <Group className="ds-float" gap="0.125rem" p="0.125rem" wrap="nowrap">
-          <ActionIcon className="ds-quiet" radius="xl" tooltip={t('erd.zoomOut')} onClick={onClickZoomOut}>
+          <ActionIcon radius="xl" tooltip={t('erd.zoomOut')} onClick={onClickZoomOut}>
             <ZoomOut size="1.125rem" />
           </ActionIcon>
-          <ActionIcon className="ds-quiet" radius="xl" tooltip={t('erd.zoomIn')} onClick={onClickZoomIn}>
+          <ActionIcon radius="xl" tooltip={t('erd.zoomIn')} onClick={onClickZoomIn}>
             <ZoomIn size="1.125rem" />
           </ActionIcon>
-          <ActionIcon className="ds-quiet" radius="xl" tooltip={t('erd.fitView')} onClick={onClickFit}>
+          <ActionIcon radius="xl" tooltip={t('erd.fitView')} onClick={onClickFit}>
             <Maximize size="1.125rem" />
           </ActionIcon>
         </Group>

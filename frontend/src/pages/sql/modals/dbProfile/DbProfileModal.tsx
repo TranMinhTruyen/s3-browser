@@ -304,7 +304,7 @@ export default createMantineModal<DbProfileModalProps, boolean>(
                           description={t('form.description.caFile')}
                           rightSection={
                             <ActionIcon
-                              variant="subtle"
+                              color="gray"
                               disabled={configLocked}
                               onClick={onClickChooseCaFile}
                               tooltip={t('form.tooltip.chooseFile')}
@@ -328,7 +328,7 @@ export default createMantineModal<DbProfileModalProps, boolean>(
                         disabled={locked}
                         rightSection={
                           <ActionIcon
-                            variant="subtle"
+                            color="gray"
                             disabled={locked}
                             onClick={onClickChooseFile}
                             tooltip={t('form.tooltip.chooseFile')}
@@ -358,7 +358,7 @@ export default createMantineModal<DbProfileModalProps, boolean>(
               <Button
                 type="button"
                 className="ds-pill"
-                variant="outline"
+                color="red"
                 onClick={mantine.props.onClose}
                 disabled={form.submitting}
               >
@@ -369,18 +369,18 @@ export default createMantineModal<DbProfileModalProps, boolean>(
                   <Button
                     type="button"
                     className="ds-pill"
-                    variant="outline"
+                    color="blue"
                     loading={form.submitting}
                     onClick={onClickTestConnection}
                   >
                     {t('form.button.testConnection')}
                   </Button>
-                  <Button type="submit" className="ds-pill" variant="filled" loading={form.submitting}>
+                  <Button type="submit" className="ds-pill" color="blue" loading={form.submitting}>
                     {t('common:button.connect')}
                   </Button>
                 </Group>
               ) : (
-                <Button type="submit" className="ds-pill" variant="filled" loading={form.submitting}>
+                <Button type="submit" className="ds-pill" color="green" loading={form.submitting}>
                   {t(profile ? 'form.button.edit' : 'form.button.create')}
                 </Button>
               )}

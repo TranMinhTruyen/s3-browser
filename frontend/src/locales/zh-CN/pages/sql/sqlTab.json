@@ -7,11 +7,11 @@
     "connect": "连接",
     "execute": "运行 SQL",
     "cancel": "取消执行",
+    "canceling": "正在取消...",
     "openFile": "打开 SQL 文件 (Ctrl+O)",
     "saveFile": "保存 (Ctrl+S)",
     "saveMenu": "更多保存选项",
-    "fontDecrease": "减小编辑器字号 (Ctrl+-)",
-    "fontIncrease": "增大编辑器字号 (Ctrl++)"
+    "fontSize": "编辑器字号 (8–32 px)"
   },
   "search": {
     "placeholderProfile": "搜索配置文件",
@@ -33,9 +33,12 @@
     "rowsAffected": "影响了 {{n}} 行",
     "rowsReturned": "返回了 {{n}} 行",
     "elapsed": "{{seconds}} s",
-    "cancelled": "已取消执行。"
+    "cancelled": "已取消执行。",
+    "statementCancelled": "已取消",
+    "statementNotRun": "未执行"
   },
   "toast": {
+    "savedAfterClose": "在取消之前，SQL 已保存到服务器。",
     "noProfile": "请先选择数据库配置文件。",
     "emptySql": "没有可运行的 SQL。",
     "formatAll": "SQL 已格式化。",

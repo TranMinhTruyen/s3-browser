@@ -45,6 +45,8 @@ interface SettingAction {
   sync: (values: AppSettingValues) => void;
   /** Tăng/giảm một bậc cỡ chữ SQL editor (0 = về mặc định); lưu sau 300 ms kể từ lần đổi cuối. */
   changeSqlEditorFontSize: (step: 1 | -1 | 0) => void;
+  /** Đặt cỡ chữ SQL editor, kẹp về 8..32; bằng cỡ đang hiện thì không đổi (giá trị 0 giữ là 0). */
+  setSqlEditorFontSize: (px: number) => void;
   /** Đặt store về mặc định và loại bỏ các lượt tải đang chờ (dùng khi reset ứng dụng). */
   reset: () => boolean;
 }
@@ -56,6 +58,8 @@ let updaterQueue: Promise<unknown> = Promise.resolve();
 
 /** Một timer chung: giữ phím hay lăn chuột chỉ ghi cỡ cuối cùng. */
 let fontSizeTimer: ReturnType<typeof setTimeout> | undefined;
+
+const clampFontSize = (px: number) => Math.min(SQL_EDITOR_FONT_MAX, Math.max(SQL_EDITOR_FONT_MIN, px));
 
 /** Gửi cả hai tùy chọn cập nhật tới trình cập nhật (chưa lưu) khi `next` khác `previous`. */
 const syncUpdater = (previous: AppSettingValues, next: AppSettingValues) => {
@@ -85,6 +89,16 @@ export const useSettingStore = createAppStore<SettingState & SettingAction>((set
       `${SCOPE}/${action}`
     );
     return applySettings(values);
+  };
+
+  const shownFontSize = () => get().sqlEditorFontSize || SQL_EDITOR_DEFAULT_PX[get().applied.size];
+
+  const writeFontSize = (size: number, action: string) => {
+    set({ sqlEditorFontSize: size }, undefined, `${SCOPE}/${action}`);
+    clearTimeout(fontSizeTimer);
+    fontSizeTimer = setTimeout(() => {
+      void callIPC(SetSqlEditorFontSize, [size], { scope: `${SCOPE}/${action}` });
+    }, 300);
   };
 
   return {
@@ -178,15 +192,15 @@ export const useSettingStore = createAppStore<SettingState & SettingAction>((set
     },
 
     changeSqlEditorFontSize: step => {
-      const { sqlEditorFontSize, applied } = get();
-      const current = sqlEditorFontSize || SQL_EDITOR_DEFAULT_PX[applied.size];
-      const size = step && Math.min(SQL_EDITOR_FONT_MAX, Math.max(SQL_EDITOR_FONT_MIN, current + step));
-      if (size === sqlEditorFontSize) return;
-      set({ sqlEditorFontSize: size }, undefined, `${SCOPE}/changeSqlEditorFontSize`);
-      clearTimeout(fontSizeTimer);
-      fontSizeTimer = setTimeout(() => {
-        void callIPC(SetSqlEditorFontSize, [size], { scope: `${SCOPE}/changeSqlEditorFontSize` });
-      }, 300);
+      const size = step && clampFontSize(shownFontSize() + step);
+      if (size === get().sqlEditorFontSize) return;
+      writeFontSize(size, 'changeSqlEditorFontSize');
+    },
+
+    setSqlEditorFontSize: px => {
+      const size = clampFontSize(px);
+      if (size === shownFontSize()) return;
+      writeFontSize(size, 'setSqlEditorFontSize');
     },
 
     reset: () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TabActionBar from '@/pages/s3/components/TabActionBar';
 import { useTabListStore } from '@/pages/s3/stores/tabListStore';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const TAB = 't1';
@@ -227,5 +228,72 @@ describe('TabActionBar', () => {
       setup();
       expect(btn('Clear selected')).toBeEnabled();
     });
+  });
+
+  it('SP-22 F8: colours every object list button by its action', () => {
+    setTab({ selectionItem: { a: true } });
+    setup();
+
+    expect(
+      fillsByName(
+        'Connect',
+        'Refresh object list',
+        'Search',
+        'Upload files',
+        'Back to bucket',
+        'Clear selected',
+        'Download selected',
+        'Delete selected'
+      )
+    ).toEqual({
+      Connect: 'blue',
+      'Refresh object list': 'blue',
+      Search: 'gray',
+      'Upload files': 'blue',
+      'Back to bucket': 'gray',
+      'Clear selected': 'gray',
+      'Download selected': 'blue',
+      'Delete selected': 'red',
+    });
+  });
+
+  it('SP-22 F8: colours the bucket list create and refresh buttons blue', () => {
+    setTab({ currentView: 'bucketList' });
+    setup({ currentView: 'bucketList' });
+
+    expect(fillsByName('Refresh bucket list', 'Create bucket')).toEqual({
+      'Refresh bucket list': 'blue',
+      'Create bucket': 'blue',
+    });
+  });
+
+  it.each([
+    'Connect',
+    'Refresh object list',
+    'Upload files',
+    'Back to bucket',
+    'Clear selected',
+    'Download selected',
+    'Delete selected',
+  ])('RG-F8-01: "%s" keeps its tooltip', async name => {
+    setTab({ selectionItem: { a: true } });
+    setup({ isConnected: name !== 'Connect' });
+
+    fireEvent.mouseEnter(btn(name).parentElement as HTMLElement);
+
+    expect(await screen.findByRole('tooltip', { name })).toBeInTheDocument();
+  });
+
+  it('RG-F8-01: one click on each selection button calls its action exactly once', async () => {
+    setTab({ selectionItem: { a: true } });
+    const { user } = setup();
+
+    await user.click(btn('Download selected'));
+    await user.click(btn('Delete selected'));
+
+    expect(menu.mock.calls.slice(-2)).toEqual([
+      [['a'], 'download'],
+      [['a'], 'delete'],
+    ]);
   });
 });

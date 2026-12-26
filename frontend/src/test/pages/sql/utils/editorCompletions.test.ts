@@ -5,6 +5,7 @@ import { EditorState } from '@codemirror/state';
 import { describe, expect, it, vi } from 'vitest';
 import { mongoCompletionSource, redisCompletionSource } from '@/pages/sql/utils/editorCompletions';
 import { REDIS_COMMANDS } from '@/pages/sql/utils/redisCommands';
+import { parsedState } from '@/test/_helpers/parsedState';
 
 vi.mock('@codemirror/language', async importOriginal => ({
   ...(await importOriginal<typeof import('@codemirror/language')>()),
@@ -33,10 +34,10 @@ const CURSOR_METHODS = ['sort', 'limit', 'skip', 'batchSize', 'projection'];
 const VALUE_FUNCTIONS = ['ObjectId', 'ISODate', 'NumberLong', 'NumberInt', 'Double', 'NumberDecimal', 'UUID'];
 
 /** `doc` có một dấu `|` đánh dấu con trỏ. Dùng `javascriptLanguage` như editor MongoDB. */
-const run = (source: CompletionSource, doc: string, explicit = false) => {
+const run = (source: CompletionSource, doc: string, explicit = false, prepare = parsedState) => {
   const pos = doc.indexOf('|');
   const text = doc.replace('|', '');
-  const state = EditorState.create({ doc: text, extensions: [javascriptLanguage] });
+  const state = prepare(EditorState.create({ doc: text, extensions: [javascriptLanguage] }));
   const result = source(new CompletionContext(state, pos, explicit)) as CompletionResult | null;
   return { result, text, pos };
 };
@@ -243,7 +244,8 @@ describe('mongoCompletionSource: cost', () => {
     const line = 'db.users.find({ a: { $in: [1, 2, 3] } }).sort({ a: 1 })\n';
     const doc = `${line.repeat(10_000)}db.users.find({ _id: Obj|`;
     const start = performance.now();
-    const { result } = at(doc);
+    // Không phân tích trước: đo đúng một lần gọi trên state như editor tạo ra.
+    const { result } = run(mongo(), doc, false, state => state);
     const elapsed = performance.now() - start;
     await annotate(`mongoCompletionSource 10,000 lines: ${elapsed.toFixed(1)} ms`);
     // The tree may not reach the end of a very long document: then there is simply no suggestion.

@@ -150,7 +150,9 @@ function BucketDetailDrawer(props: BucketDetailDrawerProps) {
           {state.status === 'error' ? (
             <Stack gap="xs" align="flex-start">
               <Text c="var(--ds-danger)">{t('status.loadError')}</Text>
-              <Button onClick={onClickRetry}>{t('status.retry')}</Button>
+              <Button color="blue" onClick={onClickRetry}>
+                {t('status.retry')}
+              </Button>
             </Stack>
           ) : null}
 

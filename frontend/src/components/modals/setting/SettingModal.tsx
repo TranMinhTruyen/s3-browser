@@ -243,17 +243,17 @@ export default createMantineModal<{}, boolean>(props => {
 
         {/* Cancel on the left, actions on the right; nowrap keeps the layout stable when text width changes. */}
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button className="ds-pill" variant="outline" onClick={onClickCancel} disabled={busy}>
+          <Button className="ds-pill" color="red" onClick={onClickCancel} disabled={busy}>
             {t('button.cancel')}
           </Button>
           <Group gap="xs" wrap="nowrap">
-            <Button className="ds-pill" variant="outline" onClick={onClickReset} disabled={busy}>
+            <Button className="ds-pill" color="gray" onClick={onClickReset} disabled={busy}>
               {t('button.reset')}
             </Button>
-            <Button className="ds-pill" variant="outline" onClick={onClickApply} disabled={busy}>
+            <Button className="ds-pill" color="green" onClick={onClickApply} disabled={busy}>
               {t('button.apply')}
             </Button>
-            <Button className="ds-pill" variant="filled" onClick={onClickSave} loading={saving} disabled={applying}>
+            <Button className="ds-pill" color="green" onClick={onClickSave} loading={saving} disabled={applying}>
               {t('button.save')}
             </Button>
           </Group>

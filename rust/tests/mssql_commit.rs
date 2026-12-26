@@ -500,6 +500,30 @@ mssql! {
         assert_eq!(t.scalar("select cast(count(*) as int) from {t}"), "3");
     }
 
+    // R16: huỷ đúng lúc đang chờ trả lời `COMMIT`: server trả lời trong hạn thì báo đúng là đã ghi.
+    fn cancel_while_commit_is_awaiting_its_reply_reports_what_the_server_did(s: &Server) {
+        let c = s.conn();
+        let t = Table::new(&c, "midcommit", BASE);
+        seed(&t);
+        let proxy = hold_reply_proxy(s.port, "COMMIT TRANSACTION".encode_utf16().flat_map(u16::to_le_bytes).collect());
+        let writer = s.conn_with("disable", json!({"port": proxy.port}));
+        let id = next_id();
+        let params = json!({
+            "connId": writer.id, "schema": "dbo", "table": t.name, "columns": ["id", "name"],
+            "deletes": [{"original": ["1", "a"]}]
+        });
+        let h = thread::spawn(move || call_with_id(id, "commit", params));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("COMMIT chưa tới proxy");
+        cancel(id);
+        // Để lệnh huỷ có thời gian "thắng" nếu code không chờ trả lời.
+        thread::sleep(Duration::from_secs(1));
+        let _ = proxy.release.send(());
+        let r = h.join().unwrap();
+        assert_eq!(t.scalar("select cast(count(*) as int) from {t}"), "3", "server đã commit: {r}");
+        assert_eq!(ok(&r)["applied"], 1, "{r}");
+        assert_eq!(writer.first("SELECT 1"), "1");
+    }
+
     // RG-N5-01 trên SQL Server: method lạ vẫn bị từ chối, method cũ chạy như trước.
     fn old_methods_still_route(s: &Server) {
         let c = s.conn();

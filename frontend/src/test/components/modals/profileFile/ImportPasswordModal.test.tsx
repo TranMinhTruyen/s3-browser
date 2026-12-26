@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import ImportPasswordModal from '@/components/modals/profileFile/ImportPasswordModal';
 import type { ConnectionProfile } from '@/pages/s3/stores/profileStore';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const callIPCMock = vi.fn<(input: unknown, signal: AbortSignal) => Promise<ConnectionProfile | null>>();
@@ -185,5 +186,11 @@ describe('ImportPasswordModal', () => {
     view.unmount();
 
     expect(signal?.aborted).toBe(true);
+  });
+
+  it('SP-22 F7: fills Cancel red and Import green', async () => {
+    await open();
+
+    expect(fillsByName('Cancel', 'Import')).toEqual({ Cancel: 'red', Import: 'green' });
   });
 });

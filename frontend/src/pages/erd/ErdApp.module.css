@@ -5,50 +5,9 @@
   flex-shrink: 0;
 }
 
-.tabs {
-  min-width: 0;
-  flex: 1;
-}
-
-.tabs .tab {
-  width: 11rem;
-  height: round(nearest, 2rem, 2px);
-  padding: 0 0.375rem 0 0.75rem;
-  border-radius: var(--ds-radius-sm);
-  color: var(--ds-nav-ink);
-}
-
-.tabs .tab:hover {
-  background-color: var(--ds-nav-hover);
-}
-
-.tabs .tab[data-active] {
-  background-color: var(--ds-nav-active);
-}
-
-.tabLabel {
-  min-width: 0;
-  flex: 1;
-  text-align: left;
-}
-
-/* Căn giữa theo chiều cao chữ hoa; padding giữ chân chữ (g, y) khỏi bị ellipsis cắt. */
-.tabText {
-  padding-block: 0.25rem;
-  text-box: trim-both cap alphabetic;
-}
-
-/* Kích thước chẵn px ở cả 3 cỡ giao diện để dấu X nằm đúng tâm (như SortableTab). */
-.close.close {
-  --cb-size: round(nearest, 1.25rem, 2px);
-  --cb-icon-size: round(nearest, 0.875rem, 2px);
-
-  flex-shrink: 0;
-  color: inherit;
-}
-
-.close.close:hover {
-  background-color: color-mix(in srgb, var(--ds-nav-ink) 16%, transparent);
+/* Cùng nền với tab đang chọn ở trên để hai phần liền khối; lặp class để thắng .ds-bar. */
+.toolbar.toolbar {
+  background-color: var(--mantine-color-body);
 }
 
 /* Chữ trong ô chọn bằng cỡ chữ của ô nhập (Text mặc định cỡ md). */

@@ -67,15 +67,20 @@ let viewportLeft: number;
 let itemBoxes: Box[];
 
 // Render vùng cuộn rồi gắn các chỉ số DOM và rect cho viewport (jsdom không có layout).
-const setup = (opts: { items?: number; withChildren?: boolean } = {}) => {
-  const { items = 4, withChildren = true } = opts;
+const setup = (opts: { items?: number; withChildren?: boolean; active?: number; exiting?: number } = {}) => {
+  const { items = 4, withChildren = true, active, exiting } = opts;
   const ref = createRef<HTMLDivElement>();
   const view = renderWithProviders(
     <TabScroller ref={ref}>
       {withChildren && (
         <div data-testid="row">
           {Array.from({ length: items }, (_, i) => (
-            <span key={i} />
+            // Tab đang thoát vẫn còn `data-active` như SortableTab thật.
+            <span
+              key={i}
+              data-active={i === active || i === exiting || undefined}
+              data-exiting={i === exiting || undefined}
+            />
           ))}
         </div>
       )}
@@ -122,6 +127,7 @@ beforeEach(() => {
   clock.now = 1000;
   roundScroll = false;
   motionState.reducedMotion = false;
+  vi.mocked(HTMLElement.prototype.scrollIntoView).mockReset();
   vi.spyOn(performance, 'now').mockImplementation(() => clock.now);
   for (const key of Object.keys(clicks)) delete clicks[key];
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
@@ -168,19 +174,19 @@ describe('TabScroller', () => {
     expect(arrowRight()).not.toBeInTheDocument();
   });
 
-  it('at the start of overflowing content only the right arrow is shown', () => {
+  it('at the start of overflowing content the left arrow is disabled', () => {
     setup();
     resize();
-    expect(arrowLeft()).not.toBeInTheDocument();
-    expect(arrowRight()).toBeInTheDocument();
+    expect(arrowLeft()).toBeDisabled();
+    expect(arrowRight()).toBeEnabled();
   });
 
-  it('at the end of overflowing content only the left arrow is shown', () => {
+  it('at the end of overflowing content the right arrow is disabled', () => {
     const { viewport } = setup();
     resize();
     scrollToLeft(viewport, 150);
-    expect(arrowLeft()).toBeInTheDocument();
-    expect(arrowRight()).not.toBeInTheDocument();
+    expect(arrowLeft()).toBeEnabled();
+    expect(arrowRight()).toBeDisabled();
   });
 
   it('in the middle of overflowing content both arrows are shown', () => {
@@ -206,8 +212,8 @@ describe('TabScroller', () => {
     resize();
     scrollToLeft(viewport, 0);
     resize();
-    expect(arrowLeft()).not.toBeInTheDocument();
-    expect(arrowRight()).toBeInTheDocument();
+    expect(arrowLeft()).toBeDisabled();
+    expect(arrowRight()).toBeEnabled();
   });
 
   it('throttles measuring to one frame at a time', () => {
@@ -287,6 +293,15 @@ describe('TabScroller', () => {
       expect(tapOf(arrowLeft())).toBe(tap);
     });
 
+    it('does not shrink a disabled arrow when it is pressed, and shrinks it again once enabled', () => {
+      const { viewport } = setup();
+      resize();
+      expect(tapOf(arrowLeft())).toBeUndefined();
+      scrollToLeft(viewport, 150);
+      expect(tapOf(arrowRight())).toBeUndefined();
+      expect(tapOf(arrowLeft())).toBe(tap);
+    });
+
     it('removes the arrows when the content stops overflowing', () => {
       const { viewport } = setup();
       resize();
@@ -297,6 +312,245 @@ describe('TabScroller', () => {
       resize();
       expect(arrowLeft()).not.toBeInTheDocument();
       expect(arrowRight()).not.toBeInTheDocument();
+    });
+  });
+
+  describe('UI-10: arrows grouped after the viewport', () => {
+    const button = (get: () => HTMLElement | null) => get() as HTMLElement;
+    const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it('places both arrows after the viewport so the left edge of the tabs never moves', () => {
+      const { viewport } = setup();
+      resize();
+      scrollToLeft(viewport, 50);
+      expect(follows(viewport, button(arrowLeft))).toBe(true);
+      expect(follows(button(arrowLeft), button(arrowRight))).toBe(true);
+    });
+
+    it('centres each arrow with the tabs by giving its wrapper a flex box', () => {
+      const { viewport } = setup();
+      resize();
+      scrollToLeft(viewport, 50);
+      expect(button(arrowLeft).parentElement?.style.display).toBe('flex');
+      expect(button(arrowRight).parentElement?.style.display).toBe('flex');
+    });
+
+    it('keeps the very same two buttons while scrolling from one end to the other', () => {
+      const { viewport } = setup();
+      resize();
+      const left = arrowLeft();
+      const right = arrowRight();
+      expect(left).toBeInTheDocument();
+      expect(right).toBeInTheDocument();
+      for (const position of [50, 150, 0]) {
+        scrollToLeft(viewport, position);
+        expect(arrowLeft()).toBe(left);
+        expect(arrowRight()).toBe(right);
+      }
+    });
+
+    it('disables an arrow as soon as the running scroll is heading to that edge', () => {
+      setup();
+      resize();
+      fireEvent.click(button(arrowRight));
+      expect(metrics.scrollLeft).toBe(0);
+      expect(arrowRight()).toBeDisabled();
+      expect(arrowLeft()).toBeEnabled();
+    });
+
+    it('does not keep room for an arrow that is leaving', () => {
+      const { viewport } = setup();
+      resize();
+      scrollToLeft(viewport, 50);
+      expect(button(arrowLeft).parentElement).not.toHaveAttribute('data-exit');
+      expect(button(arrowRight).parentElement).not.toHaveAttribute('data-exit');
+    });
+  });
+
+  describe('UI-10: repeated arrow clicks', () => {
+    // 10 mục rộng 100px, nội dung 1000px, vùng nhìn 250px (đích xa nhất 750).
+    const setupLong = (from: number) => {
+      itemBoxes = makeItems(10);
+      metrics.scrollWidth = 1000;
+      const view = setup({ items: 10 });
+      resize();
+      scrollToLeft(view.viewport, from);
+      return view;
+    };
+    const click = (get: () => HTMLElement | null) => fireEvent.click(get() as HTMLElement);
+
+    it('two quick right clicks page twice', () => {
+      setupLong(0);
+      click(arrowRight);
+      click(arrowRight);
+      runToEnd();
+      expect(metrics.scrollLeft).toBe(400);
+    });
+
+    it('two quick left clicks page twice', () => {
+      setupLong(750);
+      click(arrowLeft);
+      click(arrowLeft);
+      runToEnd();
+      expect(metrics.scrollLeft).toBe(300);
+    });
+
+    it('a quick left click after a right click goes back from where the right click was heading', () => {
+      setupLong(400);
+      click(arrowRight);
+      click(arrowLeft);
+      runToEnd();
+      expect(metrics.scrollLeft).toBe(400);
+    });
+
+    it('clicking again half way never moves backwards and reaches the second page', () => {
+      setupLong(0);
+      click(arrowRight);
+      flushFrames(150);
+      const seen = [metrics.scrollLeft];
+      click(arrowRight);
+      while (raf.queue.size > 0 && seen.length < 500) {
+        flushFrames();
+        seen.push(metrics.scrollLeft);
+      }
+      expect(seen).toEqual([...seen].sort((a, b) => a - b));
+      expect(metrics.scrollLeft).toBe(400);
+    });
+
+    it('clicking again half way keeps moving on the very next frame instead of stalling', () => {
+      setupLong(0);
+      click(arrowRight);
+      flushFrames(150);
+      const before = metrics.scrollLeft;
+      // Bấm 15ms sau khung hình trước, khung kế tiếp tới sau đó 1ms (16ms mỗi khung).
+      clock.now += 15;
+      click(arrowRight);
+      flushFrames(1);
+      // Đích mới cách hơn 250px: một khung 16ms tính từ khung trước đi hơn 15px; tính từ lúc bấm chỉ đi khoảng 2px.
+      expect(metrics.scrollLeft - before).toBeGreaterThan(15);
+    });
+  });
+
+  describe('UI-10: scroll animation', () => {
+    const setupItems = (count: number, clientWidth = 250) => {
+      itemBoxes = makeItems(count);
+      metrics.scrollWidth = count * 100;
+      metrics.clientWidth = clientWidth;
+      const view = setup({ items: count });
+      resize();
+      return view;
+    };
+    const clickRight = () => fireEvent.click(arrowRight() as HTMLElement);
+
+    it('an arrow click never moves backwards on a frame stamped before the click', () => {
+      const { viewport } = setupItems(10);
+      scrollToLeft(viewport, 200);
+      clickRight();
+      flushFrames(-10);
+      expect(metrics.scrollLeft).toBeGreaterThanOrEqual(200);
+      runToEnd();
+      expect(metrics.scrollLeft).toBe(400);
+    });
+
+    it('the wheel never moves backwards on a frame stamped before the event', () => {
+      const { viewport } = setupItems(10);
+      scrollToLeft(viewport, 200);
+      fireEvent.wheel(viewport, { deltaY: 40 });
+      flushFrames(-10);
+      expect(metrics.scrollLeft).toBeGreaterThanOrEqual(200);
+      runToEnd();
+      expect(metrics.scrollLeft).toBe(240);
+    });
+
+    it('an arrow click starts gently', () => {
+      setupItems(6);
+      clickRight();
+      flushFrames(16);
+      // Dưới 5% của quãng 200px.
+      expect(metrics.scrollLeft).toBeLessThan(10);
+    });
+
+    it.each([
+      { items: 6, clientWidth: 250, distance: 200 },
+      { items: 20, clientWidth: 650, distance: 600 },
+    ])('an arrow click covering $distance px takes 300 ms with no tail', ({ items, clientWidth, distance }) => {
+      setupItems(items, clientWidth);
+      clickRight();
+      flushFrames(16);
+      flushFrames(134);
+      expect(metrics.scrollLeft).toBeGreaterThan(distance * 0.4);
+      expect(metrics.scrollLeft).toBeLessThan(distance * 0.6);
+      flushFrames(150);
+      expect(metrics.scrollLeft).toBe(distance);
+      expect(raf.queue.size).toBe(0);
+    });
+
+    it('the wheel during an arrow scroll adds to where the arrow was heading', () => {
+      const { viewport } = setupItems(6);
+      clickRight();
+      flushFrames(50);
+      fireEvent.wheel(viewport, { deltaY: 40 });
+      runToEnd();
+      expect(metrics.scrollLeft).toBe(240);
+    });
+
+    it('the wheel keeps its own easing after an arrow scroll', () => {
+      const { viewport } = setupItems(6);
+      clickRight();
+      runToEnd();
+      fireEvent.wheel(viewport, { deltaY: 100 });
+      flushFrames(90);
+      expect(metrics.scrollLeft).toBeCloseTo(200 + 100 * (1 - Math.exp(-1)), 5);
+    });
+
+    it('a scroll heading to the end still reaches it when the content grows on the way', () => {
+      setup();
+      resize();
+      clickRight();
+      flushFrames();
+      metrics.scrollWidth = 430;
+      runToEnd();
+      expect(metrics.scrollLeft).toBe(180);
+    });
+  });
+
+  describe('UI-10: the active tab stays visible when the arrows appear', () => {
+    const intoView = () => vi.mocked(HTMLElement.prototype.scrollIntoView);
+
+    it('scrolls the active tab (not the one leaving) into view once the arrows are on screen', () => {
+      const arrowsShown: boolean[] = [];
+      const { viewport } = setup({ active: 2, exiting: 0 });
+      intoView().mockImplementation(() => arrowsShown.push(arrowRight() !== null));
+      resize();
+      expect(intoView().mock.contexts).toEqual([viewport.firstElementChild?.children[2]]);
+      expect(intoView()).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+      expect(arrowsShown).toEqual([true]);
+    });
+
+    it('does not pull the view back to the active tab while the user scrolls', () => {
+      const { viewport } = setup({ active: 0 });
+      resize();
+      for (const position of [50, 150, 0]) scrollToLeft(viewport, position);
+      resize();
+      expect(intoView()).toHaveBeenCalledTimes(1);
+    });
+
+    it('scrolls it into view again when the strip overflows a second time', () => {
+      setup({ active: 3 });
+      resize();
+      metrics.scrollWidth = 250;
+      resize();
+      expect(intoView()).toHaveBeenCalledTimes(1);
+      metrics.scrollWidth = 400;
+      resize();
+      expect(intoView()).toHaveBeenCalledTimes(2);
+    });
+
+    it('does nothing when there is no active tab', () => {
+      setup();
+      resize();
+      expect(arrowRight()).toBeInTheDocument();
+      expect(intoView()).not.toHaveBeenCalled();
     });
   });
 

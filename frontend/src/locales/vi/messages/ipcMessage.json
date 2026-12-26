@@ -129,6 +129,8 @@
     "DBE033": "Nhập mật khẩu từ 8 ký tự trở lên.",
     "DBW001": "{applied} thay đổi trước đó đã được lưu vì máy chủ MongoDB này không phải replica set nên không thể hoàn tác. Dữ liệu đã được tải lại.",
     "DBW002": "Đã nhập hồ sơ [{name}]. Các đường dẫn file sau không tồn tại trên máy này: {fields}. Hãy sửa hồ sơ để chọn lại.",
+    "DBW003": "Script đã hết thời gian chờ sau {timeout}. Các câu lệnh đã chạy xong được liệt kê trong tab Thông báo.",
+    "DBW004": "Kết nối đã đóng trước khi script chạy xong. Các câu lệnh đã chạy xong được liệt kê trong tab Thông báo.",
     "DBS001": "Đã ghi {count} thay đổi.",
     "DBS002": "Đã tạo khóa ngoại [{name}].",
     "DBS003": "Đã xuất hồ sơ [{name}].",

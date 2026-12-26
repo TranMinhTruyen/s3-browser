@@ -12,6 +12,7 @@ import { callIPC } from '@/common/utils/ipcUtils';
 import { applySettings } from '@/common/utils/settingUtils';
 import { showUnsavedSettingModal } from '@/components/modals/lazyModals';
 import SettingModal from '@/components/modals/setting/SettingModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
@@ -916,6 +917,18 @@ describe('SettingModal', () => {
       await user.click(screen.getByRole('button', { name: 'Close' }));
 
       expect(unsavedMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('SP-22 F7: fills Cancel red, Reset gray, Apply and Save green', async () => {
+    open();
+    await flush();
+
+    expect(fillsByName('Cancel', 'Reset to default', 'Apply', 'Save')).toEqual({
+      Cancel: 'red',
+      'Reset to default': 'gray',
+      Apply: 'green',
+      Save: 'green',
     });
   });
 });

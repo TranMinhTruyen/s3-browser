@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import FilePathField from '@/pages/s3/modals/connect/fields/FilePathField';
 import { Harness, input, type Patch, type Probe, values } from '@/test/_helpers/authFieldsHarness';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ ChooseAuthFile: vi.fn() }));
@@ -112,5 +113,36 @@ describe('FilePathField', () => {
     await waitFor(() => expect(input(/CA file/)).toHaveValue(''));
     expect(caFile(probe)).toBe('');
     expect(clear).toBeDisabled();
+  });
+
+  it('SP-22 F7: fills the choose-file button gray', async () => {
+    setup();
+
+    expect(fillsByName('Choose file...')).toEqual({ 'Choose file...': 'gray' });
+  });
+
+  it('SP-22 F16: draws the choose-file button as a pill that still opens the file dialog', async () => {
+    vi.mocked(callIPC).mockResolvedValue('' as never);
+    const { user } = setup();
+    const choose = screen.getByRole('button', { name: 'Choose file...' });
+
+    expect(choose).toHaveClass('ds-pill');
+    await user.click(choose);
+
+    expect(callIPC).toHaveBeenCalledExactlyOnceWith(ChooseAuthFile, ['ca'], { signal: expect.any(AbortSignal) });
+  });
+
+  it('RG-F16-01: keeps choose-file an enabled gray button that asks for the file once per click', async () => {
+    vi.mocked(callIPC).mockResolvedValue('' as never);
+    const { user } = setup({ clearable: true });
+    const choose = screen.getByRole('button', { name: 'Choose file...' });
+
+    expect(choose).toBeEnabled();
+    expect(choose).not.toHaveAttribute('data-loading');
+    expect(fillsByName('Choose file...')).toEqual({ 'Choose file...': 'gray' });
+    await user.click(choose);
+    await user.click(choose);
+
+    expect(callIPC).toHaveBeenCalledTimes(2);
   });
 });

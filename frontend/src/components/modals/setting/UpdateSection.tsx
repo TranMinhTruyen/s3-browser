@@ -51,21 +51,21 @@ function UpdateSection() {
         </Text>
         {state === 'downloading' ? <UpdateProgress written={written} total={total} /> : null}
         <Group gap="xs" wrap="nowrap">
-          <Button className="ds-pill" variant="outline" onClick={check} disabled={busy}>
+          <Button className="ds-pill" color="gray" onClick={check} disabled={busy}>
             {t('check')}
           </Button>
           {state === 'available' ? (
-            <Button className="ds-pill" variant="filled" onClick={download}>
+            <Button className="ds-pill" color="blue" onClick={download}>
               {t('download')}
             </Button>
           ) : null}
           {state === 'ready' ? (
-            <Button className="ds-pill" variant="filled" onClick={install}>
+            <Button className="ds-pill" color="green" onClick={install}>
               {t('install')}
             </Button>
           ) : null}
           {releaseUrl ? (
-            <Button className="ds-pill" variant="outline" onClick={onClickViewRelease}>
+            <Button className="ds-pill" color="gray" onClick={onClickViewRelease}>
               {t('viewRelease')}
             </Button>
           ) : null}
