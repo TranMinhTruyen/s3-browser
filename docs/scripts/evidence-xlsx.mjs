@@ -19,7 +19,7 @@ if (!sprintDir) {
 }
 const sprint = basename(sprintDir);
 const evidenceDir = join(sprintDir, 'evidence');
-const IMAGE_WIDTH = 900; // px in the sheet; screenshots are scaled down to this width, never up
+const IMAGE_WIDTH = 1200; // px in the sheet; screenshots (2380 wide with the caption column) are scaled down to this width, never up
 const RESULT_COLORS = { PASS: 'FFC6EFCE', FAIL: 'FFFFC7CE', BLOCKED: 'FFFFEB9C', MANUAL: 'FFDDEBF7' };
 
 /** Splits a markdown table row on unescaped pipes and cleans the cell text for Excel. */

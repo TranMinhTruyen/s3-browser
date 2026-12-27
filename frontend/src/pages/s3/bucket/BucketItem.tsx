@@ -106,12 +106,13 @@ function BucketItem(props: BucketItemProps) {
           </Group>
           {hasCreationDate ? (
             <Group gap="xs" wrap="nowrap">
-              <Text>
-                <Text span fw={500}>
+              {/* Một dòng: xuống dòng thì vượt chiều cao hàng ảo và đẩy tên bucket ra khỏi thẻ. */}
+              <TruncatedText>
+                <Text span inherit fw={500}>
                   {labels.createDate}
                 </Text>{' '}
                 {dayjs(item.creationDate).format(FULL_DATE_TIME_FORMAT)}
-              </Text>
+              </TruncatedText>
               {canEdit ? <PolicyBadge mode={item.policyMode} /> : null}
             </Group>
           ) : null}
@@ -120,13 +121,13 @@ function BucketItem(props: BucketItemProps) {
       {/* The menu area must not trigger the row click. */}
       <Card.Section ref={menuSectionRef} onClick={stopPropagation} style={MENU_SECTION_STYLE}>
         {menuOpened ? (
-          <Menu width="12.5rem" opened onChange={setMenuOpened}>
+          <Menu width="max-content" opened onChange={setMenuOpened}>
             <Menu.Target>
               <ActionIcon key="menu" tooltip={labels.moreActions}>
                 <Ellipsis />
               </ActionIcon>
             </Menu.Target>
-            <Menu.Dropdown>
+            <Menu.Dropdown miw="12.5rem">
               <Menu.Item leftSection={<Info size="1rem" />} onClick={onClickDetail}>
                 {labels.detail}
               </Menu.Item>

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TabFrame from '@/components/tabs/TabFrame';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
@@ -194,14 +194,33 @@ describe('SP-22 UI-18: the space after the last tab is just enough for its curve
     expect(gap).toBeLessThanOrEqual(size.foot);
   });
 
-  it.each(SIZES)('$size, no overflow: the + button is clear of the foot and no further', size => {
+  // SP-22 F2 ND4 (người dùng yêu cầu): "+" cách tab cuối bằng khe giữa hai tab; chân cong nằm thấp hơn nút.
+  it.each(SIZES)('$size, no overflow: the + button is one tab gap after the last tab', size => {
     const frame = renderFrame();
     expect(screen.queryByRole('button', { name: 'Scroll left' })).not.toBeInTheDocument();
 
-    const gap = gapAfterLastTab(frame, button('Add tab'), size);
+    expect(gapAfterLastTab(frame, button('Add tab'), size)).toBe(size.gap);
+  });
 
-    expect(gap).toBeGreaterThanOrEqual(size.foot - 1);
-    expect(gap).toBeLessThanOrEqual(size.foot);
+  // SP-22 F2 ND3: tab bị cắt không dính nút cuộn; ở cuối dải không cắt lấn vào chân phải của tab cuối.
+  it.each(SIZES)('$size: a tab cut on the right stays one tab gap away from the "<" button', async size => {
+    const frame = renderFrame();
+    await overflow(frame.scroller);
+    const cut = () =>
+      px(cascaded(frame.scroller, '--chrome-clip-end') || '1px', frame.scroller, size) +
+      px(cascaded(frame.scroller, '--chrome-clip-gap') || '0px', frame.scroller, size);
+    const space = () =>
+      cut() +
+      box(frame.scroller, 'margin', 'right', size) +
+      columnGap(frame.list, size) +
+      before(button('Scroll left'), frame.list, size);
+
+    expect(space()).toBeGreaterThanOrEqual(size.gap);
+
+    Object.defineProperty(frame.scroller, 'scrollLeft', { configurable: true, value: 500 });
+    fireEvent.scroll(frame.scroller);
+    await waitFor(() => expect(button('Scroll right')).toBeDisabled());
+    expect(cut()).toBe(0);
   });
 
   it.each(SIZES)('$size: the scrolling frame does not cut the right foot of the last tab', async size => {

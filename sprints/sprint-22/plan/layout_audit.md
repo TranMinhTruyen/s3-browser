@@ -62,7 +62,9 @@ Không đổi hợp đồng nào; không thêm message hay key i18n.
 | RG-F2-01 | react-tester | mỗi component đã sửa, qua màn đang dùng nó | như test sẵn có | click, phím, đóng/mở | hành vi như cũ |
 
 - Test cũ phải pass nguyên trạng: toàn bộ `frontend/src/test/**`.
-- Test cũ được phép sửa theo plan: không có
+- Test cũ được phép sửa theo plan (ngoại lệ của dòng trên), chỉ hai file:
+  - `frontend/src/test/components/tabs/TabScroller.test.tsx`: chỉ kiểu của callback trong mock `ResizeObserver`, 2 dòng: `ro.callbacks` và tham số `constructor` của `FakeResizeObserver` đổi từ `() => void` sang `ResizeCallback` (`(entries?: { target: Element }[]) => void`), để ca mới truyền được `entries`. Mọi ca và assert cũ giữ nguyên
+  - `frontend/src/test/components/tabs/TabFrame.endGap.test.tsx`, ca `$size, no overflow: the + button is clear of the foot and no further` (3 cỡ) → `... the + button is one tab gap after the last tab`: khe từ tab cuối tới nút "+" đúng bằng `size.gap` thay cho `size.foot - 1`..`size.foot` (ND4: người dùng yêu cầu đưa "+" lại gần tab cuối); dòng import thêm `waitFor`. Ca khác trong file giữ nguyên
 
 ## Checklist verifier
 - [ ] coverage include: file đã sửa ở F2.

@@ -6,7 +6,7 @@ Chỉ `orchestrator` đọc, khi sprint chưa có plan được người dùng d
 
 ## B1–B2: Lập plan
 Đầu mỗi sprint: `go tool wails3 task tools:s3b-check` (build lại s3b-check khi code nó đổi, không đổi thì bỏ qua), rồi `s3b-check doctor` (Go so go.mod, golangci-lint, wails3, Rust + target msvc, bun, node_modules, Chromium, Docker, graphify); lỗi hay FAIL → dừng, báo người dùng dòng FAIL.
-Sprint mới: tạo `checkpoint.md`, `progress.md` từ `sprints/_template/{checkpoint,progress}.md`, mỗi file một `Write`, sau đó chỉ `Edit`.
+Sprint mới: tạo `logs/checkpoint.md`, `logs/progress.md` từ `sprints/_template/{checkpoint,progress}.md`, mỗi file một `Write`, sau đó chỉ `Edit`. Checkpoint của từng branch tạo ở 5a (`process.md` §Checkpoint).
 1. Xác định sprint (chưa rõ thì hỏi). `gh pr list --state open --json headRefName,baseRefName,url`: còn PR mở của sprint trước → cảnh báo `SP-NN/release` mới (từ `origin/staging`) sẽ thiếu code và memory đó; hỏi merge trước hay làm tiếp. `gh` lỗi → chỉ cảnh báo.
 1c. `investigator` chế độ `sprint` (chạy lại nếu `requirement.md` đổi và lập plan lại).
 2. `planner` với đường dẫn sprint, lập plan cho **cả sprint** một lần. `SẴN SÀNG` → `ls plan/` phải có `plan/<slug>.md` cho mọi branch trong bảng Branch (thiếu → gọi lại `planner` với danh sách branch thiếu); `wc -c plan.md plan/*.md`; vượt trần ở `process.md` §File plan và điều tra → gọi planner **một lần** để rút gọn (trừ sprint-21 trở về trước), rồi B3.

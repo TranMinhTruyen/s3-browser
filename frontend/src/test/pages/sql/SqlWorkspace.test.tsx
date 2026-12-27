@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import SqlWorkspace from '@/pages/sql/SqlWorkspace';
 import { restoreSqlTabsFromDisk, saveSqlTabState } from '@/pages/sql/utils/sqlTabPersistence';
+import { describeNavbarSplit } from '@/test/_helpers/navbarSplit';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
@@ -71,3 +72,11 @@ describe('SqlWorkspace', () => {
     expect(root?.style.getPropertyValue('--splitter-handle-color')).toBe('');
   });
 });
+
+describeNavbarSplit(
+  () => <SqlWorkspace />,
+  () => {
+    vi.mocked(restoreSqlTabsFromDisk).mockResolvedValue(true);
+    return screen.findByText('sql tab page');
+  }
+);

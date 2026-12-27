@@ -24,9 +24,15 @@
   background-color: var(--profile-color);
 }
 
-/* Dòng phụ dùng màu phụ của design. */
+/*
+ * Dòng phụ dùng màu phụ của design. flex-basis 0 với max-width theo chữ: badge giữ đủ rộng và đứng sát provider, chỉ bị
+ * cắt khi provider còn dưới 3 ký tự.
+ */
 .provider {
   color: var(--ds-muted);
+  flex: 1 1 0;
+  min-width: 3ch;
+  max-width: max-content;
 }
 
 /* Badge dạng outline: Mantine đặt --badge-* inline nên gán trực tiếp các thuộc tính này (độ ưu tiên cao hơn). */

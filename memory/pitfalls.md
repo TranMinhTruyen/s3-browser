@@ -98,6 +98,9 @@
 - 2026-12-26 [rust] [sprint-22] mysql cancel: bỏ kết nối khi hết hạn huỷ thì tab kẹt, mọi Run sau báo kết nối đã đóng — chỉ nối lại khi đổi hồ sơ hoặc mở tab mới — driver nào tự đóng kết nối phải có đường nối lại và test câu kế tiếp.
 - 2026-12-26 [frontend] [sprint-22] Fetch All: rời tab rồi lỗi về muộn vẫn hiện toast — `dbObjectSource` không xét tab còn chờ — mọi đường lỗi bất đồng bộ phải kiểm nơi nhận còn chờ trước khi báo.
 - 2026-12-26 [rust] [test] [sprint-22] thêm biến thể/trường chỉ để test dùng nên phải `allow(dead_code)` — test đọc chi tiết nội bộ — assert qua hành vi công khai.
+- 2026-12-27 [frontend] [sprint-22] chữ bị cắt: tự dùng `Text truncate` + `title` thay component chung — `TruncatedText` chỉ nhận chuỗi và test khoá `getByTitle` — chữ cần tooltip khi cắt phải dùng `TruncatedText`, thiếu khả năng thì mở rộng component, test assert theo component.
+- 2026-12-27 [frontend] [sprint-22] TabScroller: thân component phình thêm 100 dòng sau nhiều vòng sửa nhỏ — mỗi vòng nối thêm hàm và effect vào component — hàm thuần để cấp module, nhóm state/effect cùng việc tách thành hook ngay khi vượt 150 dòng.
+- 2026-12-27 [frontend] [sprint-22] TruncatedText với `children` có `<Text span>`: nhãn trong tooltip ra cỡ md, phần còn lại sm — `Text` lồng trong không kế thừa cỡ chữ — thêm `inherit` cho `Text span` lồng trong nội dung tooltip.
 
 ## Tóm tắt cũ
 

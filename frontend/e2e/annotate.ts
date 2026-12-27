@@ -1,7 +1,11 @@
 import { writeFile } from 'node:fs/promises';
-import type { Locator, Page } from '@playwright/test';
+import { chromium, type Locator, type Page } from '@playwright/test';
 
-/** Một ghi chú trên ảnh: viền đỏ quanh `target`, chữ `text` và mũi tên từ chữ tới viền. */
+/**
+ * Một ghi chú trên ảnh bằng chứng: khung đỏ quanh `target` kèm số thứ tự ở góc; `text` và `detail` nằm ở cột chú thích
+ * bên phải ảnh, không đè lên UI. `place`, `gap`, `dx`, `dy`, `width` chỉ còn cho `drawAnnotations` (ảnh hướng dẫn
+ * người dùng của `docs/scripts/shots.mjs`); `annotatedShot` bỏ qua chúng để spec cũ vẫn chạy.
+ */
 export interface Note {
   /** Phần tử cần đánh dấu; nhiều phần tử khớp thì viền bao hết. */
   target: Locator;
@@ -230,21 +234,170 @@ async function zoomShot(page: Page, path: string, box: Box) {
   }
 }
 
+/** Bề rộng cột chú thích ghép bên phải ảnh (px CSS). */
+export const LEGEND_WIDTH = 460;
+const BADGE = 13; // bán kính số thứ tự trên ảnh
+
+type Frame = { x: number; y: number; w: number; h: number };
+type Badge = { x: number; y: number; n: number };
+
 /**
- * Chụp ảnh có ghi chú các bước (viền đỏ, mũi tên, chữ) rồi gỡ lớp phủ, để các bước sau của test không bị ảnh hưởng.
- * Ví dụ: `await annotatedShot(page, 'out/VF-X-01.png', [{ target: page.getByRole('combobox', { name: 'Language' }), text: '1. Chọn ngôn ngữ' }])`.
+ * Khung đỏ (rộng hơn phần tử 4px, nằm trong màn hình) và vị trí số thứ tự ở góc trên trái của từng khung. Số đè số
+ * khác thì dời dọc cạnh trên, hết chỗ thì dời dọc cạnh trái, để số nào cũng đọc được.
+ */
+export function layoutFrames(
+  boxes: Box[],
+  viewport: { width: number; height: number }
+): { frames: Frame[]; badges: Badge[] } {
+  const PAD = 4;
+  const EDGE = 4;
+  const GAP = 8; // khe giữa hai viền sát nhau (như `drawAnnotations`), để viền trắng không đè nét đỏ bên cạnh
+  const MIN = 12;
+  const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), Math.max(min, max));
+  const frames = boxes.map(a => {
+    const pad = { left: PAD, top: PAD, right: PAD, bottom: PAD };
+    // Phần tử sát bên (không giao, không lồng): thu cạnh giáp nhau, cùng cách tính với `drawAnnotations`.
+    for (const b of boxes) {
+      const gapX = Math.max(b.x - a.x - a.width, a.x - b.x - b.width);
+      const gapY = Math.max(b.y - a.y - a.height, a.y - b.y - b.height);
+      const space = Math.max(gapX, gapY);
+      if (a === b || space < -1) continue;
+      const side = gapX >= gapY ? (a.x < b.x ? 'right' : 'left') : a.y < b.y ? 'bottom' : 'top';
+      const least = (box: Box) => Math.min(PAD, (MIN - (gapX >= gapY ? box.width : box.height)) / 2);
+      const other = Math.max((space - GAP) / 2, least(b));
+      pad[side] = Math.min(pad[side], Math.max(space - GAP - other, least(a)));
+    }
+    const x = clamp(a.x - pad.left, EDGE, viewport.width - EDGE);
+    const y = clamp(a.y - pad.top, EDGE, viewport.height - EDGE);
+    return {
+      x,
+      y,
+      w: clamp(a.x + a.width + pad.right, x, viewport.width - EDGE) - x,
+      h: clamp(a.y + a.height + pad.bottom, y, viewport.height - EDGE) - y,
+    };
+  });
+  const badges: Badge[] = [];
+  const free = (x: number, y: number) => badges.every(o => Math.hypot(o.x - x, o.y - y) >= BADGE * 2 + 4);
+  const inView = (v: number, max: number) => clamp(v, BADGE + 2, max - BADGE - 2);
+  const step = BADGE * 2 + 6;
+  for (const [index, f] of frames.entries()) {
+    const spots = [
+      ...Array.from({ length: Math.max(1, Math.floor(f.w / step)) }, (_, k) => ({ x: f.x + k * step, y: f.y })),
+      ...Array.from({ length: Math.floor(f.h / step) }, (_, k) => ({ x: f.x, y: f.y + (k + 1) * step })),
+    ].map(p => ({ x: inView(p.x, viewport.width), y: inView(p.y, viewport.height) }));
+    const spot = spots.find(p => free(p.x, p.y)) ?? spots[0];
+    badges.push({ ...spot, n: index + 1 });
+  }
+  return { frames, badges };
+}
+
+/** Chạy trong trang: vẽ khung và số đã tính sẵn (viền trắng dưới nét đỏ để rõ trên nền tối), bỏ qua chuột. */
+export function drawFrames({ frames, badges, overlayId }: { frames: Frame[]; badges: Badge[]; overlayId: string }) {
+  const RED = '#e03131';
+  const SVG = 'http://www.w3.org/2000/svg';
+  const root = document.createElement('div');
+  root.id = overlayId;
+  root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647';
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('width', String(innerWidth));
+  svg.setAttribute('height', String(innerHeight));
+  svg.style.cssText = 'position:absolute;left:0;top:0';
+  root.append(svg);
+  document.body.append(root);
+  const draw = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+    const element = document.createElementNS(SVG, tag);
+    for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, String(value));
+    if (text) element.textContent = text;
+    svg.append(element);
+  };
+  for (const f of frames) {
+    const box = { x: f.x, y: f.y, width: f.w, height: f.h, rx: 6, fill: 'none' };
+    draw('rect', { ...box, stroke: '#fff', 'stroke-width': 7 });
+    draw('rect', { ...box, stroke: RED, 'stroke-width': 3 });
+  }
+  for (const b of badges) {
+    draw('circle', { cx: b.x, cy: b.y, r: 13, fill: RED, stroke: '#fff', 'stroke-width': 3 });
+    const font = 'font:700 15px sans-serif';
+    draw('text', { x: b.x, y: b.y + 5, 'text-anchor': 'middle', fill: '#fff', style: font }, String(b.n));
+  }
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Trang ghép: ảnh màn hình bên trái, cột chú thích bên phải (số, `text` bỏ số đầu dòng, `detail` giữ xuống dòng). */
+export function legendHtml(
+  image: string,
+  size: { width: number; height: number },
+  notes: Pick<Note, 'text' | 'detail'>[]
+) {
+  const items = notes
+    .map(({ text, detail }, index) => {
+      const title = escapeHtml(text.replace(/^\s*\d+[.)]\s*/, ''));
+      const lines = detail ? `<div class="d">${escapeHtml(detail)}</div>` : '';
+      return `<li><span class="n">${index + 1}</span><div><div class="t">${title}</div>${lines}</div></li>`;
+    })
+    .join('');
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>
+    *{box-sizing:border-box;margin:0}
+    body{display:flex;align-items:flex-start;background:#fff;font:16px/1.4 "Segoe UI",system-ui,sans-serif;color:#212529}
+    img{display:block;width:${size.width}px;height:${size.height}px;flex:none}
+    ol{list-style:none;width:${LEGEND_WIDTH}px;min-height:${size.height}px;padding:20px 20px 20px 18px;border-left:2px solid #dee2e6;flex:none}
+    li{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #f1f3f5}
+    .n{flex:none;width:26px;height:26px;border-radius:50%;background:#e03131;color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center}
+    .t{font-weight:700;font-size:17px;color:#c92a2a}
+    .d{white-space:pre-line;margin-top:4px;font-size:15px}
+  </style></head><body><img src="${image}" alt=""><ol>${items}</ol></body></html>`;
+}
+
+/**
+ * Chụp trang ghép trong một trang mới của cùng context; context không mở được trang mới (WebView2 nối qua CDP) thì mở
+ * Chromium headless của Playwright riêng cho việc này.
+ */
+async function composeSheet(page: Page, path: string, html: string, size: { width: number; height: number }) {
+  const render = async (sheet: Page) => {
+    await sheet.setViewportSize({ width: size.width + LEGEND_WIDTH, height: size.height });
+    await sheet.setContent(html);
+    await sheet.screenshot({ path, fullPage: true });
+  };
+  const sheet = await page
+    .context()
+    .newPage()
+    .catch(() => null);
+  if (sheet) {
+    try {
+      return await render(sheet);
+    } finally {
+      await sheet.close();
+    }
+  }
+  const browser = await chromium.launch();
+  try {
+    await render(await browser.newPage());
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * Chụp ảnh bằng chứng: khung đỏ và số thứ tự trên UI, rồi ghép cột chú thích bên phải (trang Playwright thứ hai,
+ * không cần thư viện ảnh). Ảnh rộng bằng viewport + `LEGEND_WIDTH`, cao bằng viewport (cột dài hơn thì ảnh cao hơn).
+ * `zoom: true` chụp thêm ảnh phóng to không lớp phủ như trước. Ví dụ:
+ * `await annotatedShot(page, 'out/VF-X-01.png', [{ target: page.getByRole('combobox', { name: 'Language' }), text: 'Chọn ngôn ngữ', detail: 'Mong đợi: ...' }])`.
  */
 export async function annotatedShot(page: Page, path: string, notes: Note[]) {
-  const items = await Promise.all(
-    notes.map(async ({ target, zoom: _, ...layout }) => ({ ...layout, box: await boxOf(target, layout.text) }))
-  );
-  await page.evaluate(drawAnnotations, { items, overlayId: OVERLAY_ID });
+  const boxes = await Promise.all(notes.map(({ target, text }) => boxOf(target, text)));
+  const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const { frames, badges } = layoutFrames(boxes, size);
+  await page.evaluate(drawFrames, { frames, badges, overlayId: OVERLAY_ID });
+  let shot: Buffer;
   try {
-    await page.screenshot({ path });
+    shot = await page.screenshot();
   } finally {
     await page.evaluate(id => document.getElementById(id)?.remove(), OVERLAY_ID);
   }
+  await composeSheet(page, path, legendHtml(`data:image/png;base64,${shot.toString('base64')}`, size, notes), size);
   for (const [index, { zoom }] of notes.entries()) {
-    if (zoom) await zoomShot(page, path.replace(/\.png$/, `-zoom${index + 1}.png`), items[index].box);
+    if (zoom) await zoomShot(page, path.replace(/\.png$/, `-zoom${index + 1}.png`), boxes[index]);
   }
 }

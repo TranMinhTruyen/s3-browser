@@ -42,6 +42,7 @@ Bạn là **lập trình viên Rust senior** của S3Browser. Theo `docs/convent
    - Thử input xấu theo `rust.md` §Bẫy đúng đắn (cụt, rỗng, UTF-8 nhiều byte, NULL, tuỳ chọn lạ, huỷ, mất kết nối): chạy test có sẵn của case; chưa có test → lần theo nhánh code, ghi case vào "Dòng chưa có test".
    - Chạm driver DB mạng: chạy hẹp với DB thật `S3B_REQUIRE_DB=1 cargo test --target x86_64-pc-windows-msvc -p s3b_db --test <file>` (MySQL: cả MariaDB). Không có Docker → ghi "Chưa kiểm với DB thật: <DB>, <lý do>"; test skip không tính là PASS.
    - Sửa code sau lần `verify` cuối → rà lại phần vừa sửa (4b) và chạy lại `verify`. Còn lỗi biên dịch/clippy thì không ghi XONG cho task đó.
+5c. Sửa xong file `.rs` và đã kiểm → ở gốc repo chạy `tools/s3b-check/target/release/s3b-check.exe recheck` một lần (VS Code chạy lại flycheck); lệnh bị chặn → báo lại, không lách.
 6. **Không làm theo plan được**: dừng task đó, làm tiếp task độc lập, **"Báo cho planner"** theo `logs.md`. Không bao giờ tự chọn cách khác.
 7. Không commit, push hay lệnh git đổi cây.
 

@@ -3,6 +3,7 @@ import { m, useReducedMotion } from 'motion/react';
 import {
   type ReactNode,
   type Ref,
+  type RefObject,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -17,6 +18,10 @@ import ActionIcon from '@/components/buttons/ActionIcon';
 type TabScrollerProps = {
   /** Trỏ đến vùng cuộn (dùng cho scrollIntoView / phần tử cuộn cha của dnd-kit). */
   ref?: Ref<HTMLDivElement | null>;
+  /** Khác null khi đang kéo tab: không tự chỉnh vị trí dải dưới con trỏ. */
+  draggingRef?: RefObject<string | null>;
+  /** Cùng trạng thái ở dạng giá trị: chuyển về false (thả, Escape) thì đo lại. */
+  isDragging?: boolean;
   children: ReactNode;
 };
 
@@ -30,10 +35,42 @@ const TAU = 90;
 const CLICK_DURATION = 300;
 // Dừng chuyển động (và khớp về đích) khi khoảng cách nhỏ hơn số px này.
 const STOP_DISTANCE = 0.5;
+// Chờ (ms) sau sự kiện scroll cuối rồi mới chỉnh vị trí dừng, để không giữ tay người đang cuộn.
+const SETTLE_DELAY = 150;
+// Chờ (ms) sau khi kết thúc kéo rồi mới cuộn tới tab đang chọn: Escape làm ô tab trượt về trong 200ms (transition
+// của dnd-kit, có thể bắt đầu trễ vài khung hình), đo lúc còn trượt thì cuộn lệch.
+const DRAG_END_DELAY = 300;
+// Chờ thêm (ms) rồi đưa tab về lần nữa: máy chậm thì phần cuộn dư của autoscroll có thể tới sau lượt đầu.
+const LATE_SCROLL_DELAY = 700;
+// Tab đang chọn, không tính tab đang đóng.
+const ACTIVE_TAB = '[data-active]:not([data-exiting])';
 
-/** Cuộn để tab đang chọn (không tính tab đang đóng) hiện trọn. */
+/** Số tab trên dải, không tính tab đang đóng. */
+const countTabs = (viewport: HTMLElement) => viewport.querySelectorAll('[role="tab"]:not([data-exiting])').length;
+
+/** Cuộn để tab đang chọn hiện trọn. */
 const scrollActiveIntoView = (viewport: HTMLElement | null) =>
-  viewport?.querySelector('[data-active]:not([data-exiting])')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  viewport?.querySelector(ACTIVE_TAB)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+// Đệm hai đầu của hàng mục (chỗ cho chân cong của tab): vùng cuộn rộng hơn phần chứa mục đúng bằng đệm mỗi bên.
+const getInset = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el.firstElementChild ?? el).paddingLeft) || 0;
+
+// Vị trí dừng thay cho `left`: CSS ẩn chân trái khi tab đang chọn cách mép trái không quá 2 lần đệm, nên lùi lại cho
+// đủ chân (dư 1px cho sai số làm tròn). Ở cuối dải cũng lùi, dù mục cuối bị khuất một phần.
+const keepFoot = (el: HTMLElement, left: number) => {
+  const tab = el.querySelector(ACTIVE_TAB);
+  if (!tab) return left;
+  const inset = getInset(el);
+  const tabLeft = tab.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft;
+  const gap = tabLeft - Math.min(left, el.scrollWidth - el.clientWidth);
+  return gap >= 0 && gap <= 2 * inset ? tabLeft - 2 * inset - 1 : left;
+};
+
+// Độ lệch trái của mỗi mục so với gốc cuộn của vùng nhìn, không tính đệm.
+const getItemLefts = (el: HTMLElement) => {
+  const base = el.getBoundingClientRect().left - el.scrollLeft + getInset(el);
+  return Array.from(el.firstElementChild?.children ?? [], c => c.getBoundingClientRect().left - base);
+};
 
 type ScrollArrowProps = { tooltip: string; disabled: boolean; onClick: () => void; children: ReactNode };
 
@@ -53,12 +90,121 @@ function ScrollArrow({ children, ...buttonProps }: ScrollArrowProps) {
   );
 }
 
+type SettleOptions = Pick<TabScrollerProps, 'draggingRef' | 'isDragging'> & {
+  viewportRef: RefObject<HTMLDivElement | null>;
+  /** Khác 0 khi vòng lặp cuộn mượt đang chạy. */
+  animRef: RefObject<number>;
+  animateTo: (left: number, isClick: boolean) => void;
+  measure: () => void;
+};
+
+/** Theo dõi dải tab và chỉnh lại khi đã yên (chân trái, tab vừa kéo). Trả về hàm báo người dùng đã đụng tới dải. */
+function useSettleTabs(options: SettleOptions) {
+  const { viewportRef, animRef, draggingRef, isDragging, animateTo, measure } = options;
+
+  // Đã yên mà tab đang chọn mất chân trái thì chỉnh lại. Không chỉnh khi đang kéo tab, hoặc khi vòng lặp cuộn còn
+  // chạy (sự kiện scroll kế tiếp sẽ hẹn lại).
+  const settle = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el || animRef.current || draggingRef?.current != null) return;
+    const left = keepFoot(el, el.scrollLeft);
+    if (left !== el.scrollLeft) animateTo(left, true);
+  }, [viewportRef, animRef, animateTo, draggingRef]);
+
+  // Một hẹn giờ chung cho `settle` và việc đưa tab đang chọn về sau khi kéo: lần hẹn sau thay lần trước.
+  const timerRef = useRef(0);
+  // Khác null trong khoảng chờ sau thả/Escape. `left`: vị trí dải trước khi người dùng đụng tới; `touched`: đã cuộn
+  // hay nhấn trên dải.
+  const dropRef = useRef<{ left: number; tabs: number; touched: boolean } | null>(null);
+
+  // Gọi từ mọi sự kiện người dùng có thể cuộn hay nhắm vào dải; `scrollLeft` tự đổi thì không tính.
+  const markTouched = useCallback(() => {
+    if (dropRef.current) dropRef.current.touched = true;
+  }, []);
+
+  // Thả tab đúng chỗ cũ hay Escape không sinh sự kiện scroll/resize nào; thả lúc dải đang tự cuộn thì tab còn khuất một
+  // phần mà `settle` không kéo về. Người dùng đã đụng tới dải từ lúc đó thì không đưa tab về nữa. Không truyền
+  // `isDragging` thì không kéo được.
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el || isDragging !== false) return;
+    window.clearTimeout(timerRef.current);
+    const drop = { left: el.scrollLeft, tabs: countTabs(el), touched: false };
+    dropRef.current = drop;
+    // Đã nhấn/lăn thì chỉ chỉnh chân khi vừa đóng tab, vì lần đổi cỡ hàng tab trong lúc chờ đã bị `schedule` bỏ qua.
+    const bringBack = () => {
+      if (!drop.touched) scrollActiveIntoView(el);
+      else if (el.scrollLeft !== drop.left || countTabs(el) === drop.tabs) return;
+      settle();
+    };
+    timerRef.current = window.setTimeout(() => {
+      bringBack();
+      timerRef.current = window.setTimeout(() => {
+        dropRef.current = null;
+        bringBack();
+      }, LATE_SCROLL_DELAY);
+    }, DRAG_END_DELAY);
+    return () => window.clearTimeout(timerRef.current);
+  }, [viewportRef, isDragging, settle]);
+
+  // Theo dõi cuộn và đổi cỡ: đo lại mũi tên và hẹn `settle`. Đóng tab bên trái chỉ làm hàng tab đổi cỡ, không sinh sự
+  // kiện scroll.
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    // Giới hạn còn một lần đo mỗi khung hình.
+    let frame = 0;
+    const schedule = () => {
+      const drop = dropRef.current;
+      // Đang chờ sau thả/Escape mà chưa ai đụng tới dải: xê dịch là phần cuộn dư của autoscroll, giữ lịch đưa tab về.
+      // Đã đụng mà dải chưa xê dịch (tab còn trượt về) cũng giữ: chỉnh sớm sẽ đo sai, dải dịch dưới con trỏ đang nhấn.
+      if (drop && !drop.touched) drop.left = el.scrollLeft;
+      else if (el.scrollLeft !== drop?.left) {
+        dropRef.current = null;
+        window.clearTimeout(timerRef.current);
+        timerRef.current = window.setTimeout(settle, SETTLE_DELAY);
+      }
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    };
+
+    // Vùng nhìn đổi cỡ (cửa sổ, cỡ giao diện) có thể che tab đang chọn; hàng tab đổi cỡ thì không cần cuộn tới nó.
+    const observer = new ResizeObserver(entries => {
+      if (entries?.some(entry => entry.target === el)) scrollActiveIntoView(el);
+      schedule();
+    });
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    el.addEventListener('scroll', schedule, { passive: true });
+    // Tab còn trượt về chỗ (transform của dnd-kit) thì số đo lúc đó sai: đo lại khi trượt xong.
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.propertyName === 'transform') schedule();
+    };
+    el.addEventListener('transitionend', onTransitionEnd);
+    measure();
+
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', schedule);
+      el.removeEventListener('transitionend', onTransitionEnd);
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timerRef.current);
+    };
+  }, [viewportRef, measure, settle]);
+
+  return markTouched;
+}
+
 /**
  * Vùng cuộn ngang; khi tràn có hai nút mũi tên đứng sau khung nhìn (mép trái nội dung không bao giờ dịch), mỗi lần
  * bấm sẽ cuộn để căn một tab vào mép trái.
  * Theo dõi phần tràn bằng scroll + ResizeObserver và gỡ mọi listener/observer/frame khi component bị gỡ.
  */
-function TabScroller({ ref, children }: TabScrollerProps) {
+function TabScroller({ ref, draggingRef, isDragging, children }: TabScrollerProps) {
   const { t } = useTranslation('common');
   const viewportRef = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => viewportRef.current as HTMLDivElement, []);
@@ -87,62 +233,16 @@ function TabScroller({ ref, children }: TabScrollerProps) {
     if (!el) return;
     const max = el.scrollWidth - el.clientWidth;
     const pos = getHeading(el);
-    const next: ScrollState = { overflow: max > EPS, atStart: pos <= EPS, atEnd: pos >= max - EPS };
+    const next: ScrollState = { overflow: max > EPS, atStart: pos <= EPS, atEnd: pos >= keepFoot(el, max) - EPS };
     setState(prev =>
       prev.overflow === next.overflow && prev.atStart === next.atStart && prev.atEnd === next.atEnd ? prev : next
     );
   }, [getHeading]);
 
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-
-    // Giới hạn còn một lần đo mỗi khung hình.
-    let frame = 0;
-    const schedule = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        measure();
-      });
-    };
-
-    // Vùng nhìn đổi cỡ (cửa sổ, cỡ giao diện) có thể che tab đang chọn; hàng tab đổi cỡ thì chỉ cần đo lại.
-    const observer = new ResizeObserver(entries => {
-      if (entries?.some(entry => entry.target === el)) scrollActiveIntoView(el);
-      schedule();
-    });
-    observer.observe(el);
-    if (el.firstElementChild) observer.observe(el.firstElementChild);
-    el.addEventListener('scroll', schedule, { passive: true });
-    measure();
-
-    return () => {
-      observer.disconnect();
-      el.removeEventListener('scroll', schedule);
-      cancelAnimationFrame(frame);
-    };
-  }, [measure]);
-
   // Mũi tên vừa chiếm chỗ làm vùng nhìn hẹp lại (sau khi nơi dùng đã cuộn tới tab đang chọn): cuộn lại cho hiện trọn.
   useLayoutEffect(() => {
     if (state.overflow) scrollActiveIntoView(viewportRef.current);
   }, [state.overflow]);
-
-  // Đệm hai đầu của hàng mục (chỗ cho chân cong của tab): vùng cuộn rộng hơn phần chứa mục đúng bằng đệm mỗi bên.
-  const getInset = useCallback(
-    (el: HTMLElement) => Number.parseFloat(getComputedStyle(el.firstElementChild ?? el).paddingLeft) || 0,
-    []
-  );
-
-  // Độ lệch trái của mỗi mục so với gốc cuộn của vùng nhìn, không tính đệm.
-  const getItemLefts = useCallback(
-    (el: HTMLElement) => {
-      const base = el.getBoundingClientRect().left - el.scrollLeft + getInset(el);
-      return Array.from(el.firstElementChild?.children ?? [], c => c.getBoundingClientRect().left - base);
-    },
-    [getInset]
-  );
 
   const step = useCallback(function tick(now: number) {
     const el = viewportRef.current;
@@ -176,7 +276,8 @@ function TabScroller({ ref, children }: TabScrollerProps) {
       if (!el) return;
       const max = el.scrollWidth - el.clientWidth;
       targetRef.current = Math.min(Math.max(0, left), max);
-      toEndRef.current = left >= max - EPS;
+      // `>` chứ không `>=`: đích giữ chân tab của `keepFoot` có thể đúng bằng `max - 1`, không được kéo về cuối.
+      toEndRef.current = left > max - EPS;
       if (reducedMotion) {
         el.scrollLeft = targetRef.current;
         return;
@@ -197,37 +298,49 @@ function TabScroller({ ref, children }: TabScrollerProps) {
 
   useEffect(() => () => cancelAnimationFrame(animRef.current), []);
 
+  const markTouched = useSettleTabs({ viewportRef, animRef, draggingRef, isDragging, animateTo, measure });
+
   const onClickScrollRight = useCallback(() => {
     const el = viewportRef.current;
     if (!el) return;
+    markTouched();
     const items = Array.from(el.firstElementChild?.children ?? []);
     const lefts = getItemLefts(el);
-    const edge = getHeading(el) + el.clientWidth - 2 * getInset(el);
+    const current = getHeading(el);
+    const edge = current + el.clientWidth - 2 * getInset(el);
     // Mục đầu tiên chưa hiện trọn ở mép phải sẽ trở thành tab đầu tiên cần hiện.
     const index = items.findIndex((c, i) => lefts[i] + c.getBoundingClientRect().width > edge + EPS);
-    if (index >= 0) animateTo(lefts[index], true);
-  }, [getItemLefts, getHeading, getInset, animateTo]);
+    if (index < 0) return;
+    let target = keepFoot(el, lefts[index]);
+    // Lùi cho đủ chân thì không tiến được (vùng nhìn chỉ vừa tab đang chọn): đi qua hẳn tab đó.
+    if (target !== lefts[index] && target <= current + EPS) {
+      target = lefts[index] + items[index].getBoundingClientRect().width;
+    }
+    animateTo(target, true);
+  }, [markTouched, getHeading, animateTo]);
 
   const onClickScrollLeft = useCallback(() => {
     const el = viewportRef.current;
     if (!el) return;
+    markTouched();
     const lefts = getItemLefts(el);
     const current = getHeading(el);
     const target = current - (el.clientWidth - 2 * getInset(el));
     let index = lefts.findIndex(left => left >= target - EPS);
     // Nếu vẫn ở vị trí cũ thì lùi thêm một mục.
     if (index >= 0 && lefts[index] >= current - EPS) index -= 1;
-    animateTo(lefts[index] ?? 0, true);
-  }, [getItemLefts, getHeading, getInset, animateTo]);
+    animateTo(keepFoot(el, lefts[index] ?? 0), true);
+  }, [markTouched, getHeading, animateTo]);
 
   // Cuộn bánh xe theo chiều dọc sẽ cuộn ngang; cộng dồn delta vào đích đang chạy. Khi đang nghỉ, bắt đầu từ
   // scrollLeft hiện tại (có thể đã bị thay đổi bên ngoài, chẳng hạn bởi scrollIntoView hoặc dnd-kit autoscroll).
   const onWheelViewport = useCallback(
     (e: React.WheelEvent<HTMLDivElement>) => {
+      markTouched();
       if (Math.abs(e.deltaX) >= 1) return;
       animateTo(getHeading(e.currentTarget) + e.deltaY, false);
     },
-    [getHeading, animateTo]
+    [markTouched, getHeading, animateTo]
   );
 
   return (
@@ -235,9 +348,21 @@ function TabScroller({ ref, children }: TabScrollerProps) {
       <div
         ref={viewportRef}
         onWheel={onWheelViewport}
+        onPointerDownCapture={markTouched}
+        onKeyDownCapture={markTouched}
+        // Tab từ ngoài vào dải: trình duyệt tự cuộn tới tab nhận focus, `keydown` lại nằm ngoài dải.
+        onFocus={markTouched}
         data-overflow={state.overflow || undefined}
         data-scrolled={!state.atStart || undefined}
-        style={{ flex: '0 1 auto', minWidth: 0, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'none' }}
+        data-more={!state.atEnd || undefined}
+        style={{
+          flex: '0 1 auto',
+          minWidth: 0,
+          // Không tràn thì không làm vùng cuộn: lớp cuộn bị làm tròn khác khung nội dung, lệch ≤ 1px ở tỉ lệ 125-175%.
+          overflowX: state.overflow ? 'auto' : 'hidden',
+          overflowY: 'hidden',
+          scrollbarWidth: 'none',
+        }}
       >
         {children}
       </div>

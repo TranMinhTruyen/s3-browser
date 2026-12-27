@@ -42,6 +42,8 @@ const DROP_ANIMATION = { duration: 150, easing: 'ease-out' };
 
 // Lớp trong suốt nhận chuột thay cho tab và nút + khi đang kéo (không tooltip nào mở); dưới DragOverlay (z-index 999).
 const DRAG_SHIELD_STYLE: CSSProperties = { position: 'fixed', inset: 0, zIndex: 998, cursor: 'grabbing' };
+// Ảnh kéo chỉ để nhìn: lúc nó còn bay về, lăn ngang và nhấn chuột phải tới được tab bên dưới (ảnh nằm ngoài dải).
+const DRAG_PICTURE_STYLE: CSSProperties = { pointerEvents: 'none' };
 
 /** Đo đúng hộp của tab thay vì khung bọc (còn chứa chân cong), để ảnh kéo nằm và trượt về khớp tab. */
 function measureTab(node: HTMLElement) {
@@ -247,7 +249,7 @@ function SortableTabRow({
   }, [tabCount, activeTab]);
 
   return (
-    <TabScroller ref={scrollerRef}>
+    <TabScroller ref={scrollerRef} draggingRef={draggingIdRef} isDragging={activeId !== null}>
       <DndContext
         sensors={sensors}
         accessibility={accessibility}
@@ -279,7 +281,7 @@ function SortableTabRow({
         {createPortal(
           <>
             {activeId !== null && <div data-tab-drag-shield style={DRAG_SHIELD_STYLE} />}
-            <div ref={overlayRef} data-tab-drag-picture>
+            <div ref={overlayRef} data-tab-drag-picture style={DRAG_PICTURE_STYLE}>
               <DragOverlay dropAnimation={reducedMotion ? null : DROP_ANIMATION}>
                 {activeId && <TabDragPreview label={renderLabel(activeId)} closable={closable} />}
               </DragOverlay>

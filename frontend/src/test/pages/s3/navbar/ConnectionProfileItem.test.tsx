@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import ConnectionProfileItem, { CARD_HEIGHT } from '@/pages/s3/navbar/ConnectionProfileItem';
 import { type ConnectionProfile, useProfileStore } from '@/pages/s3/stores/profileStore';
+import { hoverCutText } from '@/test/_helpers/cutText';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 import { declared, styleRules } from '@/test/_helpers/styleRules';
 
@@ -168,6 +169,30 @@ describe('ConnectionProfileItem', () => {
       renderItem();
 
       expect(card().querySelector('.mantine-Loader-root')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('cut text (SP-22 layout F2)', () => {
+    const longName = 'a-very-long-connection-profile-name-that-does-not-fit-in-the-navbar';
+    const longProvider = 'a-very-long-s3-compatible-provider-name';
+
+    it.each([
+      ['name', longName],
+      ['provider', longProvider],
+    ])('shows the whole %s in a tooltip when it is cut', async (_field, text) => {
+      renderItem({ name: longName, provider: longProvider });
+      const tooltip = await hoverCutText(screen.getByText(text));
+
+      expect(tooltip).toHaveTextContent(text);
+    });
+
+    it.each([
+      [undefined, 'Access key'],
+      ['assumeRole', 'Assume role'],
+    ] as const)('gives the auth badge of auth type %s its whole label as a native tooltip', (authType, label) => {
+      renderItem({ authType });
+
+      expect(screen.getByTitle(label)).toHaveTextContent(label);
     });
   });
 

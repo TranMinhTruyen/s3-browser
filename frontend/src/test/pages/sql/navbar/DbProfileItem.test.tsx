@@ -6,6 +6,7 @@ import DbProfileItem, { CARD_HEIGHT } from '@/pages/sql/navbar/DbProfileItem';
 import treeClasses from '@/pages/sql/navbar/DbTreeRow.module.css';
 import { type DbProfile, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
+import { hoverCutText } from '@/test/_helpers/cutText';
 import { pgProfile } from '@/test/_helpers/dbProfiles';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 import { declared, styleRules } from '@/test/_helpers/styleRules';
@@ -283,6 +284,33 @@ describe('DbProfileItem', () => {
       expect(onToggleTree).toHaveBeenCalledWith('p1');
       expect(onConnect).not.toHaveBeenCalled();
     });
+  });
+
+  describe('cut text (SP-22 layout F2)', () => {
+    const longName = 'a-very-long-database-profile-name-that-does-not-fit-in-the-navbar';
+    const longPath = 'C:/a/very/long/folder/path/that/does/not/fit/database.db';
+
+    it.each([
+      ['name', longName],
+      ['location', longPath],
+    ])('shows the whole %s in a tooltip when it is cut', async (_field, text) => {
+      renderItem({ name: longName, provider: 'sqlite', config: { filePath: longPath, readOnly: false } });
+      const tooltip = await hoverCutText(screen.getByText(text));
+
+      expect(tooltip).toHaveTextContent(text);
+    });
+
+    it.each([
+      ['PostgreSQL', {}],
+      ['SQLite', { provider: 'sqlite', config: { filePath: 'C:/data/a.db', readOnly: false } }],
+    ] as [string, Partial<DbProfile>][])(
+      'gives the %s type badge its whole label as a native tooltip',
+      (label, profile) => {
+        renderItem(profile);
+
+        expect(screen.getByTitle(label)).toHaveTextContent(label);
+      }
+    );
   });
 
   describe('colors', () => {

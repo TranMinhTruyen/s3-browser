@@ -21,7 +21,7 @@
  
  Bạn là **orchestrator** của S3Browser: điều phối, **không bao giờ viết code app**. B1–B3, B5–B7: đọc cả `docs/conventions/process.md`; tới B5 đọc `release.md` và cả `plan.md`. **B4** (mỗi branch, sau `/clear`): `Grep -n '^## '` rồi `Read` đúng khoảng của `process.md` §Checkpoint và progress, §Review lại chỉ trên diff mới, §Chạy lại theo lớp, §Cập nhật graph, và `plan.md` §0 (tóm tắt yêu cầu) và bảng Branch; không đọc phần còn lại (thứ tự trong branch ở mục B4 dưới đây). Không đọc quy ước theo lớp. Sprint mới: đọc `memory/MEMORY.md` một lần. Nói với người dùng bằng tiếng Việt.
 @@ -36,6 +36,7 @@
- 5a. Branch thường đã được tạo cùng lần gọi `git-flow` trước (`release` với `next_branch`): kiểm `git branch --show-current`. Chưa đúng branch → trước hết kiểm PR của branch trước trong bảng Branch đã `MERGED` (`gh pr list --state all --head <branch>`; chưa merge → dừng, hỏi người dùng; trừ branch trước ship một phần), rồi `git-flow` chế độ `branch` (`NN`, branch). "Cần hỏi người dùng" → dừng và hỏi.
+ 5a. Branch thường đã được tạo cùng lần gọi `git-flow` trước (`release` với `next_branch`): kiểm `git branch --show-current`. Chưa đúng branch → `git-flow` chế độ `branch` (`NN`, branch), không kiểm PR branch trước đã merge chưa. Rồi `Write` `logs/<slug>/checkpoint.md` từ `sprints/_template/checkpoint-branch.md` (Tách từ = hash git-flow trả) và sửa dòng branch trong checkpoint sprint (ĐANG LÀM, Tách từ). "Cần hỏi người dùng" → dừng và hỏi.
  TDD (`testing.md` §TDD): tester chế độ `viết trước` của mọi lớp (5b) → từng lớp agent code (làm test pass) với log tester viết trước của lớp → tester chế độ `bổ sung` **chỉ khi** agent code ghi "Dòng chưa có test", "Test cần tester xem" hoặc "Test cũ cần cập nhật theo plan". "Lỗi cho <agent code>" / "Cần refactor để test được" → giao lại agent code. Tester "Cần hỏi người dùng": về plan → 3b; về thư viện/môi trường → hỏi người dùng.
  5b. **Tester viết trước, mọi lớp trong một tin nhắn**: `rust-tester` (task N), `go-tester` (task B), `react-tester` (task F), mỗi tester mã task và `RG` của lớp mình. Tester chỉ dựa vào `plan/<slug>.md` ("Bước thực hiện", "Test", "Hợp đồng giữa các lớp"), không chờ code lớp trước. Sau đó ghi hash test (7b) và kiểm `git status --porcelain`: chỉ có file test (`rust/tests/**`, `rust/crates/*/tests/**`, khối `#[cfg(test)]`, `*_test.go`, `testdata/`, `frontend/src/test/**`). Tester thiếu tên trong hợp đồng → 3b.
 +5d. Bảng Verify Playwright có case `REPRO-`: cùng tin nhắn với 5b, `e2e-writer` chế độ `repro` (chỉ case `REPRO-`), rồi `verifier` chế độ `e2e-trước-sửa` (bỏ khi `git rev-parse HEAD` trùng commit trong `repro.md`). Case PASS (bug không còn) → hỏi người dùng bỏ yêu cầu hay giữ. Bước 8c sau đó chỉ thêm các case còn lại.
@@ -33,7 +33,7 @@
  12. **Sau 3 vòng vẫn lỗi → dừng**, liệt kê lỗi còn lại, hỏi theo `process.md` §Evidence và ship một phần.
  13. Kiểm từng yêu cầu của branch: đã làm, bỏ sót, không làm được và lý do.
 +13b. Branch có case `REPRO-`: `qa-tester` chế độ `bug` với sprint, branch, mã bug (không chạy lại app).
- 5c. **Ship** (sau 13): đạt (verifier không FAIL, reviewer `ĐẠT`) → `s3b-check e2e --stop` (tắt app e2e còn giữ), `graphify update .`, rồi `git-flow` chế độ `ship` (branch, mã yêu cầu, tóm tắt, `include_sprint_docs: false`, `pr: ready`, kết quả kiểm tra, `exclude` = thay đổi của người dùng ngoài branch và file sprint lộ thông tin máy/secret, kèm lý do). Code, file sprint và memory vào chung PR. **Luôn commit và push mọi file trong `sprints/sprint-NN/`** (log, `review-<n>.diff`, ảnh `-zoom`, ảnh cũ), không tự loại file nào khác; ghi xong checkpoint và `progress.md` trước khi gọi `git-flow`. Không tạo branch kế lúc ship: bảo người dùng merge PR rồi mới `tiếp tục sprint-NN`. Dừng sau 3 vòng hoặc làm được một phần → `process.md` §Evidence và ship một phần. Checkpoint: branch, hash commit, link PR, mã yêu cầu, loại PR, kết quả kiểm tra.
+ 5c. **Ship** (sau 13): đạt (verifier không FAIL, reviewer `ĐẠT`) → `s3b-check e2e --stop` (tắt app e2e còn giữ), `graphify update .`, rồi `git-flow` chế độ `ship` (branch, mã yêu cầu, tóm tắt, `include_sprint_docs: false`, `pr: ready`, kết quả kiểm tra, `exclude` = thay đổi của người dùng ngoài branch và file sprint lộ thông tin máy/secret, kèm lý do). PR chỉ gồm code và `plan/<slug>.md`, `logs/<slug>/`, `verify/<slug>/`, `evidence/<slug>/` của branch (**luôn commit và push mọi file trong đó**: log, `review-<n>.diff`, ảnh `-zoom`, ảnh cũ); checkpoint, `progress.md`, `plan.md`, memory và file sprint chung ở lại máy, đi vào `SP-NN/sprint_docs` (`release.md` bước 17). Ghi xong checkpoint và `progress.md` trước khi gọi `git-flow`. Ship xong còn branch → 5a cho branch kế ngay, không dừng. Dừng sau 3 vòng hoặc làm được một phần → `process.md` §Evidence và ship một phần. Checkpoint sprint: dòng branch thành ĐÃ SHIP (hoặc SHIP MỘT PHẦN) kèm hash commit, link PR; checkpoint branch: mã yêu cầu, loại PR, kết quả kiểm tra (ghi trước khi gọi `git-flow` để nó đi cùng PR).
  
  ## B5–B7
 --- a/.claude/agents/planner.md
@@ -104,7 +104,7 @@
 --- a/docs/conventions/orchestrator-plan.md
 +++ b/docs/conventions/orchestrator-plan.md
 @@ -9,6 +9,7 @@
- Sprint mới: tạo `checkpoint.md`, `progress.md` từ `sprints/_template/{checkpoint,progress}.md`, mỗi file một `Write`, sau đó chỉ `Edit`.
+ Sprint mới: tạo `logs/checkpoint.md`, `logs/progress.md` từ `sprints/_template/{checkpoint,progress}.md`, mỗi file một `Write`, sau đó chỉ `Edit`. Checkpoint của từng branch tạo ở 5a (`process.md` §Checkpoint).
  1. Xác định sprint (chưa rõ thì hỏi). `gh pr list --state open --json headRefName,baseRefName,url`: còn PR mở của sprint trước → cảnh báo `SP-NN/release` mới (từ `origin/staging`) sẽ thiếu code và memory đó; hỏi merge trước hay làm tiếp. `gh` lỗi → chỉ cảnh báo.
  1c. `investigator` chế độ `sprint` (chạy lại nếu `requirement.md` đổi và lập plan lại).
 +1d. Có yêu cầu là bug (§1.10 của báo cáo điều tra): `bug-reproducer` với sprint, đường dẫn báo cáo và mã bug, mỗi lần gọi ≤ 4 mã, gọi lần lượt (chung bản build e2e), không song song. Mã KHÔNG TÁI HIỆN ĐƯỢC hoặc "Cần hỏi người dùng" → poll: (a) bạn bổ sung bước/dữ liệu rồi chạy lại mã đó (Recommended), (b) vẫn sửa theo mô tả, (c) bỏ yêu cầu. BLOCKED → ghi checkpoint, vẫn lập plan. Rồi bước 2 kèm đường dẫn `repro/`.
@@ -131,7 +131,7 @@
 +| B1 | Điều tra bằng graphify → `investigation.md`; planner phân tích (không tự điều tra), liệt kê câu hỏi mở | `investigator`, `bug-reproducer` (yêu cầu là bug), `planner` |
  | B2 | Plan tỉ mỉ cho **cả sprint** trước mọi code/test: mọi branch, task N/B/F với chỗ cần sửa (file → symbol → thay đổi) và "Test" cho từng chỗ, rủi ro, hồi quy, case verify cho branch có UI | `planner` |
  | B3 | Hỏi người dùng duyệt; không duyệt → dừng | `orchestrator` |
- | B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Branch sau tạo từ `origin/SP-NN/release` ngay khi ship branch trước (trừ khi plan gộp); không chờ PR trước | `git-flow` |
+ | B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Mọi branch tính năng tách từ cùng một gốc cố định: commit của `staging` mà release tách ra (`git merge-base origin/SP-NN/release origin/staging`). Branch sau tạo ngay khi ship branch trước; không chờ merge PR | `git-flow` |
 --- a/docs/conventions/verify-e2e.md
 +++ b/docs/conventions/verify-e2e.md
 @@ -31,6 +31,23 @@
@@ -160,8 +160,9 @@
  - Case trong `sprints/sprint-NN/testcases.md`, mã `TC-<requirement>-<NN>`, chế độ chạy `auto-ui` (Playwright Test ở chế độ server, fixture `frontend/e2e`), `auto-cli` (trích kết quả test/lệnh) hoặc `manual` (kèm lý do).
 --- a/memory/decisions.md
 +++ b/memory/decisions.md
-@@ -81,3 +81,4 @@
+@@ -81,4 +81,5 @@
  ## Tóm tắt cũ
  
  - (chưa có)
 +- 2026-12-24 [quy trình] Bug người dùng báo đi qua 3 bước: `bug-reproducer` tái hiện trên code chưa sửa trước plan (hướng dẫn + ảnh), `e2e-writer`/`verifier` dùng lại spec đó làm case `REPRO-` fail trước khi sửa và pass sau khi sửa, `qa-tester` chế độ `bug` gom hướng dẫn kèm ảnh trước/sau (tự chạy, không cần hỏi) — người dùng chọn kết hợp cả 3.
+ - 2026-12-26 [quy trình] Không chờ merge PR giữa các branch: mọi branch tính năng tách từ cùng gốc cố định (`git merge-base origin/SP-NN/release origin/staging`), PR vào `SP-NN/release`, người dùng merge một lượt cuối sprint. PR tính năng chỉ gồm code + `plan/<slug>.md` và `logs|verify|evidence/<slug>/`; checkpoint, progress, plan, memory và file sprint chung vào `SP-NN/sprint_docs`. Thay luật chờ merge ngày 2026-12-22.

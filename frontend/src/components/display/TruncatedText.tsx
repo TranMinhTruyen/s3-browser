@@ -1,8 +1,8 @@
 import { Text, TextProps, Tooltip } from '@mantine/core';
-import { MouseEvent, memo, useCallback, useState } from 'react';
+import { MouseEvent, memo, ReactNode, useCallback, useState } from 'react';
 
 type TruncatedTextProps = TextProps & {
-  children?: string;
+  children?: ReactNode;
   /** Nội dung tooltip; mặc định là chính văn bản đó. */
   label?: string;
   /** Vẫn hiện tooltip kể cả khi văn bản chưa bị cắt. */

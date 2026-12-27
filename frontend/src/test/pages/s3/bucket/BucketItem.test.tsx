@@ -1,10 +1,11 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Bucket } from '@wails/S3Browser/models/bucket';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import BucketItem from '@/pages/s3/bucket/BucketItem';
 import { BUCKET_ITEM_LABELS } from '@/test/_helpers/bucketItemLabels';
+import { hoverCutText } from '@/test/_helpers/cutText';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/components/modals/confirm/ConfirmModal', () => ({ default: { show: vi.fn() } }));
@@ -301,6 +302,61 @@ describe('BucketItem policy badge', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(await screen.findByRole('menuitem', { hidden: true, name: 'Details' })).toBeInTheDocument();
+  });
+});
+
+describe('BucketItem cut text (SP-22 layout F2)', () => {
+  it('shows the whole bucket name in a tooltip when it is cut', async () => {
+    const name = 'a-very-long-bucket-name-that-does-not-fit-in-the-row-of-the-list';
+    renderWithProviders(<BucketItem labels={BUCKET_ITEM_LABELS} item={new Bucket({ name })} />);
+    const tooltip = await hoverCutText(screen.getByText(name));
+
+    expect(tooltip).toHaveTextContent(name);
+  });
+
+  const getDateRow = () => screen.getByText('Create date:').parentElement as HTMLElement;
+
+  it('shows the whole date row, label and date, in the app tooltip when it is cut', async () => {
+    renderWithProviders(<BucketItem labels={BUCKET_ITEM_LABELS} item={bucket} />);
+    const row = getDateRow();
+
+    const tooltip = await hoverCutText(row);
+
+    expect(tooltip).toHaveTextContent('Create date: 02-01-2026 03:04:05');
+    expect(row).not.toHaveAttribute('title');
+  });
+
+  // `Text` của Mantine tự đặt cỡ md, còn tooltip dùng cỡ sm: nhãn lồng bên trong phải kế thừa cỡ chữ của tooltip.
+  // jsdom không tính được cỡ chữ từ CSS của Mantine nên kiểm thuộc tính `inherit`.
+  it('writes the bold label in the same font size as the date inside the tooltip', async () => {
+    renderWithProviders(<BucketItem labels={BUCKET_ITEM_LABELS} item={bucket} />);
+
+    const tooltip = await hoverCutText(getDateRow());
+    const label = within(tooltip).getByText('Create date:');
+
+    expect(label).toHaveAttribute('data-inherit');
+    expect(label).toHaveStyle({ fontWeight: '500' });
+  });
+
+  it('shows no tooltip over the date row when it is not cut', async () => {
+    renderWithProviders(<BucketItem labels={BUCKET_ITEM_LABELS} item={bucket} />);
+    const row = getDateRow();
+
+    // jsdom đo cả hai chiều rộng bằng 0, tức là chữ không bị cắt.
+    await userEvent.hover(row);
+
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    // `title` gốc của hệ điều hành hiện cả khi chữ không bị cắt.
+    expect(row).not.toHaveAttribute('title');
+  });
+
+  it('still selects the bucket when the date row is clicked', async () => {
+    const onSelectBucket = vi.fn();
+    renderWithProviders(<BucketItem labels={BUCKET_ITEM_LABELS} item={bucket} onSelectBucket={onSelectBucket} />);
+
+    await userEvent.click(getDateRow());
+
+    expect(onSelectBucket).toHaveBeenCalledExactlyOnceWith('my-bucket');
   });
 });
 

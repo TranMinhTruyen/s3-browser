@@ -40,7 +40,7 @@ Khi bước 4 (ảnh hưởng) có symbol cũ bị sửa:
 ## Branch
 Mặc định mỗi yêu cầu một branch, theo thứ tự yêu cầu.
 - Tên `SP-NN/<slug>`: `NN` hai chữ số; `<slug>` snake_case tiếng Anh `a-z0-9_`, ≤ 40 ký tự, không trùng trong sprint, không phải `release`, `sprint_docs`, `history`. Kiểm `git ls-remote --heads origin 'SP-NN/*'`.
-- Mỗi branch bắt đầu từ `SP-NN/release` khi tới lượt, không chờ PR trước, nên task của một branch **không được phụ thuộc** code của branch khác. Yêu cầu phụ thuộc nhau, hoặc hai yêu cầu sửa cùng code: gộp branch là câu hỏi của Pha 1.
+- Mọi branch tách từ cùng một gốc cố định của `staging` (commit mà `SP-NN/release` tách ra) và không chờ PR trước, nên task của một branch **không được phụ thuộc** code của branch khác. Hai branch thêm vào cùng chỗ của một file chung (key i18n cuối file, bindings, router) dễ xung đột khi merge: ghi file đó vào phần rủi ro của `plan.md`. Yêu cầu phụ thuộc nhau, hoặc hai yêu cầu sửa cùng code: gộp branch là câu hỏi của Pha 1.
 
 ## Nhóm chạy
 Trong "Thứ tự chạy" của `plan/<slug>.md`. Mặc định tuần tự; một nhóm song song chỉ khi **tất cả** đều đúng:

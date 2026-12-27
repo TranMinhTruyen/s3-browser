@@ -163,7 +163,7 @@ export default createMantineModal<{}, boolean>(props => {
       {...restProps}
       closeOnEscape={mantine.props.closeOnEscape && !busy}
       closeOnClickOutside={mantine.props.closeOnClickOutside && !busy}
-      size="35rem"
+      size="40rem"
     >
       <Modal.Overlay />
       <Modal.Content>
