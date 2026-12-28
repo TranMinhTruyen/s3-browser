@@ -1,0 +1,4 @@
+# Lịch sử plan sprint-23
+- 2026-12-28: Pha 1, trạng thái `CHỜ TRẢ LỜI`, 10 câu hỏi Q1–Q10; chưa có task, chưa có `plan/<slug>.md`.
+- 2026-12-28: Pha 2, trạng thái `SẴN SÀNG`. Trả lời: Q1, Q3–Q7, Q10 = A; Q2, Q8, Q9 = B. Tạo 5 file `plan/<slug>.md`, 21 task, 17 RG, 22 case VF; dùng thêm `investigation/bs-1.md`. Quyết định riêng của từng R chuyển từ `plan.md` §3 sang file branch.
+- 2026-12-28: `db_objects`, bước 3b, chốt Q-B1-01 (`logs/db_objects/02-go-tester.md`) và Q1–Q6 của `03-react-tester.md` theo `investigation/bs-2.md`; mã bị ảnh hưởng: B1 bước 4, F1 bước 2, F3 bước 1–7. B1: đóng tab khi đang đếm → DBE004 như `failCall` (không im lặng), vì F3 `abort` trước khi đóng nên người dùng không thấy message, còn im lặng đòi thêm dấu phân biệt với `removeProfile`, `closeDatabase`. F3 b1: sửa case "SQLite → `main`" thành `schema` null, vì trái quyết định 4.

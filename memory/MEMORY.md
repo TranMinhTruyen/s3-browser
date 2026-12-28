@@ -5,8 +5,8 @@
 ## 1. Trạng thái hiện tại (cập nhật 2026-12-28)
 
 - **Sprint-22** (design mới, profile SQL import/export, lỗi người dùng, huỷ lệnh DB, tài liệu): **DONE** 2026-12-28, beta `1.1.0-beta.22`; PR #78–#87 đã merge vào `SP-22/release` (`sprints/sprint-22/report.md`).
-  - Việc tiếp theo: merge PR `sprint_docs`, rồi PR `SP-22/release` → `staging`; sau đó lập plan sprint-23.
-  - Sprint-23: `requirement.md` đã có (R1 bản thử ERD GPUI, R10–R12, R14, R15), chưa lập plan.
+  - PR `sprint_docs` (#88) và `SP-22/release` → `staging` (#89) đã merge 2026-12-28.
+  - Sprint-23: plan đã duyệt 2026-12-28, đang làm (R1 bản thử ERD GPUI, R10–R12, R14, R15), trạng thái ở `sprints/sprint-23/logs/checkpoint.md`.
   - Kiểm tay: VF-DSB-02/07, VF-SPT-04, VF-DOC-02, UI-14/15/16.
 - Planner được chia task trong một branch thành nhóm song song (`process.md`, planner bước 13b); mọi branch có kịch bản verify Playwright (`docs/conventions/testing.md`).
 - **Release**: stable mới nhất `1.0.1` (`master`); beta mới nhất `1.1.0-beta.21`. Chỉ build Windows.
