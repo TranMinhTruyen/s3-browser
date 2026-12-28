@@ -540,4 +540,73 @@
 | 2026-12-26 | react-tester 174 | fe (test) | XONG: 4 case SqlEditor → verifier 175 + code-reviewer-recheck 176 |
 | 2026-12-26 | code-reviewer-recheck | 176 | ĐẠT, không phát hiện mới → chờ verifier 175 |
 | 2026-12-26 | verifier | 175 | ĐẠT (vitest 6382/6382; biome chỉ file người dùng) → ship R16 |
+| 2026-12-26 | git-flow | - | ship R16: 230bea5d push, PR #85 → chờ người dùng merge |
+| 2026-12-26 | orchestrator | - | sửa tiêu đề/mô tả PR #85 (người dùng yêu cầu), CI xanh → chờ merge |
+| 2026-12-26 | e2e-writer | 01 | gọi F1 layout_audit (script đo tràn) |
+| 2026-12-26 | e2e-writer | 01 | dở (chạm maxTurns) → gọi tiếp tục lần 1 |
+| 2026-12-26 | e2e-writer | 01 | XONG F1 (136 test, chưa chạy) → verifier 02 chạy lấy danh sách lỗi |
+| 2026-12-26 | verifier | 02 | spec lỗi E1–E10, 1 lỗi bố cục L1 → e2e-writer 03 |
+| 2026-12-26 | e2e-writer | 03 | XONG sửa E1–E10 → verifier 04 |
+| 2026-12-26 | verifier | 04 | 128/135, L1–L9 bố cục, S1–S3 spec → react-frontend 05 |
+| 2026-12-26 | react-frontend | 05 | XONG L1–L9, audit.md 0 dòng lỗi (128/135) → react-tester 06 + e2e-writer 07 |
+| 2026-12-26 | react-tester | 06 | XONG vitest 6394/6394, coverage đạt |
+| 2026-12-26 | e2e-writer | 07 | XONG S1–S3 → verifier 08 đo đủ |
+| 2026-12-26 | verifier | 08 | XONG VF-LAY-01..03 ĐẠT (135/135); SP1 thanh chia + ND1–ND5 → react-frontend 09 |
+| 2026-12-26 | react-frontend | 09 | DỞ (chạm maxTurns, chưa có log) → gọi tiếp lần 1 |
+| 2026-12-26 | react-frontend | 09 | DỞ lần 2: code SP1, ND1–ND4 đã sửa, chưa kiểm; ND5 không dựng lại được → hỏi người dùng |
+| 2026-12-26 | react-tester | 10 | XONG, vitest FAIL 4/6420 do RT10-01/02 (thanh chia) → react-frontend 11 |
+| 2026-12-26 | react-frontend | 11 | XONG RT10-01/02, 6420 PASS; coverage thiếu 1 dòng → react-tester 12 |
+| 2026-12-26 | react-tester | 12 | XONG 6426 PASS, coverage đạt → verifier 13 |
+| 2026-12-27 | verifier | 13 | DỞ (maxTurns): VF-LAY-01 135/135 0 lỗi; còn VF-LAY-02/03, SP1, ND → gọi tiếp lần 1 |
+| 2026-12-27 | verifier | 13 | XONG: VF-LAY-01..03, SP1, ND1/3/4 ĐẠT; ND2 còn lỗi → hỏi người dùng |
+| 2026-12-27 | react-tester | 14 | XONG viết trước SP1 co giãn + ND2 (39 fail) → react-frontend 15 |
+| 2026-12-27 | react-frontend | 15 | XONG SP1 co giãn + ND2 (321 PASS) → react-tester 16 bù test, bỏ test hàm chết |
+| 2026-12-27 | react-tester | 16 | XONG 6484 PASS → react-frontend 17 xoá hàm chết, lệch 1px |
+| 2026-12-27 | react-frontend | 17 | XONG xoá hàm chết; lệch 1px giữ (test chặn) → verifier 18 |
+| 2026-12-27 | verifier | 18 | DỪNG (người dùng tạm dừng): SP1 ĐẠT, ND2 còn 3 ca, VF-LAY chưa xong → tối: react-tester viết trước 19 |
+| 2026-12-27 | react-tester | 19 | Tiếp tục sprint: viết trước ND2 (3 ca), F2 vòng 5 — đang chạy |
+| 2026-12-27 | react-tester | 19 | XONG viết trước ND2 (15 FAIL mới); ND6 để verifier kiểm ảnh → hỏi người dùng đánh đổi ND2-b |
+| 2026-12-27 | react-frontend | 20 | Người dùng chọn "đủ chân cong" → sửa ND2-a/b/c + ND6 — đang chạy |
+| 2026-12-27 | react-frontend | 20 | DỞ (maxTurns, chưa có log) → gọi tiếp lần 1 |
+| 2026-12-27 | react-frontend | 20 | XONG ND2-a/b/c + ND6 (418 PASS) → verifier 21 |
+| 2026-12-27 | verifier | 21 | DỞ (maxTurns): ND6 ĐẠT, ND2 còn d=32, kéo tab xê dịch, coverage 94.1%, VF-LAY chưa xong → hỏi người dùng |
+| 2026-12-27 | react-tester, planner | 22, 23 | Người dùng chọn sửa vòng 6 → viết trước d=32 + kéo tab + coverage; planner cập nhật danh sách test cũ — đang chạy |
+| 2026-12-27 | planner | 23 | XONG: plan cho phép sửa 1 ca TabFrame.endGap theo ND4 (planner không ghi file log) |
+| 2026-12-27 | react-tester | 22 | XONG viết trước vòng 6 (6 FAIL mới) → react-frontend 24 |
+| 2026-12-27 | react-frontend | 24 | XONG sửa d=32 + kéo tab (378 PASS) → verifier 25 |
+| 2026-12-27 | verifier | 25 | XONG: VF-LAY-01..03, ND2 cuối dải, coverage ĐẠT; còn 2 lỗi khi kéo tab → hỏi người dùng; planner thêm ngoại lệ test cũ |
+| 2026-12-27 | react-tester | 26 | Planner XONG ngoại lệ test cũ; người dùng chọn vòng 7 → viết trước 2 lỗi kéo tab — đang chạy |
+| 2026-12-27 | react-tester | 26 | XONG viết trước vòng 7 (8 FAIL mới) → react-frontend 27 |
+| 2026-12-27 | react-frontend | 27 | XONG sửa 2 lỗi kéo tab (386 PASS) → verifier 28 (chỉ ca kéo) |
+| 2026-12-27 | verifier | 28 | XONG: ca kéo tab vòng 7 ĐẠT, vitest 6518 PASS; 3 ghi nhận không chặn → hỏi người dùng về ca thả khi autoscroll |
+| 2026-12-27 | react-tester | 29 | Người dùng chọn vòng 8 (thả khi autoscroll) → viết trước — đang chạy |
+| 2026-12-27 | react-frontend | 30 | react-tester 29 XONG (4 FAIL mới) → sửa thả khi autoscroll — đang chạy |
+| 2026-12-27 | verifier | 31 | react-frontend 30 XONG (390 PASS) → đo ca thả/Esc khi autoscroll — đang chạy |
+| 2026-12-27 | verifier | 31 | XONG: thả khi autoscroll ĐẠT; Esc sau autoscroll KHÔNG ĐẠT (cả hai chiều) → hỏi người dùng |
+| 2026-12-27 | react-tester | 32 | Người dùng chọn vòng 9 (Esc sau autoscroll) → viết trước — đang chạy |
+| 2026-12-27 | react-frontend | 33 | react-tester 32 XONG (3 FAIL mới) → sửa Esc sau autoscroll — đang chạy |
+| 2026-12-27 | verifier | 34 | react-frontend 33 XONG (395 PASS) → đo Esc sau autoscroll — đang chạy |
+| 2026-12-27 | verifier | 34 | XONG: Esc sau autoscroll ĐẠT (84/84); cuộn ngang trong 300ms bị kéo về → hỏi người dùng |
+| 2026-12-27 | react-tester | 35 | Người dùng: sửa đến khi hết lỗi → viết trước vòng 10 (cuộn ngang trong 300ms) — đang chạy |
+| 2026-12-27 | react-tester | 35 | XONG viết trước vòng 10 (21 FAIL mới); 1 câu hỏi hành vi → hỏi người dùng |
+| 2026-12-27 | react-frontend | 36 | Q7 nhấn giữ không dịch → sửa hẹn giờ kết thúc kéo (vòng 10) — đang chạy |
+| 2026-12-27 | react-tester | 37 | react-frontend 36 XONG (vòng 10) → bổ sung test còn thiếu + ca đóng tab — đang chạy |
+| 2026-12-27 | react-frontend | 38 | react-tester 37 XONG (6 FAIL) → sửa đóng tab trong 300ms — đang chạy |
+| 2026-12-27 | verifier | 39 | react-frontend 38 XONG (461 PASS) → đo toàn bộ ca kéo vòng 10 — đang chạy |
+| 2026-12-27 | verifier | 39 | DỞ (maxTurns, chưa có log) → gọi lại lần 1 — đang chạy |
+| 2026-12-27 | verifier | 39 | XONG: KHÔNG ĐẠT (cuộn dư autoscroll huỷ hẹn giờ, tab khuất hẳn) |
+| 2026-12-27 | react-tester | 40 | viết trước vòng 11 — đang chạy |
+| 2026-12-27 | react-frontend | 41 | react-tester 40 XONG (38 FAIL mới) → sửa cuộn dư autoscroll — đang chạy |
+| 2026-12-27 | react-tester | 42 | react-frontend 41 XONG (vòng 11) → cập nhật 6 ca + bổ sung — đang chạy |
+| 2026-12-27 | react-frontend | 43 | react-tester 42 XONG (12 FAIL) → sửa nhấn sau cuộn dư muộn — đang chạy |
+| 2026-12-27 | verifier | 44 | react-frontend 43 XONG (500/500 PASS) → đo lại kéo tab trong app — đang chạy |
+| 2026-12-27 | orchestrator | 8d | verifier 44 XONG (không lỗi kéo tab; biome FAIL chỉ tsconfig ngoài branch) → dừng chờ /clear, bước tiếp 9 |
+| 2026-12-27 | code-reviewer | 45 | tiếp tục sau /clear, snapshot review-1.diff → review vòng 1 — đang chạy |
+| 2026-12-27 | react-tester | 46 | code-reviewer 45 CHƯA ĐẠT (C1, Q1) → sửa test C1 — đang chạy |
+| 2026-12-27 | react-frontend | 47 | react-tester 46 XONG (2 FAIL mới C1) → sửa C1, Q1 — đang chạy |
+| 2026-12-27 | verifier + code-reviewer-recheck | 48, 49 | react-frontend 47 XONG (C1, Q1; 2993 PASS) → verify + review vòng 2 — đang chạy |
+| 2026-12-27 | code-reviewer-recheck | 49 | CHƯA ĐẠT: B1 medium (cỡ chữ nhãn tooltip); C1, Q1 đã sửa đúng; chờ verifier 48 |
+| 2026-12-27 | react-tester | 50 | verifier 48 ĐẠT (INFO-1), review 49 CHƯA ĐẠT (B1) → test tái hiện B1, INFO-1 — đang chạy |
+| 2026-12-27 | react-frontend | 51 | react-tester 50 XONG (7 FAIL: B1, INFO-1) → sửa — đang chạy |
+| 2026-12-27 | git-flow | WIP | react-frontend 51 XONG (B1, INFO-1) → người dùng chuyển máy: commit WIP + push, chưa tạo PR; bước tiếp 9 |
 <!-- end -->

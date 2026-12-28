@@ -8,10 +8,10 @@
 | B1 | Điều tra bằng graphify → `investigation.md`; planner phân tích (không tự điều tra), liệt kê câu hỏi mở | `investigator`, `planner` |
 | B2 | Plan tỉ mỉ cho **cả sprint** trước mọi code/test: mọi branch, task N/B/F với chỗ cần sửa (file → symbol → thay đổi) và "Test" cho từng chỗ, rủi ro, hồi quy, case verify cho branch có UI | `planner` |
 | B3 | Hỏi người dùng duyệt; không duyệt → dừng | `orchestrator` |
-| B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Branch sau tạo từ `origin/SP-NN/release` ngay khi ship branch trước (trừ khi plan gộp); không chờ PR trước | `git-flow` |
+| B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Mọi branch tính năng tách từ cùng một gốc cố định: commit của `staging` mà release tách ra (`git merge-base origin/SP-NN/release origin/staging`). Branch sau tạo ngay khi ship branch trước; không chờ merge PR | `git-flow` |
 | B4 | Từng branch một, theo thứ tự dưới, tối đa **3 vòng** (quá → dừng, hỏi). Đạt → commit, push, PR vào `SP-NN/release`, không hỏi | agent code, tester, `e2e-writer`, `verifier`, reviewer, `git-flow` |
 | B5 | Báo cáo (+/- dòng, file, chỗ thiếu); cập nhật memory | `orchestrator` |
-| B6 | Người dùng merge PR tính năng, test `SP-NN/release`, báo DONE → version beta, PR `SP-NN/sprint_docs`, PR `SP-NN/release` → `staging` | `orchestrator`, `git-flow` |
+| B6 | Người dùng merge mọi PR tính năng (thứ tự nào cũng được), test `SP-NN/release`, báo DONE → version beta, PR `SP-NN/sprint_docs`, PR `SP-NN/release` → `staging` | `orchestrator`, `git-flow` |
 | B7 | Bản stable khi được yêu cầu: PR `release/v<version>` → `staging`, rồi `staging` → `master` | `orchestrator`, `git-flow` |
 
 **Luồng branch**: tính năng PR vào `SP-NN/release`; chỉ `SP-NN/release` PR vào `staging`, sau khi người dùng báo DONE; chỉ `staging` PR vào `master`, khi người dùng xin bản stable. Người dùng merge mọi PR.
@@ -22,12 +22,14 @@
 `plan.md` (chung, ≤ 12 KB), `plan/<slug>.md` (mỗi branch, ≤ 25 KB), `plan/history.md` (không ai đọc), `investigation.md` (≤ 30 KB) + `investigation/bs-<n>.md`. Áp dụng từ sprint-22; sprint-21 trở về trước giữ bố cục cũ (hợp đồng ở `plan.md` §4). Agent code và tester chỉ đọc "Hợp đồng giữa các lớp" và mục task trong `plan/<slug>.md`; `verifier`, reviewer đọc `plan/<slug>.md` của branch.
 
 ## Checkpoint và progress (orchestrator)
-- `sprints/sprint-NN/logs/checkpoint.md` (mẫu `sprints/_template/checkpoint.md`) = chỉ trạng thái **hiện tại**: pha, "Bước hiện tại", "Bước tiếp theo", "Câu hỏi đang chờ", "Quyết định đã chốt", mỗi branch một dòng (bước đã đạt, hash "Mốc", vòng review, log mới nhất, commit, PR, "Việc mở"). Cập nhật = thay dòng, không nối lịch sử.
+- Checkpoint chỉ giữ trạng thái **hiện tại**, cập nhật = thay dòng, không nối lịch sử. Hai cấp, để file nhỏ:
+  - Sprint `sprints/sprint-NN/logs/checkpoint.md` (mẫu `sprints/_template/checkpoint.md`): pha, branch đang làm, bước hiện tại/tiếp theo **ngoài B4**, câu hỏi và quyết định cấp sprint, bảng Branch (trạng thái, Tách từ, commit, PR). Chỉ sửa khi đổi pha, bắt đầu hoặc ship một branch. Ở lại máy, vào `SP-NN/sprint_docs`.
+  - Branch `sprints/sprint-NN/logs/<slug>/checkpoint.md` (mẫu `sprints/_template/checkpoint-branch.md`): Tách từ, bước hiện tại/tiếp theo, câu hỏi và quyết định của branch, bước đã đạt, hash "Mốc", vòng review, log mới nhất, "Việc mở". Tạo ở 5a, đi cùng PR của branch.
 - `progress.md` = chỉ lịch sử (giờ, branch, bước, agent, log, kết quả một dòng); không đọc khi tiếp tục.
-- Tạo cả hai một lần bằng `Write`; sau đó chỉ `Edit` (chèn trước `<!-- end -->`).
-- **Mỗi kết quả agent một tin nhắn**: `Edit` checkpoint (kết quả, bước đạt, hash, lần gọi tiếp: agent, `<SEQ>`, đường dẫn log) + `Edit` `progress.md` + lần gọi `Agent` tiếp, là các tool call song song. Không `Edit` riêng trước khi gọi. Câu hỏi: ghi "Câu hỏi đang chờ" cùng tin nhắn với poll; trả lời ghi "Quyết định đã chốt" cùng việc tiếp.
+- Mỗi file tạo một lần bằng `Write`; sau đó chỉ `Edit` (chèn trước `<!-- end -->`).
+- **Mỗi kết quả agent một tin nhắn**: `Edit` checkpoint của branch (ngoài B4: checkpoint sprint) (kết quả, bước đạt, hash, lần gọi tiếp: agent, `<SEQ>`, đường dẫn log) + `Edit` `progress.md` + lần gọi `Agent` tiếp, là các tool call song song. Không `Edit` riêng trước khi gọi. Câu hỏi: ghi "Câu hỏi đang chờ" cùng tin nhắn với poll; trả lời ghi "Quyết định đã chốt" cùng việc tiếp.
 - Bàn giao: truyền **đường dẫn log** + mã cần xử lý, không chép nội dung. Bên nhận đọc log tới hết `## Cần xử lý` (`## Kết quả` chỉ khi cần).
-- Tiếp tục: đọc `checkpoint.md`, kiểm `git status`/`git log`/`gh pr list`, đi tiếp từ "Bước tiếp theo". Log bước đó không có hoặc chưa `XONG` → gọi lại đúng agent đó, cùng đường dẫn log, kèm "tiếp tục: xem git diff".
+- Tiếp tục: đọc checkpoint sprint, rồi checkpoint của "Branch đang làm" (nếu có), kiểm `git status`/`git log`/`gh pr list`, đi tiếp từ "Bước tiếp theo". Log bước đó không có hoặc chưa `XONG` → gọi lại đúng agent đó, cùng đường dẫn log, kèm "tiếp tục: xem git diff".
 
 ## Review lại chỉ trên diff mới
 Vòng 1 `code-reviewer` review cả diff của branch. Trước mỗi lần gọi review, lưu snapshot n bằng `s3b-check snapshot sprints/sprint-NN/logs/<slug>/review-<n>.diff` (kể cả file chưa track, trừ `sprints/`, `graphify-out/`), ghi đường dẫn vào checkpoint.

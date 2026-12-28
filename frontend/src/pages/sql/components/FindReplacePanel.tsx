@@ -173,7 +173,7 @@ function FindReplacePanel(props: FindReplacePanelProps) {
     <Paper
       className="ds-float"
       p="xs"
-      w="22.5rem"
+      miw="22.5rem"
       onKeyDown={onKeyDownPanel}
       style={{ position: 'absolute', top: '0.5rem', right: '1rem', zIndex: 10, borderRadius: 'var(--ds-radius-md)' }}
     >

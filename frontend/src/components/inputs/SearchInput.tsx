@@ -45,8 +45,10 @@ function SearchInput(props: SearchInputProps) {
   }, [onClear]);
 
   return (
-    <Group gap="xs" wrap="nowrap">
+    // miw=0: ô nhập co lại khi thanh công cụ hết chỗ thay vì đẩy nút xuống dòng.
+    <Group gap="xs" wrap="nowrap" miw={0}>
       <FieldInput
+        miw={0}
         type="search"
         radius="xl"
         value={text}

@@ -18,9 +18,17 @@
 }
 
 /*
+ * Dải rộng lẻ px thì khung cuộn cũng lẻ, clientWidth bị làm tròn và ở cuối dải khe tới nút "<" lệch khe tab. Làm tròn
+ * xuống để dải không rộng hơn khung chứa.
+ */
+.strip {
+  width: round(down, 100%, 1px);
+}
+
+/*
  * Khung cuộn (con đầu của dải) nới xuống dưới và sang hai bên để phần nối, chân cong không bị cắt; margin âm bù phần
- * nới nên bố cục giữ nguyên, trừ bên phải: chỉ bù --ds-tab-gap (bằng lề trái của nút đứng sau) nên tab cuối cách nút
- * đúng một chân cong. clip-path: hai bên chỉ mở ở dải cao bằng chân cong, phía trên vẫn cắt tab ở mép cũ,
+ * nới. Chưa tràn thì nút "+" đè lên đệm cuối nên cách tab cuối đúng --ds-tab-gap (bằng khe giữa hai tab), chân cong
+ * nằm thấp hơn nút. clip-path: hai bên chỉ mở ở dải cao bằng chân cong, phía trên vẫn cắt tab ở mép cũ,
  * chừa thêm 1px để viền tab ở vị trí lẻ px không bị cắt mất nửa. Mép ngoài lùi 1px (chân cong không tới đó); bên trái
  * lùi thêm theo --chrome-spill-start để chân cong, tab khuất nửa không đè viền khung quanh dải tab.
  * Khung còn lấn thêm 1px xuống dưới (padding bù bằng margin và top): ở tỉ lệ màn hình 125-175% đường viền nội dung bị
@@ -30,19 +38,22 @@
   --chrome-clip: calc(var(--chrome-foot) - 1px);
   --chrome-clip-start: calc(var(--chrome-foot) - var(--chrome-spill-start, var(--chrome-clip)));
 
-  margin-inline: calc(-1 * var(--chrome-foot)) calc(-1 * var(--ds-tab-gap));
+  margin-inline: calc(-1 * var(--chrome-foot));
   margin-bottom: calc(-1 * var(--chrome-join));
   position: relative;
   top: 1px;
   margin-top: -1px;
   padding-bottom: 1px;
-  scroll-padding-inline: var(--chrome-foot);
+
+  /* Đầu dải +2px: tab được cuộn tới cách mép đủ hai chân, chân trái không bị ẩn (view-timeline-inset bên dưới). */
+  scroll-padding-inline: calc(var(--chrome-foot) + 2px) var(--chrome-foot);
   clip-path: polygon(
     var(--chrome-clip) 0,
-    calc(100% - var(--chrome-clip-end, var(--chrome-clip))) 0,
-    calc(100% - var(--chrome-clip-end, var(--chrome-clip))) calc(100% - var(--chrome-foot)),
-    calc(100% - var(--chrome-clip-end, 1px)) calc(100% - var(--chrome-foot)),
-    calc(100% - var(--chrome-clip-end, 1px)) 100%,
+    calc(100% - var(--chrome-clip-end, var(--chrome-clip)) - var(--chrome-clip-gap, 0px)) 0,
+    calc(100% - var(--chrome-clip-end, var(--chrome-clip)) - var(--chrome-clip-gap, 0px))
+      calc(100% - var(--chrome-foot)),
+    calc(100% - var(--chrome-clip-end, 1px) - var(--chrome-clip-gap, 0px)) calc(100% - var(--chrome-foot)),
+    calc(100% - var(--chrome-clip-end, 1px) - var(--chrome-clip-gap, 0px)) 100%,
     var(--chrome-clip-start) 100%,
     var(--chrome-clip-start) calc(100% - var(--chrome-foot)),
     var(--chrome-clip) calc(100% - var(--chrome-foot))
@@ -50,11 +61,17 @@
 }
 
 /*
- * Tràn: khung cắt ngay mép phải của nó (sát nút cuộn), đệm cuối của hàng chứa trọn chân phải; đã cuộn thì chân trái
- * cũng cắt ở mép trái. Nhờ vậy tab khuất bị cắt thẳng một đường, không thò phần đáy ra dưới nút hay ra lề.
+ * Tràn: khung cắt ngay mép phải của nó, đệm cuối của hàng chứa trọn chân phải; đã cuộn thì chân trái cũng cắt ở mép
+ * trái. Nhờ vậy tab khuất bị cắt thẳng một đường, không thò phần đáy ra ngoài. Như nút "+", nút "<" đè lên đệm cuối
+ * nên cách tab cuối đúng --ds-tab-gap.
  */
 .strip > :first-child[data-overflow] {
   --chrome-clip-end: 0px;
+}
+
+/* Còn tab khuất bên phải: cắt sớm cả đệm cuối để tab bị cắt cách nút cuộn một khe. */
+.strip > :first-child[data-more] {
+  --chrome-clip-gap: var(--chrome-foot);
 }
 
 .strip > :first-child[data-scrolled] {
@@ -84,7 +101,7 @@
 
   .tab.tab[data-active]:not([data-exiting]) {
     view-timeline: --chrome-edge inline;
-    view-timeline-inset: calc(2 * var(--chrome-foot)) calc(var(--chrome-foot) - 2px);
+    view-timeline-inset: calc(2 * var(--chrome-foot)) calc(var(--chrome-foot) - 2px + var(--chrome-clip-gap, 0px));
   }
 
   /*
@@ -116,6 +133,15 @@
     animation-timeline: --chrome-edge;
     animation-range: exit calc(var(--chrome-foot) - var(--mantine-radius-default)) exit calc(100% + var(--chrome-foot));
   }
+}
+
+/*
+ * Đang giữ tab kéo ở đầu dải (SortableTabRow đặt thuộc tính): góc vuông ngay, vì thứ tự DOM chỉ đổi khi thả và
+ * animation theo cuộn đo ở ô gốc của tab.
+ */
+.strip:has(> [data-held-at-start]) ~ .panel > * {
+  animation: none;
+  border-start-start-radius: 0;
 }
 
 .strip > :first-child .tab.tab[data-active]::after,
@@ -196,7 +222,12 @@
   height: calc(var(--chrome-join) + 1px);
   border: solid var(--chrome-line);
   border-width: 0 1px;
-  background-color: var(--chrome-bg);
+
+  /* Tô bằng gradient để mép trên không bị làm mượt thành vạch mờ ngang ở 125-175%; lớp màu thụt 1px cho đáy. */
+  padding-top: 1px;
+  background:
+    linear-gradient(var(--chrome-bg), var(--chrome-bg)),
+    var(--chrome-bg) content-box;
 
   /* Phủ thêm 1px nền xuống dưới, thụt 1px mỗi bên để không đè viền khung nội dung cạnh tab đầu. */
   box-shadow: 0 2px 0 -1px var(--chrome-bg);
@@ -207,6 +238,7 @@
  * của nội dung. Vẽ sau phần nối để che đoạn cạnh thẳng dưới chỗ rẽ.
  * Ô cao thêm 1px, thò xuống ngang bóng của phần nối để che đường viền nội dung bị làm tròn lệch. 1px đó phải do chính
  * gradient tô: tô bằng viền hay bóng riêng thì còn vệt mờ ở tỉ lệ màn hình 125-175%.
+ * Mỗi ô lấn vào tab 1px (tâm cung bù lại 1px): mép ô trùng mép viền thì viền tab còn lộ thành vạch mờ dọc dưới chân.
  */
 .tab.tab[data-active]::after {
   top: calc(100% + var(--chrome-join) + 1px - var(--chrome-foot));
@@ -216,19 +248,19 @@
   border: 0;
   background:
     radial-gradient(
-      circle at 0 0,
+      circle at -1px 0,
       transparent calc(var(--chrome-foot) - 1.25px),
       var(--chrome-line) calc(var(--chrome-foot) - 0.75px) calc(var(--chrome-foot) - 0.25px),
       var(--chrome-bg) calc(var(--chrome-foot) + 0.25px)
     )
-    left / var(--chrome-foot) 100% no-repeat,
+    left 1px top 0 / var(--chrome-foot) 100% no-repeat,
     radial-gradient(
-      circle at 100% 0,
+      circle at calc(100% + 1px) 0,
       transparent calc(var(--chrome-foot) - 1.25px),
       var(--chrome-line) calc(var(--chrome-foot) - 0.75px) calc(var(--chrome-foot) - 0.25px),
       var(--chrome-bg) calc(var(--chrome-foot) + 0.25px)
     )
-    right / var(--chrome-foot) 100% no-repeat;
+    right 1px top 0 / var(--chrome-foot) 100% no-repeat;
   pointer-events: none;
 }
 

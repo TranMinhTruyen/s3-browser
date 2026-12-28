@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import S3Workspace from '@/pages/s3/S3Workspace';
+import { describeNavbarSplit } from '@/test/_helpers/navbarSplit';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 import { declared, styleRules } from '@/test/_helpers/styleRules';
 import '@/common/theme/design.css';
@@ -39,6 +40,8 @@ describe('S3Workspace', () => {
     expect(root?.style.getPropertyValue('--splitter-handle-color')).toBe('');
   });
 });
+
+describeNavbarSplit(() => <S3Workspace />);
 
 // SP-22 F4 bước 3: luật `.ds-split` trong design.css, dùng chung cho hai workspace.
 describe('ds-split divider style (F4)', () => {

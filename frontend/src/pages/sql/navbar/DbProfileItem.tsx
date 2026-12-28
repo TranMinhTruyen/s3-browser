@@ -46,6 +46,7 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
   const onClickToggleTree = useCallback(() => onToggleTree(profileKey), [onToggleTree, profileKey]);
 
   if (!profile) return null;
+  const typeLabel = t(`dbType.${PROVIDER_LABEL_KEY[profile.provider]}`);
 
   return (
     <Card
@@ -98,8 +99,8 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
           <TruncatedText c="inherit">{profile.name}</TruncatedText>
           <Group gap="xs" wrap="nowrap">
             <TruncatedText className={classes.provider}>{getLocation(profile)}</TruncatedText>
-            <Badge size="xs" variant="outline" className={classes.badge} style={{ flexShrink: 0 }}>
-              {t(`dbType.${PROVIDER_LABEL_KEY[profile.provider]}`)}
+            <Badge size="xs" variant="outline" className={classes.badge} title={typeLabel}>
+              {typeLabel}
             </Badge>
           </Group>
         </Box>

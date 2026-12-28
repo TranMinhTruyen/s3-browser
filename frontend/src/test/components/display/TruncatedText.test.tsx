@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import TruncatedText from '@/components/display/TruncatedText';
+import { hoverCutText } from '@/test/_helpers/cutText';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 /** jsdom không có layout: giả lập chiều rộng đo được của phần tử văn bản. */
@@ -25,6 +26,18 @@ describe('TruncatedText', () => {
     await userEvent.hover(text);
 
     await waitFor(() => expect(screen.getAllByText('some long name')).toHaveLength(2));
+  });
+
+  it('shows all the text of nested element children in the tooltip when it is cut', async () => {
+    renderWithProviders(
+      <TruncatedText data-testid="t">
+        <b>Create date:</b> <i>today</i>
+      </TruncatedText>
+    );
+
+    const tooltip = await hoverCutText(screen.getByTestId('t'));
+
+    expect(tooltip).toHaveTextContent('Create date: today');
   });
 
   it('shows the custom label when the text is cut', async () => {

@@ -1,0 +1,12 @@
+{
+  "name": "s3b-ra-recheck",
+  "displayName": "S3Browser rust-analyzer recheck",
+  "description": "Chạy lại flycheck của rust-analyzer khi s3b-check recheck ghi file tín hiệu",
+  "version": "0.0.1",
+  "publisher": "s3browser",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"]
+}

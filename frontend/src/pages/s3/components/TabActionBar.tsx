@@ -89,14 +89,14 @@ function TabActionBar(props: TabActionBarProps) {
 
   return (
     <Group gap="xs" p="0.25rem" style={{ flexShrink: 0 }}>
-      <Group gap="xs">
+      <Group gap="xs" wrap="nowrap" miw={0}>
         <Combobox
           value={selectedProfileId}
           onChange={onChangeSelectProfile}
           data={profileOptions}
           searchPlaceholder={t('search.placeholderProfile')}
           emptyText={t('search.emptyProfile')}
-          style={{ width: '12.5rem' }}
+          style={{ width: '12.5rem', minWidth: 0 }}
         />
 
         <ActionIcon
@@ -145,7 +145,7 @@ function TabActionBar(props: TabActionBarProps) {
             </ActionIcon>
 
             {selectedItems.length > 0 ? (
-              <Group gap="xs" ml="auto">
+              <Group gap="xs" ml="auto" wrap="nowrap">
                 <ActionIcon
                   onClick={onClickClearSelected}
                   tooltip={tObject('tooltip.clearSelected')}

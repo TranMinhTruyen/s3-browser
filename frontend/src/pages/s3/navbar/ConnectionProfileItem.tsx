@@ -27,6 +27,7 @@ function ConnectionProfileItem({ profileKey, connecting, onConnect }: Connection
   const onDoubleClickCard = useCallback(() => onConnect(profileKey), [onConnect, profileKey]);
 
   if (!profile) return null;
+  const authLabel = t(`authType.${getAuthType(profile)}.label`);
 
   return (
     <Card
@@ -80,8 +81,8 @@ function ConnectionProfileItem({ profileKey, connecting, onConnect }: Connection
           <TruncatedText c="inherit">{profile.name}</TruncatedText>
           <Group gap="xs" wrap="nowrap">
             <TruncatedText className={classes.provider}>{profile.provider}</TruncatedText>
-            <Badge size="xs" variant="outline" className={classes.badge} style={{ flexShrink: 0 }}>
-              {t(`authType.${getAuthType(profile)}.label`)}
+            <Badge size="xs" variant="outline" className={classes.badge} title={authLabel}>
+              {authLabel}
             </Badge>
           </Group>
         </Box>

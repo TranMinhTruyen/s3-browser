@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TabActionBar from '@/pages/s3/components/TabActionBar';
 import { useTabListStore } from '@/pages/s3/stores/tabListStore';
 import { fillsByName } from '@/test/_helpers/buttonFill';
+import { hoverCutText } from '@/test/_helpers/cutText';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const TAB = 't1';
@@ -148,6 +149,16 @@ describe('TabActionBar', () => {
     await user.click(screen.getAllByRole('button').find(b => b.getAttribute('aria-haspopup') === 'listbox')!);
     await user.click(await screen.findByRole('option', { name: 'Prof', hidden: true }));
     expect(h.onChangeSelectProfile).toHaveBeenCalledWith('p1');
+  });
+
+  it('SP-22 layout F2: shows the whole name of the chosen profile in a tooltip when it is cut', async () => {
+    const name = 'a-very-long-connection-profile-name-that-does-not-fit-in-the-picker';
+    setup({ profileOptions: [{ name, value: 'p1' }] });
+
+    // Danh sách thả xuống cũng chứa tên: chỉ lấy chữ đang hiện trong ô chọn.
+    const tooltip = await hoverCutText(screen.getByText(name, { selector: 'button p' }));
+
+    expect(tooltip).toHaveTextContent(name);
   });
 
   it('lets the profile picker be searched and shows an empty message when nothing matches', async () => {

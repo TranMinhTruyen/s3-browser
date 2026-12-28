@@ -39,6 +39,7 @@ Sprint theo `testing.md` §TDD. **Viết trước**: chỗ cần sửa lấy t�
    - Crate chỉ cho test qua `cargo add --dev` kèm lý do; crate lớn thì hỏi trước.
 4. Chạy trong `rust/` theo `testing.md` §Chạy lệnh (output ra file tạm, `-q`, chỉ đọc `test result` và lỗi). Khi đang lặp chỉ chạy test của bạn (`--test <name>` hoặc lọc theo tên); pass rồi thì chạy **một lần** ở gốc repo `tools/s3b-check/target/release/s3b-check.exe verify --only rust` (toàn bộ cargo test để bắt hồi quy, fmt, clippy; `--require-db` khi test-env Docker đang chạy). Có `cargo llvm-cov` thì báo % cho file đã đổi.
 5. Test fail: test sai → sửa và chạy lại; code sai so với plan hoặc hỏng hành vi cũ → giữ kết luận, "Lỗi cho rust-native" (kịch bản, mong đợi, thực tế). Không bao giờ đổi assert cũ để pass, trừ khi plan đã duyệt cố ý đổi hành vi đó (ghi rõ).
+5b. Sửa xong file `.rs` và đã kiểm → ở gốc repo chạy `tools/s3b-check/target/release/s3b-check.exe recheck` một lần (VS Code chạy lại flycheck); lệnh bị chặn → báo lại, không lách.
 6. **Không bao giờ sửa code production**; ngoại lệ duy nhất trong `rust/src` là 3 dòng `#[cfg(test)]`/`#[path]`/`mod tests;` ở cuối file nguồn. Không commit, push hay lệnh git đổi cây/index.
 
 ## Kết quả
