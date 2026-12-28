@@ -21,7 +21,7 @@ The interface is available in English, Vietnamese, Japanese, Simplified Chinese,
 
 ![Main window](images/01-main-window.png)
 
-The window has three areas: the **profile list** on the left, the **tabs** on the right (each tab shows the buckets and objects of one connection) and the **header** at the top with the **Mode** switch (**S3** or **SQL**, see [SQL mode](#11-sql-mode)), the **Settings** button and the download history button.
+The window has three areas: the **profile list** on the left, the **tabs** on the right (each tab shows the buckets and objects of one connection) and the **header** at the top with the **Mode** switch (**S3** or **SQL**, see [SQL mode](#11-sql-mode)), the **Settings** button and, in S3 mode, the download history button.
 
 > This is a beta version (0.0.1-beta.1). Please keep a copy of important data before deleting objects: a deletion cannot be undone.
 
@@ -171,7 +171,7 @@ The Windows save and open dialogs cannot be shown in a screenshot. The image of 
 
 ## 5. Browse buckets and objects
 
-Each tab works with one profile. To use a profile in a tab, choose it in the drop-down at the top left of the tab, then click the **Connect** button next to it (if the profile is not connected yet). Use the **+** button (**Add tab**) to open another tab, for example for a second account. Drag a tab to reorder it (or press Ctrl+Shift+Left/Right); the open tabs are remembered the next time you start the application.
+Each tab works with one profile. To use a profile in a tab, choose it in the drop-down at the top left of the tab, then click the **Connect** button next to it (if the profile is not connected yet). Use the **+** button (**Add tab**) to open another tab, for example for a second account. At most 100 tabs can be open; close a tab to open a new one. Drag a tab to reorder it (or press Ctrl+Shift+Left/Right); the open tabs are remembered the next time you start the application.
 
 The list of buckets is shown:
 
@@ -339,7 +339,7 @@ Deleting a **folder** removes the folder **and everything inside it**. The confi
 
 ### 10.1 Settings
 
-Click the **Settings** button (gear icon) at the top right, left of the download history button.
+Click the **Settings** button (gear icon) at the top right (in S3 mode it is left of the download history button).
 
 ![Settings](images/02-settings.png)
 
@@ -412,7 +412,7 @@ Start with **Database type**; the other fields change with it. For every type, *
 
 - **Database** is the database the application signs in to and opens when you connect. For MongoDB the sign-in always uses the `admin` database; **Database** is the database that opens on connect. For Redis it is the database number, from 0 to 65535.
 - Changing the type changes the port to the default of the new type, unless you typed another port.
-- **Password (optional)**: a password you type is saved, encrypted, with the profile. Leave it empty to be asked each time you connect. When you edit a profile that has a saved password, leave the field empty to keep it.
+- **Password (optional)**: a password you type is saved, encrypted, with the profile. If you leave it empty, the **Connect to database** window opens when you connect. For a server that needs no password, leave the field in that window empty too: after a successful connection the application remembers this and connects directly the next time. When you edit a profile that has a saved password, leave the field empty to keep it.
 - **SSL mode** (not for SQLite) is **Prefer** by default:
 
 | SSL mode | Meaning |
@@ -433,10 +433,10 @@ Click **Create profile**. To change a profile later, disconnect it, right-click 
 
 ### 11.3 Connect and browse
 
-- Double-click a profile, or right-click it and choose **Connect**. A network profile saved without a password opens the **Connect to database** window, so you can type the password; SQLite profiles never ask for one. A connected profile shows a green plug icon, a disconnected one a red icon.
-- Right-click menu of a profile: **Connect** or **Disconnect**, **Refresh** (reloads the object tree and the hints, connected profiles only), **Edit** (disconnected profiles only) and **Delete**. If some tables have edits that are not committed, you are asked before the profile is disconnected or deleted.
+- Double-click a profile, or right-click it and choose **Connect**. A network profile saved without a password opens the **Connect to database** window, so you can type the password (leave it empty if the server needs none; after a successful connection you are not asked again); SQLite profiles never ask for one. A connected profile shows a green plug icon, a disconnected one a red icon.
+- Right-click menu of a profile: **Connect** or **Disconnect**, **Refresh** (reloads the object tree and the hints, connected profiles only), **Edit** (disconnected profiles only), **Export** and **Delete**. If some tables have edits that are not committed, you are asked before the profile is disconnected or deleted.
 - The arrow on the card of a connected profile shows or hides its object tree.
-- The three buttons above the list are **Connect**, **Create database profile** and **Refresh database profile list** (the button next to them, **Import database profile**, is not available yet).
+- The four buttons above the list are **Connect**, **Create database profile**, **Import database profile** and **Refresh database profile list**.
 
 The object tree depends on the database:
 
@@ -450,17 +450,35 @@ The object tree depends on the database:
 
 For databases with several databases, the tree lists every database of the server. The sign-in database opens by itself; the others are grey. Double-click a grey database, or right-click it and choose **Open database**, to load its objects. Right-click an open database and choose **Close database** to close it (you are asked first if its tables have edits that are not committed). Double-click a table or a collection to open its data (see [Table data](#118-table-data)). Redis keys cannot be browsed.
 
+#### Export and import database profiles
+
+**Export** copies a database profile to a file, for example to use it on another computer. Right-click the profile and choose **Export**.
+
+![Export profile window](images/sql-export-profile.png)
+
+- Leave **Include secrets** off to export the profile without its saved password. If the profile has a saved password, the application asks you to confirm first.
+- Tick **Include secrets** to export the password too. Enter a **Password** of at least 8 characters and type it again in **Confirm password**; the saved password is encrypted with it. The option is disabled ("This profile has no saved secrets.") when there is nothing to include.
+
+Click **Export** and choose where to save the `.json` file. Keep the file and the password safe: if you forget the password, the file cannot be imported.
+
+To import, click **Import database profile** above the list and choose the file (at most 1 MiB). A file with secrets opens the **Import profile** window: enter the password used for the export and click **Import**. The profile is added as a new, disconnected profile; if the name is already used, a number is added, as in **name (2)**.
+
+- A file that holds an S3 profile is refused: "This file contains an S3 profile. Import it in S3 mode."
+- Another kind of file is refused: "The file is not a valid S3Browser database profile file."
+- A wrong password gives "Wrong password, or the file is damaged."
+- If the SQLite file or the CA certificate named in the file does not exist on this computer, the profile is still imported and a warning names it. Edit the profile and choose the file again.
+
 ### 11.4 Write and run queries
 
 Click **+** (**Add tab**) to open a SQL tab; at most 100 SQL tabs can be open. Drag a tab to reorder it. The tabs and their text are restored the next time you start the application.
 
 ![SQL editor](images/sql-editor.png)
 
-The toolbar of a tab has, from the left: **Open SQL file (Ctrl+O)**, **Save (Ctrl+S)** and **More save options**; the profile picker; for network databases the database picker (the database the tab works on; Redis shows `db0`, `db1`...); **Connect**; **Run SQL**; and, on the right, the encoding of the file (see [Query files](#117-query-files)).
+The toolbar of a tab has, from the left: **Open SQL file (Ctrl+O)**, **Save (Ctrl+S)** and **More save options**; the profile picker; for network databases the database picker (the database the tab works on; Redis shows `db0`, `db1`...); **Connect**; **Run SQL** (and **Cancel execution** while a query runs); the encoding of the file (see [Query files](#117-query-files)); and the **Editor font size** box.
 
 1. Choose a profile in the first picker. If you click a node of the tree before, the tab takes the database of that node. Choose the database in the second picker if it is not the right one; it is opened in the tree too.
 2. Type the query in the editor.
-3. Press **Ctrl+E** or click **Run SQL** to run the selected text; without a selection the whole text runs. If the profile is not connected, it is connected first; for a network profile saved without a password, the **Connect to database** window opens so you can type it. **Cancel execution** (the square button) stops a running query; a call that lasts more than 5 minutes is stopped with a time-out message.
+3. Click **Connect** if the profile is not connected yet (for a network profile saved without a password, the **Connect to database** window opens). Then press **Ctrl+E** or click **Run SQL** to run the selected text; without a selection the whole text runs. **Run SQL** is disabled while the profile is not connected, and **Ctrl+E** only tells you to connect it first. **Cancel execution** (the square button) stops a running query; a run that lasts more than 5 minutes is stopped with a time-out message.
 
 | Shortcut | Action |
 | --- | --- |
@@ -470,6 +488,13 @@ The toolbar of a tab has, from the left: **Open SQL file (Ctrl+O)**, **Save (Ctr
 | Ctrl+O, Ctrl+S, Ctrl+Shift+S | Open, save, save as |
 | Tab or Enter | Accept the highlighted hint |
 | Esc | Close the hint list |
+| Ctrl++ (or Ctrl+=) | Make the editor text larger |
+| Ctrl+- | Make the editor text smaller |
+| Ctrl+0 | Return the editor text to the default size |
+| Ctrl+mouse wheel | Change the editor text size |
+| Ctrl+Space | Show the hint list |
+
+**Editor font size.** In the box at the right end of the toolbar, choose a size or type one (8–32 px) and press **Enter**. The size applies to all SQL tabs and is remembered. Until you change it, it follows the **Interface size** setting: 12, 14 or 17 px for Small, Medium and Large.
 
 - **Several statements.** Statements run one after another and stop at the first error. PostgreSQL, MySQL, MariaDB and SQLite statements end with `;` (MySQL and MariaDB understand `DELIMITER`). SQL Server batches are separated by a line that contains only `GO`. A statement that changes data takes effect at once: the query tab has no Commit button.
 - **Result.** Each statement that returns rows has its own **Result 1**, **Result 2**... tab, and the **Messages** tab lists every statement with the rows returned or affected, the time or the error. The first 10,000 rows are loaded; more rows load as you scroll, and **Fetch all data** loads all of them. **Fit columns to data** adjusts the column widths. Right-click a selection to **Copy** it or **Copy with column names**.
@@ -512,7 +537,7 @@ Value helpers: `ObjectId(hex?)`, `ISODate(text?)` or `Date(text?)` (RFC 3339 tex
 
 - **Numbers.** In a call, an integer that fits in 32 bits is saved as Int32, as in mongosh; any other number is a Double. Write `NumberLong(...)` for a 64-bit integer (quote it beyond 9007199254740991). In a JSON command, a plain integer is Int32 when it fits in 32 bits, otherwise Int64, and a number with a decimal point is a Double.
 - **JSON commands** use Extended JSON for special values, for example `{"$oid": "..."}`, `{"$date": "..."}` or `{"$numberLong": "5"}`. Add `"$db": "name"` to a command to run it on another database than the one of the tab.
-- **Result.** Documents are shown as **Grid**, **Tree** or **JSON** (the **View** switch at the bottom right); in the results of a query they are read-only. A write command shows the number of documents it affected.
+- **Result.** Documents are shown as **Grid**, **Tree** or **JSON** (the **View** switch at the bottom right); in the results of a query they are read-only. A write command shows the number of documents it affected. In **Grid** and **Tree**, the **Expand all** and **Collapse all** buttons next to the switch open or close all documents at once.
 
 ### 11.6 Redis commands
 
@@ -535,7 +560,7 @@ A tab can be linked to a file, so you can keep your queries on disk.
 - A tab linked to a file shows the file name (point at it for the full path), and a dot after the name means unsaved changes. When you close such a tab, a window asks you to **Save** or **Don't save**.
 - If another program changed the file after you opened it, **Save** asks you to **Overwrite** it or **Save as**. If the file was deleted or moved, you can **Save to same path** or **Save as**. When you start the application again, a message lists the files that no longer exist; their tabs keep the last text.
 
-**Encoding.** The application detects the encoding of a file when it opens it; the button on the right of the toolbar shows it (for example `UTF-8`, or `UTF-8 with BOM`). If the text looks wrong, click the button and choose **Reopen with encoding** (UTF-8, UTF-16LE, UTF-16BE, Shift_JIS, EUC-JP, GBK, Big5, windows-1252 or windows-1258); you are asked before unsaved changes are discarded. **Save with encoding** saves the text in the encoding you choose. If a character cannot be saved in that encoding, a message offers to save a new file in UTF-8. Line endings and the BOM of an existing file are kept; a new file uses Windows line endings.
+**Encoding.** The application detects the encoding of a file when it opens it; the button next to **Run SQL** on the toolbar shows it (for example `UTF-8`, or `UTF-8 with BOM`). If the text looks wrong, click the button and choose **Reopen with encoding** (UTF-8, UTF-16LE, UTF-16BE, Shift_JIS, EUC-JP, GBK, Big5, windows-1252 or windows-1258); you are asked before unsaved changes are discarded. **Save with encoding** saves the text in the encoding you choose. If a character cannot be saved in that encoding, a message offers to save a new file in UTF-8. Line endings and the BOM of an existing file are kept; a new file uses Windows line endings.
 
 ### 11.8 Table data
 
@@ -543,7 +568,7 @@ Double-click a table or a collection in the object tree. A tab opens with these 
 
 ![Table data](images/sql-table-data.png)
 
-The toolbar of the **Data** tab has **Refresh**, **Add row**, **Delete row**, **Commit**, **Rollback** and **Fit columns to data**, then the counters **Changed rows** and **Loaded rows**, and **Fetch all data**. The first 10,000 rows load at once; more load as you scroll.
+The toolbar of the **Data** tab has icon buttons (point at one to see its name): **Refresh**, **Add row**, **Delete row**, **Commit**, **Rollback** and **Fit columns to data** (not for MongoDB). Then come the counters **Changed rows** and **Loaded rows**, and **Fetch all data**. The first 10,000 rows load at once; more load as you scroll.
 
 1. **Edit a cell**: double-click it, press **F2**, or just start typing. **Enter** keeps the value, **Esc** cancels, **Tab** keeps it and moves to the next cell. **Delete** empties the selected cells; **Ctrl+0** (or **Set NULL** in the right-click menu) sets them to NULL. Date and time columns show a button (**Choose date or time**) while you edit the cell; it opens a calendar and a clock.
 2. **Add a row**: click **Add row**; a new row appears at the top. Fill it in the same way.
@@ -563,7 +588,9 @@ How **Commit** works:
 - A row is found by its primary key; a table without a primary key matches the row by all its values, and the change fails unless exactly one row matches. A MongoDB document is found by `_id`.
 - **Commit** is disabled while rows are still loading, and for a SQLite profile opened read-only (point at it: "The profile is read-only.").
 - **Refresh** reloads the first rows; if there are uncommitted changes you are asked to discard them. Closing the tab, disconnecting a profile or closing its database asks the same.
-- In MongoDB the documents show as **Grid**, **Tree** or **JSON** (the **View** switch); in **Tree** you can also **Add field** and **Delete field**.
+- In MongoDB the documents show as **Grid**, **Tree** or **JSON** (the **View** switch); in **Tree** you can also **Add field** and **Delete field**. The **Expand all** and **Collapse all** buttons next to the switch open or close all documents in **Grid** and **Tree**.
+
+![MongoDB documents after Expand all](images/sql-mongo-expanded.png)
 
 ### 11.9 ERD
 

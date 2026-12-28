@@ -14,6 +14,7 @@ S3Browser is a desktop application built with **Wails v3** (Go backend, React + 
 
 - Save connection profiles (secrets are stored encrypted) and connect to several accounts at once, one tab per connection. Tabs can be reordered by drag and drop and are remembered between sessions.
 - Export a connection profile to a JSON file and import it on another computer. Secrets are optional; when included, they are encrypted with a password you choose.
+- Up to 100 connection tabs can be open at once.
 - AWS S3 and MinIO (custom endpoint, region, path style), with many authentication methods: access key, AWS CLI profile, assume role (with MFA), AWS SSO, default credential chain, anonymous, MinIO STS, LDAP, OpenID Connect (OIDC) and TLS client certificate. An extra CA certificate file can be set for MinIO servers with a self-signed certificate.
 - Browse buckets, folders and objects with paginated, virtualized lists; search buckets and objects.
 - View the details of a bucket (region, ARN, policy, Block Public Access, versioning, encryption, Object Lock, tags) and of an object.
@@ -24,6 +25,10 @@ S3Browser is a desktop application built with **Wails v3** (Go backend, React + 
 - **SQL mode** (S3 / SQL switch in the title bar): connect to SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB and Redis, and keep several connection profiles. For network databases, the SSL mode can be Disable, Allow, Prefer, Require, Verify CA or Verify full. Browse databases, tables, views, indexes and triggers (MongoDB collections) in an object tree, and view the structure and data of a table.
 - Run queries in several tabs (cancel a running query, page through large results). The editor formats SQL, has Find and replace, suggests tables, columns and keywords from the connected database, and accepts mongosh-style MongoDB commands and Redis commands. Open and save query files (`.sql`, `.js`, `.mongodb`, `.redis`, `.txt`), also by dropping them on the window.
 - Edit table data in the grid and apply it with Commit (or Rollback) for SQL databases and MongoDB; the read-only option keeps a SQLite file untouched. Open a schema diagram with View ERD in its own window (SQL databases only, not MongoDB or Redis) and create foreign keys from it with New Foreign Key (not for SQLite).
+- SQL mode: export a database profile to a JSON file and import it on another computer; the saved password is optional and encrypted with a password you choose.
+- SQL mode: connect to servers that need no password; after the first successful connection you are not asked again.
+- SQL mode: change the editor font size (toolbar box, Ctrl+`+` / Ctrl+`-` / Ctrl+0 or Ctrl+mouse wheel); Ctrl+Space shows the hint list.
+- SQL mode: Expand all and Collapse all MongoDB documents in the Grid and Tree views.
 - Settings dialog: theme (light / dark / follow system), font, interface size (small / medium / large), language and launch on Windows startup; saved in `settings.json` and loaded before the UI appears.
 - Interface in English, Vietnamese, Japanese, Simplified Chinese, Traditional Chinese, Russian and German.
 - Automatic updates from GitHub Releases (installed Windows build), with an optional beta channel.
