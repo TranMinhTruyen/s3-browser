@@ -25,7 +25,8 @@ type TabScrollerProps = {
   children: ReactNode;
 };
 
-type ScrollState = { overflow: boolean; atStart: boolean; atEnd: boolean };
+// `atEnd` khoá mũi tên phải, `more` là còn nội dung khuất bên phải: `keepFoot` làm cả hai cùng đúng được.
+type ScrollState = { overflow: boolean; atStart: boolean; atEnd: boolean; more: boolean };
 
 // Sai số nhỏ hơn một pixel khi so sánh vị trí cuộn.
 const EPS = 1;
@@ -210,7 +211,7 @@ function TabScroller({ ref, draggingRef, isDragging, children }: TabScrollerProp
   useImperativeHandle(ref, () => viewportRef.current as HTMLDivElement, []);
 
   const reducedMotion = useReducedMotion();
-  const [state, setState] = useState<ScrollState>({ overflow: false, atStart: true, atEnd: true });
+  const [state, setState] = useState<ScrollState>({ overflow: false, atStart: true, atEnd: true, more: false });
 
   // Bộ điều khiển cuộn mượt (chỉ dùng ref, không dùng state): một vòng lặp rAF chạy khi scrollLeft đang tiến đến targetRef.
   const targetRef = useRef(0);
@@ -233,9 +234,19 @@ function TabScroller({ ref, draggingRef, isDragging, children }: TabScrollerProp
     if (!el) return;
     const max = el.scrollWidth - el.clientWidth;
     const pos = getHeading(el);
-    const next: ScrollState = { overflow: max > EPS, atStart: pos <= EPS, atEnd: pos >= keepFoot(el, max) - EPS };
+    const next: ScrollState = {
+      overflow: max > EPS,
+      atStart: pos <= EPS,
+      atEnd: pos >= keepFoot(el, max) - EPS,
+      more: pos < max - EPS,
+    };
     setState(prev =>
-      prev.overflow === next.overflow && prev.atStart === next.atStart && prev.atEnd === next.atEnd ? prev : next
+      prev.overflow === next.overflow &&
+      prev.atStart === next.atStart &&
+      prev.atEnd === next.atEnd &&
+      prev.more === next.more
+        ? prev
+        : next
     );
   }, [getHeading]);
 
@@ -354,7 +365,7 @@ function TabScroller({ ref, draggingRef, isDragging, children }: TabScrollerProp
         onFocus={markTouched}
         data-overflow={state.overflow || undefined}
         data-scrolled={!state.atStart || undefined}
-        data-more={!state.atEnd || undefined}
+        data-more={state.more || undefined}
         style={{
           flex: '0 1 auto',
           minWidth: 0,

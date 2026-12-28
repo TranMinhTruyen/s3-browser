@@ -51,12 +51,26 @@ function renderFrame(activeTab = 'c') {
   return { list, scroller, row, first: tabs[0] as HTMLElement, last: tabs[tabs.length - 1] as HTMLElement };
 }
 
-/** jsdom không tính layout: cho khung cuộn hẹp hơn hàng tab rồi để TabScroller đo lại và hiện hai mũi tên. */
+/**
+ * jsdom không tính layout: cho khung cuộn hẹp hơn hàng tab rồi để TabScroller đo lại và hiện hai mũi tên. Tab đang chọn
+ * được đặt cách mép trái 200px: để mọi rect bằng 0 thì TabScroller tưởng tab sát mép và hẹn cuộn lại giữ chân, lượt
+ * cuộn đó đè lên vị trí test đặt sau, tuỳ máy nhanh chậm.
+ */
 async function overflow(scroller: HTMLElement) {
+  const selected = scroller.querySelector('[data-active]') as HTMLElement;
+  selected.getBoundingClientRect = () => ({ left: 200, width: 100 }) as DOMRect;
   Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 800 });
   Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 300 });
   fireEvent.scroll(scroller);
   await screen.findByRole('button', { name: 'Scroll left' });
+}
+
+/**
+ * Cuộn tới vị trí lớn nhất. `writable`: TabScroller tự ghi `scrollLeft` khi nó chỉnh vị trí dải.
+ */
+function putAtEnd(scroller: HTMLElement) {
+  Object.defineProperty(scroller, 'scrollLeft', { configurable: true, writable: true, value: 500 });
+  fireEvent.scroll(scroller);
 }
 
 /** Đổi một giá trị CSS (var, calc, round, max, min, px) thành số px. */
@@ -183,15 +197,31 @@ describe('SP-22 UI-18: the space after the last tab is just enough for its curve
     vi.clearAllMocks();
   });
 
-  // Ô chân rộng `foot` đè lên cột viền 1px của tab nên thò ra ngoài hộp tab `foot - 1`.
-  it.each(SIZES)('$size, tabs overflow: the "<" button is clear of the foot and no further', async size => {
+  /** Cuộn tới cuối dải (mũi tên phải khoá): chỗ tab cuối đứng cạnh nút "<". */
+  async function scrollToEnd(scroller: HTMLElement) {
+    await overflow(scroller);
+    putAtEnd(scroller);
+    await waitFor(() => expect(button('Scroll right')).toBeDisabled());
+  }
+
+  // SP-22 ND7 (người dùng yêu cầu): tràn hay không, nút đứng sau tab cuối cũng cách nó đúng khe giữa hai tab.
+  it.each(SIZES)('$size, tabs overflow: the "<" button is one tab gap after the last tab', async size => {
     const frame = renderFrame();
-    await overflow(frame.scroller);
+    await scrollToEnd(frame.scroller);
 
-    const gap = gapAfterLastTab(frame, button('Scroll left'), size);
+    expect(gapAfterLastTab(frame, button('Scroll left'), size)).toBe(size.gap);
+  });
 
-    expect(gap).toBeGreaterThanOrEqual(size.foot - 1);
-    expect(gap).toBeLessThanOrEqual(size.foot);
+  // SP-22 ND7: thu khe lại không được cắt chân phải. Ô chân rộng `foot` đè lên cột viền 1px của tab nên thò ra ngoài
+  // hộp tab `foot - 1`.
+  it.each(SIZES)('$size, end of an overflowing strip: the right foot of the last tab is not cut', async size => {
+    const frame = renderFrame();
+    await scrollToEnd(frame.scroller);
+    const cut =
+      px(cascaded(frame.scroller, '--chrome-clip-end') || '1px', frame.scroller, size) +
+      px(cascaded(frame.scroller, '--chrome-clip-gap') || '0px', frame.scroller, size);
+
+    expect(insideEnd(frame, size) - cut).toBeGreaterThanOrEqual(size.foot - 1);
   });
 
   // SP-22 F2 ND4 (người dùng yêu cầu): "+" cách tab cuối bằng khe giữa hai tab; chân cong nằm thấp hơn nút.
@@ -217,8 +247,7 @@ describe('SP-22 UI-18: the space after the last tab is just enough for its curve
 
     expect(space()).toBeGreaterThanOrEqual(size.gap);
 
-    Object.defineProperty(frame.scroller, 'scrollLeft', { configurable: true, value: 500 });
-    fireEvent.scroll(frame.scroller);
+    putAtEnd(frame.scroller);
     await waitFor(() => expect(button('Scroll right')).toBeDisabled());
     expect(cut()).toBe(0);
   });

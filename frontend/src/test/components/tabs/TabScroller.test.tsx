@@ -1067,6 +1067,32 @@ describe('TabScroller', () => {
         settle(viewport);
         expect(metrics.scrollLeft).toBe(parked);
       });
+
+      // SP-22 B2: lùi để giữ chân thì mũi tên phải khoá trong khi mục cuối còn khuất; thiếu `data-more` thì CSS không cắt
+      // sớm và mục cuối chui xuống dưới nút "<".
+      it.each(
+        [2, 8, 16].flatMap(atEnd => [
+          { by: 'the wheel', atEnd, scroll: (v: HTMLElement) => fireEvent.wheel(v, { deltaY: 1000 }) },
+          { by: 'the right arrow', atEnd, scroll: clickToEnd },
+          {
+            by: 'a sideways scroll',
+            atEnd,
+            scroll: (v: HTMLElement) => scrollToLeft(v, metrics.scrollWidth - metrics.clientWidth),
+          },
+        ])
+      )(
+        'still marks hidden tabs on the right when $by locks the right arrow short of the end (selected tab $atEnd px in)',
+        ({ scroll, atEnd }) => {
+          const { viewport } = setupStrip({ from: 500, active: 7, clientWidth: 316 + atEnd });
+
+          scroll(viewport);
+          settle(viewport);
+
+          expect(metrics.scrollWidth - metrics.clientWidth - metrics.scrollLeft).toBeGreaterThan(1);
+          expect(arrowRight()).toBeDisabled();
+          expect(viewport).toHaveAttribute('data-more');
+        }
+      );
     });
   });
 });

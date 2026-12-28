@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Bucket } from '@wails/S3Browser/models/bucket';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -332,7 +332,7 @@ describe('BucketItem cut text (SP-22 layout F2)', () => {
     renderWithProviders(<BucketItem labels={BUCKET_ITEM_LABELS} item={bucket} />);
 
     const tooltip = await hoverCutText(getDateRow());
-    const label = within(tooltip).getByText('Create date:');
+    const label = screen.getAllByText('Create date:').find(el => tooltip.contains(el));
 
     expect(label).toHaveAttribute('data-inherit');
     expect(label).toHaveStyle({ fontWeight: '500' });

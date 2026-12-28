@@ -53,18 +53,17 @@
 }
 
 /*
- * Tràn: khung cắt ngay mép phải của nó (sát nút cuộn), đệm cuối của hàng chứa trọn chân phải; đã cuộn thì chân trái
- * cũng cắt ở mép trái. Nhờ vậy tab khuất bị cắt thẳng một đường, không thò phần đáy ra dưới nút hay ra lề.
+ * Tràn: khung cắt ngay mép phải của nó, đệm cuối của hàng chứa trọn chân phải; đã cuộn thì chân trái cũng cắt ở mép
+ * trái. Nhờ vậy tab khuất bị cắt thẳng một đường, không thò phần đáy ra ngoài. Như nút "+", nút "<" đè lên đệm cuối
+ * nên cách tab cuối đúng --ds-tab-gap.
  */
 .strip > :first-child[data-overflow] {
   --chrome-clip-end: 0px;
-
-  margin-right: calc(-1 * var(--ds-tab-gap));
 }
 
-/* Còn tab khuất bên phải: cắt sớm một khe để tab bị cắt không dính nút cuộn. */
+/* Còn tab khuất bên phải: cắt sớm cả đệm cuối để tab bị cắt cách nút cuộn một khe. */
 .strip > :first-child[data-more] {
-  --chrome-clip-gap: var(--ds-tab-gap);
+  --chrome-clip-gap: var(--chrome-foot);
 }
 
 .strip > :first-child[data-scrolled] {
@@ -126,6 +125,15 @@
     animation-timeline: --chrome-edge;
     animation-range: exit calc(var(--chrome-foot) - var(--mantine-radius-default)) exit calc(100% + var(--chrome-foot));
   }
+}
+
+/*
+ * Đang giữ tab kéo ở đầu dải (SortableTabRow đặt thuộc tính): góc vuông ngay, vì thứ tự DOM chỉ đổi khi thả và
+ * animation theo cuộn đo ở ô gốc của tab.
+ */
+.strip:has(> [data-held-at-start]) ~ .panel > * {
+  animation: none;
+  border-start-start-radius: 0;
 }
 
 .strip > :first-child .tab.tab[data-active]::after,

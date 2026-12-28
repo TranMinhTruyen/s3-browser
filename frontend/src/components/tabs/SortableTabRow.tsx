@@ -102,6 +102,14 @@ function useStripEnds(scrollerRef: RefObject<HTMLDivElement | null>, getTabIds: 
     overlayRef.current?.toggleAttribute('data-at-start', atStart);
   }, []);
 
+  // Trên khung cuộn, chỉ trong lúc giữ tab: góc khung nội dung vuông theo (chromeTab.module.css).
+  const markHeld = useCallback(
+    (atStart: boolean) => {
+      scrollerRef.current?.toggleAttribute('data-held-at-start', atStart);
+    },
+    [scrollerRef]
+  );
+
   /** Đánh dấu theo vị trí của `tabId` trong dải. */
   const markPlace = useCallback((tabId: string) => markStart(getTabIds()[0] === tabId), [getTabIds, markStart]);
 
@@ -131,12 +139,14 @@ function useStripEnds(scrollerRef: RefObject<HTMLDivElement | null>, getTabIds: 
       const rect = active.rect.current.translated;
       if (!rect) return;
       const { left, foot } = limitRef.current;
-      markStart(rect.left - left < foot);
+      const atStart = rect.left - left < foot;
+      markStart(atStart);
+      markHeld(atStart);
     },
-    [markStart]
+    [markStart, markHeld]
   );
 
-  return { overlayRef, modifiers, startAt, markPlace, onDragMove };
+  return { overlayRef, modifiers, startAt, markPlace, markHeld, onDragMove };
 }
 
 type SortableTabRowProps = {
@@ -184,7 +194,7 @@ function SortableTabRow({
   const draggingIdRef = useRef<string | null>(null);
   const overIdRef = useRef<UniqueIdentifier | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const { overlayRef, modifiers, startAt, markPlace, onDragMove } = useStripEnds(scrollerRef, getTabIds);
+  const { overlayRef, modifiers, startAt, markPlace, markHeld, onDragMove } = useStripEnds(scrollerRef, getTabIds);
 
   const collisionDetection = useCallback<CollisionDetection>(args => {
     overIdRef.current = pickSlot(args, overIdRef.current ?? args.active.id);
@@ -205,20 +215,22 @@ function SortableTabRow({
   );
   const onDragCancelTab = useCallback(() => {
     markPlace(draggingIdRef.current ?? '');
+    markHeld(false);
     draggingIdRef.current = null;
     overIdRef.current = null;
     setActiveId(null);
-  }, [markPlace]);
+  }, [markPlace, markHeld]);
   const onDragEndTab = useCallback(
     ({ active, over }: DragEndEvent) => {
       // Trước `moveTab`: `over` đang giữ đúng vị trí tab sẽ tới.
       markPlace(String(over?.id ?? active.id));
+      markHeld(false);
       draggingIdRef.current = null;
       overIdRef.current = null;
       setActiveId(null);
       if (over) moveTab(String(active.id), String(over.id));
     },
-    [markPlace, moveTab]
+    [markPlace, markHeld, moveTab]
   );
 
   // Đổi chỗ tab với tab kế bên. Không làm gì nếu tab đang ở một trong hai đầu.
