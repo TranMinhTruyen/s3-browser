@@ -50,6 +50,11 @@ const getLanguage = ({ mode, dialect, schema, defaultSchema, completionSource }:
 /** `deltaY` cộng dồn của Ctrl+lăn chuột ứng với một bậc cỡ chữ. */
 const WHEEL_STEP = 50;
 
+// CodeMirror chỉ buộc đo lại mọi dòng khi facet theme đổi, nên bật/tắt một theme rỗng. `requestMeasure()` không đủ:
+// tài liệu ngắn hơn khung thì chiều cao `.cm-content` giữ nguyên và gutter giữ chiều cao dòng cũ.
+const remeasure = new Compartment();
+const REMEASURE_THEME = EditorView.theme({});
+
 const changeFontSize = (step: 1 | -1 | 0) => useSettingStore.getState().changeSqlEditorFontSize(step);
 
 const zoom = (step: 1 | -1 | 0) => () => {
@@ -63,12 +68,18 @@ const zoom = (step: 1 | -1 | 0) => () => {
  */
 function useEditorFontSize(containerRef: RefObject<HTMLDivElement | null>, viewRef: RefObject<EditorView | null>) {
   const fontSize = useSettingStore(s => s.sqlEditorFontSize);
+  const measuredSizeRef = useRef(fontSize);
 
   useEffect(() => {
     const { style } = document.documentElement;
     if (fontSize) style.setProperty('--sql-editor-font-size', `${fontSize}px`);
     else style.removeProperty('--sql-editor-font-size');
-    viewRef.current?.requestMeasure();
+    // Lúc mount view tự đo theo cỡ hiện tại.
+    if (measuredSizeRef.current === fontSize) return;
+    measuredSizeRef.current = fontSize;
+    const view = viewRef.current as EditorView;
+    const next = remeasure.get(view.state) === REMEASURE_THEME ? [] : REMEASURE_THEME;
+    view.dispatch({ effects: remeasure.reconfigure(next) });
   }, [fontSize, viewRef]);
 
   useEffect(() => {
@@ -158,6 +169,7 @@ function SqlEditor({
             if (update.docChanged) handlersRef.current.onDocChange?.(update.state.doc.toString());
           }),
           sqlEditorTheme,
+          remeasure.of([]),
         ],
       }),
     });
