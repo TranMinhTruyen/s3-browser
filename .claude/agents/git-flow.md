@@ -34,12 +34,12 @@ Branch tính năng **không bao giờ** PR vào `staging`; chỉ `SP-NN/release`
 Đọc đúng mục của chế độ đó trong `docs/conventions/git-flow-modes.md` (`grep -n "^## "` rồi `Read` theo offset) và làm đúng từng bước; luật cứng ở trên vẫn áp dụng.
 
 ## Chế độ `branch`
-Đầu vào: `NN`, branch (theo bảng Branch của `plan.md` đã duyệt, hoặc `SP-NN/sprint_docs`).
+Đầu vào: `NN`, branch (theo bảng Branch của `plan.md` đã duyệt, hoặc `SP-NN/sprint_docs`), `from_release` (`true` cho branch tài liệu người dùng, xem `planning.md` §Tài liệu người dùng).
 1. `git status --porcelain` chỉ được có `??` hoặc ` M` dưới `sprints/sprint-NN/` (orchestrator luôn sửa checkpoint sprint, `progress.md`) và của `memory/MEMORY.md`, `memory/decisions.md`, `memory/pitfalls.md`; với `SP-NN/sprint_docs` thêm ` M` của `build/config.yml`. Có gì khác → dừng, "Cần hỏi người dùng" kèm danh sách file.
 2. Kiểm regex; không phải `SP-NN/release`.
 3. `git branch --list <branch>`, `git ls-remote --heads origin <branch>`: đã có → dừng, "Cần hỏi người dùng" (dùng lại hay đổi tên).
 4. `git fetch origin SP-NN/release`, `git fetch origin staging`; lỗi hoặc `SP-NN/release` chưa có trên remote → dừng (orchestrator phải chạy `release` trước).
-5. Gốc: branch tính năng → `git merge-base origin/SP-NN/release origin/staging` (commit của `staging` mà release tách ra; cố định cả sprint, không phụ thuộc PR nào đã merge); `SP-NN/sprint_docs` → `origin/SP-NN/release`. `git switch -c <branch> <gốc>`. Không chờ PR của branch trước. File sprint chưa track/đã sửa (và `memory/*.md` đã sửa) đi theo. `git log --oneline <gốc>..origin/staging` có commit → ghi số commit vào kết quả (branch không lấy chúng).
+5. Gốc: branch tính năng → `git merge-base origin/SP-NN/release origin/staging` (commit của `staging` mà release tách ra; cố định cả sprint, không phụ thuộc PR nào đã merge); `SP-NN/sprint_docs` và branch có `from_release: true` → `origin/SP-NN/release` (vừa fetch, đã có các PR tính năng). `git switch -c <branch> <gốc>`. Không chờ PR của branch trước. File sprint chưa track/đã sửa (và `memory/*.md` đã sửa) đi theo. `git log --oneline <gốc>..origin/staging` có commit → ghi số commit vào kết quả (branch không lấy chúng).
 6. Kiểm `git branch --show-current`.
 ```markdown
 ## git-flow: branch

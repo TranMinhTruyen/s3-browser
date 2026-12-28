@@ -10,6 +10,7 @@
 //! - `drop`: kéo thả file thật của Windows vào cửa sổ app (chỉ dời con trỏ, không bấm chuột).
 //! - `guard`: hook PreToolUse ép luật TDD (agent code không sửa test, tester chỉ sửa test của lớp mình).
 //! - `syntax`: hook PostToolUse báo lỗi cú pháp của file vừa ghi (Go, Rust, TS/JS) ngay cho agent.
+//! - `recheck`: ghi file tín hiệu để extension `tools/vscode-ra-recheck` chạy lại flycheck của rust-analyzer.
 //!
 //! Output đầy đủ của từng lệnh ghi ra thư mục tạm; stdout chỉ in phần agent cần đọc.
 
@@ -25,6 +26,7 @@ mod git;
 mod guard;
 mod jobs;
 mod layers;
+mod recheck;
 mod review;
 mod syntax;
 mod verify;
@@ -80,6 +82,8 @@ Cách dùng (chạy ở bất kỳ đâu trong repo):
       hook PreToolUse (Edit|Write) trong frontmatter agent, đọc JSON từ stdin; exit 2 = chặn, lý do ra stderr
   s3b-check syntax
       hook PostToolUse (Edit|Write): kiểm cú pháp file vừa ghi (gofmt -e, parse Rust, biome); exit 2 = có lỗi, lỗi ra stderr
+  s3b-check recheck
+      ghi tools/vscode-ra-recheck/.signal để VS Code (có extension) chạy lại flycheck của rust-analyzer
 --base <ref> (với verify, review-pack, hash, snapshot): so với merge-base của <ref> và HEAD thay cho HEAD,
       dùng khi branch đã commit, ví dụ --base origin/SP-NN/release
 Exit: 0 đạt, 1 có mục FAIL, 2 lỗi dùng tool.";
@@ -104,6 +108,7 @@ fn main() -> ExitCode {
         Some("drop") => drop::run(&args[1..]),
         Some("hash") => layers::run_hash(&args[1..]),
         Some("snapshot") => layers::run_snapshot(&args[1..]),
+        Some("recheck") => recheck::run(&args[1..]),
         Some("guard") => return guard::main(&args[1..]),
         Some("syntax") => return syntax::main(&args[1..]),
         _ => {

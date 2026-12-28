@@ -103,6 +103,8 @@
 - 2026-12-27 [frontend] [sprint-22] TruncatedText với `children` có `<Text span>`: nhãn trong tooltip ra cỡ md, phần còn lại sm — `Text` lồng trong không kế thừa cỡ chữ — thêm `inherit` cho `Text span` lồng trong nội dung tooltip.
 - 2026-12-28 [frontend] [sprint-22] TabScroller: sửa khe cuối dải thì tab cuối chui dưới nút "<" khi mũi tên phải đã khoá mà còn tab khuất — một cờ `atEnd` dùng cho cả "khoá mũi tên" và "hết nội dung khuất" — tách hai trạng thái, đổi CSS cắt/lề phải kiểm ca vị trí cuộn bị `keepFoot` chặn.
 - 2026-12-28 [frontend] [test] [sprint-22] CSS tab: test chỉ assert thuộc tính tĩnh, bỏ `animation: none` vẫn PASS trong khi trình duyệt thật lỗi lại — animation thắng khai báo thường, jsdom không thấy — assert cả khai báo `animation` khi nó quyết định kết quả hiển thị.
+- 2026-12-28 [go] [test] [sprint-22] verify báo ok giả — test Go `t.Skip` khi thiếu `-tags portable` — dùng `keyring.MockInit()` thay vì skip
+- 2026-12-28 [frontend] [sprint-22] kéo tab dnd-kit trong dải cuộn bị lệch — không dùng DragOverlay nên không tính độ cuộn — cộng độ cuộn của dải khi tính vị trí kéo
 
 ## Tóm tắt cũ
 
@@ -112,6 +114,8 @@
 - 2026-12-28 [frontend] [sprint-22] editor/CodeMirror: neo lại dòng trên cùng cả khi chiều cao dòng không đổi (editor có cỡ chữ riêng) làm dòng cuộn dở bị kéo sát mép — không so chiều cao trước khi cuộn — chỉ neo lại khi số đo dòng thật sự đổi
 - 2026-12-28 [test] [sprint-22] editor/CodeMirror: test tên "không xê dịch" chỉ assert dòng trên cùng nên không thấy lệch dưới một dòng — assert quá thô — assert cả scrollTop/độ lệch trong dòng
 - 2026-12-28 [frontend] [sprint-22] editor/CodeMirror: hoãn đặt scrollTop qua queueMicrotask (hết "Measure loop") thì bước nhảy lớn có thể trống một khung hình — CM chỉ dựng lại DOM khi nhận sự kiện scroll ở khung sau — phát sự kiện scroll ngay sau khi đặt, đo trên app thật
+- 2026-12-28 [frontend] [docs] [sprint-22] shots.mjs/annotations.json: chú thích bản ngôn ngữ dài (ru) tràn mép hộp thoại — vị trí ô chú thích không tính độ dài bản dịch — xem lại ảnh có chú thích ở ngôn ngữ chữ dài nhất sau khi chụp
+- 2026-12-28 [frontend] [docs] [sprint-22] shots.mjs: chú thích nói "fields and arrays" nhưng khung chỉ bao một dòng field — selector đóng khung chọn một phần tử — đối chiếu khung với từng thứ chú thích nhắc tới
 <!-- Khi file vượt 150 dòng: gộp các mục cũ nhất thành dòng ngắn ở đây (giữ ngày, sprint). -->
 
 - (chưa có)

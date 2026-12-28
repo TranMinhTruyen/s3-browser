@@ -1,8 +1,8 @@
 --- a/.claude/agents/e2e-writer.md
 +++ b/.claude/agents/e2e-writer.md
 @@ -20,6 +20,8 @@
- 4. Ghi `scenario.md` và `verify.spec.mts` (case `auto-desktop`: `verify.desktop.spec.mts`, đọc thêm `frontend/e2e/desktop.fixtures.ts`), mỗi file một lần `Write`. Bước lặp ở ≥ 2 case (mở app, kết nối profile) gom vào một hàm ở đầu file. Spec ngắn: các biến thể chỉ khác dữ liệu thì dùng vòng lặp.
- 5. Chạy biome và oxlint tới khi sạch. Tự kiểm: mỗi case của plan có một `test()` hoặc một dòng `manual` kèm lý do; tên `test()` bắt đầu bằng mã case; danh sách ảnh chụp trong `scenario.md` khớp spec (kể cả `-zoom<n>.png`); không có endpoint thật hay secret; ảnh theo "Ghi chú phải chi tiết" của `verify-e2e.md`: khoanh từng phần tử được kiểm (không khoanh `main`), `detail` có Mong đợi/Thực tế, `zoom` cho chi tiết nhỏ, hàm `shot` nhận `Note[]`.
+ 4. Chia case theo nhóm tính năng rồi ghi mỗi nhóm một cặp `<nhóm>.scenario.md` + `<nhóm>.spec.mts` (chỉ một nhóm: `scenario.md` + `verify.spec.mts`; case `auto-desktop`: `<nhóm>.desktop.spec.mts` hoặc `verify.desktop.spec.mts`, đọc thêm `frontend/e2e/desktop.fixtures.ts`), mỗi file một lần `Write`. Bước lặp ở ≥ 2 case (mở app, kết nối profile) gom vào một hàm ở đầu file; dùng ở ≥ 2 file thì đặt trong `helpers.mts`. Spec ngắn: các biến thể chỉ khác dữ liệu thì dùng vòng lặp.
+ 5. Chạy biome và oxlint tới khi sạch. Tự kiểm: mỗi case của plan nằm ở đúng một scenario và có một `test()` hoặc một dòng `manual` kèm lý do; mã case không trùng giữa các file; spec không dựa vào file khác chạy trước; tên `test()` bắt đầu bằng mã case; danh sách ảnh chụp trong `scenario.md` khớp spec (kể cả `-zoom<n>.png`); không có endpoint thật hay secret; ảnh theo "Ghi chú phải chi tiết" của `verify-e2e.md`: khoanh từng phần tử được kiểm (không khoanh `main`), `detail` có Mong đợi/Thực tế, `zoom` cho chi tiết nhỏ, hàm `shot` nhận `Note[]`.
  
 +**Case `REPRO-<mã>`** (chế độ `repro`, trước code, hoặc khi gặp trong bảng): chép `test()` từ `sprints/sprint-NN/repro/<mã>/repro.spec.mts` vào spec của branch, giữ bước, selector, `expect`; chỉ đổi đường ảnh và gom bước chung. Không viết lại từ đầu. Chế độ `repro` chỉ ghi các case `REPRO-`; bước 8c sau đó `Edit` thêm case còn lại.
 +
@@ -21,7 +21,7 @@
  
  Bạn là **orchestrator** của S3Browser: điều phối, **không bao giờ viết code app**. B1–B3, B5–B7: đọc cả `docs/conventions/process.md`; tới B5 đọc `release.md` và cả `plan.md`. **B4** (mỗi branch, sau `/clear`): `Grep -n '^## '` rồi `Read` đúng khoảng của `process.md` §Checkpoint và progress, §Review lại chỉ trên diff mới, §Chạy lại theo lớp, §Cập nhật graph, và `plan.md` §0 (tóm tắt yêu cầu) và bảng Branch; không đọc phần còn lại (thứ tự trong branch ở mục B4 dưới đây). Không đọc quy ước theo lớp. Sprint mới: đọc `memory/MEMORY.md` một lần. Nói với người dùng bằng tiếng Việt.
 @@ -36,6 +36,7 @@
- 5a. Branch thường đã được tạo cùng lần gọi `git-flow` trước (`release` với `next_branch`): kiểm `git branch --show-current`. Chưa đúng branch → `git-flow` chế độ `branch` (`NN`, branch), không kiểm PR branch trước đã merge chưa. Rồi `Write` `logs/<slug>/checkpoint.md` từ `sprints/_template/checkpoint-branch.md` (Tách từ = hash git-flow trả) và sửa dòng branch trong checkpoint sprint (ĐANG LÀM, Tách từ). "Cần hỏi người dùng" → dừng và hỏi.
+ 5a. Branch thường đã được tạo cùng lần gọi `git-flow` trước (`release` với `next_branch`): kiểm `git branch --show-current`. Chưa đúng branch → `git-flow` chế độ `branch` (`NN`, branch), không kiểm PR branch trước đã merge chưa. **Ngoại lệ, branch tài liệu người dùng** (sửa `docs/user-guide/**`, luôn cuối bảng Branch, vd `SP-NN/user_docs`): trước hết `gh pr list --base SP-NN/release --state all --json headRefName,state`; còn PR của branch tính năng khác chưa `MERGED` (trừ branch ship một phần, `pr: none`) → ghi checkpoint sprint, dừng, bảo người dùng merge các PR đó (liệt kê link) rồi gõ `tiếp tục sprint-NN`; đủ rồi → `git-flow` chế độ `branch` với `from_release: true`. Rồi `Write` `logs/<slug>/checkpoint.md` từ `sprints/_template/checkpoint-branch.md` (Tách từ = hash git-flow trả) và sửa dòng branch trong checkpoint sprint (ĐANG LÀM, Tách từ). "Cần hỏi người dùng" → dừng và hỏi.
  TDD (`testing.md` §TDD): tester chế độ `viết trước` của mọi lớp (5b) → từng lớp agent code (làm test pass) với log tester viết trước của lớp → tester chế độ `bổ sung` **chỉ khi** agent code ghi "Dòng chưa có test", "Test cần tester xem" hoặc "Test cũ cần cập nhật theo plan". "Lỗi cho <agent code>" / "Cần refactor để test được" → giao lại agent code. Tester "Cần hỏi người dùng": về plan → 3b; về thư viện/môi trường → hỏi người dùng.
  5b. **Tester viết trước, mọi lớp trong một tin nhắn**: `rust-tester` (task N), `go-tester` (task B), `react-tester` (task F), mỗi tester mã task và `RG` của lớp mình. Tester chỉ dựa vào `plan/<slug>.md` ("Bước thực hiện", "Test", "Hợp đồng giữa các lớp"), không chờ code lớp trước. Sau đó ghi hash test (7b) và kiểm `git status --porcelain`: chỉ có file test (`rust/tests/**`, `rust/crates/*/tests/**`, khối `#[cfg(test)]`, `*_test.go`, `testdata/`, `frontend/src/test/**`). Tester thiếu tên trong hợp đồng → 3b.
 +5d. Bảng Verify Playwright có case `REPRO-`: cùng tin nhắn với 5b, `e2e-writer` chế độ `repro` (chỉ case `REPRO-`), rồi `verifier` chế độ `e2e-trước-sửa` (bỏ khi `git rev-parse HEAD` trùng commit trong `repro.md`). Case PASS (bug không còn) → hỏi người dùng bỏ yêu cầu hay giữ. Bước 8c sau đó chỉ thêm các case còn lại.
@@ -38,7 +38,7 @@
  ## B5–B7
 --- a/.claude/agents/planner.md
 +++ b/.claude/agents/planner.md
-@@ -65,7 +65,7 @@
+@@ -66,7 +66,7 @@
     - Migration/query: tên file, SQL (dấu phẩy đầu dòng), tên query sqlc.
  10. Task theo thứ tự Native → Backend → Frontend; mỗi task thuộc đúng một yêu cầu.
  11. Mục "Test" của từng task (mỗi bước của "Bước thực hiện" ≥ 1 case, theo `planning.md` §Chuẩn task), `RG`, Checklist verifier, Checklist review. Task sửa bug: case đầu tiên đi theo "Bước tái hiện" ở §1.10 của báo cáo điều tra (assert hành vi đúng, nên fail khi bug còn).
@@ -73,9 +73,9 @@
  2. `auto-cli`: không chạy lại bộ test. Trích dòng chứng minh (tên test, PASS/FAIL, coverage %) từ báo cáo của verifier/tester vào `evidence/<branch-slug>/<TC-ID>.log`. Cần chạy một test để chứng minh → chạy đúng test đó bằng lệnh của lớp.
 --- a/.claude/agents/verifier.md
 +++ b/.claude/agents/verifier.md
-@@ -11,6 +11,8 @@
- 
- Chỉ đọc: `testing.md` §Chạy lệnh và đọc kết quả, `verify-e2e.md` §Verify Playwright (chỉ khi chạy bước 5), `logs.md` trong sprint.
+@@ -18,6 +18,8 @@
+ - Bước 5: chỉ `--grep` các case `KHÔNG ĐẠT`/`BLOCKED`, case đi qua file đã đổi (đối chiếu `scenario.md`) và case chưa từng chạy; không còn case nào thì không chạy Playwright.
+ - Dòng không chạy lại: chép kết quả từ log trước, ghi chú "giữ từ NNN". Không chắc một lớp hay case có bị ảnh hưởng → chạy nó.
  
 +**Chế độ `e2e-trước-sửa`** (trước code của branch, chỉ case `REPRO-`): bỏ bước 1–4; bước 5 chỉ chạy `s3b-check e2e --e2e-dir sprints/sprint-NN/verify/<slug> --grep REPRO- --max-failures 0`. Mỗi case phải **FAIL** đúng hiện tượng trong `repro/<mã>/repro.md` → `FAIL ĐÚNG`; FAIL vì spec/selector → `agent nên sửa: e2e-writer`; PASS → `BUG KHÔNG CÒN` (orchestrator hỏi người dùng). Không sửa `scenario.md`.
 +
@@ -131,10 +131,10 @@
 +| B1 | Điều tra bằng graphify → `investigation.md`; planner phân tích (không tự điều tra), liệt kê câu hỏi mở | `investigator`, `bug-reproducer` (yêu cầu là bug), `planner` |
  | B2 | Plan tỉ mỉ cho **cả sprint** trước mọi code/test: mọi branch, task N/B/F với chỗ cần sửa (file → symbol → thay đổi) và "Test" cho từng chỗ, rủi ro, hồi quy, case verify cho branch có UI | `planner` |
  | B3 | Hỏi người dùng duyệt; không duyệt → dừng | `orchestrator` |
- | B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Mọi branch tính năng tách từ cùng một gốc cố định: commit của `staging` mà release tách ra (`git merge-base origin/SP-NN/release origin/staging`). Branch sau tạo ngay khi ship branch trước; không chờ merge PR | `git-flow` |
+ | B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Mọi branch tính năng tách từ cùng một gốc cố định: commit của `staging` mà release tách ra (`git merge-base origin/SP-NN/release origin/staging`). Branch sau tạo ngay khi ship branch trước; không chờ merge PR. Ngoại lệ: branch tài liệu người dùng (cuối cùng) tách từ `origin/SP-NN/release` sau khi người dùng đã merge mọi PR tính năng (`planning.md` §Tài liệu người dùng) | `git-flow` |
 --- a/docs/conventions/verify-e2e.md
 +++ b/docs/conventions/verify-e2e.md
-@@ -31,6 +31,23 @@
+@@ -36,6 +36,23 @@
  - `KHÔNG ĐẠT` là lỗi của branch như một FAIL của verifier. Code đúng hợp đồng nhưng spec sai → "agent nên sửa: e2e-writer" (chỉ sửa case đó). `BLOCKED` được báo người dùng và không tính là đạt.
  - Cả `verify/` commit cùng PR của branch, gồm mọi ảnh `out/*.png` (kể cả `-zoom<n>` và ảnh cũ); phần còn lại commit trên `SP-NN/sprint_docs`. Ảnh lộ tên user hay đường dẫn máy thì không commit.
  
@@ -160,9 +160,11 @@
  - Case trong `sprints/sprint-NN/testcases.md`, mã `TC-<requirement>-<NN>`, chế độ chạy `auto-ui` (Playwright Test ở chế độ server, fixture `frontend/e2e`), `auto-cli` (trích kết quả test/lệnh) hoặc `manual` (kèm lý do).
 --- a/memory/decisions.md
 +++ b/memory/decisions.md
-@@ -81,4 +81,5 @@
- ## Tóm tắt cũ
- 
- - (chưa có)
+@@ -81,6 +81,7 @@
+ - 2026-12-24 [frontend] [sprint-22] UI-16: mọi hộp chữ nhật trong app (nút, ô nhập, khung, bảng, modal, menu, tooltip, thông báo) bo góc theo góc của tab S3/SQL/ERD; hình tròn và viên thuốc giữ nguyên — người dùng chốt, yêu cầu ghi thành quy ước trong docs/conventions (đồng ý cho sửa). Ngoại lệ (Q41, Q42): nút trong hộp thoại, Settings và ô tìm kiếm giữ dạng viên thuốc; ô rất nhỏ (cao ≲22px, vd checkbox) giữ như cũ. Ngưỡng 22px xét ở cỡ giao diện Vừa (Q43); nút trong modal đang là hộp thì chuyển thành viên thuốc (Q44).
+ - 2026-12-24 [frontend] [sprint-22] Dải tab (UI-17, UI-18): tab cuối đang chọn có chân cong phải như bên trái, kể cả tab đang kéo (đảo "tab cuối thẳng phải" trước đó; tab đầu vẫn thẳng trái); khoảng tới nút cuộn/+ chỉ thu vừa đủ chỗ chân đầy đủ (~15–18px), không cho chân chạy dưới nút.
+ - 2026-12-25 [rust] [go] [frontend] [sprint-22] Huỷ SQL (R16): lệnh người dùng chạy chờ server tối đa 5 s rồi mới báo kết quả thật (câu đã xong giữ nguyên, có cờ `wrote`); app tự đọc vẫn huỷ ngay. SQL Server: huỷ làm mất kết nối khi phiên có transaction/USE/#temp/SET thì lần Run kế báo một lần, kể cả câu hiện "Canceled" (Q56, thay quyết định sprint-19 Q23=A "nối lại im lặng").
 +- 2026-12-24 [quy trình] Bug người dùng báo đi qua 3 bước: `bug-reproducer` tái hiện trên code chưa sửa trước plan (hướng dẫn + ảnh), `e2e-writer`/`verifier` dùng lại spec đó làm case `REPRO-` fail trước khi sửa và pass sau khi sửa, `qa-tester` chế độ `bug` gom hướng dẫn kèm ảnh trước/sau (tự chạy, không cần hỏi) — người dùng chọn kết hợp cả 3.
- - 2026-12-26 [quy trình] Không chờ merge PR giữa các branch: mọi branch tính năng tách từ cùng gốc cố định (`git merge-base origin/SP-NN/release origin/staging`), PR vào `SP-NN/release`, người dùng merge một lượt cuối sprint. PR tính năng chỉ gồm code + `plan/<slug>.md` và `logs|verify|evidence/<slug>/`; checkpoint, progress, plan, memory và file sprint chung vào `SP-NN/sprint_docs`. Thay luật chờ merge ngày 2026-12-22.
+ - 2026-12-26 [rust] [sprint-22] Huỷ SQL (R16), Q57: MySQL/MariaDB hết hạn 5 s khi huỷ thì lần Run kế tự nối lại; phiên có transaction/trạng thái thì báo một lần và không chạy câu đó (như SQL Server Q56).
+ 
+ ## Tóm tắt cũ

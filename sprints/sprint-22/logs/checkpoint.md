@@ -1,10 +1,11 @@
 # Checkpoint sprint-22
 - Cập nhật: 2026-12-28
-- Giai đoạn: B4
-- Branch đang làm: chưa có (PR #86 đã merge)
-- Bước hiện tại (ngoài B4): chờ người dùng tự commit và push file còn lại lên SP-22/release
-- Bước tiếp theo (ngoài B4): 5a cho SP-22/user_docs (git-flow `branch`), hỏi version beta trước F3
-- Câu hỏi đang chờ (cấp sprint): không có
+- Giai đoạn: B6
+- Branch đang làm: không
+- Bước hiện tại (ngoài B4): B6 bước 16 — report.md và memory đã ghi (B5 xong)
+- Bước tiếp theo (ngoài B4): người dùng DONE và đồng ý → bước 17
+- Quyết định 2026-12-28: user_docs tách từ origin/SP-22/release (ngoại lệ); version beta 1.1.0-beta.22, ngày 2026-12-28
+- Câu hỏi đang chờ (cấp sprint): không có (2026-12-28: người dùng trả lời chưa DONE, chờ test)
 
 ## Quyết định đã chốt (cấp sprint)
 - Triển khai sprint-22 đủ R1–R15; duyệt plan: có (2026-12-17). R16 (huỷ lệnh DB) thêm sau, đã ship.
@@ -25,7 +26,7 @@
 | SP-22/sql_editor_tools | ĐÃ SHIP (merged) | - | - | #84 |
 | SP-22/mongo_documents | ĐÃ SHIP (merged, gồm R16) | - | 230bea5d (squash 325b3f34) | #85 |
 | SP-22/layout_audit | ĐÃ SHIP (merged) | 325b3f34 | 4b652238 | #86 |
-| SP-22/user_docs | CHƯA LÀM | - | - | - |
+| SP-22/user_docs | ĐÃ SHIP (chờ merge; VF-DOC-02 MANUAL) | c5db8157 | a0887258 | #87 |
 
 ## Việc mở (cấp sprint)
 - user_docs/F3: hỏi version beta trước khi viết CHANGELOG

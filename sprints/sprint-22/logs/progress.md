@@ -613,4 +613,9 @@
 | 2026-12-28 | git-flow | ship | layout_audit V3 (format tsconfig, khe cuối dải): review 65 ĐẠT, verifier 64 PASS → commit a40cb53e thêm vào PR #86; chờ merge (mô tả PR cần sửa tay) |
 | 2026-12-28 | git-flow | ship | layout_audit V4-1 (số dòng editor lệch khi đổi cỡ chữ): review 70 ĐẠT, verifier 71 (chỉ editor) → commit 337fb4ed thêm vào PR #86; bỏ 22 ảnh VF-LAY ghi dở (người dùng chọn) |
 | 2026-12-28 | git-flow | ship | layout_audit V5 (nhảy cuộn khi đổi cỡ chữ/giao diện): review 78, 86 ĐẠT, verifier 85 PASS (chỉ phần sửa, chế độ server) → commit 4b652238 thêm vào PR #86; chờ merge (mô tả PR cần sửa tay) |
+| 2026-12-28 | user_docs | 9+10 | verifier, code-reviewer | 005, 006 | gọi song song, snapshot review-1.diff |
+| 2026-12-28 | user_docs | 10 | code-reviewer | 006 | ĐẠT; Q1, Q2 low; 10a đã ghi memory; chờ verifier |
+| 2026-12-28 | user_docs | 9 | verifier | 005 | KHÔNG ĐẠT: spec VF-DOC-01 sai locator; check-pdf PASS → e2e-writer 007 |
+| 2026-12-28 | user_docs | 11 | e2e-writer | 007 | sửa selector VF-DOC-01; verifier chạy lại (008) |
+| 2026-12-28 | user_docs | 9 | verifier | 008 | ĐẠT (VF-DOC-02 MANUAL) → 5c ship |
 <!-- end -->

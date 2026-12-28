@@ -8,7 +8,7 @@
 | B1 | Điều tra bằng graphify → `investigation.md`; planner phân tích (không tự điều tra), liệt kê câu hỏi mở | `investigator`, `planner` |
 | B2 | Plan tỉ mỉ cho **cả sprint** trước mọi code/test: mọi branch, task N/B/F với chỗ cần sửa (file → symbol → thay đổi) và "Test" cho từng chỗ, rủi ro, hồi quy, case verify cho branch có UI | `planner` |
 | B3 | Hỏi người dùng duyệt; không duyệt → dừng | `orchestrator` |
-| B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Mọi branch tính năng tách từ cùng một gốc cố định: commit của `staging` mà release tách ra (`git merge-base origin/SP-NN/release origin/staging`). Branch sau tạo ngay khi ship branch trước; không chờ merge PR | `git-flow` |
+| B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Mọi branch tính năng tách từ cùng một gốc cố định: commit của `staging` mà release tách ra (`git merge-base origin/SP-NN/release origin/staging`). Branch sau tạo ngay khi ship branch trước; không chờ merge PR. Ngoại lệ: branch tài liệu người dùng (cuối cùng) tách từ `origin/SP-NN/release` sau khi người dùng đã merge mọi PR tính năng (`planning.md` §Tài liệu người dùng) | `git-flow` |
 | B4 | Từng branch một, theo thứ tự dưới, tối đa **3 vòng** (quá → dừng, hỏi). Đạt → commit, push, PR vào `SP-NN/release`, không hỏi | agent code, tester, `e2e-writer`, `verifier`, reviewer, `git-flow` |
 | B5 | Báo cáo (+/- dòng, file, chỗ thiếu); cập nhật memory | `orchestrator` |
 | B6 | Người dùng merge mọi PR tính năng (thứ tự nào cũng được), test `SP-NN/release`, báo DONE → version beta, PR `SP-NN/sprint_docs`, PR `SP-NN/release` → `staging` | `orchestrator`, `git-flow` |

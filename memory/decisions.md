@@ -82,6 +82,9 @@
 - 2026-12-24 [frontend] [sprint-22] Dải tab (UI-17, UI-18): tab cuối đang chọn có chân cong phải như bên trái, kể cả tab đang kéo (đảo "tab cuối thẳng phải" trước đó; tab đầu vẫn thẳng trái); khoảng tới nút cuộn/+ chỉ thu vừa đủ chỗ chân đầy đủ (~15–18px), không cho chân chạy dưới nút.
 - 2026-12-25 [rust] [go] [frontend] [sprint-22] Huỷ SQL (R16): lệnh người dùng chạy chờ server tối đa 5 s rồi mới báo kết quả thật (câu đã xong giữ nguyên, có cờ `wrote`); app tự đọc vẫn huỷ ngay. SQL Server: huỷ làm mất kết nối khi phiên có transaction/USE/#temp/SET thì lần Run kế báo một lần, kể cả câu hiện "Canceled" (Q56, thay quyết định sprint-19 Q23=A "nối lại im lặng").
 - 2026-12-26 [rust] [sprint-22] Huỷ SQL (R16), Q57: MySQL/MariaDB hết hạn 5 s khi huỷ thì lần Run kế tự nối lại; phiên có transaction/trạng thái thì báo một lần và không chạy câu đó (như SQL Server Q56).
+- 2026-12-28 [quy trình] Branch tài liệu người dùng (sửa `docs/user-guide/**`, vd `SP-NN/user_docs`) đứng cuối, tách từ `origin/SP-NN/release` sau khi người dùng merge mọi PR tính năng (orchestrator dừng chờ merge riêng trước branch này) — người dùng chốt.
+
+- 2026-12-28 [quy trình] [sprint-22] R10, R11, R12, R14, R15 chuyển sang sprint-23 (người dùng chốt 2026-12-17); `sprints/sprint-23/requirement.md` thêm bản thử ERD bằng GPUI có cổng dừng làm R1.
 
 ## Tóm tắt cũ
 

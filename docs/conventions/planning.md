@@ -64,7 +64,7 @@ Branch có tiêu chí kéo file từ ngoài vào app (Wails `EnableFileDrop`, `d
 - **Kéo thật của hệ điều hành**: case `auto-desktop` dùng `dropFiles` (`verify-e2e.md`), mong đợi giống case giả lập; máy khoá màn hình → `BLOCKED`, vào báo cáo B5.
 
 ## Tài liệu người dùng (PDF)
-Branch sửa `docs/user-guide/**`: PDF vẫn dựng bằng `docs/scripts/build-pdf.mjs` (không thay bằng cách khác). "Checklist verifier" có dòng "`python docs/scripts/check-pdf.py docs/user-guide` ĐẠT" (mở được, đủ heading, đúng hệ chữ của từng ngôn ngữ, đủ ảnh, các ngôn ngữ cùng số mục và ảnh). Case `manual` chỉ còn xem bằng mắt vài trang có ảnh và bảng (chữ vỡ thành ô vuông). Task ghi: script báo lỗi về font, ảnh hay mục lục → agent đọc `.claude/skills/pdf/SKILL.md` để tìm nguyên nhân trong PDF.
+Branch sửa `docs/user-guide/**` (branch tài liệu người dùng, vd `SP-NN/user_docs`) **luôn đứng cuối bảng Branch** và là ngoại lệ của §Branch: tách từ `origin/SP-NN/release` sau khi người dùng merge mọi PR tính năng, nên task của nó được dựa vào code của các branch trước (ảnh chụp, tên nút, luồng mới). Plan ghi rõ branch tính năng nào nó cần. PDF vẫn dựng bằng `docs/scripts/build-pdf.mjs` (không thay bằng cách khác). "Checklist verifier" có dòng "`python docs/scripts/check-pdf.py docs/user-guide` ĐẠT" (mở được, đủ heading, đúng hệ chữ của từng ngôn ngữ, đủ ảnh, các ngôn ngữ cùng số mục và ảnh). Case `manual` chỉ còn xem bằng mắt vài trang có ảnh và bảng (chữ vỡ thành ô vuông). Task ghi: script báo lỗi về font, ảnh hay mục lục → agent đọc `.claude/skills/pdf/SKILL.md` để tìm nguyên nhân trong PDF.
 
 ## Tự kiểm (trước khi trả kết quả)
 - [ ] Không còn câu hỏi mở; mọi câu trả lời đã áp vào task của nó.
