@@ -126,6 +126,17 @@ describe('MainLayout SQL mode', () => {
     expect(screen.getByText('sql workspace')).toBe(first);
   });
 
+  it('hides the history button in SQL mode and restores it in S3 mode', async () => {
+    renderLayout();
+    expect(await screen.findByRole('button', { name: 'Download history' })).toBeInTheDocument();
+
+    await userEvent.click(mode('SQL'));
+    expect(screen.queryByRole('button', { name: 'Download history' })).not.toBeInTheDocument();
+
+    await userEvent.click(mode('S3'));
+    expect(await screen.findByRole('button', { name: 'Download history' })).toBeInTheDocument();
+  });
+
   it('does not toggle maximise when the mode switch or header groups are double-clicked', async () => {
     renderLayout();
     await screen.findByRole('button', { name: 'Maximise' });

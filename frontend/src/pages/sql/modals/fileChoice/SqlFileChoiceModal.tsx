@@ -1,11 +1,11 @@
-import { Divider, Group, Modal, Text, Title } from '@mantine/core';
+import { Divider, Group, Modal, Text } from '@mantine/core';
 import { TriangleAlert } from 'lucide-react';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
-import { WARNING_BG_COLOR, WARNING_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
+import { WARNING_COLOR } from '@/components/modals/modalColors';
 
 /** Lựa chọn của người dùng: nút chính (phải), nút phụ (giữa) hoặc Huỷ (gồm Escape, click ngoài, nút X). */
 type SqlFileChoice = 'primary' | 'secondary' | 'cancel';
@@ -14,12 +14,23 @@ type SqlFileChoiceModalProps = ModalProps & {
   message: string;
   primaryLabel: string;
   secondaryLabel: string;
+  /** Màu nút phụ: `green` khi nút phụ cũng lưu (Save as), mặc định `gray`. */
+  secondaryColor?: 'gray' | 'green';
 };
 
 /** Modal 3 lựa chọn: hỏi lưu khi đóng tab và xử lý xung đột file khi lưu. */
 export default createMantineModal<SqlFileChoiceModalProps, SqlFileChoice>(
   props => {
-    const { message, primaryLabel, secondaryLabel, mantine, size = 'lg', centered = true, ...restProps } = props;
+    const {
+      message,
+      primaryLabel,
+      secondaryLabel,
+      secondaryColor = 'gray',
+      mantine,
+      size = 'lg',
+      centered = true,
+      ...restProps
+    } = props;
 
     const { t } = useTranslation('confirmModal');
     const { resolve, hide } = mantine.handler;
@@ -39,23 +50,11 @@ export default createMantineModal<SqlFileChoiceModalProps, SqlFileChoice>(
       <Modal.Root {...mantine.props} size={size} centered={centered} {...restProps}>
         <Modal.Overlay />
         <Modal.Content>
-          <Modal.Header
-            pos="relative"
-            p="0.5rem"
-            mih="0"
-            style={{ justifyContent: 'flex-end', backgroundColor: WARNING_BG_COLOR }}
-          >
-            <Group
-              gap="xs"
-              style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
-            >
-              <TriangleAlert color={WARNING_COLOR} />
-              <Title order={4} style={{ color: WARNING_COLOR }}>
-                {t('title.warning')}
-              </Title>
-            </Group>
-            <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-          </Modal.Header>
+          <ModalHeader
+            title={t('title.warning')}
+            icon={<TriangleAlert color={WARNING_COLOR} />}
+            onClose={mantine.props.onClose}
+          />
 
           <Divider />
 
@@ -68,14 +67,16 @@ export default createMantineModal<SqlFileChoiceModalProps, SqlFileChoice>(
           <Divider />
 
           <Group p="0.5rem" justify="space-between" wrap="nowrap">
-            <Button onClick={onClickCancel} color="red">
+            <Button className="ds-pill" color="red" onClick={onClickCancel}>
               {t('common:button.cancel')}
             </Button>
             <Group gap="xs" wrap="nowrap">
-              <Button variant="default" onClick={onClickSecondary}>
+              <Button className="ds-pill" color={secondaryColor} onClick={onClickSecondary}>
                 {secondaryLabel}
               </Button>
-              <Button onClick={onClickPrimary}>{primaryLabel}</Button>
+              <Button className="ds-pill" color="green" onClick={onClickPrimary}>
+                {primaryLabel}
+              </Button>
             </Group>
           </Group>
         </Modal.Content>

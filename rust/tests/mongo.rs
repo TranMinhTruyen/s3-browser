@@ -838,7 +838,7 @@ mongo! {
         wait_until_no_cursors(&monitor, &db, "c");
     }
 
-    /// B1: `close` khi đang có `find` chạy dài (`$where` ngủ 30 giây): close xong < 2 giây, câu đó
+    /// B1: `close` khi đang có `find` chạy dài (`$where` ngủ 30 giây): close xong < 7 giây, câu đó
     /// nhận `cancelled`, `exec` sau đó là `connNotFound`.
     fn close_cancels_a_running_find_and_returns_fast(s: &Server) {
         let monitor = s.conn();
@@ -855,8 +855,9 @@ mongo! {
         wait_until_active(&monitor, &m);
         let t0 = Instant::now();
         ok(&call("close", json!({"connId": c.id})));
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        assert!(t0.elapsed() < Duration::from_secs(7), "{:?}", t0.elapsed());
+        let r = t.join().unwrap();
+        assert_eq!(code_of(st(&r, 0)), "cancelled", "{r}");
         assert_eq!(err_code(&c.exec(r#"{"ping":1}"#)), "connNotFound");
         wait_until_gone(&monitor, &m);
         // `Conn::drop` dọn database tạm qua connection đã đóng nên dọn bằng connection khác.
@@ -877,8 +878,11 @@ mongo! {
         let t0 = Instant::now();
         cancel(id);
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        // `find` còn chạy quá hạn chờ trả lời: câu bị huỷ, request vẫn thành công.
+        assert_eq!(code_of(st(&r, 0)), "cancelled", "{r}");
+        assert_eq!(ok(&r)["wrote"], false, "{r}");
+        let waited = t0.elapsed();
+        assert!(waited >= Duration::from_millis(4500) && waited < Duration::from_secs(7), "{waited:?}");
         // Connection dùng được ngay sau đó, kể cả khi server còn đang chạy câu cũ.
         let t1 = Instant::now();
         assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
@@ -886,7 +890,7 @@ mongo! {
         assert_eq!(all_ids(&c, &db, "c"), vec![0, 1]);
     }
 
-    fn cancel_in_the_middle_of_several_commands_cancels_the_whole_request(s: &Server) {
+    fn cancel_in_the_middle_of_several_commands_keeps_the_results_already_received(s: &Server) {
         let monitor = s.conn();
         let c = s.conn();
         let db = c.scratch_db("cancel_multi");
@@ -898,12 +902,14 @@ mongo! {
         wait_until_active(&monitor, &m);
         cancel(id);
         let r = t.join().unwrap();
-        // Huỷ trả lỗi cho cả request, không trả kết quả riêng của lệnh `ping` đầu.
-        assert_eq!(err_code(&r), "cancelled", "{r}");
+        assert!(st(&r, 0)["error"].is_null(), "{r}");
+        assert_eq!(st(&r, 0)["rows"].as_array().map(Vec::len), Some(1), "{r}");
+        assert_eq!(code_of(st(&r, 1)), "cancelled", "{r}");
+        assert_eq!(code_of(st(&r, 2)), "notRun", "{r}");
         assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
     }
 
-    fn cancel_during_fetch_returns_cancelled_drops_the_cursor_and_the_server_closes_it(s: &Server) {
+    fn cancel_during_fetch_returns_the_page_that_arrived_and_drops_the_cursor(s: &Server) {
         let monitor = s.conn();
         let c = s.conn();
         let db = c.scratch_db("cancel_fetch");
@@ -938,16 +944,177 @@ mongo! {
         let t0 = Instant::now();
         while !t.is_finished() {
             cancel(id);
-            assert!(t0.elapsed() < Duration::from_secs(2), "fetch không chịu dừng");
-            std::thread::yield_now();
+            assert!(t0.elapsed() < Duration::from_secs(7), "fetch không chịu dừng");
+            std::thread::sleep(Duration::from_millis(5));
         }
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
+        // Trang tới trong hạn chờ: trả trang đó rồi bỏ cursor.
+        assert_eq!(ok(&r)["rows"].as_array().map(Vec::len), Some(1), "{r}");
         assert_eq!(err_code(&c.fetch(cursor)), "cursorNotFound");
         assert_eq!(c.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));
         // Sau khi câu chậm ở server kết thúc, cursor không còn sót.
         wait_until_gone(&monitor, &m);
         wait_until_no_cursors(&monitor, &db, "c");
+    }
+
+    fn wrote_is_true_only_for_commands_that_write(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("wrote");
+        let wrote = |text: String| {
+            let r = c.exec(&text);
+            ok(&r)["wrote"].as_bool().unwrap()
+        };
+        let run = |name: &str, arg: Value, rest: Value| wrote(cmd(name, arg, rest, Some(&db)));
+        assert!(run("insert", json!("c"), json!({"documents": [{"_id": 1}]})));
+        assert!(!run("find", json!("c"), json!({})));
+        assert!(!run("count", json!("c"), json!({})));
+        assert!(!run("listCollections", json!(1), json!({})));
+        assert!(!wrote(r#"{"ping":1}"#.to_owned()));
+        assert!(!run("noSuchCommandS3b", json!(1), json!({})), "lệnh lỗi không ghi gì");
+        assert!(run("update", json!("c"), json!({"updates": [{"q": {"_id": 1}, "u": {"$set": {"a": 2}}}]})));
+        assert!(run("delete", json!("c"), json!({"deletes": [{"q": {"_id": 1}, "limit": 1}]})));
+        assert!(run("create", json!("made"), json!({})));
+        let insert = cmd("insert", json!("c"), json!({"documents": [{"_id": 2}]}), Some(&db));
+        assert!(wrote(format!("{insert}\n{{\"ping\":")), "lỗi cú pháp sau câu ghi");
+    }
+
+    fn wrote_is_true_when_an_insert_fails_after_writing_some_documents(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("wrote_dup");
+        let ins = |coll: &str, ids: &[i64], ordered: bool| {
+            let docs: Vec<Value> = ids.iter().map(|i| json!({"_id": i})).collect();
+            cmd("insert", json!(coll), json!({"documents": docs, "ordered": ordered}), Some(&db))
+        };
+        let r = c.exec(&format!("{} {}", ins("c", &[1, 1], true), ins("next", &[1], true)));
+        // Câu vẫn hiện lỗi như cũ và lệnh sau không chạy.
+        assert_eq!(statements(&r).len(), 1, "{r}");
+        assert_eq!(code_of(st(&r, 0)), "sqlError", "{r}");
+        assert!(message_of(st(&r, 0)).ends_with("(code 11000); 1 succeeded"), "{r}");
+        assert_eq!(all_ids(&c, &db, "c"), vec![1]);
+        assert_eq!(count(&c, &db, "next"), 0);
+        assert_eq!(ok(&r)["wrote"], true, "{r}");
+        // `ordered: false`: document đầu trùng, document sau vẫn được ghi.
+        let r = c.exec(&ins("c", &[1, 2], false));
+        assert_eq!(code_of(st(&r, 0)), "sqlError", "{r}");
+        assert_eq!(all_ids(&c, &db, "c"), vec![1, 2]);
+        assert_eq!(ok(&r)["wrote"], true, "{r}");
+    }
+
+    fn wrote_is_true_when_an_update_fails_after_writing_some_documents(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("wrote_upd");
+        let docs = json!({"documents": [{"_id": 1, "a": 1}, {"_id": 2, "a": "x"}]});
+        c.exec(&cmd("insert", json!("c"), docs, Some(&db)));
+        let updates = json!([
+            {"q": {"_id": 1}, "u": {"$inc": {"a": 1}}},
+            {"q": {"_id": 2}, "u": {"$inc": {"a": 1}}},
+        ]);
+        let r = c.exec(&cmd("update", json!("c"), json!({"updates": updates}), Some(&db)));
+        assert_eq!(code_of(st(&r, 0)), "sqlError", "{r}");
+        assert!(message_of(st(&r, 0)).ends_with("; 1 succeeded"), "{r}");
+        assert_eq!(ok(&r)["wrote"], true, "{r}");
+    }
+
+    fn wrote_stays_false_when_an_insert_fails_on_the_first_document(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("wrote_none");
+        let ins = |ids: Value| cmd("insert", json!("c"), json!({"documents": ids}), Some(&db));
+        assert_eq!(ok(&c.exec(&ins(json!([{"_id": 1}]))))["wrote"], true);
+        let r = c.exec(&ins(json!([{"_id": 1}, {"_id": 2}])));
+        assert_eq!(code_of(st(&r, 0)), "sqlError", "{r}");
+        assert_eq!(ok(&r)["wrote"], false, "{r}");
+        assert_eq!(all_ids(&c, &db, "c"), vec![1]);
+        // Câu ghi trước đó trong cùng script vẫn tính dù câu sau lỗi không ghi gì.
+        let r = c.exec(&format!("{} {}", ins(json!([{"_id": 3}])), ins(json!([{"_id": 1}]))));
+        assert_eq!(code_of(st(&r, 1)), "sqlError", "{r}");
+        assert_eq!(ok(&r)["wrote"], true, "{r}");
+    }
+
+    fn wrote_is_false_for_a_write_that_matched_nothing(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("wrote_zero");
+        c.seed(&db, "c", 2, 0);
+        let none = json!({"_id": 99});
+        let deletes = json!({"deletes": [{"q": none, "limit": 0}]});
+        let del = cmd("delete", json!("c"), deletes, Some(&db));
+        let updates = json!({"updates": [{"q": none, "u": {"$set": {"a": 1}}}]});
+        let upd = cmd("update", json!("c"), updates, Some(&db));
+        for text in [del.clone(), upd, format!("{del} {del}")] {
+            let r = c.exec(&text);
+            assert_eq!(st(&r, 0)["rowsAffected"], 0, "{r}");
+            assert_eq!(ok(&r)["wrote"], false, "{text}: {r}");
+        }
+        // Câu không khớp không xoá `wrote` của câu ghi trước nó.
+        let ins = cmd("insert", json!("c"), json!({"documents": [{"_id": 50}]}), Some(&db));
+        let r = c.exec(&format!("{ins} {del}"));
+        assert_eq!(ok(&r)["wrote"], true, "{r}");
+    }
+
+    fn wrote_is_true_for_aggregate_that_ends_in_out_or_merge(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("wrote_agg");
+        c.seed(&db, "c", 3, 0);
+        let agg = |pipeline: Value| {
+            cmd("aggregate", json!("c"), json!({"pipeline": pipeline}), Some(&db))
+        };
+        let r = c.exec(&agg(json!([{"$match": {}}])));
+        assert_eq!(ok(&r)["wrote"], false, "{r}");
+        for (pipeline, target) in [
+            (json!([{"$match": {}}, {"$out": "o"}]), "o"),
+            (json!([{"$merge": {"into": "m"}}]), "m"),
+        ] {
+            let r = c.exec(&format!("{} {{\"ping\":1}}", agg(pipeline)));
+            assert!(st(&r, 0)["error"].is_null(), "{r}");
+            assert_eq!(count(&c, &db, target), 3);
+            assert_eq!(ok(&r)["wrote"], true, "{target}: {r}");
+        }
+    }
+
+    fn wrote_follows_n_when_the_write_concern_fails(_s: &Server) {
+        let Some(s) = rs_server("wrote_follows_n_when_the_write_concern_fails") else {
+            return;
+        };
+        let c = s.conn();
+        let db = c.scratch_db("wrote_wc");
+        // Replica set một node không bao giờ đạt `w: 5`: đã ghi nhưng reply có `writeConcernError`.
+        let concern = json!({"w": 5, "wtimeout": 200});
+        let body = json!({"documents": [{"_id": 1}], "writeConcern": concern});
+        let ins = cmd("insert", json!("c"), body, Some(&db));
+        let r = c.exec(&format!("{ins} {{\"ping\":1}}"));
+        assert_eq!(statements(&r).len(), 1, "{r}");
+        assert!(message_of(st(&r, 0)).starts_with("write concern error: "), "{r}");
+        assert_eq!(all_ids(&c, &db, "c"), vec![1]);
+        assert_eq!(ok(&r)["wrote"], true, "{r}");
+        let body = json!({"deletes": [{"q": {"_id": 9}, "limit": 0}], "writeConcern": concern});
+        let del = cmd("delete", json!("c"), body, Some(&db));
+        let r = c.exec(&del);
+        assert_eq!(code_of(st(&r, 0)), "sqlError", "{r}");
+        assert_eq!(ok(&r)["wrote"], false, "{r}");
+    }
+
+    fn rg_n7_01_cancelling_table_rows_and_schema_metadata_returns_cancelled_at_once(s: &Server) {
+        let direct = s.conn();
+        let db = direct.scratch_db("rg_cancel");
+        direct.seed(&db, "s3b_rg_hold", 3, 0);
+        for (method, needle) in [("tableRows", "s3b_rg_hold"), ("schemaMetadata", "listCollections")] {
+            let proxy = hold_reply_proxy(s.port, needle.as_bytes().to_vec());
+            let c = s.conn_with("disable", json!({"port": proxy.port}));
+            let mut params = json!({"connId": c.id});
+            if method == "tableRows" {
+                params = json!({"connId": c.id, "schema": db, "table": "s3b_rg_hold",
+                                "pageSize": 10, "maxPageBytes": MAX_BYTES});
+            }
+            let id = next_id();
+            let t = std::thread::spawn(move || call_with_id(id, method, params));
+            proxy.held.recv_timeout(Duration::from_secs(10)).expect("lệnh đã tới server");
+            let t0 = Instant::now();
+            cancel(id);
+            let r = t.join().unwrap();
+            let waited = t0.elapsed();
+            let _ = proxy.release.send(());
+            assert_eq!(err_code(&r), "cancelled", "{method}: {r}");
+            assert!(waited <= Duration::from_secs(1), "{method}: {waited:?}");
+        }
     }
 
     fn cancelling_an_unknown_or_finished_request_changes_nothing(s: &Server) {
@@ -978,7 +1145,8 @@ mongo! {
         let t = a.exec_in_thread(id, &slow_find(&db, "w", &m));
         wait_until_active(&monitor, &m);
         cancel(id);
-        assert_eq!(err_code(&t.join().unwrap()), "cancelled");
+        let r = t.join().unwrap();
+        assert_eq!(code_of(st(&r, 0)), "cancelled", "{r}");
         let f = b.fetch_page(cursor, 10, MAX_BYTES);
         assert_eq!(ids(&ok(&f)["rows"]), (10..20).collect::<Vec<i64>>());
         assert_eq!(a.doc(r#"{"ping":1}"#)["ok"], json!({"$numberDouble": "1.0"}));

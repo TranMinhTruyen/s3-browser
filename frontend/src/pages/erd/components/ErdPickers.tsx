@@ -45,8 +45,9 @@ function ErdPickers({ tabId }: { tabId: string }) {
 
   // Tab mở từ cửa sổ chính chưa có danh sách schema; tab đổi database tại đây đã nạp sẵn.
   useEffect(() => {
-    if (!schemas && connected) void loadSchemaNames(tabId);
-  }, [schemas, connected, tabId, loadSchemaNames]);
+    // Khi loadDatabases cũng chạy thì chỉ nó báo lỗi kết nối.
+    if (!schemas && connected) void loadSchemaNames(tabId, !(isMultiDatabase && isProfileConnected));
+  }, [schemas, connected, tabId, loadSchemaNames, isMultiDatabase, isProfileConnected]);
 
   const profileOptions = useMemo(() => {
     const options = profiles.map(p => ({ name: p.name, value: p.id }));

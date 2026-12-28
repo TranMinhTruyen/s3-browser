@@ -7,6 +7,7 @@ import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import MfaCodeModal from '@/pages/s3/modals/connect/MfaCodeModal';
 import { useProfileStore } from '@/pages/s3/stores/profileStore';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ ReauthConnection: vi.fn() }));
@@ -53,6 +54,12 @@ describe('MfaCodeModal', () => {
   });
 
   describe('fields', () => {
+    it('names the dialog after its title', async () => {
+      await open(profile());
+
+      expect(screen.getByRole('dialog', { name: 'Renew credentials' })).toBeInTheDocument();
+    });
+
     it('explains which profile is about to expire and asks for the MFA code only when the secret key is saved', async () => {
       await open(profile({ savedSecrets: ['secretKey'] }));
 
@@ -201,5 +208,11 @@ describe('MfaCodeModal', () => {
       expect(screen.queryByText('MFA code is required')).not.toBeInTheDocument();
       expect(callIPCMock).not.toHaveBeenCalled();
     });
+  });
+
+  it('SP-22 F7: fills Cancel red and Renew green', async () => {
+    await open(profile());
+
+    expect(fillsByName('Cancel', 'Renew')).toEqual({ Cancel: 'red', Renew: 'green' });
   });
 });

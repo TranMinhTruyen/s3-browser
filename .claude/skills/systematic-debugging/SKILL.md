@@ -7,7 +7,7 @@ description: "Tìm nguyên nhân gốc trước khi sửa lỗi: test FAIL, buil
 
 Bản dịch rút gọn, đã sửa đổi cho S3Browser, từ skill `systematic-debugging` của `obra/superpowers` (commit 522986d, 2026-12-11), giấy phép MIT (`LICENSE.txt`). Bỏ phần lý lẽ, ví dụ ngoài dự án, `find-polluter.sh`; thêm luật TDD của repo.
 
-**Luật sắt: chưa tìm ra nguyên nhân gốc thì chưa sửa.** Sửa triệu chứng là thất bại, kể cả khi test chuyển xanh.
+**Luật sắt: chưa tìm ra nguyên nhân gốc thì chưa sửa.** Sửa triệu chứng là thất bại, kể cả khi test chuyển sang pass.
 
 Không dùng cho lỗi reviewer đã có **Phương án sửa** (làm đúng phương án đó).
 
@@ -27,9 +27,9 @@ Tìm code tương tự trong repo đang chạy đúng; đọc kỹ toàn bộ, l
 - Không hiểu → nói "chưa hiểu X", ghi vào log; không giả vờ biết.
 
 ## 4. Sửa
-1. **Cần test đỏ tái hiện lỗi trước** (`testing.md` §TDD). Agent code không viết test: thiếu test tái hiện → ghi "Test cần tester xem" kèm cách tái hiện.
+1. **Cần test viết trước tái hiện lỗi (đang fail)** (`testing.md` §TDD). Agent code không viết test: thiếu test tái hiện → ghi "Test cần tester xem" kèm cách tái hiện.
 2. Sửa một chỗ, đúng nguyên nhân gốc; không "tiện tay" sửa thêm, không refactor kèm. Thấy nên chặn thêm ở lớp khác → ghi gợi ý trong log, không tự làm ngoài task.
-3. Kiểm: test đỏ đã xanh, test liên quan không vỡ, lỗi thật sự hết.
+3. Kiểm: test viết trước đã pass, test liên quan không vỡ, lỗi thật sự hết.
 4. Sửa không ăn: đếm số lần đã thử. Dưới 3 → quay lại bước 1 với thông tin mới. **Từ 3 lần → dừng**, ghi vào log: các giả thuyết đã thử, bằng chứng, nghi ngờ thiết kế (mỗi lần sửa lòi ra lỗi mới ở chỗ khác) và "Báo cho planner".
 
 ## Dấu hiệu phải quay lại bước 1

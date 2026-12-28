@@ -188,12 +188,12 @@ describe('SqlTabPage', () => {
       expect(dnd.sortableProps.items).toEqual(tabIds());
       expect(dnd.sortableProps.strategy).toBe('horizontal');
       expect(dnd.props.accessibility.screenReaderInstructions.draggable).toEqual(expect.any(String));
-      expect(dnd.overlayProps.modifiers).toEqual(['h', 's']);
-      expect(dnd.overlayProps.dropAnimation).toBeNull();
+      expect(dnd.overlayProps.modifiers).toBeUndefined();
+      expect(dnd.overlayProps.dropAnimation).toEqual({ duration: 150, easing: 'ease-out' });
       expect(dnd.sensors[0].options).toEqual({ activationConstraint: { distance: 5 } });
     });
 
-    it('moves the dragged tab onto the tab it is dropped on, keeping the active tab', async () => {
+    it('moves the dragged tab onto the tab it is dropped on, selecting it', async () => {
       renderWithProviders(<SqlTabPage />);
       await add();
       await add();
@@ -203,7 +203,7 @@ describe('SqlTabPage', () => {
         dnd.props.onDragEnd({ active: { id: a }, over: { id: c } });
       });
       expect(tabIds()).toEqual([b, c, a]);
-      expect(active()).toBe(c);
+      expect(active()).toBe(a);
     });
 
     it('does nothing when dropped outside any tab', async () => {

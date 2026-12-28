@@ -3,6 +3,7 @@
 //! `after_command`, `close`), cùng cursor giả để kiểm `hold`/`abandon`.
 
 use super::*;
+use crate::drivers::cancel_wait::CancelWait;
 use crate::drivers::common::{PageBuilder, affected_statement};
 use crate::protocol::{CANCELLED, CURSOR_NOT_FOUND, ExecuteParams, FetchParams, FetchResult};
 use serde_json::json;
@@ -44,10 +45,14 @@ impl Cursor for FakeCursor {
         self.id
     }
 
+    fn is_user(&self) -> bool {
+        false
+    }
+
     async fn next_page(
         &mut self,
         limits: Limits,
-        _cancel: &CancelSignal,
+        _wait: &CancelWait<'_>,
     ) -> DbResult<crate::drivers::common::Page> {
         push(&self.log, format!("next_page:{}", self.id));
         self.remaining -= 1;
@@ -70,6 +75,10 @@ struct Fake {
     refuse_once: AtomicBool,
     /// Request id cần `Registry::cancel` ngay trong lệnh (0 = tắt): chứng minh `running` đang bật.
     probe: Arc<AtomicU64>,
+    /// `ready` trả lỗi `SQL_ERROR` đúng một lần khi cờ bật (N1: connection chưa rảnh).
+    ready_fail_once: Arc<AtomicBool>,
+    /// `wrote` mà `execute` trả.
+    wrote: bool,
 }
 
 impl Fake {
@@ -79,6 +88,8 @@ impl Fake {
             cursor_pages: 0,
             refuse_once: AtomicBool::new(false),
             probe: Arc::new(AtomicU64::new(0)),
+            ready_fail_once: Arc::new(AtomicBool::new(false)),
+            wrote: false,
         }
     }
 
@@ -102,8 +113,12 @@ impl Driver for Fake {
         ..Methods::NONE
     };
 
-    async fn ready(&mut self, _cancel: &CancelSignal) {
+    async fn ready(&mut self, _cancel: &CancelSignal) -> DbResult<()> {
         push(&self.log, "ready");
+        if self.ready_fail_once.swap(false, Ordering::SeqCst) {
+            return Err(DbError::new(crate::protocol::SQL_ERROR, "not idle"));
+        }
+        Ok(())
     }
 
     fn refuse_execute(&self) -> Option<DbError> {
@@ -123,12 +138,19 @@ impl Driver for Fake {
         _cancel: &CancelSignal,
         cursor_id: u64,
         _running: &Running,
-    ) -> (DbResult<Vec<StatementResult>>, Option<FakeCursor>) {
+    ) -> (DbResult<ExecuteResult>, Option<FakeCursor>) {
         push(&self.log, format!("execute:{sql}"));
         self.poke();
         let mut st = affected_statement(0, sql.to_owned(), 1, Instant::now());
+        let wrote = self.wrote;
+        let result = |st| {
+            Ok(ExecuteResult {
+                statements: vec![st],
+                wrote,
+            })
+        };
         if self.cursor_pages == 0 {
-            return (Ok(vec![st]), None);
+            return (result(st), None);
         }
         st.cursor_id = Some(cursor_id);
         let cursor = FakeCursor {
@@ -136,18 +158,14 @@ impl Driver for Fake {
             remaining: self.cursor_pages,
             log: self.log.clone(),
         };
-        (Ok(vec![st]), Some(cursor))
+        (result(st), Some(cursor))
     }
 
-    async fn finish_execute(
-        &mut self,
-        res: &mut DbResult<Vec<StatementResult>>,
-        _cancel: &CancelSignal,
-    ) {
+    async fn finish_execute(&mut self, res: &mut DbResult<ExecuteResult>, _cancel: &CancelSignal) {
         push(&self.log, "finish_execute");
         self.poke();
-        if let Ok(statements) = res {
-            statements[0].rows_affected = Some(42);
+        if let Ok(result) = res {
+            result.statements[0].rows_affected = Some(42);
         }
     }
 
@@ -228,8 +246,12 @@ impl Driver for Bare {
         _cancel: &CancelSignal,
         _cursor_id: u64,
         _running: &Running,
-    ) -> (DbResult<Vec<StatementResult>>, Option<FakeCursor>) {
-        (Ok(vec![]), None)
+    ) -> (DbResult<ExecuteResult>, Option<FakeCursor>) {
+        let empty = ExecuteResult {
+            statements: vec![],
+            wrote: false,
+        };
+        (Ok(empty), None)
     }
 
     async fn close(self) {
@@ -420,6 +442,44 @@ async fn ready_runs_before_every_request_command() {
     }
     // `refuse_execute` (kiểm trước `execute`) đứng sau `ready`, không trước.
     assert!(position(&log, "ready") < position(&log, "refuse_execute"));
+    rig.close().await;
+}
+
+// N1: `ready` trả lỗi → lệnh nhận đúng lỗi, `running` được gỡ, lệnh sau vẫn chạy.
+#[tokio::test]
+async fn ready_error_rejects_the_command_without_running_it_and_the_next_command_still_runs() {
+    let log = new_log();
+    let fake = Fake::new(&log);
+    fake.ready_fail_once.store(true, Ordering::SeqCst);
+    let mut rig = Rig::start(fake);
+    let (res, rid) = rig.schema_tree().await;
+    let e = res.err().expect("phải lỗi");
+    assert_eq!(
+        (e.code, e.message.as_str()),
+        (crate::protocol::SQL_ERROR, "not idle")
+    );
+    assert_eq!(count(&log, "schema_tree"), 0, "{:?}", snapshot(&log));
+    assert_eq!(count(&log, "after_command"), 0);
+    // `running` đã gỡ: huỷ request đó không ngắt connection.
+    context::global().cancel(rid);
+    assert_eq!(rig.hits.load(Ordering::SeqCst), 0);
+    // Lệnh sau chạy bình thường.
+    rig.schema_tree().await.0.ok().unwrap();
+    assert_eq!(count(&log, "schema_tree"), 1);
+    rig.close().await;
+}
+
+#[tokio::test]
+async fn ready_error_rejects_an_execute_before_refuse_execute_and_execute() {
+    let log = new_log();
+    let fake = Fake::new(&log);
+    fake.ready_fail_once.store(true, Ordering::SeqCst);
+    let mut rig = Rig::start(fake);
+    assert_eq!(code(rig.execute("e1").await.0), crate::protocol::SQL_ERROR);
+    assert_eq!(count(&log, "refuse_execute"), 0);
+    assert_eq!(count(&log, "execute:e1"), 0);
+    let st = only_statement(rig.execute("e2").await.0);
+    assert_eq!(st.rows_affected, Some(42));
     rig.close().await;
 }
 
@@ -690,6 +750,21 @@ async fn close_while_holding_cursor_drops_it_without_abandon_and_closes_once() {
     // `hold` thả cursor khi nhận `Close` (không `abandon` để lệnh đóng không treo).
     assert_eq!(count(&log, "abandon:1"), 0);
     assert_eq!(count(&log, "close"), 1);
+}
+
+/// `run` chuyển nguyên `wrote` của driver vào phản hồi, cả khi qua `finish_execute` lẫn khi còn
+/// cursor.
+#[tokio::test]
+async fn execute_reply_keeps_wrote_from_the_driver() {
+    for (wrote, cursor_pages) in [(true, 0), (true, 1), (false, 0), (false, 1)] {
+        let mut driver = Fake::new(&new_log());
+        driver.wrote = wrote;
+        driver.cursor_pages = cursor_pages;
+        let mut rig = Rig::start(driver);
+        let result = rig.execute("e").await.0.expect("phải ok");
+        assert_eq!(result.wrote, wrote, "cursor_pages = {cursor_pages}");
+        rig.close().await;
+    }
 }
 
 // ---- finish_execute (P1) ----

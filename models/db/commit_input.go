@@ -14,6 +14,8 @@ type CommitTableChangesInput struct {
 	// Inserts theo thứ tự thêm (cũ → mới).
 	Inserts [][]*string       `json:"inserts"`
 	Deletes []CommitRowDelete `json:"deletes"`
+	// RequestId dùng để huỷ bằng CancelDbRequest; rỗng = không huỷ theo id.
+	RequestId string `json:"requestId,omitempty"`
 }
 
 // CommitRowUpdate sửa một hàng: Original là giá trị gốc để tìm hàng, Changes là các cột mới theo tên.

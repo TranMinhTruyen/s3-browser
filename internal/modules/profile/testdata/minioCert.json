@@ -1,0 +1,19 @@
+{
+  "format": "s3browser-profile",
+  "version": 1,
+  "profile": {
+    "name": "minioCert",
+    "color": "#d0ebff",
+    "provider": "minio",
+    "endpoint": "https://localhost:9000",
+    "pathStyle": true,
+    "autoConnect": true,
+    "authType": "minioCert",
+    "authConfig": {
+      "certFile": "s3b-fixture-missing/client.crt",
+      "keyFile": "s3b-fixture-missing/client.key",
+      "keyEncrypted": true,
+      "caFile": "s3b-fixture-missing/ca.crt"
+    }
+  }
+}

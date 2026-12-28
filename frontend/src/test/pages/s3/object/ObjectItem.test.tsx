@@ -342,3 +342,24 @@ describe('ObjectItem', () => {
     });
   });
 });
+
+describe('ObjectItem icon colour (SP-22 F6)', () => {
+  beforeEach(() => {
+    useTabListStore.setState({
+      tabList: { [TAB_ID]: { currentView: 'objectList', prefix: '', selectionItem: {}, deletingItems: {} } },
+    });
+  });
+
+  it('strokes the folder icon with the group colour and leaves the name uncoloured', () => {
+    setup(folderItem);
+    expect(document.querySelector('svg.lucide-folder')).toHaveAttribute('stroke', 'var(--ds-kind-group)');
+    expect(screen.getByText('photos').style.color).toBe('');
+  });
+
+  it('adds no icon to a file row: the first section only holds the checkbox', () => {
+    setup(fileItem);
+    const section = screen.getByRole('checkbox').closest<HTMLElement>('.mantine-Card-section')!;
+    expect(section.querySelector('svg.lucide')).not.toBeInTheDocument();
+    expect(document.querySelector('svg.lucide-folder')).not.toBeInTheDocument();
+  });
+});

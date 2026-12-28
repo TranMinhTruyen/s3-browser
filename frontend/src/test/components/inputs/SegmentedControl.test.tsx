@@ -2,7 +2,9 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import SegmentedControl from '@/components/inputs/SegmentedControl';
+import classes from '@/components/inputs/segmentedControl.module.css';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { declared, styleRules } from '@/test/_helpers/styleRules';
 
 const labelOf = (text: string) => screen.getByText(text).closest('label') as HTMLElement;
 
@@ -49,5 +51,29 @@ describe('SegmentedControl', () => {
     );
     expect(container.querySelector('.fn-root')).not.toBeNull();
     expect(labelOf('A').className).toContain('label');
+  });
+
+  describe('SP-22 F8: blue indicator', () => {
+    const scColor = () => screen.getByRole('radiogroup').style.getPropertyValue('--sc-color');
+
+    it('uses the blue filled colour by default', () => {
+      renderWithProviders(<SegmentedControl data={['One', 'Two']} />);
+
+      expect(scColor()).toBe('var(--mantine-color-blue-filled)');
+    });
+
+    it('lets the caller colour win', () => {
+      renderWithProviders(<SegmentedControl color="red" data={['One', 'Two']} />);
+
+      expect(scColor()).toBe('var(--mantine-color-red-filled)');
+    });
+
+    it('paints the text of the active label white', () => {
+      renderWithProviders(<SegmentedControl data={['One', 'Two']} />);
+
+      const rules = styleRules(s => s.includes(`.${classes.label}`) && s.includes('[data-active]'));
+
+      expect(declared(rules, 'color')).toBe('var(--mantine-color-white)');
+    });
   });
 });

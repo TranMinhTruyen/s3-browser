@@ -6,12 +6,11 @@
   min-height: 1lh;
 }
 
-.innerLabel {
-  text-box: trim-both cap alphabetic;
+/* Lặp class để thắng màu chữ do nơi gọi đặt cho nhãn. */
+.label.label[data-active] {
+  color: var(--mantine-color-white);
 }
 
-/* Cỡ giao diện nhỏ (gốc 14px): nhãn xs bị làm tròn cao hơn tâm khung 1.5px; dịch 1px như nút. */
-:global(:root[data-ui-size="small"]) :global([data-size="xs"]) .innerLabel {
-  position: relative;
-  top: 1px;
+.innerLabel {
+  text-box: trim-both cap alphabetic;
 }

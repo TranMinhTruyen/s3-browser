@@ -1,8 +1,8 @@
-import { Menu, Text } from '@mantine/core';
+import { Menu } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Disconnect } from '@wails/S3Browser/internal/handlers/buckethandler';
-import { DeleteProfileById } from '@wails/S3Browser/internal/handlers/profilehandler';
-import type { ConnectionProfileInput } from '@wails/S3Browser/models';
+import { DeleteProfileById, ExportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
+import type { ConnectionProfileInput, ExportProfileInput } from '@wails/S3Browser/models';
 import { Events } from '@wailsio/runtime';
 import { FileDown, PlugZap, SquarePen, Trash, Unplug } from 'lucide-react';
 import type { MouseEvent } from 'react';
@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
 import { callIPC } from '@/common/utils/ipcUtils';
+import EmptyState from '@/components/display/EmptyState';
 import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import { showConnectModal, showExportProfileModal } from '@/components/modals/lazyModals';
 import { useConnectProfile } from '@/pages/s3/hooks/useConnectProfile';
@@ -21,6 +22,8 @@ import { needsManualInput } from '@/pages/s3/utils/authUtils';
 
 // Chỉ chừa khoảng cách giữa các thẻ (không chừa sau thẻ cuối) để đầu và cuối danh sách đều cách 8px.
 const ROW_GAP = 8;
+
+const onExportProfile = (input: ExportProfileInput, signal: AbortSignal) => callIPC(ExportProfile, [input], { signal });
 
 // Thao tác xóa chỉ cần định danh của profile.
 const toDeleteInput = ({ id, name, version, authConfig }: ConnectionProfile): ConnectionProfileInput => ({
@@ -135,6 +138,7 @@ function ConnectionProfiles() {
       const confirmDelete = await ConfirmModal.show({
         type: 'warning',
         confirmCode: 'C000002',
+        danger: true,
       });
       if (!confirmDelete) return;
 
@@ -199,7 +203,13 @@ function ConnectionProfiles() {
   const onClickMenuEdit = useCallback(() => menuKey && onClickEditProfile(menuKey), [menuKey, onClickEditProfile]);
   const onClickMenuExport = useCallback(() => {
     const profile = getConnectionProfileById(menuKey);
-    if (profile) void showExportProfileModal({ profile });
+    if (menuKey && profile) {
+      void showExportProfileModal({
+        profile: { id: menuKey, name: profile.name ?? '' },
+        hasSecret: !!profile.savedSecrets?.length,
+        onExport: onExportProfile,
+      });
+    }
   }, [menuKey, getConnectionProfileById]);
   const onClickMenuDelete = useCallback(
     () => menuKey && onClickDeleteProfile(menuKey),
@@ -236,11 +246,7 @@ function ConnectionProfiles() {
 
   return (
     <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0.5rem' }}>
-      {loaded && keys.length === 0 ? (
-        <Text c="dimmed" ta="center" p="md">
-          {t('profile.empty')}
-        </Text>
-      ) : null}
+      {loaded && keys.length === 0 ? <EmptyState text={t('profile.empty')} /> : null}
       <Menu width="12.5rem" opened={menuOpened} onChange={onChangeMenu}>
         <Menu.ContextMenu>
           <div style={{ position: 'relative', height: virtualizer.getTotalSize() }} onContextMenu={onContextMenuRows}>
@@ -271,11 +277,7 @@ function ConnectionProfiles() {
             </Menu.Item>
           )}
           {menuConnected && (
-            <Menu.Item
-              leftSection={<Unplug size="1rem" />}
-              color="var(--mantine-color-red-6)"
-              onClick={onClickMenuDisconnect}
-            >
+            <Menu.Item leftSection={<Unplug size="1rem" />} color="red" onClick={onClickMenuDisconnect}>
               {t('contextMenu.disconnect')}
             </Menu.Item>
           )}
@@ -288,7 +290,7 @@ function ConnectionProfiles() {
             {t('contextMenu.export')}
           </Menu.Item>
           <Menu.Divider />
-          <Menu.Item leftSection={<Trash size="1rem" />} color="var(--mantine-color-red-6)" onClick={onClickMenuDelete}>
+          <Menu.Item leftSection={<Trash size="1rem" />} color="red" onClick={onClickMenuDelete}>
             {t('contextMenu.delete')}
           </Menu.Item>
         </Menu.Dropdown>

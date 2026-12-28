@@ -41,6 +41,11 @@ func (h *SettingHandler) SetLaunchOnStartup(enabled bool) models.Output[models.S
 	return h.setting.SetLaunchOnStartup(enabled)
 }
 
+// SetSqlEditorFontSize chỉ ghi cỡ chữ editor SQL.
+func (h *SettingHandler) SetSqlEditorFontSize(size int) models.Output[bool] {
+	return h.setting.SetSqlEditorFontSize(size)
+}
+
 // GetTabState trả về các tab đã ghi nhớ.
 func (h *SettingHandler) GetTabState() models.Output[models.TabState] {
 	return h.setting.GetTabState()

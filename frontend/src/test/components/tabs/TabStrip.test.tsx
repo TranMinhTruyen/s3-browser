@@ -1,9 +1,12 @@
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
+import chrome from '@/components/tabs/chromeTab.module.css';
 import TabStrip from '@/components/tabs/TabStrip';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { cascaded } from '@/test/_helpers/styleRules';
 
 const dnd = vi.hoisted(() => ({ props: {} as Record<string, any> }));
 
@@ -139,9 +142,9 @@ describe('TabStrip', () => {
       act(() => dnd.props.onDragStart({ active: { id: 'a' } }));
     });
 
-    it('picks the slot covered by at least 90% of its width, the most covered if several', () => {
+    it('keeps the slot it is on when another one is covered only slightly more', () => {
       expect(detect(rect(100, 100), { a: rect(0, 100), b: rect(105, 100) })).toEqual([{ id: 'b' }]);
-      expect(detect(rect(100, 100), { a: rect(100, 100), b: rect(105, 100) })).toEqual([{ id: 'a' }]);
+      expect(detect(rect(100, 100), { a: rect(100, 100), b: rect(105, 100) })).toEqual([{ id: 'b' }]);
     });
 
     it('keeps the previous slot when none is covered enough or a rect is missing', () => {
@@ -152,6 +155,67 @@ describe('TabStrip', () => {
     it('falls back to the active tab when nothing was ever picked', () => {
       act(() => dnd.props.onDragCancel());
       expect(detect(rect(0, 100), { a: rect(300, 100) })).toEqual([{ id: 'a' }]);
+    });
+  });
+
+  it('SP-22 F8: the add tab button is filled blue', () => {
+    renderStrip();
+
+    expect(fillOf(screen.getByRole('button', { name: 'Add tab' }))).toBe('blue');
+  });
+
+  describe('UI-11: the selected tab joins the content below', () => {
+    it('lets the scroller and the tab row reach down over the gap and the 1px content border', () => {
+      setTabs(['a', 'b']);
+      renderStrip();
+      const list = screen.getByRole('tablist');
+      const scroller = list.firstElementChild as HTMLElement;
+      const row = screen.getAllByRole('tab')[0].closest(`.${chrome.row}`) as HTMLElement;
+
+      expect(list).toHaveClass(chrome.strip);
+      expect(list.style.paddingBottom).toBe('var(--ds-tab-gap)');
+      expect(list.style.getPropertyValue('--chrome-join')).toBe('calc(var(--ds-tab-gap) + 1px)');
+      // `.strip > :first-child` kéo khung cuộn xuống: con đầu phải là khung chứa tab, không phải nút +.
+      expect(scroller).toContainElement(row);
+      expect(scroller).not.toContainElement(screen.getByRole('button', { name: 'Add tab' }));
+      expect(cascaded(scroller, 'margin-bottom')).toBe('calc(-1 * var(--chrome-join))');
+      expect(cascaded(row, 'padding-bottom')).toBe('var(--chrome-join)');
+    });
+
+    it('squares the top-left corner of the content under the first tab', () => {
+      setTabs(['a', 'b']);
+      renderStrip();
+      const detail = screen.getByTestId('detail-a');
+
+      expect(detail.parentElement).toHaveClass(chrome.panel);
+      expect(cascaded(detail, 'border-start-start-radius')).toBe('0px');
+    });
+  });
+
+  describe('keyboard reorder', () => {
+    it.each([
+      ['ArrowRight moves the first tab past the second', 0, 'ArrowRight', ['a', 'b']],
+      ['ArrowLeft moves the last tab before the second', 2, 'ArrowLeft', ['c', 'b']],
+    ] as const)('Ctrl+Shift+%s', (_name, index, key, expected) => {
+      setTabs(['a', 'b', 'c']);
+      renderStrip();
+
+      fireEvent.keyDown(screen.getAllByRole('tab')[index], { key, ctrlKey: true, shiftKey: true });
+
+      expect(actions.moveTab).toHaveBeenCalledTimes(1);
+      expect(actions.moveTab).toHaveBeenCalledWith(...expected);
+    });
+
+    it.each([
+      ['the first tab cannot move left', 0, 'ArrowLeft'],
+      ['the last tab cannot move right', 1, 'ArrowRight'],
+    ] as const)('%s', (_name, index, key) => {
+      setTabs(['a', 'b']);
+      renderStrip();
+
+      fireEvent.keyDown(screen.getAllByRole('tab')[index], { key, ctrlKey: true, shiftKey: true });
+
+      expect(actions.moveTab).not.toHaveBeenCalled();
     });
   });
 });

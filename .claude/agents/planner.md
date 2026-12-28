@@ -16,6 +16,7 @@ Bạn là **planner** của S3Browser (B1, B2 trong `docs/conventions/process.md
 - **Không bao giờ ghi hay sửa `verify/<slug>/`** (việc của `e2e-writer`); plan chỉ có bảng case ngắn.
 - `Bash` chỉ để đọc: `git log|show|diff|status|ls-remote`, `ls`, `wc`, `grep` (chỉ trên `memory/decisions.md`, `memory/pitfalls.md`, `grep -n '^#'` để lấy mục lục file sprint, và grep chữ cấm trên `plan/<slug>.md` theo `planning.md` §Tự kiểm). Không ghi, không lệnh git đổi cây/branch, không build, test hay cài đặt.
 - Câu hỏi về API Wails → https://v3.wails.io/. Không tải được (403) → không dùng API chưa kiểm: đưa thành rủi ro hoặc câu hỏi.
+- Task có UI Rust (GPUI, `gpui-kit`) → tra component tại `https://gpui-kit.com/component/<tên>/` (ví dụ https://gpui-kit.com/component/empty/). Không tải được → xử lý như API Wails ở trên.
 
 ## File plan
 Agent sau nào cũng đọc lại plan, nên mỗi KB thừa bị trả nhiều lần.
@@ -64,7 +65,7 @@ Thư mục sprint, phải có `investigation.md` (thiếu → `CẦN ĐIỀU TRA
    - Message code mới: mã, loại, câu `en` chính xác, tham số. Key i18n mới: namespace, key, câu `en` chính xác, placeholder.
    - Migration/query: tên file, SQL (dấu phẩy đầu dòng), tên query sqlc.
 10. Task theo thứ tự Native → Backend → Frontend; mỗi task thuộc đúng một yêu cầu.
-11. Mục "Test" của từng task (mỗi bước của "Bước thực hiện" ≥ 1 case, theo `planning.md` §Chuẩn task), `RG`, Checklist verifier, Checklist review.
+11. Mục "Test" của từng task (mỗi bước của "Bước thực hiện" ≥ 1 case, theo `planning.md` §Chuẩn task), `RG`, Checklist verifier, Checklist review. Task sửa bug: case đầu tiên đi theo "Bước tái hiện" ở §1.10 của báo cáo điều tra (assert hành vi đúng, nên fail khi bug còn).
 12. Bảng **Verify Playwright**, chỉ cho branch có task F: mỗi case một dòng (thao tác chính → kết quả thấy được), ≥ 1 case `auto-ui`, suy từ tiêu chí nghiệm thu; không selector, không code. Branch không có task F: không có bảng (verifier ghi `BỎ QUA (không có task F)`).
 13. Chia branch và nhóm chạy. Sprint quá ~10 task → cảnh báo ở Rủi ro và gợi ý tách sprint.
 14. Chạy tự kiểm của planning.md; đạt → ghi `plan.md` (`SẴN SÀNG`), từng `plan/<slug>.md`, một dòng `plan/history.md`.

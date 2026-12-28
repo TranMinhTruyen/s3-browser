@@ -14,7 +14,8 @@
 //!   không chứa nó.
 
 use crate::context::{self, CancelSignal};
-use crate::drivers::Cmd;
+use crate::drivers::cancel_wait::CancelWait;
+use crate::drivers::{Cmd, Reply};
 use crate::protocol::{
     CANCELLED, CURSOR_NOT_FOUND, Column, DbError, DbResult, FetchResult, SQL_ERROR, StatementResult,
 };
@@ -301,18 +302,60 @@ pub trait Cursor: Send + Sized {
     /// Id cursor (`cursorId` mà `fetch` gửi tới).
     fn id(&self) -> u64;
 
-    /// Đọc trang kế tiếp. Trả `cancelled` khi `cancel` được phát; lỗi khác thì cursor không
+    /// Cursor của SQL người dùng chạy (huỷ xong còn chờ server) hay của lệnh đọc app tự sinh.
+    fn is_user(&self) -> bool;
+
+    /// Đọc trang kế tiếp. Trả `cancelled` khi `wait` thôi chờ; lỗi khác thì cursor không
     /// đọc tiếp được nữa.
     fn next_page(
         &mut self,
         limits: Limits,
-        cancel: &CancelSignal,
+        wait: &CancelWait<'_>,
     ) -> impl Future<Output = DbResult<Page>> + Send;
+
+    /// Lệnh người dùng chạy bị huỷ khi còn cursor: kết thúc câu và cho biết server đã xác nhận
+    /// câu chạy xong chưa. Mặc định bỏ cursor và coi là xong.
+    fn settle(self, _wait: &CancelWait<'_>) -> impl Future<Output = bool> + Send {
+        async move {
+            self.abandon().await;
+            true
+        }
+    }
 
     /// Bỏ cursor còn dòng (có lệnh khác tới, lỗi, kênh đóng). Mặc định chỉ drop nó (SQLite:
     /// finalize câu); driver mạng ghi đè để huỷ phía server và đọc bỏ phần còn lại.
     fn abandon(self) -> impl Future<Output = ()> + Send {
         async move { drop(self) }
+    }
+}
+
+/// Trang chưa phải cuối mà request đã bị huỷ, cursor bị bỏ. Lệnh app trả `cancelled` ngay; lệnh
+/// người dùng chạy vẫn nhận trang nếu `settle` xác nhận câu đã xong.
+async fn reply_cancelled<C: Cursor>(
+    cursor: C,
+    page: Page,
+    reply: Reply<FetchResult>,
+    wait: &CancelWait<'_>,
+) {
+    if !wait.is_user() {
+        let _ = reply.send(Err(cancelled()));
+        cursor.abandon().await;
+    } else if cursor.settle(wait).await {
+        let _ = reply.send(Ok(FetchResult {
+            rows: page.rows,
+            done: false,
+        }));
+    } else {
+        let _ = reply.send(Err(cancelled()));
+    }
+}
+
+/// Cách chờ khi huỷ của một `fetch`, theo nguồn gốc của cursor.
+fn fetch_wait<'a, C: Cursor>(cursor: &C, cancel: &'a CancelSignal) -> CancelWait<'a> {
+    if cursor.is_user() {
+        CancelWait::user(cancel)
+    } else {
+        CancelWait::app(cancel)
     }
 }
 
@@ -334,17 +377,17 @@ pub async fn hold<C: Cursor>(
             // `if` sau mẫu là match guard: chỉ khớp khi `cursorId` đúng cursor đang giữ.
             Cmd::Fetch(job) if job.params.cursor_id == cursor.id() => {
                 let limits = Limits::new(job.params.page_size, job.params.max_page_bytes);
+                let wait = fetch_wait(&cursor, &job.cancel);
                 reg.set_running(conn_id, job.id);
-                let page = cursor.next_page(limits, &job.cancel).await;
+                let page = cursor.next_page(limits, &wait).await;
                 reg.set_running(conn_id, 0);
                 match page {
                     Ok(page) => {
                         let done = page.done;
                         // `running` đã về 0: tín hiệu huỷ bật lúc này nghĩa là cursor còn lại có
-                        // thể mang cờ interrupt treo, nên bỏ cursor và trả `cancelled`.
-                        if !done && job.cancel.is_cancelled() {
-                            let _ = job.reply.send(Err(cancelled()));
-                            cursor.abandon().await;
+                        // thể mang cờ interrupt treo, nên bỏ cursor.
+                        if !done && wait.is_cancelled() {
+                            reply_cancelled(cursor, page, job.reply, &wait).await;
                             return None;
                         }
                         let _ = job.reply.send(Ok(FetchResult {

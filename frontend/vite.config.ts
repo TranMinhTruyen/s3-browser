@@ -23,6 +23,8 @@ export default defineConfig(() => {
       globals: true,
       mockReset: true,
       css: true,
+      // Mặc định 5000 ms không đủ khi chạy cả bộ lúc máy tải nặng: test hết hạn chập chờn.
+      testTimeout: 30_000,
       setupFiles: ['./src/test/setup.ts'],
       include: ['src/**/*.test.{ts,tsx}'],
       coverage: {

@@ -901,3 +901,54 @@ async fn try_connect_allow_keeps_the_auth_error_when_the_tls_retry_is_refused() 
         e.message
     );
 }
+
+// ---- CancelTarget::send (F-PGCANCEL) ----
+
+/// Proxy trên đường (cổng publish của Docker) đáp FIN bằng EOF ngay, nên `send` không được gửi
+/// FIN và chỉ được xong khi chính server đóng connection huỷ.
+#[tokio::test]
+async fn cancel_send_sends_no_fin_and_returns_only_after_the_server_closes() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut session, _) = listener.accept().await.unwrap();
+        let len = session.read_u32().await.unwrap();
+        let mut startup = vec![0; len as usize - 4];
+        session.read_exact(&mut startup).await.unwrap();
+        // AuthenticationOk, BackendKeyData(1, 2), ReadyForQuery.
+        session
+            .write_all(b"R\0\0\0\x08\0\0\0\0K\0\0\0\x0c\0\0\0\x01\0\0\0\x02Z\0\0\0\x05I")
+            .await
+            .unwrap();
+        (session, listener)
+    });
+    let (client, _connection) = config(addr.port()).connect(NoTls).await.unwrap();
+    let (_session, listener) = server.await.unwrap();
+    let target = CancelTarget {
+        token: client.cancel_token(),
+        host: "127.0.0.1".to_owned(),
+        addr,
+        tls: None,
+    };
+
+    let send = tokio::spawn(async move { target.send().await });
+    let (mut cancel, _) = listener.accept().await.unwrap();
+    let mut request = [0u8; 16];
+    cancel.read_exact(&mut request).await.unwrap();
+    // Độ dài 16, mã CancelRequest 80877102.
+    assert_eq!(request[..8], [0, 0, 0, 16, 0x04, 0xd2, 0x16, 0x2e]);
+    // Chờ thật (I/O thật): có FIN thì `read` trả 0 byte ngay, không FIN thì hết giờ.
+    let more = tokio::time::timeout(Duration::from_millis(500), cancel.read(&mut [0u8; 1])).await;
+    assert!(more.is_err(), "không được gửi gì thêm, kể cả FIN: {more:?}");
+    assert!(
+        !send.is_finished(),
+        "server chưa đóng thì send chưa được xong"
+    );
+    drop(cancel);
+    tokio::time::timeout(Duration::from_secs(3), send)
+        .await
+        .expect("server đã đóng thì send phải xong")
+        .unwrap();
+}

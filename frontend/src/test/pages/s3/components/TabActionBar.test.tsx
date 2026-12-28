@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TabActionBar from '@/pages/s3/components/TabActionBar';
 import { useTabListStore } from '@/pages/s3/stores/tabListStore';
+import { fillsByName } from '@/test/_helpers/buttonFill';
+import { hoverCutText } from '@/test/_helpers/cutText';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const TAB = 't1';
@@ -149,6 +151,16 @@ describe('TabActionBar', () => {
     expect(h.onChangeSelectProfile).toHaveBeenCalledWith('p1');
   });
 
+  it('SP-22 layout F2: shows the whole name of the chosen profile in a tooltip when it is cut', async () => {
+    const name = 'a-very-long-connection-profile-name-that-does-not-fit-in-the-picker';
+    setup({ profileOptions: [{ name, value: 'p1' }] });
+
+    // Danh sách thả xuống cũng chứa tên: chỉ lấy chữ đang hiện trong ô chọn.
+    const tooltip = await hoverCutText(screen.getByText(name, { selector: 'button p' }));
+
+    expect(tooltip).toHaveTextContent(name);
+  });
+
   it('lets the profile picker be searched and shows an empty message when nothing matches', async () => {
     const { user } = setup();
     await user.click(screen.getAllByRole('button').find(b => b.getAttribute('aria-haspopup') === 'listbox')!);
@@ -227,5 +239,72 @@ describe('TabActionBar', () => {
       setup();
       expect(btn('Clear selected')).toBeEnabled();
     });
+  });
+
+  it('SP-22 F8: colours every object list button by its action', () => {
+    setTab({ selectionItem: { a: true } });
+    setup();
+
+    expect(
+      fillsByName(
+        'Connect',
+        'Refresh object list',
+        'Search',
+        'Upload files',
+        'Back to bucket',
+        'Clear selected',
+        'Download selected',
+        'Delete selected'
+      )
+    ).toEqual({
+      Connect: 'blue',
+      'Refresh object list': 'blue',
+      Search: 'gray',
+      'Upload files': 'blue',
+      'Back to bucket': 'gray',
+      'Clear selected': 'gray',
+      'Download selected': 'blue',
+      'Delete selected': 'red',
+    });
+  });
+
+  it('SP-22 F8: colours the bucket list create and refresh buttons blue', () => {
+    setTab({ currentView: 'bucketList' });
+    setup({ currentView: 'bucketList' });
+
+    expect(fillsByName('Refresh bucket list', 'Create bucket')).toEqual({
+      'Refresh bucket list': 'blue',
+      'Create bucket': 'blue',
+    });
+  });
+
+  it.each([
+    'Connect',
+    'Refresh object list',
+    'Upload files',
+    'Back to bucket',
+    'Clear selected',
+    'Download selected',
+    'Delete selected',
+  ])('RG-F8-01: "%s" keeps its tooltip', async name => {
+    setTab({ selectionItem: { a: true } });
+    setup({ isConnected: name !== 'Connect' });
+
+    fireEvent.mouseEnter(btn(name).parentElement as HTMLElement);
+
+    expect(await screen.findByRole('tooltip', { name })).toBeInTheDocument();
+  });
+
+  it('RG-F8-01: one click on each selection button calls its action exactly once', async () => {
+    setTab({ selectionItem: { a: true } });
+    const { user } = setup();
+
+    await user.click(btn('Download selected'));
+    await user.click(btn('Delete selected'));
+
+    expect(menu.mock.calls.slice(-2)).toEqual([
+      [['a'], 'download'],
+      [['a'], 'delete'],
+    ]);
   });
 });

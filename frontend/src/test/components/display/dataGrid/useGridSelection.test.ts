@@ -804,4 +804,81 @@ describe('useGridSelection', () => {
       expect(s.result.current.sel.cursor).toEqual({ row: 1, col: 1 });
     });
   });
+
+  describe('F2: clicking the selected row again', () => {
+    it('clears the selection when the row is the only selected one, and selects it again on the next click', () => {
+      const s = setup();
+      pick(s, cell(1, -1));
+      expect(s.result.current.selectedRows).toEqual([1]);
+      pick(s, cell(1, -1));
+      expect(s.result.current.selectedRows).toEqual([]);
+      expect(s.result.current.sel.cursor).toBeNull();
+      pick(s, cell(1, -1));
+      expect(s.result.current.selectedRows).toEqual([1]);
+    });
+
+    it('Shift+click on the only selected row keeps it', () => {
+      const s = setup();
+      pick(s, cell(1, -1));
+      pick(s, cell(1, -1), { shiftKey: true });
+      expect(s.result.current.selectedRows).toEqual([1]);
+    });
+
+    it('with several rows selected, a plain click on one of them keeps only that row', () => {
+      const s = setup();
+      pick(s, cell(0, -1));
+      pick(s, cell(2, -1), { shiftKey: true });
+      pick(s, cell(1, -1));
+      expect(s.result.current.selectedRows).toEqual([1]);
+    });
+
+    it('a plain click on the number of a row that only holds a selected cell selects the row', () => {
+      const s = setup();
+      pick(s, cell(1, 1));
+      pick(s, cell(1, -1));
+      expect(s.result.current.sel.kind).toBe('row');
+      expect(s.result.current.selectedRows).toEqual([1]);
+    });
+  });
+
+  describe('RG-F2-01: the other ways to select among 10 rows', () => {
+    const ten = () => setup({ count: 10, getValue: (row: number, col: number) => `${row}:${col}` });
+
+    it('Ctrl toggles, Shift ranges, and a cell or column selection replaces the rows', () => {
+      const s = ten();
+      pick(s, cell(2, -1));
+      pick(s, cell(5, -1), { ctrlKey: true });
+      pick(s, cell(8, -1), { ctrlKey: true });
+      expect(s.result.current.selectedRows).toEqual([2, 5, 8]);
+      pick(s, cell(5, -1), { ctrlKey: true });
+      expect(s.result.current.selectedRows).toEqual([2, 8]);
+      pick(s, cell(4, -1));
+      pick(s, cell(7, -1), { shiftKey: true });
+      expect(s.result.current.selectedRows).toEqual([4, 5, 6, 7]);
+      pick(s, cell(3, 1));
+      expect(s.result.current.sel.kind).not.toBe('row');
+      expect(s.result.current.selectedRows).toEqual([3]);
+      pick(s, header(2));
+      expect(s.result.current.sel.kind).not.toBe('row');
+      expect(cols(s)).toEqual([2]);
+    });
+
+    it('right-button press leaves the selected row as it is', () => {
+      const s = ten();
+      pick(s, cell(6, -1));
+      pick(s, cell(6, -1), { button: 2 });
+      expect(s.result.current.selectedRows).toEqual([6]);
+    });
+
+    it('dragging over cells selects the block', () => {
+      const s = ten();
+      down(s, cell(1, 0));
+      const over = cell(4, 2);
+      document.elementFromPoint = () => over;
+      act(() => void window.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 150 })));
+      runFrame();
+      up();
+      expect(s.result.current.getTarget()).toEqual({ rows: [1, 2, 3, 4], cols: [0, 1, 2] });
+    });
+  });
 });

@@ -4,6 +4,7 @@ import type { EditorView } from '@codemirror/view';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  CancelDbRequest,
   ConnectDb,
   ExecuteSql,
   FetchRows,
@@ -55,6 +56,7 @@ vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: v
 vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   ConnectDb: vi.fn(),
   CloseDbTab: vi.fn(),
+  CancelDbRequest: vi.fn(),
   ExecuteSql: vi.fn(),
   FetchRows: vi.fn(),
   GetAllDbProfile: vi.fn(),
@@ -271,7 +273,8 @@ describe('SqlTabDetail', () => {
 
       expect(profileIdOfTab()).toBe('mock-pg-staging');
       expect(screen.getByTestId('editor')).toHaveAttribute('data-dialect', 'postgresql');
-      expect(screen.getByRole('button', { name: 'Run SQL' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
     });
 
     it('lists every profile by name', async () => {
@@ -354,7 +357,7 @@ describe('SqlTabDetail', () => {
   describe('execute', () => {
     const executed = (sql: string, database = 'postgres') => [
       ExecuteSql,
-      [{ profileId: 'mock-pg-local', tabId: tabId(), sql, database }],
+      [{ profileId: 'mock-pg-local', tabId: tabId(), sql, database, requestId: expect.any(String) }],
       expect.anything(),
     ];
 
@@ -393,34 +396,29 @@ describe('SqlTabDetail', () => {
       expect(toast.warning).not.toHaveBeenCalled();
     });
 
-    describe('network profile without a saved password', () => {
+    describe('profile that is not connected', () => {
       beforeEach(() => {
         useDbProfileStore.getState().setConnected('mock-pg-local', false);
       });
 
-      it('does not execute when the connect modal is closed', async () => {
-        modalMock.mockResolvedValue(false);
+      it('locks Run SQL until the profile is connected', () => {
         renderDetail('mock-pg-local');
-        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
-        await waitFor(() => expect(modalMock).toHaveBeenCalledTimes(1));
-        await flush();
-        expect(callIPCMock).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
+
+        act(() => useDbProfileStore.getState().setConnected('mock-pg-local', true));
+
+        expect(screen.getByRole('button', { name: 'Run SQL' })).toBeEnabled();
       });
 
-      it('executes the SQL once the modal connected', async () => {
+      it('Ctrl+E only warns once: no connect modal, no backend call', async () => {
         modalMock.mockResolvedValue(true);
         renderDetail('mock-pg-local');
-        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
-        await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('select 1')));
-        expect(callIPCMock).not.toHaveBeenCalledWith(ConnectDb, expect.anything());
-      });
 
-      it('Ctrl+E behaves the same: modal closed means no ExecuteSql', async () => {
-        modalMock.mockResolvedValue(false);
-        renderDetail('mock-pg-local');
-        props().onExecute();
-        await waitFor(() => expect(modalMock).toHaveBeenCalledTimes(1));
-        await flush();
+        await act(async () => props().onExecute());
+
+        expect(toast.warning).toHaveBeenCalledTimes(1);
+        expect(toast.warning).toHaveBeenCalledWith('Profile Local PostgreSQL is not connected. Connect it first.');
+        expect(modalMock).not.toHaveBeenCalled();
         expect(callIPCMock).not.toHaveBeenCalled();
       });
     });
@@ -500,6 +498,7 @@ describe('SqlTabDetail', () => {
     });
 
     it('is shown for a PostgreSQL profile with the login database selected and as the only option before the list loads', async () => {
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
       renderDetail('mock-pg-local');
 
       expect(pickers()).toHaveLength(2);
@@ -509,6 +508,7 @@ describe('SqlTabDetail', () => {
 
     it('lists every database of the tree and shows the database of the tab', async () => {
       useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
+      useDbProfileStore.getState().setConnected('mock-pg-local', true);
       seedPgTree(['app', 'postgres', 'sales'], ['postgres', 'sales']);
       renderDetail();
 
@@ -536,16 +536,12 @@ describe('SqlTabDetail', () => {
       );
     });
 
-    it('picking a database does not open it when the profile is not connected', async () => {
+    it('locks the database picker while the profile is not connected', () => {
       seedPgTree(['app', 'postgres', 'sales']);
-      const user = userEvent.setup();
       renderDetail('mock-pg-local');
 
-      await user.click(pickers()[1]);
-      await user.click(await screen.findByRole('option', { name: 'sales', hidden: true }));
-
-      expect(tabDatabase()).toBe('sales');
-      expect(callIPCMock).not.toHaveBeenCalledWith(OpenDatabase, expect.anything(), expect.anything());
+      expect(pickers()[1]).toBeDisabled();
+      expect(pickers()[0]).toBeEnabled();
     });
 
     it('picking the database already in use changes nothing', async () => {
@@ -647,7 +643,7 @@ describe('SqlTabDetail', () => {
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(
           ExecuteSql,
-          [{ profileId: 'sqlite-1', tabId: tabId(), sql: 'select 1' }],
+          [{ profileId: 'sqlite-1', tabId: tabId(), sql: 'select 1', requestId: expect.any(String) }],
           expect.anything()
         )
       );
@@ -664,26 +660,31 @@ describe('SqlTabDetail', () => {
       await waitFor(() =>
         expect(callIPCMock).toHaveBeenCalledWith(
           ExecuteSql,
-          [{ profileId: 'sqlite-1', tabId: tabId(), sql: '1' }],
+          [{ profileId: 'sqlite-1', tabId: tabId(), sql: '1', requestId: expect.any(String) }],
           expect.anything()
         )
       );
       await flush();
     });
 
-    it('shows Cancel while running and aborts the call without a toast', async () => {
-      let signal: AbortSignal | undefined;
-      callIPCMock.mockImplementation(((_b: unknown, _a: unknown, options: { signal: AbortSignal }) => {
-        signal = options.signal;
-        return new Promise(() => {});
-      }) as never);
+    it('F17 step 10: Cancel asks native to stop and shows "Canceling..." until the result arrives', async () => {
+      let finish: (v: unknown) => void = () => {};
+      callIPCMock.mockImplementation(((binding: unknown) =>
+        binding === CancelDbRequest ? Promise.resolve(true) : new Promise(r => (finish = r))) as never);
       renderDetail('sqlite-1');
       expect(screen.queryByRole('button', { name: 'Cancel execution' })).not.toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
       await userEvent.click(await screen.findByRole('button', { name: 'Cancel execution' }));
 
-      expect(signal?.aborted).toBe(true);
+      const argsOf = (binding: unknown) => callIPCMock.mock.calls.find(c => c[0] === binding)?.[1] as unknown[];
+      const run = argsOf(ExecuteSql)[0] as { requestId: string };
+      expect(argsOf(CancelDbRequest)).toEqual([{ requestId: run.requestId }]);
+      expect(screen.getByRole('button', { name: 'Canceling...' })).toBeDisabled();
+
+      await act(async () => finish({ statements: [] }));
+
+      expect(screen.queryByRole('button', { name: /Cancel execution|Canceling/ })).not.toBeInTheDocument();
       expect(toast.error).not.toHaveBeenCalled();
     });
 
@@ -731,7 +732,9 @@ describe('SqlTabDetail', () => {
 
         expect(profileIdOfTab()).toBe('sqlite-1');
         expect(fetchCalls()).toHaveLength(1);
-        expect(fetchCalls()[0][1]).toEqual([{ tabId: tabId(), cursorId: 7, all: false }]);
+        expect(fetchCalls()[0][1]).toEqual([
+          { tabId: tabId(), cursorId: 7, all: false, requestId: expect.any(String) },
+        ]);
         expect((result.props as { statements: unknown[] }).statements).toHaveLength(1);
       });
     });

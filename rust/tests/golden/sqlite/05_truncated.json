@@ -66,7 +66,8 @@
             ],
             "sql": "SELECT name FROM p ORDER BY id"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "two selects, first cut by pageSize"
@@ -112,7 +113,8 @@
             ],
             "sql": "SELECT 2"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "two selects, both fit"
@@ -165,7 +167,8 @@
             ],
             "sql": "SELECT 'last'"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "first cut by maxPageBytes"
@@ -246,7 +249,8 @@
             ],
             "sql": "SELECT id FROM p WHERE id > 20"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "three selects, only last keeps cursor"

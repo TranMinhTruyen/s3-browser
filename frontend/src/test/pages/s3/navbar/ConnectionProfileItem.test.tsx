@@ -1,8 +1,11 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
 import ConnectionProfileItem, { CARD_HEIGHT } from '@/pages/s3/navbar/ConnectionProfileItem';
 import { type ConnectionProfile, useProfileStore } from '@/pages/s3/stores/profileStore';
+import { hoverCutText } from '@/test/_helpers/cutText';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+import { declared, styleRules } from '@/test/_helpers/styleRules';
 
 // getAuthType chạy một lần mỗi lần render item có hồ sơ, nên có thể dùng để đếm số lần render item.
 const renders = vi.hoisted(() => ({ count: vi.fn() }));
@@ -94,23 +97,21 @@ describe('ConnectionProfileItem', () => {
     });
 
     it.each([
-      ['light color', '#ffffff', 'var(--mantine-color-black)'],
-      ['dark color', '#000000', 'var(--mantine-color-white)'],
-      ['no color', undefined, 'var(--mantine-color-text)'],
-    ])('uses the matching text color for %s', (_n, color, expected) => {
+      ['light color', '#ffffff', 'var(--ds-ink)'],
+      ['dark color', '#000000', 'var(--ds-ink)'],
+      ['no color', undefined, 'var(--ds-ink)'],
+    ])('uses the design ink text color for %s', (_n, color, expected) => {
       renderItem({ color });
 
       expect(card().style.color).toBe(expected);
     });
 
-    it('uses the profile color as background when set, the body color otherwise', () => {
-      const { unmount } = renderItem({ color: '#ff0000' });
-      const bg = () => card().querySelectorAll<HTMLElement>('.mantine-Card-section')[1].style.backgroundColor;
-      expect(bg()).toBe('rgb(255, 0, 0)');
-      unmount();
-
-      renderItem({ color: undefined });
-      expect(bg()).toBe('var(--mantine-color-body)');
+    it('keeps the card body neutral and only passes the profile color as --profile-color', () => {
+      renderItem({ color: '#ff0000' });
+      const body = card().querySelectorAll<HTMLElement>('.mantine-Card-section')[1];
+      expect(body.style.backgroundColor).toBe('');
+      expect(card().style.backgroundColor).toBe('');
+      expect(card().style.getPropertyValue('--profile-color')).toBe('#ff0000');
     });
 
     it('draws a default border on the right of the status cell', () => {
@@ -120,33 +121,26 @@ describe('ConnectionProfileItem', () => {
       expect(section().getAttribute('style')).toContain('var(--mantine-color-default-border)');
     });
 
-    describe('dark mode', () => {
-      const nameSection = () => card().querySelectorAll<HTMLElement>('.mantine-Card-section')[1];
-
+    describe('profile color', () => {
       it.each([
-        ['light color', '#ffffff'],
-        ['dark color', '#000000'],
-        ['no color', undefined],
-      ])('uses the theme text color for %s', (_n, color) => {
-        scheme.value = 'dark';
+        ['the profile color', '#ff0000', '#ff0000'],
+        ['the default color when empty', '', DEFAULT_PROFILE_COLOR],
+        ['the default color when missing', undefined, DEFAULT_PROFILE_COLOR],
+      ])('exposes %s as --profile-color for the left stripe', (_n, color, expected) => {
         renderItem({ color });
 
-        expect(card().style.color).toBe('var(--mantine-color-text)');
+        expect(card().style.getPropertyValue('--profile-color')).toBe(expected);
       });
 
-      it('mixes the profile color into the body color for the name background', () => {
-        scheme.value = 'dark';
+      it.each(['light', 'dark'] as const)('keeps the card neutral and the text on theme tokens in %s mode', mode => {
+        scheme.value = mode;
         renderItem({ color: '#ff0000' });
 
-        const style = nameSection().getAttribute('style') ?? '';
-        expect(style).toContain('color-mix(in srgb, #ff0000 35%, var(--mantine-color-body))');
-      });
-
-      it('keeps the body color for the name background when there is no color', () => {
-        scheme.value = 'dark';
-        renderItem({ color: undefined });
-
-        expect(nameSection().style.backgroundColor).toBe('var(--mantine-color-body)');
+        expect(card().style.backgroundColor).not.toContain('#ff0000');
+        expect(card().style.backgroundColor).not.toContain('rgb(255, 0, 0)');
+        expect(section().style.backgroundColor).not.toContain('#ff0000');
+        expect(card().style.color).not.toBe('var(--mantine-color-black)');
+        expect(card().style.color).not.toBe('var(--mantine-color-white)');
       });
     });
 
@@ -178,6 +172,30 @@ describe('ConnectionProfileItem', () => {
     });
   });
 
+  describe('cut text (SP-22 layout F2)', () => {
+    const longName = 'a-very-long-connection-profile-name-that-does-not-fit-in-the-navbar';
+    const longProvider = 'a-very-long-s3-compatible-provider-name';
+
+    it.each([
+      ['name', longName],
+      ['provider', longProvider],
+    ])('shows the whole %s in a tooltip when it is cut', async (_field, text) => {
+      renderItem({ name: longName, provider: longProvider });
+      const tooltip = await hoverCutText(screen.getByText(text));
+
+      expect(tooltip).toHaveTextContent(text);
+    });
+
+    it.each([
+      [undefined, 'Access key'],
+      ['assumeRole', 'Assume role'],
+    ] as const)('gives the auth badge of auth type %s its whole label as a native tooltip', (authType, label) => {
+      renderItem({ authType });
+
+      expect(screen.getByTitle(label)).toHaveTextContent(label);
+    });
+  });
+
   describe('interaction', () => {
     it('connects with its key on double click', () => {
       renderItem();
@@ -185,6 +203,72 @@ describe('ConnectionProfileItem', () => {
       fireEvent.doubleClick(card());
 
       expect(onConnect).toHaveBeenCalledWith('p1');
+    });
+  });
+
+  // SP-22 F4 bước 1 (UI-1): vạch màu không còn là phần tử, để ô trạng thái là con đầu của Card (hết khe trắng).
+  describe('profile card without a stripe element (F4)', () => {
+    it.each([
+      ['connected', true],
+      ['disconnected', false],
+    ])('has the status cell as the first child of a %s card and keeps --profile-color', (_n, isConnected) => {
+      renderItem({ isConnected, color: '#ff0000' });
+
+      expect(card().firstElementChild).toBe(section());
+      expect(card().children).toHaveLength(2);
+      expect(card().style.getPropertyValue('--profile-color')).toBe('#ff0000');
+    });
+
+    it('draws the left stripe with the ::before of the card', () => {
+      renderItem({ color: '#ff0000' });
+      const before = styleRules(s =>
+        Array.from(card().classList).some(name => s === `.${name}::before` || s === `.${name}:before`)
+      );
+
+      expect(declared(before, 'content')).toBe('""');
+      expect(declared(before, 'position')).toBe('absolute');
+      expect(declared(before, 'width')).toBe('0.25rem');
+      expect(declared(before, 'background-color')).toBe('var(--profile-color)');
+    });
+  });
+
+  // RG-F4-01: thao tác trên thẻ giữ như cũ.
+  describe('card interaction (RG-F4-01)', () => {
+    it.each([
+      ['connected', true],
+      ['disconnected', false],
+    ])('does not connect on a single click on a %s card', (_n, isConnected) => {
+      renderItem({ isConnected });
+
+      fireEvent.click(section());
+      fireEvent.click(screen.getByText('My S3'));
+
+      expect(onConnect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['connected', true],
+      ['disconnected', false],
+    ])('connects once on a double click on the status cell of a %s card', (_n, isConnected) => {
+      renderItem({ isConnected });
+
+      fireEvent.doubleClick(section());
+
+      expect(onConnect.mock.calls).toEqual([['p1']]);
+    });
+
+    it('lets the shared context menu find the profile from the status cell and the name', () => {
+      const seen: (string | undefined)[] = [];
+      const listener = (e: Event) =>
+        seen.push((e.target as HTMLElement).closest<HTMLElement>('[data-profile-key]')?.dataset.profileKey);
+      document.addEventListener('contextmenu', listener);
+      renderItem();
+
+      fireEvent.contextMenu(section());
+      fireEvent.contextMenu(screen.getByText('My S3'));
+      document.removeEventListener('contextmenu', listener);
+
+      expect(seen).toEqual(['p1', 'p1']);
     });
   });
 

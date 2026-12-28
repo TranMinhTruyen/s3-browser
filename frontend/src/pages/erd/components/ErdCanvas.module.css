@@ -28,7 +28,7 @@
 .flow :global(.react-flow__minimap) {
   overflow: hidden;
   border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-sm);
+  border-radius: var(--ds-radius-md);
 }
 
 .flow .edgeSelected {
@@ -45,7 +45,7 @@
   width: 16rem;
   height: 100%;
   overflow: hidden;
-  border-radius: var(--ds-radius-sm);
+  border-radius: var(--ds-radius-md);
   outline: 1.5px solid var(--ds-muted);
   outline-offset: -1.5px;
   background-color: var(--ds-surface);

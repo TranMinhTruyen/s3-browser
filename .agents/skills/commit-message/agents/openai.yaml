@@ -1,0 +1,6 @@
+interface:
+  display_name: "Soạn commit message"
+  short_description: "Soạn Conventional Commits từ thay đổi đã stage"
+  default_prompt: "Dùng $commit-message để soạn message cho phần đã stage."
+policy:
+  allow_implicit_invocation: false

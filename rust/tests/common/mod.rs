@@ -207,3 +207,166 @@ pub fn host_outside_the_certificate(target_port: u16) -> Option<(String, u16)> {
     });
     Some(("127.0.0.2".to_owned(), port))
 }
+
+/// Proxy chặn được dòng byte server → client giữa chừng, xem `valve_proxy`.
+pub struct ValveProxy {
+    pub port: u16,
+    budget: std::sync::Arc<std::sync::atomic::AtomicI64>,
+}
+
+impl ValveProxy {
+    /// Cho thêm `bytes` byte từ server đi qua rồi giữ phần còn lại.
+    pub fn close_after(&self, bytes: i64) {
+        self.budget.store(bytes, Ordering::SeqCst);
+    }
+
+    pub fn open(&self) {
+        self.budget.store(i64::MAX, Ordering::SeqCst);
+    }
+}
+
+/// Chuyển tiếp TCP như `hold_reply_proxy` nhưng giữ được trả lời không gắn với lệnh nào của client
+/// (`fetch` chỉ đọc tiếp stream). Ban đầu mở; hạn mức dùng chung cho mọi connection qua proxy.
+pub fn valve_proxy(target_port: u16) -> ValveProxy {
+    let budget = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(i64::MAX));
+    let shared = budget.clone();
+    let port = gated_proxy(target_port, move |_| shared.clone());
+    ValveProxy { port, budget }
+}
+
+/// Như `valve_proxy` nhưng van chỉ chặn connection đầu tiên (connection của test). Connection thứ
+/// hai không bao giờ nhận được byte nào (`KILL QUERY` do `s3b_cancel` gửi bị mất trên mạng), các
+/// connection sau đó (driver nối thêm) đi thẳng.
+pub fn lost_second_connection_proxy(target_port: u16) -> ValveProxy {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicI64;
+    let budget = Arc::new(AtomicI64::new(i64::MAX));
+    let first = budget.clone();
+    let port = gated_proxy(target_port, move |index| match index {
+        0 => first.clone(),
+        1 => Arc::new(AtomicI64::new(0)),
+        _ => Arc::new(AtomicI64::new(i64::MAX)),
+    });
+    ValveProxy { port, budget }
+}
+
+/// Proxy chặn byte server → client theo hạn mức mà `budget_of(thứ tự connection)` trả về.
+fn gated_proxy(
+    target_port: u16,
+    mut budget_of: impl FnMut(usize) -> std::sync::Arc<std::sync::atomic::AtomicI64> + Send + 'static,
+) -> u16 {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for (index, client) in listener.incoming().flatten().enumerate() {
+            let Ok(server) = TcpStream::connect(("127.0.0.1", target_port)) else {
+                continue;
+            };
+            let (Ok(mut c_read), Ok(mut s_read)) = (client.try_clone(), server.try_clone()) else {
+                continue;
+            };
+            let (mut c_write, mut s_write) = (client, server);
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut c_read, &mut s_write);
+                let _ = s_write.shutdown(std::net::Shutdown::Both);
+            });
+            let budget = budget_of(index);
+            std::thread::spawn(move || {
+                let mut buf = vec![0u8; 64 * 1024];
+                'read: while let Ok(n @ 1..) = s_read.read(&mut buf) {
+                    let mut sent = 0;
+                    while sent < n {
+                        let allowed = budget.load(Ordering::SeqCst);
+                        if allowed <= 0 {
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                            continue;
+                        }
+                        let k = (n - sent).min(usize::try_from(allowed).unwrap_or(usize::MAX));
+                        if c_write.write_all(&buf[sent..sent + k]).is_err() {
+                            break 'read;
+                        }
+                        budget.fetch_sub(k as i64, Ordering::SeqCst);
+                        sent += k;
+                    }
+                }
+                let _ = c_write.shutdown(std::net::Shutdown::Both);
+            });
+        }
+    });
+    port
+}
+
+/// Proxy giữ trả lời của server, xem `hold_reply_proxy`.
+pub struct HoldProxy {
+    pub port: u16,
+    /// Nhận một tín hiệu khi trả lời của lệnh chứa `needle` đã về tới proxy và đang bị giữ.
+    pub held: std::sync::mpsc::Receiver<()>,
+    /// Gửi (hoặc drop) để thả trả lời đang giữ.
+    pub release: std::sync::mpsc::Sender<()>,
+}
+
+/// Chuyển tiếp TCP `127.0.0.1:<cổng tự chọn>` tới `127.0.0.1:target_port`. Lệnh đầu tiên của client
+/// chứa `needle` vẫn tới server và chạy thật, nhưng trả lời bị giữ tới khi `release`: huỷ được đúng
+/// lúc chờ trả lời mà không phụ thuộc tốc độ máy.
+pub fn hold_reply_proxy(target_port: u16, needle: Vec<u8>) -> HoldProxy {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex, mpsc};
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (held_tx, held) = mpsc::channel();
+    let (release, release_rx) = mpsc::channel::<()>();
+    let release_rx = Arc::new(Mutex::new(release_rx));
+    let used = Arc::new(AtomicBool::new(false));
+    std::thread::spawn(move || {
+        for client in listener.incoming().flatten() {
+            let Ok(server) = TcpStream::connect(("127.0.0.1", target_port)) else {
+                continue;
+            };
+            let (Ok(mut c_read), Ok(mut s_read)) = (client.try_clone(), server.try_clone()) else {
+                continue;
+            };
+            let (mut c_write, mut s_write) = (client, server);
+            let armed = Arc::new(AtomicBool::new(false));
+            let (arm, used, needle) = (armed.clone(), used.clone(), needle.clone());
+            std::thread::spawn(move || {
+                let mut buf = vec![0u8; 64 * 1024];
+                while let Ok(n @ 1..) = c_read.read(&mut buf) {
+                    if buf[..n].windows(needle.len()).any(|w| w == needle)
+                        && !used.swap(true, Ordering::SeqCst)
+                    {
+                        arm.store(true, Ordering::SeqCst);
+                    }
+                    if s_write.write_all(&buf[..n]).is_err() {
+                        break;
+                    }
+                }
+                let _ = s_write.shutdown(std::net::Shutdown::Both);
+            });
+            let (held_tx, release_rx) = (held_tx.clone(), release_rx.clone());
+            std::thread::spawn(move || {
+                let mut buf = vec![0u8; 64 * 1024];
+                while let Ok(n @ 1..) = s_read.read(&mut buf) {
+                    if armed.swap(false, Ordering::SeqCst) {
+                        let _ = held_tx.send(());
+                        let _ = release_rx.lock().map(|rx| rx.recv());
+                    }
+                    if c_write.write_all(&buf[..n]).is_err() {
+                        break;
+                    }
+                }
+                let _ = c_write.shutdown(std::net::Shutdown::Both);
+            });
+        }
+    });
+    HoldProxy {
+        port,
+        held,
+        release,
+    }
+}

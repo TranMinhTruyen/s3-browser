@@ -1,6 +1,17 @@
-import { GetSettings, SaveSettings, SetLaunchOnStartup } from '@wails/S3Browser/internal/handlers/settinghandler';
+import {
+  GetSettings,
+  SaveSettings,
+  SetLaunchOnStartup,
+  SetSqlEditorFontSize,
+} from '@wails/S3Browser/internal/handlers/settinghandler';
 import { SetUpdateOptions } from '@wails/S3Browser/internal/handlers/updatehandler';
-import { type AppSettingValues, DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
+import {
+  type AppSettingValues,
+  DEFAULT_SETTINGS,
+  SQL_EDITOR_DEFAULT_PX,
+  SQL_EDITOR_FONT_MAX,
+  SQL_EDITOR_FONT_MIN,
+} from '@/common/cnst/settingConst';
 import { createAppStore } from '@/common/stores/createStore';
 import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
 import { applySettings, isUpdateOptionsChanged, normalizeSettings } from '@/common/utils/settingUtils';
@@ -13,6 +24,8 @@ interface SettingState {
   /** Các giá trị đang chỉnh sửa trong modal; giao diện, phông chữ và ngôn ngữ được xem trước trực tiếp. */
   draft: AppSettingValues;
   autostartSupported: boolean;
+  /** Cỡ chữ (px) của SQL editor, 0 là theo cỡ giao diện; lưu riêng, không thuộc bản nháp của modal Settings. */
+  sqlEditorFontSize: number;
 }
 
 interface SettingAction {
@@ -30,6 +43,10 @@ interface SettingAction {
   revert: () => void;
   /** Nhận thiết lập đang áp dụng từ cửa sổ khác (cửa sổ ERD): thay `applied` và `draft`, không lưu gì. */
   sync: (values: AppSettingValues) => void;
+  /** Tăng/giảm một bậc cỡ chữ SQL editor (0 = về mặc định); lưu sau 300 ms kể từ lần đổi cuối. */
+  changeSqlEditorFontSize: (step: 1 | -1 | 0) => void;
+  /** Đặt cỡ chữ SQL editor, kẹp về 8..32; bằng cỡ đang hiện thì không đổi (giá trị 0 giữ là 0). */
+  setSqlEditorFontSize: (px: number) => void;
   /** Đặt store về mặc định và loại bỏ các lượt tải đang chờ (dùng khi reset ứng dụng). */
   reset: () => boolean;
 }
@@ -38,6 +55,11 @@ const SCOPE = 'Setting';
 
 /** Các lệnh gọi trình cập nhật chạy lần lượt để thao tác bật/tắt nhanh không làm chúng đến sai thứ tự. */
 let updaterQueue: Promise<unknown> = Promise.resolve();
+
+/** Một timer chung: giữ phím hay lăn chuột chỉ ghi cỡ cuối cùng. */
+let fontSizeTimer: ReturnType<typeof setTimeout> | undefined;
+
+const clampFontSize = (px: number) => Math.min(SQL_EDITOR_FONT_MAX, Math.max(SQL_EDITOR_FONT_MIN, px));
 
 /** Gửi cả hai tùy chọn cập nhật tới trình cập nhật (chưa lưu) khi `next` khác `previous`. */
 const syncUpdater = (previous: AppSettingValues, next: AppSettingValues) => {
@@ -69,17 +91,35 @@ export const useSettingStore = createAppStore<SettingState & SettingAction>((set
     return applySettings(values);
   };
 
+  const shownFontSize = () => get().sqlEditorFontSize || SQL_EDITOR_DEFAULT_PX[get().applied.size];
+
+  const writeFontSize = (size: number, action: string) => {
+    set({ sqlEditorFontSize: size }, undefined, `${SCOPE}/${action}`);
+    clearTimeout(fontSizeTimer);
+    fontSizeTimer = setTimeout(() => {
+      void callIPC(SetSqlEditorFontSize, [size], { scope: `${SCOPE}/${action}` });
+    }, 300);
+  };
+
   return {
     saved: DEFAULT_SETTINGS,
     applied: DEFAULT_SETTINGS,
     draft: DEFAULT_SETTINGS,
     autostartSupported: false,
+    sqlEditorFontSize: 0,
 
     load: async () => {
       const output = await callIPC(GetSettings, [], { scope: `${SCOPE}/load`, showMessage: false });
       const values = normalizeSettings(output?.settings);
       await setBoth(values, 'load');
-      set({ autostartSupported: output?.autostartSupported === true }, undefined, `${SCOPE}/load`);
+      set(
+        {
+          autostartSupported: output?.autostartSupported === true,
+          sqlEditorFontSize: output?.settings?.sqlEditorFontSize ?? 0,
+        },
+        undefined,
+        `${SCOPE}/load`
+      );
     },
 
     setDraft: patch => {
@@ -151,10 +191,29 @@ export const useSettingStore = createAppStore<SettingState & SettingAction>((set
       applySettings(values);
     },
 
+    changeSqlEditorFontSize: step => {
+      const size = step && clampFontSize(shownFontSize() + step);
+      if (size === get().sqlEditorFontSize) return;
+      writeFontSize(size, 'changeSqlEditorFontSize');
+    },
+
+    setSqlEditorFontSize: px => {
+      const size = clampFontSize(px);
+      if (size === shownFontSize()) return;
+      writeFontSize(size, 'setSqlEditorFontSize');
+    },
+
     reset: () => {
       invalidateLoads(SCOPE);
+      clearTimeout(fontSizeTimer);
       set(
-        { saved: DEFAULT_SETTINGS, applied: DEFAULT_SETTINGS, draft: DEFAULT_SETTINGS, autostartSupported: false },
+        {
+          saved: DEFAULT_SETTINGS,
+          applied: DEFAULT_SETTINGS,
+          draft: DEFAULT_SETTINGS,
+          autostartSupported: false,
+          sqlEditorFontSize: 0,
+        },
         undefined,
         `${SCOPE}/reset`
       );

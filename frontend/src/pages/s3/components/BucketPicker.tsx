@@ -186,7 +186,7 @@ function BucketPicker(props: BucketPickerProps) {
           )}
           {!isLoading && nextCursor && (
             <Group justify="center" p="xs">
-              <Button size="xs" onClick={onClickLoadMore}>
+              <Button size="xs" color="blue" onClick={onClickLoadMore}>
                 {t('loadMore')}
               </Button>
             </Group>

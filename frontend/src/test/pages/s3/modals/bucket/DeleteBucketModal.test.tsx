@@ -6,6 +6,7 @@ import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import { showDeleteResultModal } from '@/components/modals/lazyModals';
 import DeleteBucketModal from '@/pages/s3/modals/bucket/DeleteBucketModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({
@@ -82,6 +83,10 @@ describe('DeleteBucketModal', () => {
   });
 
   it('shows a loader and checks the bucket with its parameters and a signal', async () => {
+    let resolveInfo!: (value: Info) => void;
+    next.info = new Promise<Info>(resolve => {
+      resolveInfo = resolve;
+    });
     await open(false);
 
     expect(screen.getByRole('heading', { name: 'Delete bucket' })).toBeInTheDocument();
@@ -92,8 +97,14 @@ describe('DeleteBucketModal', () => {
       { signal: expect.any(AbortSignal) }
     );
     expect(deleteBtn()).toBeDisabled();
-    await flush();
-    expect(nameField()).toBeEnabled();
+    await act(async () => resolveInfo(info()));
+    expect(await screen.findByLabelText('Type my-bucket to confirm')).toBeEnabled();
+  });
+
+  it('names the dialog after its title', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Delete bucket' })).toBeInTheDocument();
   });
 
   it('puts Cancel on the left and Delete on the right', async () => {
@@ -101,6 +112,7 @@ describe('DeleteBucketModal', () => {
 
     const footer = screen.getByRole('button', { name: 'Cancel' }).parentElement as HTMLElement;
     expect(Array.from(footer.querySelectorAll('button')).map(b => b.textContent)).toEqual(['Cancel', 'Delete']);
+    expect(deleteBtn().style.getPropertyValue('--button-bg')).toBe('var(--mantine-color-red-filled)');
   });
 
   it('only enables Delete once the exact bucket name is typed', async () => {
@@ -326,5 +338,11 @@ describe('DeleteBucketModal', () => {
 
       await expect(runDelete()).resolves.toBeNull();
     });
+  });
+
+  it('SP-22 F7: fills Cancel gray and Delete red', async () => {
+    await open();
+
+    expect(fillsByName('Cancel', 'Delete')).toEqual({ Cancel: 'gray', Delete: 'red' });
   });
 });

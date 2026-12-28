@@ -1,4 +1,10 @@
-import { type Completion, type CompletionContext, type CompletionSource, ifNotIn } from '@codemirror/autocomplete';
+import {
+  type Completion,
+  type CompletionContext,
+  type CompletionResult,
+  type CompletionSource,
+  ifNotIn,
+} from '@codemirror/autocomplete';
 import { syntaxTree } from '@codemirror/language';
 import type { EditorState } from '@codemirror/state';
 import type { RedisCommand } from '@/pages/sql/utils/redisCommands';
@@ -51,6 +57,8 @@ const VALUE_FUNCTIONS = [
   method('UUID', '("uuid")', 'function'),
 ];
 
+const DB_OBJECT: Completion[] = [{ label: 'db', type: 'variable' }];
+
 const VALID_FOR = /^[\w$]*$/;
 const GET_COLLECTION_BEFORE = /(?<![\w$.])db\s*\.\s*getCollection\(\s*(?:"[^"]+"|'[^']+')\s*\)\s*\.\s*[\w$]*$/;
 const DB_BEFORE = /(?<![\w$.])db\.[\w$.]*$/;
@@ -80,13 +88,37 @@ const cursorCompletions = (state: EditorState, node: SyntaxNode): Completion[] |
   return null;
 };
 
-/** Hàm giá trị (`ObjectId`, ...) trong đối số của method `db`: chỉ khi đã gõ ít nhất một chữ. */
-const valueCompletions = (state: EditorState, node: SyntaxNode, pos: number): Completion[] | null => {
-  if (node.name !== 'VariableName' || node.from === pos) return null;
-  let args = node.parent;
+/** `node` nằm trong đối số của một method `db`. */
+const isInDbArgs = (state: EditorState, node: SyntaxNode): boolean => {
+  let args: SyntaxNode | null = node;
   while (args && args.name !== 'ArgList') args = args.parent;
   const call = args?.parent;
-  return call?.name === 'CallExpression' && isDbMember(state, call.firstChild) ? VALUE_FUNCTIONS : null;
+  return call?.name === 'CallExpression' && isDbMember(state, call.firstChild);
+};
+
+/** Hàm giá trị (`ObjectId`, ...) trong đối số của method `db` khi đang gõ tên. */
+const valueCompletions = (state: EditorState, node: SyntaxNode, pos: number): Completion[] | null => {
+  if (node.name !== 'VariableName' || node.from === pos) return null;
+  return isInDbArgs(state, node) ? VALUE_FUNCTIONS : null;
+};
+
+/** Chỉ khi người dùng bấm Ctrl+Space: `db` ở đầu câu lệnh, hàm giá trị ở chỗ chờ giá trị mà chưa gõ chữ. */
+const explicitCompletions = (context: CompletionContext, node: SyntaxNode): CompletionResult | null => {
+  const word = context.matchBefore(/[\w$]*$/) as { from: number; text: string };
+  const isStatementStart =
+    word.text === ''
+      ? node.name === 'Script'
+      : node.parent?.name === 'ExpressionStatement' && node.parent.parent?.name === 'Script';
+  if (isStatementStart) {
+    return 'db'.startsWith(word.text) ? { from: word.from, options: DB_OBJECT, validFor: VALID_FOR } : null;
+  }
+  if (word.text !== '') return null;
+  const head = context.state.sliceDoc(0, context.pos).trimEnd();
+  // Sau `,` ngay trong object là chỗ chờ tên khóa; con trỏ sát dấu phẩy thì node là chính dấu đó.
+  const owner = node.name === ',' ? node.parent : node;
+  const awaitsValue = /[([:,]$/.test(head) && !(head.endsWith(',') && owner?.name === 'ObjectExpression');
+  if (!awaitsValue || !isInDbArgs(context.state, node)) return null;
+  return { from: context.pos, options: VALUE_FUNCTIONS, validFor: VALID_FOR };
 };
 
 /** Gợi ý theo cú pháp mongosh: collection sau `db.`, method của collection/con trỏ, hàm giá trị trong đối số. */
@@ -116,7 +148,9 @@ export const mongoCompletionSource = (collections: string[]): CompletionSource =
         options.push(completion);
       }
       if (prefix === '') options.push(...DB_METHODS);
-      else if (collections.includes(prefix)) options.push(...COLLECTION_METHODS);
+      // Ctrl+Space sau collection không có trong metadata (không tên nào khớp) vẫn gợi ý method.
+      else if (collections.includes(prefix) || (context.explicit && options.length === 0))
+        options.push(...COLLECTION_METHODS);
       if (options.length === 0) return null;
       return { from: afterDb.from + 3 + lastDot + 1, options, validFor: VALID_FOR };
     }
@@ -128,7 +162,8 @@ export const mongoCompletionSource = (collections: string[]): CompletionSource =
       return options && { from: node.name === '.' ? context.pos : node.from, options, validFor: VALID_FOR };
     }
     const options = valueCompletions(context.state, node, context.pos);
-    return options && { from: node.from, options, validFor: VALID_FOR };
+    if (options) return { from: node.from, options, validFor: VALID_FOR };
+    return context.explicit ? explicitCompletions(context, node) : null;
   });
 
 /** Gợi ý tên lệnh Redis kèm cú pháp; lệnh con (`CONFIG GET`) hiện sau khi gõ từ đầu và dấu cách. Không gợi ý key. */

@@ -10,6 +10,7 @@ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
 import ConnectModal from '@/pages/s3/modals/connect/ConnectModal';
 import { useMasterDataStore } from '@/pages/s3/stores/masterDataStore';
 import { useProfileStore } from '@/pages/s3/stores/profileStore';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ ConnectS3: vi.fn(), ListAwsProfiles: vi.fn() }));
@@ -161,6 +162,12 @@ describe('ConnectModal', () => {
       expect(callIPCMock.mock.calls[0][1]).toEqual([expect.objectContaining({ id: '', version: 1 }), true, false]);
       await flush();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('names the dialog after its title', async () => {
+      await open({ mode: 'connect', connectionProfile: profile() });
+
+      expect(screen.getByRole('dialog', { name: 'Connection Profile' })).toBeInTheDocument();
     });
 
     it('ignores the profile passed to the connect mode', async () => {
@@ -452,5 +459,16 @@ describe('ConnectModal', () => {
       expect(screen.queryByText('Access key is required')).not.toBeInTheDocument();
       expect(callIPCMock).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    ['connect', 'Connect', 'blue'],
+    ['manualconnect', 'Connect', 'blue'],
+    ['createProfile', 'Create profile', 'green'],
+    ['editProfile', 'Update profile', 'green'],
+  ] as const)('SP-22 F7: fills the footer of %s mode', async (mode, main, colour) => {
+    await open({ mode, connectionProfile: profile() });
+
+    expect(fillsByName('Test connection', main)).toEqual({ 'Test connection': 'blue', [main]: colour });
   });
 });

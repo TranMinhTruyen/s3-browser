@@ -10,4 +10,6 @@ type SaveSettingInput struct {
 	LaunchOnStartup bool   `json:"launchOnStartup"`
 	AutoUpdate      bool   `json:"autoUpdate"`
 	BetaUpdate      bool   `json:"betaUpdate"`
+	// SqlEditorFontSize bị SaveSettings bỏ qua; chỉ SetSqlEditorFontSize đổi được.
+	SqlEditorFontSize int `json:"sqlEditorFontSize,omitempty"`
 }

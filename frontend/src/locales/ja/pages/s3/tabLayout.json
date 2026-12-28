@@ -15,5 +15,8 @@
     "emptyProfile": "プロファイルが見つかりません",
     "placeholderObject": "キーで検索",
     "placeholderBucket": "名前で検索"
+  },
+  "toast": {
+    "tabLimit": "開けるタブは最大 {{max}} 個です。新しいタブを開くには、いずれかのタブを閉じてください。"
   }
 }

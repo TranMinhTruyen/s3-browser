@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { callIPC } from '@/common/utils/ipcUtils';
 import BucketPolicyModal from '@/pages/s3/modals/bucket/BucketPolicyModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({
@@ -77,6 +78,12 @@ describe('BucketPolicyModal', () => {
     expect(user).toBeDefined();
     await flush();
     expect(screen.getByText('my-bucket')).toBeInTheDocument();
+  });
+
+  it('names the dialog after its title', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Bucket permission' })).toBeInTheDocument();
   });
 
   it('puts Cancel on the left and Save on the right', async () => {
@@ -342,5 +349,11 @@ describe('BucketPolicyModal', () => {
 
       await waitFor(() => expect(segment('Public (read-only)').checked).toBe(true));
     });
+  });
+
+  it('SP-22 F7: fills Cancel red and Save green', async () => {
+    await open();
+
+    expect(fillsByName('Cancel', 'Save')).toEqual({ Cancel: 'red', Save: 'green' });
   });
 });

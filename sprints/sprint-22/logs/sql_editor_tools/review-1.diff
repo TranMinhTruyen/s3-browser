@@ -1,0 +1,2506 @@
+diff --git a/frontend/e2e/sql.spec.ts b/frontend/e2e/sql.spec.ts
+index 3dec856b..6a6783f2 100644
+--- a/frontend/e2e/sql.spec.ts
++++ b/frontend/e2e/sql.spec.ts
+@@ -34,12 +34,14 @@ test.beforeAll(() => {
+ 
+ const card = (page: Page) => page.locator('[data-profile-key]', { hasText: PROFILE });
+ 
+-/** Chế độ SQL với hồ sơ được chọn trong tab truy vấn đang hoạt động. */
++/** Chế độ SQL với hồ sơ đã kết nối được chọn trong tab truy vấn đang hoạt động. */
+ async function openSqlTab(page: Page) {
+   await switchMode(page, 'sql');
+   await expect(card(page)).toBeVisible();
++  await card(page).dblclick();
+   await page.locator('[aria-haspopup="listbox"]:visible').first().click();
+   await page.getByRole('option').filter({ hasText: PROFILE }).first().click();
++  await expect(page.getByRole('button', { name: t(TAB, 'tooltip.execute'), exact: true })).toBeEnabled();
+ }
+ 
+ /** Thay nội dung trình soạn thảo rồi chạy bằng nút Run. */
+diff --git a/frontend/src/common/cnst/settingConst.ts b/frontend/src/common/cnst/settingConst.ts
+index 06a64e77..91a205ef 100644
+--- a/frontend/src/common/cnst/settingConst.ts
++++ b/frontend/src/common/cnst/settingConst.ts
+@@ -52,6 +52,11 @@ export type UiSizeKey = (typeof UI_SIZES)[number];
+ /** Cỡ phông gốc ứng với từng cỡ giao diện; `medium` là mặc định của trình duyệt nên giao diện giữ nguyên như trước. */
+ export const UI_SIZE_FONT_PX: Record<UiSizeKey, number> = { small: 14, medium: 16, large: 18 };
+ 
++/** Cỡ chữ (px) của SQL editor; khi người dùng chưa chỉnh thì theo cỡ giao diện. */
++export const SQL_EDITOR_FONT_MIN = 8;
++export const SQL_EDITOR_FONT_MAX = 32;
++export const SQL_EDITOR_DEFAULT_PX: Record<UiSizeKey, number> = { small: 12, medium: 14, large: 17 };
++
+ export type ThemeKey = (typeof THEMES)[number];
+ export type LanguageKey = (typeof LANGUAGES)[number];
+ export interface AppSettingValues {
+diff --git a/frontend/src/common/stores/settingStore.ts b/frontend/src/common/stores/settingStore.ts
+index 4e32d65c..7c70d0ac 100644
+--- a/frontend/src/common/stores/settingStore.ts
++++ b/frontend/src/common/stores/settingStore.ts
+@@ -1,6 +1,17 @@
+-import { GetSettings, SaveSettings, SetLaunchOnStartup } from '@wails/S3Browser/internal/handlers/settinghandler';
++import {
++  GetSettings,
++  SaveSettings,
++  SetLaunchOnStartup,
++  SetSqlEditorFontSize,
++} from '@wails/S3Browser/internal/handlers/settinghandler';
+ import { SetUpdateOptions } from '@wails/S3Browser/internal/handlers/updatehandler';
+-import { type AppSettingValues, DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
++import {
++  type AppSettingValues,
++  DEFAULT_SETTINGS,
++  SQL_EDITOR_DEFAULT_PX,
++  SQL_EDITOR_FONT_MAX,
++  SQL_EDITOR_FONT_MIN,
++} from '@/common/cnst/settingConst';
+ import { createAppStore } from '@/common/stores/createStore';
+ import { callIPC, invalidateLoads } from '@/common/utils/ipcUtils';
+ import { applySettings, isUpdateOptionsChanged, normalizeSettings } from '@/common/utils/settingUtils';
+@@ -13,6 +24,8 @@ interface SettingState {
+   /** Các giá trị đang chỉnh sửa trong modal; giao diện, phông chữ và ngôn ngữ được xem trước trực tiếp. */
+   draft: AppSettingValues;
+   autostartSupported: boolean;
++  /** Cỡ chữ (px) của SQL editor, 0 là theo cỡ giao diện; lưu riêng, không thuộc bản nháp của modal Settings. */
++  sqlEditorFontSize: number;
+ }
+ 
+ interface SettingAction {
+@@ -30,6 +43,8 @@ interface SettingAction {
+   revert: () => void;
+   /** Nhận thiết lập đang áp dụng từ cửa sổ khác (cửa sổ ERD): thay `applied` và `draft`, không lưu gì. */
+   sync: (values: AppSettingValues) => void;
++  /** Tăng/giảm một bậc cỡ chữ SQL editor (0 = về mặc định); lưu sau 300 ms kể từ lần đổi cuối. */
++  changeSqlEditorFontSize: (step: 1 | -1 | 0) => void;
+   /** Đặt store về mặc định và loại bỏ các lượt tải đang chờ (dùng khi reset ứng dụng). */
+   reset: () => boolean;
+ }
+@@ -39,6 +54,9 @@ const SCOPE = 'Setting';
+ /** Các lệnh gọi trình cập nhật chạy lần lượt để thao tác bật/tắt nhanh không làm chúng đến sai thứ tự. */
+ let updaterQueue: Promise<unknown> = Promise.resolve();
+ 
++/** Một timer chung: giữ phím hay lăn chuột chỉ ghi cỡ cuối cùng. */
++let fontSizeTimer: ReturnType<typeof setTimeout> | undefined;
++
+ /** Gửi cả hai tùy chọn cập nhật tới trình cập nhật (chưa lưu) khi `next` khác `previous`. */
+ const syncUpdater = (previous: AppSettingValues, next: AppSettingValues) => {
+   if (!isUpdateOptionsChanged(previous, next)) {
+@@ -74,12 +92,20 @@ export const useSettingStore = createAppStore<SettingState & SettingAction>((set
+     applied: DEFAULT_SETTINGS,
+     draft: DEFAULT_SETTINGS,
+     autostartSupported: false,
++    sqlEditorFontSize: 0,
+ 
+     load: async () => {
+       const output = await callIPC(GetSettings, [], { scope: `${SCOPE}/load`, showMessage: false });
+       const values = normalizeSettings(output?.settings);
+       await setBoth(values, 'load');
+-      set({ autostartSupported: output?.autostartSupported === true }, undefined, `${SCOPE}/load`);
++      set(
++        {
++          autostartSupported: output?.autostartSupported === true,
++          sqlEditorFontSize: output?.settings?.sqlEditorFontSize ?? 0,
++        },
++        undefined,
++        `${SCOPE}/load`
++      );
+     },
+ 
+     setDraft: patch => {
+@@ -151,10 +177,29 @@ export const useSettingStore = createAppStore<SettingState & SettingAction>((set
+       applySettings(values);
+     },
+ 
++    changeSqlEditorFontSize: step => {
++      const { sqlEditorFontSize, applied } = get();
++      const current = sqlEditorFontSize || SQL_EDITOR_DEFAULT_PX[applied.size];
++      const size = step && Math.min(SQL_EDITOR_FONT_MAX, Math.max(SQL_EDITOR_FONT_MIN, current + step));
++      if (size === sqlEditorFontSize) return;
++      set({ sqlEditorFontSize: size }, undefined, `${SCOPE}/changeSqlEditorFontSize`);
++      clearTimeout(fontSizeTimer);
++      fontSizeTimer = setTimeout(() => {
++        void callIPC(SetSqlEditorFontSize, [size], { scope: `${SCOPE}/changeSqlEditorFontSize` });
++      }, 300);
++    },
++
+     reset: () => {
+       invalidateLoads(SCOPE);
++      clearTimeout(fontSizeTimer);
+       set(
+-        { saved: DEFAULT_SETTINGS, applied: DEFAULT_SETTINGS, draft: DEFAULT_SETTINGS, autostartSupported: false },
++        {
++          saved: DEFAULT_SETTINGS,
++          applied: DEFAULT_SETTINGS,
++          draft: DEFAULT_SETTINGS,
++          autostartSupported: false,
++          sqlEditorFontSize: 0,
++        },
+         undefined,
+         `${SCOPE}/reset`
+       );
+diff --git a/frontend/src/locales/de/pages/sql/sqlTab.json b/frontend/src/locales/de/pages/sql/sqlTab.json
+index 87b12ea3..5405b4d5 100644
+--- a/frontend/src/locales/de/pages/sql/sqlTab.json
++++ b/frontend/src/locales/de/pages/sql/sqlTab.json
+@@ -9,7 +9,9 @@
+     "cancel": "Ausführung abbrechen",
+     "openFile": "SQL-Datei öffnen (Ctrl+O)",
+     "saveFile": "Speichern (Ctrl+S)",
+-    "saveMenu": "Weitere Speicheroptionen"
++    "saveMenu": "Weitere Speicheroptionen",
++    "fontDecrease": "Schriftgröße im Editor verkleinern (Ctrl+-)",
++    "fontIncrease": "Schriftgröße im Editor vergrößern (Ctrl++)"
+   },
+   "search": {
+     "placeholderProfile": "Profil suchen",
+@@ -43,7 +45,8 @@
+     "tabLimit": "Es können höchstens {{max}} SQL-Tabs geöffnet sein. Schließen Sie einen Tab, um einen neuen zu öffnen.",
+     "tooManyTabs": "Es können höchstens {{max}} SQL-Tabs geöffnet sein. {{count}} Datei(en) wurden nicht geöffnet.",
+     "malformed": "{{name}} enthält Bytes, die in {{encoding}} ungültig sind. Wenn der Text falsch aussieht, öffnen Sie die Datei mit einer anderen Kodierung erneut.",
+-    "filesMissing": "{{count}} Datei(en) existieren nicht mehr. Ihre Tabs behalten den letzten Inhalt: {{names}}"
++    "filesMissing": "{{count}} Datei(en) existieren nicht mehr. Ihre Tabs behalten den letzten Inhalt: {{names}}",
++    "notConnected": "Das Profil {{name}} ist nicht verbunden. Verbinden Sie es zuerst."
+   },
+   "fileFilter": {
+     "all": "Alle Abfragedateien",
+diff --git a/frontend/src/locales/en/pages/sql/sqlTab.json b/frontend/src/locales/en/pages/sql/sqlTab.json
+index 4ae1ca4f..fb9627c6 100644
+--- a/frontend/src/locales/en/pages/sql/sqlTab.json
++++ b/frontend/src/locales/en/pages/sql/sqlTab.json
+@@ -9,7 +9,9 @@
+     "cancel": "Cancel execution",
+     "openFile": "Open SQL file (Ctrl+O)",
+     "saveFile": "Save (Ctrl+S)",
+-    "saveMenu": "More save options"
++    "saveMenu": "More save options",
++    "fontDecrease": "Decrease editor font size (Ctrl+-)",
++    "fontIncrease": "Increase editor font size (Ctrl++)"
+   },
+   "search": {
+     "placeholderProfile": "Search profile",
+@@ -43,7 +45,8 @@
+     "tabLimit": "At most {{max}} SQL tabs can be open. Close a tab to open a new one.",
+     "tooManyTabs": "At most {{max}} SQL tabs can be open. {{count}} file(s) were not opened.",
+     "malformed": "{{name}} contains bytes that are not valid {{encoding}}. If the text looks wrong, use Reopen with encoding.",
+-    "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}"
++    "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}",
++    "notConnected": "Profile {{name}} is not connected. Connect it first."
+   },
+   "fileFilter": {
+     "all": "All query files",
+diff --git a/frontend/src/locales/ja/pages/sql/sqlTab.json b/frontend/src/locales/ja/pages/sql/sqlTab.json
+index 71584584..314a0d08 100644
+--- a/frontend/src/locales/ja/pages/sql/sqlTab.json
++++ b/frontend/src/locales/ja/pages/sql/sqlTab.json
+@@ -9,7 +9,9 @@
+     "cancel": "実行をキャンセル",
+     "openFile": "SQLファイルを開く (Ctrl+O)",
+     "saveFile": "保存 (Ctrl+S)",
+-    "saveMenu": "その他の保存オプション"
++    "saveMenu": "その他の保存オプション",
++    "fontDecrease": "エディターの文字サイズを縮小 (Ctrl+-)",
++    "fontIncrease": "エディターの文字サイズを拡大 (Ctrl++)"
+   },
+   "search": {
+     "placeholderProfile": "プロファイルを検索",
+@@ -43,7 +45,8 @@
+     "tabLimit": "SQLタブは最大 {{max}} 個まで開けます。新しいタブを開くには、いずれかのタブを閉じてください。",
+     "tooManyTabs": "SQLタブは最大 {{max}} 個まで開けます。{{count}} 件のファイルは開かれませんでした。",
+     "malformed": "{{name}} に {{encoding}} として無効なバイトが含まれています。文字が正しく表示されない場合は、エンコードを指定して開き直してください。",
+-    "filesMissing": "{{count}} 件のファイルが存在しません。タブには最後の内容が残ります: {{names}}"
++    "filesMissing": "{{count}} 件のファイルが存在しません。タブには最後の内容が残ります: {{names}}",
++    "notConnected": "プロファイル {{name}} は接続されていません。先に接続してください。"
+   },
+   "fileFilter": {
+     "all": "すべてのクエリファイル",
+diff --git a/frontend/src/locales/ru/pages/sql/sqlTab.json b/frontend/src/locales/ru/pages/sql/sqlTab.json
+index cdf10b01..e9917cbd 100644
+--- a/frontend/src/locales/ru/pages/sql/sqlTab.json
++++ b/frontend/src/locales/ru/pages/sql/sqlTab.json
+@@ -9,7 +9,9 @@
+     "cancel": "Отменить выполнение",
+     "openFile": "Открыть файл SQL (Ctrl+O)",
+     "saveFile": "Сохранить (Ctrl+S)",
+-    "saveMenu": "Другие варианты сохранения"
++    "saveMenu": "Другие варианты сохранения",
++    "fontDecrease": "Уменьшить шрифт редактора (Ctrl+-)",
++    "fontIncrease": "Увеличить шрифт редактора (Ctrl++)"
+   },
+   "search": {
+     "placeholderProfile": "Поиск профиля",
+@@ -43,7 +45,8 @@
+     "tabLimit": "Можно открыть не более {{max}} вкладок SQL. Закройте одну из вкладок, чтобы открыть новую.",
+     "tooManyTabs": "Можно открыть не более {{max}} вкладок SQL. Не открыто файлов: {{count}}.",
+     "malformed": "{{name}} содержит байты, недопустимые для {{encoding}}. Если текст выглядит неправильно, откройте файл снова с другой кодировкой.",
+-    "filesMissing": "Файлов больше не существует: {{count}}. Их вкладки сохраняют последнее содержимое: {{names}}"
++    "filesMissing": "Файлов больше не существует: {{count}}. Их вкладки сохраняют последнее содержимое: {{names}}",
++    "notConnected": "Профиль {{name}} не подключен. Сначала подключите его."
+   },
+   "fileFilter": {
+     "all": "Все файлы запросов",
+diff --git a/frontend/src/locales/vi/pages/sql/sqlTab.json b/frontend/src/locales/vi/pages/sql/sqlTab.json
+index ace966ba..89502396 100644
+--- a/frontend/src/locales/vi/pages/sql/sqlTab.json
++++ b/frontend/src/locales/vi/pages/sql/sqlTab.json
+@@ -9,7 +9,9 @@
+     "cancel": "Huỷ thực thi",
+     "openFile": "Mở file SQL (Ctrl+O)",
+     "saveFile": "Lưu (Ctrl+S)",
+-    "saveMenu": "Thêm tuỳ chọn lưu"
++    "saveMenu": "Thêm tuỳ chọn lưu",
++    "fontDecrease": "Giảm cỡ chữ trình soạn thảo (Ctrl+-)",
++    "fontIncrease": "Tăng cỡ chữ trình soạn thảo (Ctrl++)"
+   },
+   "search": {
+     "placeholderProfile": "Tìm profile",
+@@ -43,7 +45,8 @@
+     "tabLimit": "Chỉ mở được tối đa {{max}} tab SQL. Hãy đóng bớt tab để mở tab mới.",
+     "tooManyTabs": "Chỉ mở được tối đa {{max}} tab SQL. {{count}} file chưa được mở.",
+     "malformed": "{{name}} chứa byte không hợp lệ theo {{encoding}}. Nếu chữ hiển thị sai, hãy dùng Mở lại với encoding.",
+-    "filesMissing": "{{count}} file không còn tồn tại. Các tab của chúng giữ nội dung cuối cùng: {{names}}"
++    "filesMissing": "{{count}} file không còn tồn tại. Các tab của chúng giữ nội dung cuối cùng: {{names}}",
++    "notConnected": "Hồ sơ {{name}} chưa kết nối. Hãy kết nối trước."
+   },
+   "fileFilter": {
+     "all": "Tất cả file query",
+diff --git a/frontend/src/locales/zh-CN/pages/sql/sqlTab.json b/frontend/src/locales/zh-CN/pages/sql/sqlTab.json
+index 94d0f0b7..f1f1c0e1 100644
+--- a/frontend/src/locales/zh-CN/pages/sql/sqlTab.json
++++ b/frontend/src/locales/zh-CN/pages/sql/sqlTab.json
+@@ -9,7 +9,9 @@
+     "cancel": "取消执行",
+     "openFile": "打开 SQL 文件 (Ctrl+O)",
+     "saveFile": "保存 (Ctrl+S)",
+-    "saveMenu": "更多保存选项"
++    "saveMenu": "更多保存选项",
++    "fontDecrease": "减小编辑器字号 (Ctrl+-)",
++    "fontIncrease": "增大编辑器字号 (Ctrl++)"
+   },
+   "search": {
+     "placeholderProfile": "搜索配置文件",
+@@ -43,7 +45,8 @@
+     "tabLimit": "最多只能打开 {{max}} 个 SQL 标签页。请先关闭一个标签页再打开新的。",
+     "tooManyTabs": "最多只能打开 {{max}} 个 SQL 标签页。有 {{count}} 个文件未打开。",
+     "malformed": "{{name}} 包含不符合 {{encoding}} 的字节。如果文字显示异常，请使用“使用编码重新打开”。",
+-    "filesMissing": "{{count}} 个文件已不存在。其标签页保留最后的内容：{{names}}"
++    "filesMissing": "{{count}} 个文件已不存在。其标签页保留最后的内容：{{names}}",
++    "notConnected": "配置文件 {{name}} 尚未连接。请先连接。"
+   },
+   "fileFilter": {
+     "all": "所有查询文件",
+diff --git a/frontend/src/locales/zh-TW/pages/sql/sqlTab.json b/frontend/src/locales/zh-TW/pages/sql/sqlTab.json
+index 47f887cb..926f7353 100644
+--- a/frontend/src/locales/zh-TW/pages/sql/sqlTab.json
++++ b/frontend/src/locales/zh-TW/pages/sql/sqlTab.json
+@@ -9,7 +9,9 @@
+     "cancel": "取消執行",
+     "openFile": "開啟 SQL 檔案 (Ctrl+O)",
+     "saveFile": "儲存 (Ctrl+S)",
+-    "saveMenu": "更多儲存選項"
++    "saveMenu": "更多儲存選項",
++    "fontDecrease": "縮小編輯器字型大小 (Ctrl+-)",
++    "fontIncrease": "放大編輯器字型大小 (Ctrl++)"
+   },
+   "search": {
+     "placeholderProfile": "搜尋設定檔",
+@@ -43,7 +45,8 @@
+     "tabLimit": "最多只能開啟 {{max}} 個 SQL 索引標籤。請先關閉一個索引標籤再開啟新的。",
+     "tooManyTabs": "最多只能開啟 {{max}} 個 SQL 索引標籤。有 {{count}} 個檔案未開啟。",
+     "malformed": "{{name}} 包含不符合 {{encoding}} 的位元組。如果文字顯示異常，請使用「以編碼重新開啟」。",
+-    "filesMissing": "{{count}} 個檔案已不存在。其索引標籤保留最後的內容：{{names}}"
++    "filesMissing": "{{count}} 個檔案已不存在。其索引標籤保留最後的內容：{{names}}",
++    "notConnected": "設定檔 {{name}} 尚未連線。請先連線。"
+   },
+   "fileFilter": {
+     "all": "所有查詢檔案",
+diff --git a/frontend/src/pages/sql/components/SqlTabActionBar.tsx b/frontend/src/pages/sql/components/SqlTabActionBar.tsx
+index c0309958..cf0aacef 100644
+--- a/frontend/src/pages/sql/components/SqlTabActionBar.tsx
++++ b/frontend/src/pages/sql/components/SqlTabActionBar.tsx
+@@ -1,7 +1,9 @@
+ import { Box, Divider, Group, Menu } from '@mantine/core';
+-import { Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
++import { AArrowDown, AArrowUp, Check, ChevronDown, FolderOpen, Play, PlugZap, Save, Square } from 'lucide-react';
+ import { type MouseEvent, memo, useCallback } from 'react';
+ import { useTranslation } from 'react-i18next';
++import { SQL_EDITOR_FONT_MAX, SQL_EDITOR_FONT_MIN } from '@/common/cnst/settingConst';
++import { useSettingStore } from '@/common/stores/settingStore';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import Button from '@/components/buttons/Button';
+ import Combobox from '@/components/inputs/combobox/Combobox';
+@@ -60,6 +62,8 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+     onSaveWithEncoding,
+   } = props;
+   const { t } = useTranslation('sqlTab');
++  const fontSize = useSettingStore(s => s.sqlEditorFontSize);
++  const changeFontSize = useSettingStore(s => s.changeSqlEditorFontSize);
+ 
+   const onClickSaveAsItem = useCallback(() => void onClickSaveAs(), [onClickSaveAs]);
+   const onClickEncodingItem = useCallback(
+@@ -72,6 +76,9 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+     [onSelectEncoding, onSaveWithEncoding]
+   );
+ 
++  const onClickDecreaseFont = useCallback(() => changeFontSize(-1), [changeFontSize]);
++  const onClickIncreaseFont = useCallback(() => changeFontSize(1), [changeFontSize]);
++
+   // Encoding hiện tại không thuộc danh sách thì thêm ở cuối.
+   const encodings: readonly string[] =
+     fileEncoding && !(REOPEN_ENCODINGS as readonly string[]).includes(fileEncoding)
+@@ -81,7 +88,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+     fileEncoding === null ? 'UTF-8' : fileBom ? t('encoding.withBom', { encoding: fileEncoding }) : fileEncoding;
+ 
+   return (
+-    <Group gap="xs" p="0.25rem" style={{ flexShrink: 0 }}>
++    <Group gap="xs" p="0.25rem" wrap="nowrap" style={{ flexShrink: 0 }}>
+       <ActionIcon onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
+         <FolderOpen />
+       </ActionIcon>
+@@ -109,7 +116,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+         data={profileOptions}
+         searchPlaceholder={t('search.placeholderProfile')}
+         emptyText={t('search.emptyProfile')}
+-        style={{ width: '12.5rem' }}
++        style={{ width: '12.5rem', minWidth: '7rem', flexShrink: 1 }}
+       />
+ 
+       {databaseOptions && (
+@@ -119,7 +126,8 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+           data={databaseOptions}
+           searchPlaceholder={t('search.placeholderDatabase')}
+           emptyText={t('search.emptyDatabase')}
+-          style={{ width: '10rem' }}
++          disabled={!isConnected}
++          style={{ width: '10rem', minWidth: '7rem', flexShrink: 1 }}
+         />
+       )}
+ 
+@@ -132,12 +140,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+         <PlugZap />
+       </ActionIcon>
+ 
+-      {/* Running only needs a chosen profile, not a connection. */}
+-      <ActionIcon
+-        onClick={onClickExecute}
+-        tooltip={t('tooltip.execute')}
+-        disabled={!selectedProfileId || running || busy}
+-      >
++      <ActionIcon onClick={onClickExecute} tooltip={t('tooltip.execute')} disabled={!isConnected || running || busy}>
+         <Play />
+       </ActionIcon>
+ 
+@@ -147,12 +150,13 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+         </ActionIcon>
+       )}
+ 
+-      <Menu position="bottom-end" withinPortal>
++      <Menu position="bottom-start" withinPortal>
+         <Menu.Target>
+           <Button
+-            variant="subtle"
+-            size="xs"
+-            ml="auto"
++            variant="light"
++            h="2.125rem"
++            px="0.625rem"
++            style={{ flexShrink: 0 }}
+             aria-label={t('encoding.ariaLabel', { encoding: encodingLabel })}
+           >
+             {encodingLabel}
+@@ -191,6 +195,22 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+           ))}
+         </Menu.Dropdown>
+       </Menu>
++
++      <ActionIcon
++        onClick={onClickDecreaseFont}
++        tooltip={t('tooltip.fontDecrease')}
++        disabled={fontSize === SQL_EDITOR_FONT_MIN}
++      >
++        <AArrowDown />
++      </ActionIcon>
++
++      <ActionIcon
++        onClick={onClickIncreaseFont}
++        tooltip={t('tooltip.fontIncrease')}
++        disabled={fontSize === SQL_EDITOR_FONT_MAX}
++      >
++        <AArrowUp />
++      </ActionIcon>
+     </Group>
+   );
+ }
+diff --git a/frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx b/frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx
+index c80a261a..c2703df8 100644
+--- a/frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx
++++ b/frontend/src/pages/sql/components/sqlEditor/SqlEditor.tsx
+@@ -7,6 +7,7 @@ import { Compartment, EditorState, Prec } from '@codemirror/state';
+ import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, tooltips } from '@codemirror/view';
+ import { memo, type RefObject, useEffect, useMemo, useRef } from 'react';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
++import { useSettingStore } from '@/common/stores/settingStore';
+ import { sqlEditorTheme } from '@/pages/sql/components/sqlEditor/sqlEditorTheme';
+ 
+ export type EditorMode = 'sql' | 'mongodb' | 'redis';
+@@ -46,6 +47,47 @@ const getLanguage = ({ mode, dialect, schema, defaultSchema, completionSource }:
+   return sql({ dialect: dialect ? DIALECTS[dialect] : StandardSQL, schema, defaultSchema });
+ };
+ 
++/** `deltaY` cộng dồn của Ctrl+lăn chuột ứng với một bậc cỡ chữ. */
++const WHEEL_STEP = 50;
++
++const changeFontSize = (step: 1 | -1 | 0) => useSettingStore.getState().changeSqlEditorFontSize(step);
++
++const zoom = (step: 1 | -1 | 0) => () => {
++  changeFontSize(step);
++  return true;
++};
++
++/**
++ * Cỡ chữ người dùng chọn: đặt thành biến CSS trên `<html>` (popup gợi ý nằm ở body cũng đọc được) và đổi bằng
++ * Ctrl+lăn chuột trên editor.
++ */
++function useEditorFontSize(containerRef: RefObject<HTMLDivElement | null>, viewRef: RefObject<EditorView | null>) {
++  const fontSize = useSettingStore(s => s.sqlEditorFontSize);
++
++  useEffect(() => {
++    const { style } = document.documentElement;
++    if (fontSize) style.setProperty('--sql-editor-font-size', `${fontSize}px`);
++    else style.removeProperty('--sql-editor-font-size');
++    viewRef.current?.requestMeasure();
++  }, [fontSize, viewRef]);
++
++  useEffect(() => {
++    const container = containerRef.current as HTMLDivElement;
++    let delta = 0;
++    const onWheelContainer = (event: WheelEvent) => {
++      if (!event.ctrlKey) return;
++      event.preventDefault();
++      delta += event.deltaY;
++      // Lăn lên (âm) thì tăng cỡ.
++      const step = delta < 0 ? 1 : -1;
++      for (; Math.abs(delta) >= WHEEL_STEP; delta += step * WHEEL_STEP) changeFontSize(step);
++    };
++    // `passive: false` để chặn được việc WebView phóng to cả trang.
++    container.addEventListener('wheel', onWheelContainer, { passive: false });
++    return () => container.removeEventListener('wheel', onWheelContainer);
++  }, [containerRef]);
++}
++
+ /** Trình soạn thảo SQL (CodeMirror 6). View chỉ tạo một lần; đổi phương ngữ/schema chỉ cấu hình lại ngôn ngữ. */
+ function SqlEditor({
+   viewRef,
+@@ -93,13 +135,17 @@ function SqlEditor({
+               { key: 'Ctrl-q', mac: 'Cmd-q', run: run('onFormat'), preventDefault: true },
+               { key: 'Ctrl-f', mac: 'Cmd-f', run: run('onFind'), preventDefault: true },
+               { key: 'Ctrl-e', mac: 'Cmd-e', run: run('onExecute'), preventDefault: true },
++              { key: 'Ctrl-=', mac: 'Cmd-=', run: zoom(1), preventDefault: true },
++              { key: 'Ctrl-+', mac: 'Cmd-+', run: zoom(1), preventDefault: true },
++              { key: 'Ctrl--', mac: 'Cmd--', run: zoom(-1), preventDefault: true },
++              { key: 'Ctrl-0', mac: 'Cmd-0', run: zoom(0), preventDefault: true },
+             ])
+           ),
+           // historyKeymap không có Ctrl-Shift-z trên Windows; nếu thiếu phím này, WebView tự redo và làm hỏng tài liệu.
+           keymap.of([{ key: 'Mod-Shift-z', run: redo, preventDefault: true }, ...defaultKeymap, ...historyKeymap]),
+           // Popup được gắn vào body vì khung tab có overflow hidden và sẽ cắt popup.
+           tooltips({ parent: document.body }),
+-          // Keymap gợi ý mặc định (Enter, Esc, phím mũi tên, Ctrl-Space) chỉ hoạt động khi popup mở,
++          // Keymap gợi ý mặc định: Ctrl-Space mở popup; Enter, Esc, phím mũi tên chỉ hoạt động khi popup mở,
+           // nên Enter vẫn xuống dòng và Esc không làm gì khi popup đóng. Tab cũng chấp nhận gợi ý.
+           autocompletion({ activateOnTyping: true }),
+           Prec.high(keymap.of([{ key: 'Tab', run: acceptCompletion }])),
+@@ -142,6 +188,7 @@ function SqlEditor({
+   const scale = useUiScale();
+   const measurer = useMemo(() => ({ measure: () => viewRef.current?.requestMeasure() }), [viewRef]);
+   useRemeasureOnScale(measurer, scale);
++  useEditorFontSize(containerRef, viewRef);
+ 
+   return <div ref={containerRef} style={{ height: '100%', minHeight: 0 }} />;
+ }
+diff --git a/frontend/src/pages/sql/components/sqlEditor/sqlEditorTheme.ts b/frontend/src/pages/sql/components/sqlEditor/sqlEditorTheme.ts
+index 6bf26af3..84ee513f 100644
+--- a/frontend/src/pages/sql/components/sqlEditor/sqlEditorTheme.ts
++++ b/frontend/src/pages/sql/components/sqlEditor/sqlEditorTheme.ts
+@@ -7,7 +7,10 @@ const color = (light: string, dark: string) =>
+   `light-dark(var(--mantine-color-${light}), var(--mantine-color-${dark}))`;
+ 
+ // Phông chữ theo thiết lập (--mantine-font-family), ghi đè phông monospace mặc định của CodeMirror.
+-const FONT = { fontFamily: 'var(--mantine-font-family)', fontSize: 'var(--mantine-font-size-sm)' };
++const FONT = {
++  fontFamily: 'var(--mantine-font-family)',
++  fontSize: 'var(--sql-editor-font-size, var(--mantine-font-size-sm))',
++};
+ 
+ const editorTheme = EditorView.theme({
+   // Dùng `&.cm-editor`, không dùng `&`: container tooltip được gắn vào <body> cũng nhận class theme,
+diff --git a/frontend/src/pages/sql/hooks/useSqlRunner.ts b/frontend/src/pages/sql/hooks/useSqlRunner.ts
+index 4a0f88c3..576a6569 100644
+--- a/frontend/src/pages/sql/hooks/useSqlRunner.ts
++++ b/frontend/src/pages/sql/hooks/useSqlRunner.ts
+@@ -6,7 +6,6 @@ import { toast } from 'sonner';
+ import { callIPC } from '@/common/utils/ipcUtils';
+ import i18n from '@/locales/i18n';
+ import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+-import { connectProfile } from '@/pages/sql/utils/connectProfile';
+ import { streamCursorRows } from '@/pages/sql/utils/dbObjectSource';
+ 
+ /** Các câu lệnh của lần chạy gần nhất. `runId` thay đổi sau mỗi lần chạy để panel có thể reset state riêng. */
+@@ -19,7 +18,7 @@ export const canLoadMore = (statement: StatementResult): boolean =>
+   statement.kind === 'rows' && !statement.error && statement.cursorId !== null && !statement.done;
+ 
+ /**
+- * Chạy SQL của một tab trên backend (kết nối profile trước nếu cần), trong `database` của tab (PostgreSQL).
++ * Chạy SQL của một tab trên backend (profile phải đã kết nối), trong `database` của tab (PostgreSQL).
+  * Các hàng được lưu ở đây thay vì zustand store: kết quả có thể chứa hơn 100.000 hàng và immer sẽ sao chép, đóng băng
+  * chúng sau mỗi trang. Chỉ câu lệnh cuối cùng giữ con trỏ nên `loadMore` luôn tải thêm dữ liệu cho câu đó.
+  */
+@@ -63,6 +62,10 @@ export function useSqlRunner(tabId: string) {
+       }
+       // Profile đang kết nối/ngắt kết nối: nút Run đã bị khóa, chặn luôn cả phím tắt.
+       if (busy[profile.id]) return;
++      if (!profile.isConnected) {
++        toast.warning(t('toast.notConnected', { name: profile.name }));
++        return;
++      }
+       if (!sql.trim()) {
+         toast.warning(t('toast.emptySql'));
+         return;
+@@ -79,11 +82,6 @@ export function useSqlRunner(tabId: string) {
+       setRunning(true);
+ 
+       try {
+-        if (!profile.isConnected) {
+-          const connected = await connectProfile(profile.id);
+-          // Đã hủy (hoặc đã rời tab) trong lúc kết nối: không chạy câu SQL.
+-          if (!connected || controller.signal.aborted) return;
+-        }
+         const output = await callIPC(
+           ExecuteSql,
+           [{ profileId: profile.id, tabId, sql, ...(database === null ? {} : { database }) }],
+diff --git a/frontend/src/pages/sql/utils/editorCompletions.ts b/frontend/src/pages/sql/utils/editorCompletions.ts
+index 09f4b9b8..1f601c84 100644
+--- a/frontend/src/pages/sql/utils/editorCompletions.ts
++++ b/frontend/src/pages/sql/utils/editorCompletions.ts
+@@ -1,4 +1,10 @@
+-import { type Completion, type CompletionContext, type CompletionSource, ifNotIn } from '@codemirror/autocomplete';
++import {
++  type Completion,
++  type CompletionContext,
++  type CompletionResult,
++  type CompletionSource,
++  ifNotIn,
++} from '@codemirror/autocomplete';
+ import { syntaxTree } from '@codemirror/language';
+ import type { EditorState } from '@codemirror/state';
+ import type { RedisCommand } from '@/pages/sql/utils/redisCommands';
+@@ -51,6 +57,8 @@ const VALUE_FUNCTIONS = [
+   method('UUID', '("uuid")', 'function'),
+ ];
+ 
++const DB_OBJECT: Completion[] = [{ label: 'db', type: 'variable' }];
++
+ const VALID_FOR = /^[\w$]*$/;
+ const GET_COLLECTION_BEFORE = /(?<![\w$.])db\s*\.\s*getCollection\(\s*(?:"[^"]+"|'[^']+')\s*\)\s*\.\s*[\w$]*$/;
+ const DB_BEFORE = /(?<![\w$.])db\.[\w$.]*$/;
+@@ -80,13 +88,36 @@ const cursorCompletions = (state: EditorState, node: SyntaxNode): Completion[] |
+   return null;
+ };
+ 
+-/** Hàm giá trị (`ObjectId`, ...) trong đối số của method `db`: chỉ khi đã gõ ít nhất một chữ. */
+-const valueCompletions = (state: EditorState, node: SyntaxNode, pos: number): Completion[] | null => {
+-  if (node.name !== 'VariableName' || node.from === pos) return null;
+-  let args = node.parent;
++/** `node` nằm trong đối số của một method `db`. */
++const isInDbArgs = (state: EditorState, node: SyntaxNode): boolean => {
++  let args: SyntaxNode | null = node;
+   while (args && args.name !== 'ArgList') args = args.parent;
+   const call = args?.parent;
+-  return call?.name === 'CallExpression' && isDbMember(state, call.firstChild) ? VALUE_FUNCTIONS : null;
++  return call?.name === 'CallExpression' && isDbMember(state, call.firstChild);
++};
++
++/** Hàm giá trị (`ObjectId`, ...) trong đối số của method `db` khi đang gõ tên. */
++const valueCompletions = (state: EditorState, node: SyntaxNode, pos: number): Completion[] | null => {
++  if (node.name !== 'VariableName' || node.from === pos) return null;
++  return isInDbArgs(state, node) ? VALUE_FUNCTIONS : null;
++};
++
++/** Chỉ khi người dùng bấm Ctrl+Space: `db` ở đầu câu lệnh, hàm giá trị ở chỗ chờ giá trị mà chưa gõ chữ. */
++const explicitCompletions = (context: CompletionContext, node: SyntaxNode): CompletionResult | null => {
++  const word = context.matchBefore(/[\w$]*$/) as { from: number; text: string };
++  const isStatementStart =
++    word.text === ''
++      ? node.name === 'Script'
++      : node.parent?.name === 'ExpressionStatement' && node.parent.parent?.name === 'Script';
++  if (isStatementStart) {
++    return 'db'.startsWith(word.text) ? { from: word.from, options: DB_OBJECT, validFor: VALID_FOR } : null;
++  }
++  if (word.text !== '') return null;
++  const head = context.state.sliceDoc(0, context.pos).trimEnd();
++  // Sau `,` ngay trong object là chỗ chờ tên khóa, không phải giá trị.
++  const awaitsValue = /[([:,]$/.test(head) && !(head.endsWith(',') && node.name === 'ObjectExpression');
++  if (!awaitsValue || !isInDbArgs(context.state, node)) return null;
++  return { from: context.pos, options: VALUE_FUNCTIONS, validFor: VALID_FOR };
+ };
+ 
+ /** Gợi ý theo cú pháp mongosh: collection sau `db.`, method của collection/con trỏ, hàm giá trị trong đối số. */
+@@ -116,7 +147,9 @@ export const mongoCompletionSource = (collections: string[]): CompletionSource =
+         options.push(completion);
+       }
+       if (prefix === '') options.push(...DB_METHODS);
+-      else if (collections.includes(prefix)) options.push(...COLLECTION_METHODS);
++      // Ctrl+Space sau collection không có trong metadata (không tên nào khớp) vẫn gợi ý method.
++      else if (collections.includes(prefix) || (context.explicit && options.length === 0))
++        options.push(...COLLECTION_METHODS);
+       if (options.length === 0) return null;
+       return { from: afterDb.from + 3 + lastDot + 1, options, validFor: VALID_FOR };
+     }
+@@ -128,7 +161,8 @@ export const mongoCompletionSource = (collections: string[]): CompletionSource =
+       return options && { from: node.name === '.' ? context.pos : node.from, options, validFor: VALID_FOR };
+     }
+     const options = valueCompletions(context.state, node, context.pos);
+-    return options && { from: node.from, options, validFor: VALID_FOR };
++    if (options) return { from: node.from, options, validFor: VALID_FOR };
++    return context.explicit ? explicitCompletions(context, node) : null;
+   });
+ 
+ /** Gợi ý tên lệnh Redis kèm cú pháp; lệnh con (`CONFIG GET`) hiện sau khi gõ từ đầu và dấu cách. Không gợi ý key. */
+diff --git a/frontend/src/test/pages/sql/components/SqlTabActionBar.test.tsx b/frontend/src/test/pages/sql/components/SqlTabActionBar.test.tsx
+index 2ae7e87a..f6a978bb 100644
+--- a/frontend/src/test/pages/sql/components/SqlTabActionBar.test.tsx
++++ b/frontend/src/test/pages/sql/components/SqlTabActionBar.test.tsx
+@@ -4,10 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
+ import SqlTabActionBar from '@/pages/sql/components/SqlTabActionBar';
+ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+ 
+-const combo = vi.hoisted(() => ({ props: {} as Record<string, any> }));
++const combo = vi.hoisted(() => ({ props: {} as Record<string, any>, byValue: {} as Record<string, any> }));
+ vi.mock('@/components/inputs/combobox/Combobox', () => ({
+   default: (props: Record<string, any>) => {
+     combo.props = props;
++    combo.byValue[props.value] = props;
+     return (
+       <button type="button" onClick={() => props.onChange('p2')}>
+         {`picker:${props.value}`}
+@@ -84,14 +85,54 @@ describe('SqlTabActionBar', () => {
+     expect(onChangeSelectDatabase).toHaveBeenCalledWith('p2');
+   });
+ 
+-  it('connects and executes from the buttons when a profile is chosen and not connected', async () => {
++  it('connects from the button but keeps Run SQL locked when a profile is chosen and not connected', async () => {
+     const { onClickConnect, onClickExecute } = setup();
+ 
+     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+     await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+ 
+     expect(onClickConnect).toHaveBeenCalledTimes(1);
+-    expect(onClickExecute).toHaveBeenCalledTimes(1);
++    expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
++    expect(onClickExecute).not.toHaveBeenCalled();
++  });
++
++  describe('lock until connected (F1)', () => {
++    const databaseOptions = [{ name: 'app', value: 'app' }];
++
++    it.each([
++      ['not connected', { isConnected: false, busy: false }, true],
++      ['still connecting', { isConnected: false, busy: true }, true],
++      ['connected', { isConnected: true, busy: false }, false],
++    ])('locks Run SQL and the database picker while the profile is %s', (_n, state, locked) => {
++      setup({ ...state, databaseOptions, selectedDatabase: 'app' });
++
++      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run SQL' }).disabled).toBe(locked);
++      expect(Boolean(combo.byValue.app.disabled)).toBe(locked || !state.isConnected);
++      expect(Boolean(combo.byValue.p1.disabled)).toBe(false);
++    });
++  });
++
++  it('RG-F1-01: a connected profile can run and change profile and database', async () => {
++    const databaseOptions = [{ name: 'app', value: 'app' }];
++    const handlers = setup({ isConnected: true, databaseOptions, selectedDatabase: 'app' });
++
++    await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
++    await userEvent.click(screen.getByText('picker:app'));
++    await userEvent.click(screen.getByText('picker:p1'));
++
++    expect(handlers.onClickExecute).toHaveBeenCalledTimes(1);
++    expect(handlers.onChangeSelectDatabase).toHaveBeenCalledWith('p2');
++    expect(handlers.onChangeSelectProfile).toHaveBeenCalledWith('p2');
++    expect(handlers.onClickCancel).not.toHaveBeenCalled();
++  });
++
++  it('RG-F1-01: a connected profile can cancel the running statement', async () => {
++    const handlers = setup({ isConnected: true, running: true });
++
++    await userEvent.click(screen.getByRole('button', { name: 'Cancel execution' }));
++
++    expect(handlers.onClickCancel).toHaveBeenCalledTimes(1);
++    expect(handlers.onClickExecute).not.toHaveBeenCalled();
+   });
+ 
+   it('disables Connect when already connected but keeps Run SQL enabled', () => {
+diff --git a/frontend/src/test/pages/sql/components/SqlTabDetail.test.tsx b/frontend/src/test/pages/sql/components/SqlTabDetail.test.tsx
+index c5bcc4fc..9b7388aa 100644
+--- a/frontend/src/test/pages/sql/components/SqlTabDetail.test.tsx
++++ b/frontend/src/test/pages/sql/components/SqlTabDetail.test.tsx
+@@ -271,7 +271,8 @@ describe('SqlTabDetail', () => {
+ 
+       expect(profileIdOfTab()).toBe('mock-pg-staging');
+       expect(screen.getByTestId('editor')).toHaveAttribute('data-dialect', 'postgresql');
+-      expect(screen.getByRole('button', { name: 'Run SQL' })).toBeEnabled();
++      expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
++      expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+     });
+ 
+     it('lists every profile by name', async () => {
+@@ -393,34 +394,29 @@ describe('SqlTabDetail', () => {
+       expect(toast.warning).not.toHaveBeenCalled();
+     });
+ 
+-    describe('network profile without a saved password', () => {
++    describe('profile that is not connected', () => {
+       beforeEach(() => {
+         useDbProfileStore.getState().setConnected('mock-pg-local', false);
+       });
+ 
+-      it('does not execute when the connect modal is closed', async () => {
+-        modalMock.mockResolvedValue(false);
++      it('locks Run SQL until the profile is connected', () => {
+         renderDetail('mock-pg-local');
+-        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+-        await waitFor(() => expect(modalMock).toHaveBeenCalledTimes(1));
+-        await flush();
+-        expect(callIPCMock).not.toHaveBeenCalled();
++        expect(screen.getByRole('button', { name: 'Run SQL' })).toBeDisabled();
++
++        act(() => useDbProfileStore.getState().setConnected('mock-pg-local', true));
++
++        expect(screen.getByRole('button', { name: 'Run SQL' })).toBeEnabled();
+       });
+ 
+-      it('executes the SQL once the modal connected', async () => {
++      it('Ctrl+E only warns once: no connect modal, no backend call', async () => {
+         modalMock.mockResolvedValue(true);
+         renderDetail('mock-pg-local');
+-        await userEvent.click(screen.getByRole('button', { name: 'Run SQL' }));
+-        await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(...executed('select 1')));
+-        expect(callIPCMock).not.toHaveBeenCalledWith(ConnectDb, expect.anything());
+-      });
+ 
+-      it('Ctrl+E behaves the same: modal closed means no ExecuteSql', async () => {
+-        modalMock.mockResolvedValue(false);
+-        renderDetail('mock-pg-local');
+-        props().onExecute();
+-        await waitFor(() => expect(modalMock).toHaveBeenCalledTimes(1));
+-        await flush();
++        await act(async () => props().onExecute());
++
++        expect(toast.warning).toHaveBeenCalledTimes(1);
++        expect(toast.warning).toHaveBeenCalledWith('Profile Local PostgreSQL is not connected. Connect it first.');
++        expect(modalMock).not.toHaveBeenCalled();
+         expect(callIPCMock).not.toHaveBeenCalled();
+       });
+     });
+@@ -500,6 +496,7 @@ describe('SqlTabDetail', () => {
+     });
+ 
+     it('is shown for a PostgreSQL profile with the login database selected and as the only option before the list loads', async () => {
++      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+       renderDetail('mock-pg-local');
+ 
+       expect(pickers()).toHaveLength(2);
+@@ -509,6 +506,7 @@ describe('SqlTabDetail', () => {
+ 
+     it('lists every database of the tree and shows the database of the tab', async () => {
+       useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local', 'sales');
++      useDbProfileStore.getState().setConnected('mock-pg-local', true);
+       seedPgTree(['app', 'postgres', 'sales'], ['postgres', 'sales']);
+       renderDetail();
+ 
+@@ -536,16 +534,12 @@ describe('SqlTabDetail', () => {
+       );
+     });
+ 
+-    it('picking a database does not open it when the profile is not connected', async () => {
++    it('locks the database picker while the profile is not connected', () => {
+       seedPgTree(['app', 'postgres', 'sales']);
+-      const user = userEvent.setup();
+       renderDetail('mock-pg-local');
+ 
+-      await user.click(pickers()[1]);
+-      await user.click(await screen.findByRole('option', { name: 'sales', hidden: true }));
+-
+-      expect(tabDatabase()).toBe('sales');
+-      expect(callIPCMock).not.toHaveBeenCalledWith(OpenDatabase, expect.anything(), expect.anything());
++      expect(pickers()[1]).toBeDisabled();
++      expect(pickers()[0]).toBeEnabled();
+     });
+ 
+     it('picking the database already in use changes nothing', async () => {
+diff --git a/frontend/src/test/pages/sql/components/sqlEditor/sqlEditorTheme.test.ts b/frontend/src/test/pages/sql/components/sqlEditor/sqlEditorTheme.test.ts
+index f3cfa10c..230e96be 100644
+--- a/frontend/src/test/pages/sql/components/sqlEditor/sqlEditorTheme.test.ts
++++ b/frontend/src/test/pages/sql/components/sqlEditor/sqlEditorTheme.test.ts
+@@ -73,11 +73,11 @@ describe('sqlEditorTheme', () => {
+     }
+   });
+ 
+-  it('uses Mantine font family and font size for scroller, content and gutters', () => {
++  it('uses Mantine font family and the editor font size (Mantine sm by default) for scroller, content and gutters', () => {
+     const spec = themeSpec();
+     for (const selector of ['.cm-scroller', '.cm-content', '.cm-gutters']) {
+       expect(spec[selector].fontFamily).toBe('var(--mantine-font-family)');
+-      expect(spec[selector].fontSize).toBe('var(--mantine-font-size-sm)');
++      expect(spec[selector].fontSize).toBe('var(--sql-editor-font-size, var(--mantine-font-size-sm))');
+     }
+   });
+ 
+diff --git a/frontend/src/test/pages/sql/hooks/useSqlRunner.test.tsx b/frontend/src/test/pages/sql/hooks/useSqlRunner.test.tsx
+index d8eae17c..a57f5f97 100644
+--- a/frontend/src/test/pages/sql/hooks/useSqlRunner.test.tsx
++++ b/frontend/src/test/pages/sql/hooks/useSqlRunner.test.tsx
+@@ -123,59 +123,40 @@ describe('useSqlRunner', () => {
+       expect(callsOf(ExecuteSql)[0][1]).toEqual([{ profileId: 'mock-pg-local', tabId: TAB, sql: 'select 1' }]);
+     });
+ 
+-    it('connects the profile first when it is not connected', async () => {
+-      connectedPg(false, { hasSecret: true });
+-      reply({ connect: true, execute: { statements: [] } });
+-      const { result } = mountRunner();
+-
+-      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
+-
+-      expect(toast.success).toHaveBeenCalledWith('Connected to Local PG');
+-      expect(callsOf(ConnectDb)).toHaveLength(1);
+-      expect(callsOf(ExecuteSql)).toHaveLength(1);
+-      expect(modalMock).not.toHaveBeenCalled();
+-    });
+-
+-    it('does not run when connecting a profile with a saved password fails', async () => {
+-      connectedPg(false, { hasSecret: true });
+-      reply({ connect: null });
+-      const { result } = mountRunner();
+-
+-      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
+-
+-      expect(callsOf(ExecuteSql)).toHaveLength(0);
+-      expect(result.current.running).toBe(false);
+-    });
+-
+-    it('opens the connect modal for a profile without a saved password and runs after it connected', async () => {
+-      connectedPg(false);
++    it.each([
++      ['with a saved password', true],
++      ['without a saved password', false],
++    ])('only warns for a not connected profile %s: no connect, no modal, no run', async (_n, hasSecret) => {
++      connectedPg(false, { hasSecret });
+       modalMock.mockResolvedValue(true);
+-      reply({ execute: { statements: [] } });
++      reply({ connect: true, execute: { statements: [statement()] } });
+       const { result } = mountRunner();
+ 
+       await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
+ 
+-      expect(modalMock).toHaveBeenCalledWith({
+-        profile: expect.objectContaining({ id: 'mock-pg-local' }),
+-        mode: 'connect',
+-      });
+-      expect(callsOf(ConnectDb)).toHaveLength(0);
+-      expect(callsOf(ExecuteSql)).toHaveLength(1);
+-      expect(result.current.running).toBe(false);
++      expect(toast.warning).toHaveBeenCalledTimes(1);
++      expect(toast.warning).toHaveBeenCalledWith('Profile Local PG is not connected. Connect it first.');
++      expect(callIPCMock).not.toHaveBeenCalled();
++      expect(modalMock).not.toHaveBeenCalled();
++      expect(toast.success).not.toHaveBeenCalled();
++      expect(result.current).toMatchObject({ runId: 0, statements: [], cancelled: false, running: false });
+     });
+ 
+-    it('does not run the SQL when the connect modal is closed', async () => {
+-      connectedPg(false);
+-      modalMock.mockResolvedValue(false);
+-      reply({ execute: { statements: [] } });
++    it('keeps the previous result when the profile was disconnected and Run is asked again', async () => {
++      connectedPg(true);
++      const one = statement();
++      reply({ execute: { statements: [one] } });
+       const { result } = mountRunner();
++      await act(() => result.current.run('mock-pg-local', null, 'select 1'));
++      callIPCMock.mockClear();
+ 
+-      await act(() => result.current.run('mock-pg-local', 'sales', 'select 1'));
++      act(() => useDbProfileStore.getState().setConnected('mock-pg-local', false));
++      await act(() => result.current.run('mock-pg-local', null, 'select 2'));
+ 
+-      expect(modalMock).toHaveBeenCalledTimes(1);
+       expect(callIPCMock).not.toHaveBeenCalled();
+-      expect(result.current.statements).toEqual([]);
+-      expect(result.current.running).toBe(false);
++      expect(modalMock).not.toHaveBeenCalled();
++      expect(toast.warning).toHaveBeenCalledWith('Profile Local PG is not connected. Connect it first.');
++      expect(result.current).toMatchObject({ runId: 1, statements: [one], running: false });
+     });
+ 
+     it('returns early without any call or toast when the profile is busy', async () => {
+@@ -245,94 +226,21 @@ describe('useSqlRunner', () => {
+       expect(result.current).toMatchObject({ runId: 1, statements: [], running: false });
+     });
+ 
+-    it('connects first when the profile is not connected, and toasts it', async () => {
++    it('only warns for a not connected SQLite profile and leaves it disconnected', async () => {
+       addSqlite(false);
+       reply({ connect: true, execute: { statements: [statement()] } });
+       const { result } = mountRunner();
+ 
+       await act(() => result.current.run('sqlite-1', null, 'select 1'));
+ 
+-      expect(toast.success).toHaveBeenCalledWith('Connected to Local SQLite');
+-      expect(useDbProfileStore.getState().dbProfiles['sqlite-1']?.isConnected).toBe(true);
+-      expect(callsOf(ExecuteSql)).toHaveLength(1);
+-      expect(result.current.statements).toHaveLength(1);
+-    });
+-
+-    it('stops without running when the connect fails', async () => {
+-      addSqlite(false);
+-      reply({ connect: null });
+-      const { result } = mountRunner();
+-
+-      await act(() => result.current.run('sqlite-1', null, 'select 1'));
+-
++      expect(toast.warning).toHaveBeenCalledTimes(1);
++      expect(toast.warning).toHaveBeenCalledWith('Profile Local SQLite is not connected. Connect it first.');
++      expect(callsOf(ConnectDb)).toHaveLength(0);
+       expect(callsOf(ExecuteSql)).toHaveLength(0);
+-      expect(toast.success).not.toHaveBeenCalled();
++      expect(useDbProfileStore.getState().dbProfiles['sqlite-1']?.isConnected).toBe(false);
+       expect(result.current).toMatchObject({ runId: 0, statements: [], running: false });
+     });
+ 
+-    it('does not run the SQL nor set state when cancelled while connecting', async () => {
+-      addSqlite(false);
+-      let finishConnect: (v: unknown) => void = () => {};
+-      callIPCMock.mockImplementation(((binding: unknown) =>
+-        binding === ExecuteSql
+-          ? Promise.resolve({ statements: [statement()] })
+-          : new Promise(r => (finishConnect = r))) as never);
+-      const { result } = mountRunner();
+-
+-      let pending!: Promise<void>;
+-      act(() => {
+-        pending = result.current.run('sqlite-1', null, 'select 1');
+-      });
+-      expect(result.current.running).toBe(true);
+-      act(() => result.current.cancel());
+-      await act(async () => {
+-        finishConnect(true);
+-        await pending;
+-      });
+-
+-      expect(callsOf(ExecuteSql)).toHaveLength(0);
+-      expect(result.current).toMatchObject({ runId: 0, statements: [], cancelled: false, running: false });
+-    });
+-
+-    it('does not run the SQL when the tab is left while connecting', async () => {
+-      addSqlite(false);
+-      let finishConnect: (v: unknown) => void = () => {};
+-      callIPCMock.mockImplementation((() => new Promise(r => (finishConnect = r))) as never);
+-      const { result, unmount } = mountRunner();
+-
+-      let pending!: Promise<void>;
+-      act(() => {
+-        pending = result.current.run('sqlite-1', null, 'select 1');
+-      });
+-      unmount();
+-      finishConnect(true);
+-      await pending;
+-
+-      expect(callsOf(ExecuteSql)).toHaveLength(0);
+-    });
+-
+-    it('still runs the SQL when not aborted while connecting', async () => {
+-      addSqlite(false);
+-      let finishConnect: (v: unknown) => void = () => {};
+-      callIPCMock.mockImplementation(((binding: unknown) =>
+-        binding === ExecuteSql
+-          ? Promise.resolve({ statements: [statement()] })
+-          : new Promise(r => (finishConnect = r))) as never);
+-      const { result } = mountRunner();
+-
+-      let pending!: Promise<void>;
+-      act(() => {
+-        pending = result.current.run('sqlite-1', null, 'select 1');
+-      });
+-      await act(async () => {
+-        finishConnect(true);
+-        await pending;
+-      });
+-
+-      expect(callsOf(ExecuteSql)).toHaveLength(1);
+-      expect(result.current).toMatchObject({ runId: 1, running: false });
+-    });
+-
+     it('is running until the call settles', async () => {
+       addSqlite(true);
+       let finish: (v: unknown) => void = () => {};
+diff --git a/frontend/src/test/pages/sql/utils/editorCompletions.test.ts b/frontend/src/test/pages/sql/utils/editorCompletions.test.ts
+index 4df31b95..c17b7190 100644
+--- a/frontend/src/test/pages/sql/utils/editorCompletions.test.ts
++++ b/frontend/src/test/pages/sql/utils/editorCompletions.test.ts
+@@ -225,9 +225,9 @@ describe('mongoCompletionSource: value functions', () => {
+     expect(at(doc).result).toBeNull();
+   });
+ 
+-  it('gives nothing when no letter of the value was typed, even when explicit', () => {
+-    expect(at('db.users.find({ a: |', ['users'], true).result).toBeNull();
+-    expect(at('db.users.find({ a: [|', ['users'], true).result).toBeNull();
++  it('offers the value functions on an explicit request when no letter was typed', () => {
++    expect(labels(at('db.users.find({ a: |', ['users'], true).result)).toEqual(VALUE_FUNCTIONS);
++    expect(labels(at('db.users.find({ a: [|', ['users'], true).result)).toEqual(VALUE_FUNCTIONS);
+   });
+ });
+ 
+diff --git a/internal/handlers/setting_handler.go b/internal/handlers/setting_handler.go
+index 9db6e15b..211d2238 100644
+--- a/internal/handlers/setting_handler.go
++++ b/internal/handlers/setting_handler.go
+@@ -41,6 +41,11 @@ func (h *SettingHandler) SetLaunchOnStartup(enabled bool) models.Output[models.S
+ 	return h.setting.SetLaunchOnStartup(enabled)
+ }
+ 
++// SetSqlEditorFontSize chỉ ghi cỡ chữ editor SQL.
++func (h *SettingHandler) SetSqlEditorFontSize(size int) models.Output[bool] {
++	return h.setting.SetSqlEditorFontSize(size)
++}
++
+ // GetTabState trả về các tab đã ghi nhớ.
+ func (h *SettingHandler) GetTabState() models.Output[models.TabState] {
+ 	return h.setting.GetTabState()
+diff --git a/internal/modules/setting/module.go b/internal/modules/setting/module.go
+index 8b46cedd..cc345eea 100644
+--- a/internal/modules/setting/module.go
++++ b/internal/modules/setting/module.go
+@@ -5,6 +5,7 @@ package setting
+ import (
+ 	"S3Browser/internal/pkg/cnst"
+ 	"S3Browser/models"
++	"fmt"
+ 	"log/slog"
+ )
+ 
+@@ -98,6 +99,22 @@ func (m *Module) SetLaunchOnStartup(enabled bool) models.Output[models.SettingsO
+ 	return m.SaveSettings(models.SaveSettingInput(current))
+ }
+ 
++// SetSqlEditorFontSize chỉ ghi cỡ chữ editor SQL (px, 0 là theo cỡ giao diện).
++func (m *Module) SetSqlEditorFontSize(size int) models.Output[bool] {
++	output := models.NewOutput[bool]()
++
++	if !validSqlEditorFontSize(size) {
++		detail := fmt.Sprintf("invalid SQL editor font size %d", size)
++		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Setting, STE004, detail))
++	}
++	if err := m.setting.setSqlEditorFontSize(size); err != nil {
++		m.logger.Error("save SQL editor font size failed", "error", err)
++		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Setting, STE002, err.Error()))
++	}
++	output.Body = true
++	return output
++}
++
+ // GetTabState trả về các tab đã ghi nhớ. Nếu file không tồn tại, sai định dạng hoặc không hợp lệ, hàm trả về trạng thái
+ // rỗng.
+ func (m *Module) GetTabState() models.Output[models.TabState] {
+diff --git a/internal/modules/setting/submodule_setting_mng.go b/internal/modules/setting/submodule_setting_mng.go
+index d205bd87..04527b8f 100644
+--- a/internal/modules/setting/submodule_setting_mng.go
++++ b/internal/modules/setting/submodule_setting_mng.go
+@@ -19,6 +19,16 @@ var (
+ 	sizes     = []string{"small", "medium", "large"}
+ )
+ 
++const (
++	minSqlEditorFontSize = 8
++	maxSqlEditorFontSize = 32
++)
++
++// validSqlEditorFontSize chấp nhận 0 (theo cỡ giao diện) hoặc một cỡ px trong khoảng cho phép.
++func validSqlEditorFontSize(size int) bool {
++	return size == 0 || (size >= minSqlEditorFontSize && size <= maxSqlEditorFontSize)
++}
++
+ // defaultSettings là các giá trị ứng dụng dùng khi chưa lưu cài đặt và là phương án thay thế cho giá trị không xác
+ // định.
+ func defaultSettings() models.AppSettings {
+@@ -40,6 +50,9 @@ func sanitize(s models.AppSettings) models.AppSettings {
+ 	if !slices.Contains(sizes, s.Size) {
+ 		s.Size = def.Size
+ 	}
++	if !validSqlEditorFontSize(s.SqlEditorFontSize) {
++		s.SqlEditorFontSize = def.SqlEditorFontSize
++	}
+ 	return s
+ }
+ 
+@@ -54,6 +67,8 @@ func validate(s models.AppSettings) error {
+ 		return fmt.Errorf("invalid language %q", s.Language)
+ 	case !slices.Contains(sizes, s.Size):
+ 		return fmt.Errorf("invalid size %q", s.Size)
++	case !validSqlEditorFontSize(s.SqlEditorFontSize):
++		return fmt.Errorf("invalid SQL editor font size %d", s.SqlEditorFontSize)
+ 	}
+ 	return nil
+ }
+@@ -81,6 +96,19 @@ func (m *submoduleSettingMng) get() (models.AppSettings, error) {
+ 	return m.file.read()
+ }
+ 
++// setSqlEditorFontSize chỉ đổi cỡ chữ editor, giữ nguyên các cài đặt đã lưu khác.
++func (m *submoduleSettingMng) setSqlEditorFontSize(size int) error {
++	m.mu.Lock()
++	defer m.mu.Unlock()
++
++	settings, err := m.file.read()
++	if err != nil {
++		return err
++	}
++	settings.SqlEditorFontSize = size
++	return m.file.write(settings)
++}
++
+ // save lưu cài đặt. Nếu không thay đổi được mục tự khởi động thì các giá trị khác vẫn được lưu,
+ // LaunchOnStartup giữ giá trị cũ và lỗi tự khởi động được trả riêng.
+ func (m *submoduleSettingMng) save(in models.AppSettings) (saved models.AppSettings, autostartErr, err error) {
+@@ -91,6 +119,8 @@ func (m *submoduleSettingMng) save(in models.AppSettings) (saved models.AppSetti
+ 	if err != nil {
+ 		return in, nil, err
+ 	}
++	// Cỡ chữ editor nằm ngoài nháp của Settings nên không được ghi đè.
++	in.SqlEditorFontSize = current.SqlEditorFontSize
+ 
+ 	if !autostartSupported() {
+ 		in.LaunchOnStartup = false
+diff --git a/models/setting/setting_input.go b/models/setting/setting_input.go
+index ae5224e7..d52458f6 100644
+--- a/models/setting/setting_input.go
++++ b/models/setting/setting_input.go
+@@ -10,4 +10,6 @@ type SaveSettingInput struct {
+ 	LaunchOnStartup bool   `json:"launchOnStartup"`
+ 	AutoUpdate      bool   `json:"autoUpdate"`
+ 	BetaUpdate      bool   `json:"betaUpdate"`
++	// SqlEditorFontSize bị SaveSettings bỏ qua; chỉ SetSqlEditorFontSize đổi được.
++	SqlEditorFontSize int `json:"sqlEditorFontSize,omitempty"`
+ }
+diff --git a/models/setting/setting_output.go b/models/setting/setting_output.go
+index 8c1f52d0..108cb467 100644
+--- a/models/setting/setting_output.go
++++ b/models/setting/setting_output.go
+@@ -9,6 +9,8 @@ type AppSettings struct {
+ 	LaunchOnStartup bool   `json:"launchOnStartup"`
+ 	AutoUpdate      bool   `json:"autoUpdate"`
+ 	BetaUpdate      bool   `json:"betaUpdate"`
++	// SqlEditorFontSize tính bằng px; 0 là theo cỡ giao diện.
++	SqlEditorFontSize int `json:"sqlEditorFontSize,omitempty"`
+ }
+ 
+ // SettingsOutput chứa cài đặt và thông tin tùy chọn "khởi chạy cùng hệ thống" có dùng được trên bản dựng, hệ điều hành
+diff --git a/frontend/src/test/common/stores/settingStoreFontSize.test.ts b/frontend/src/test/common/stores/settingStoreFontSize.test.ts
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/test/common/stores/settingStoreFontSize.test.ts
+@@ -0,0 +1,128 @@
++import { GetSettings, SetSqlEditorFontSize } from '@wails/S3Browser/internal/handlers/settinghandler';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  DEFAULT_SETTINGS,
++  SQL_EDITOR_DEFAULT_PX,
++  SQL_EDITOR_FONT_MAX,
++  SQL_EDITOR_FONT_MIN,
++  type UiSizeKey,
++} from '@/common/cnst/settingConst';
++import { useSettingStore } from '@/common/stores/settingStore';
++import { callIPC } from '@/common/utils/ipcUtils';
++
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@/common/utils/settingUtils', async importOriginal => ({
++  ...(await importOriginal<typeof import('@/common/utils/settingUtils')>()),
++  applySettings: vi.fn(),
++}));
++vi.mock('@wails/S3Browser/internal/handlers/settinghandler', () => ({
++  GetSettings: vi.fn(),
++  SaveSettings: vi.fn(),
++  SetLaunchOnStartup: vi.fn(),
++  SetSqlEditorFontSize: vi.fn(),
++}));
++vi.mock('@wails/S3Browser/internal/handlers/updatehandler', () => ({ SetUpdateOptions: vi.fn() }));
++
++const callIPCMock = vi.mocked(callIPC);
++const state = () => useSettingStore.getState();
++const size = () => state().sqlEditorFontSize;
++const setSize = (sqlEditorFontSize: number) => useSettingStore.setState({ sqlEditorFontSize });
++const uiSize = (value: UiSizeKey) => useSettingStore.setState({ applied: { ...DEFAULT_SETTINGS, size: value } });
++const saveCalls = () => callIPCMock.mock.calls.filter(call => call[0] === SetSqlEditorFontSize);
++const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
++
++describe('settingStore: SQL editor font size (F3)', () => {
++  beforeEach(() => {
++    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
++    state().reset();
++    setSize(0);
++    callIPCMock.mockReset().mockResolvedValue(true);
++  });
++
++  afterEach(async () => {
++    await vi.runOnlyPendingTimersAsync();
++    vi.useRealTimers();
++  });
++
++  it('allows 8 to 32 px and follows the UI size by default', () => {
++    expect(SQL_EDITOR_FONT_MIN).toBe(8);
++    expect(SQL_EDITOR_FONT_MAX).toBe(32);
++    expect(SQL_EDITOR_DEFAULT_PX).toEqual({ small: 12, medium: 14, large: 17 });
++    expect(size()).toBe(0);
++  });
++
++  it.each([
++    [{ sqlEditorFontSize: 21 }, 21],
++    [{}, 0],
++  ])('load takes the saved size from %j', async (settings, expected) => {
++    setSize(9);
++    callIPCMock.mockResolvedValueOnce({ settings: { ...DEFAULT_SETTINGS, ...settings }, autostartSupported: false });
++
++    await state().load();
++
++    expect(callIPCMock).toHaveBeenCalledWith(GetSettings, [], expect.anything());
++    expect(size()).toBe(expected);
++  });
++
++  it.each([
++    ['small', 1, 13],
++    ['medium', 1, 15],
++    ['large', 1, 18],
++    ['medium', -1, 13],
++  ] as const)('starts from the %s UI size on step %i', (ui, step, expected) => {
++    uiSize(ui);
++
++    state().changeSqlEditorFontSize(step);
++
++    expect(size()).toBe(expected);
++  });
++
++  it.each([
++    [32, 1, 32],
++    [8, -1, 8],
++    [31, 1, 32],
++    [9, -1, 8],
++    [20, 0, 0],
++  ] as const)('from %i step %i gives %i', (from, step, expected) => {
++    setSize(from);
++
++    state().changeSqlEditorFontSize(step);
++
++    expect(size()).toBe(expected);
++  });
++
++  it('saves only the final size, 300 ms after the last of several quick changes', async () => {
++    for (let i = 0; i < 5; i++) {
++      state().changeSqlEditorFontSize(1);
++      await wait(50);
++    }
++    expect(size()).toBe(19);
++
++    await wait(249);
++    expect(saveCalls()).toHaveLength(0);
++
++    await wait(1);
++    expect(saveCalls()).toHaveLength(1);
++    expect(saveCalls()[0][1]).toEqual([19]);
++  });
++
++  it('saves 0 once when the size is reset right after being changed', async () => {
++    state().changeSqlEditorFontSize(1);
++    state().changeSqlEditorFontSize(0);
++    await wait(300);
++
++    expect(saveCalls()).toHaveLength(1);
++    expect(saveCalls()[0][1]).toEqual([0]);
++  });
++
++  it('keeps the shown size and lets the error toast show when saving fails', async () => {
++    callIPCMock.mockResolvedValue(null);
++
++    state().changeSqlEditorFontSize(1);
++    await wait(300);
++
++    expect(size()).toBe(15);
++    expect(saveCalls()).toHaveLength(1);
++    expect(saveCalls()[0][2]?.showMessage).not.toBe(false);
++  });
++});
+diff --git a/frontend/src/test/common/stores/settingStoreFontSizeKeep.test.ts b/frontend/src/test/common/stores/settingStoreFontSizeKeep.test.ts
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/test/common/stores/settingStoreFontSizeKeep.test.ts
+@@ -0,0 +1,35 @@
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
++import { useSettingStore } from '@/common/stores/settingStore';
++import { callIPC } from '@/common/utils/ipcUtils';
++
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@/common/utils/settingUtils', async importOriginal => ({
++  ...(await importOriginal<typeof import('@/common/utils/settingUtils')>()),
++  applySettings: vi.fn(),
++}));
++
++const state = () => useSettingStore.getState();
++const size = () => (state() as unknown as { sqlEditorFontSize?: number }).sqlEditorFontSize;
++
++describe('settingStore: the editor size is separate from the Settings draft (RG-F3-03)', () => {
++  beforeEach(() => {
++    state().reset();
++    useSettingStore.setState({ sqlEditorFontSize: 20 } as never);
++    vi.mocked(callIPC).mockResolvedValue({ settings: DEFAULT_SETTINGS });
++  });
++
++  it('stays after Reset, Cancel, Save and Apply and is not part of the draft', async () => {
++    state().setDraft({ theme: 'dark' });
++    state().resetDraft();
++    expect(size()).toBe(20);
++    state().revert();
++    expect(size()).toBe(20);
++    await state().save();
++    expect(size()).toBe(20);
++    await state().apply();
++    expect(size()).toBe(20);
++    expect(state().draft).toEqual(state().applied);
++    expect(state().draft).not.toHaveProperty('sqlEditorFontSize');
++  });
++});
+diff --git a/frontend/src/test/components/modals/setting/SettingModalFontSize.test.tsx b/frontend/src/test/components/modals/setting/SettingModalFontSize.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/test/components/modals/setting/SettingModalFontSize.test.tsx
+@@ -0,0 +1,65 @@
++import { act, screen } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { DEFAULT_SETTINGS } from '@/common/cnst/settingConst';
++import { useModalStackStore } from '@/common/stores/modalStackStore';
++import { useSettingStore } from '@/common/stores/settingStore';
++import { useUpdateStore } from '@/common/stores/updateStore';
++import { callIPC } from '@/common/utils/ipcUtils';
++import { showUnsavedSettingModal } from '@/components/modals/lazyModals';
++import SettingModal from '@/components/modals/setting/SettingModal';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@/common/utils/settingUtils', async importOriginal => ({
++  ...(await importOriginal<typeof import('@/common/utils/settingUtils')>()),
++  applySettings: vi.fn(),
++}));
++vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
++vi.mock('@/components/modals/lazyModals', () => ({ showUnsavedSettingModal: vi.fn() }));
++
++const size = () => (useSettingStore.getState() as unknown as { sqlEditorFontSize?: number }).sqlEditorFontSize;
++
++function open() {
++  renderWithProviders(<div />);
++  let result!: Promise<boolean | null>;
++  act(() => {
++    result = SettingModal.show();
++  });
++  return result;
++}
++
++describe('SettingModal with a custom editor size (RG-F3-03)', () => {
++  beforeEach(() => {
++    useModalStackStore.getState().reset();
++    useSettingStore.getState().reset();
++    useUpdateStore.getState().reset();
++    useSettingStore.setState({ sqlEditorFontSize: 20 } as never);
++    vi.mocked(callIPC).mockResolvedValue({ settings: DEFAULT_SETTINGS });
++  });
++
++  afterEach(async () => {
++    await act(async () => {});
++  });
++
++  it.each([['Cancel'], ['Save'], ['Apply']])('%s after Reset keeps the size and asks nothing', async action => {
++    const user = userEvent.setup();
++    open();
++
++    await user.click(screen.getByRole('button', { name: 'Reset to default' }));
++    await user.click(screen.getByRole('button', { name: action }));
++
++    expect(size()).toBe(20);
++    expect(showUnsavedSettingModal).not.toHaveBeenCalled();
++  });
++
++  it('closes from the header without reporting unsaved settings', async () => {
++    const user = userEvent.setup();
++    open();
++
++    await user.click(screen.getByRole('button', { name: 'Close' }));
++
++    expect(showUnsavedSettingModal).not.toHaveBeenCalled();
++    expect(size()).toBe(20);
++  });
++});
+diff --git a/frontend/src/test/pages/sql/components/SqlTabDetail.toolbar.test.tsx b/frontend/src/test/pages/sql/components/SqlTabDetail.toolbar.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/test/pages/sql/components/SqlTabDetail.toolbar.test.tsx
+@@ -0,0 +1,125 @@
++import type { EditorView } from '@codemirror/view';
++import { act, screen } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { ExecuteSql } from '@wails/S3Browser/internal/handlers/dbhandler';
++import { useEffect } from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { useSettingStore } from '@/common/stores/settingStore';
++import { callIPC } from '@/common/utils/ipcUtils';
++import SqlTabDetail from '@/pages/sql/components/SqlTabDetail';
++import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
++import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
++import { useSqlHintStore } from '@/pages/sql/stores/sqlHintStore';
++import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
++import { createView } from '@/test/_helpers/codemirror';
++import { pgProfile, toProfileMap } from '@/test/_helpers/dbProfiles';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++type EditorProps = { viewRef: { current: EditorView | null }; onExecute: () => void };
++const editor = vi.hoisted(() => ({ props: null as unknown, view: null as unknown }));
++
++vi.mock('@/pages/sql/components/sqlEditor/SqlEditor', () => ({
++  default: function EditorMock(props: EditorProps) {
++    editor.props = props;
++    useEffect(() => {
++      props.viewRef.current = editor.view as EditorView;
++    });
++    return <div data-testid="editor" />;
++  },
++}));
++vi.mock('@/pages/sql/modals/dbProfile/DbProfileModal', () => ({ default: { show: vi.fn() } }));
++vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@wails/S3Browser/internal/handlers/settinghandler', () => ({ SetSqlEditorFontSize: vi.fn() }));
++vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
++  ConnectDb: vi.fn(),
++  CloseDbTab: vi.fn(),
++  ExecuteSql: vi.fn(),
++  FetchRows: vi.fn(),
++  GetAllDbProfile: vi.fn(),
++  OpenDatabase: vi.fn(),
++  GetSchemaMetadata: vi.fn(),
++  GetSchemaTree: vi.fn(),
++  ListDatabases: vi.fn(),
++  CloseDatabase: vi.fn(),
++}));
++vi.mock('@/pages/sql/components/sqlResult/SqlResultPanel', () => ({ default: () => <div /> }));
++
++const DECREASE = 'Decrease editor font size (Ctrl+-)';
++const INCREASE = 'Increase editor font size (Ctrl++)';
++const button = (name: string | RegExp) => screen.getByRole('button', { name });
++const tabId = () => useSqlTabStore.getState().activeTab;
++const size = () => useSettingStore.getState().sqlEditorFontSize;
++
++const render = (connected = false) => {
++  useDbProfileStore.getState().setConnected('mock-pg-local', connected);
++  useSqlTabStore.getState().setTabProfile(tabId(), 'mock-pg-local');
++  return renderWithProviders(<SqlTabDetail tabId={tabId()} />);
++};
++
++/** Các nút phải đứng đúng thứ tự từ trái sang phải trên thanh công cụ. */
++const expectOrder = (...elements: HTMLElement[]) => {
++  for (let i = 1; i < elements.length; i++) {
++    expect(elements[i - 1].compareDocumentPosition(elements[i])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
++  }
++};
++
++describe('SqlTabDetail toolbar (F3)', () => {
++  beforeEach(() => {
++    useDbProfileStore.getState().reset();
++    useDbProfileStore.setState({ dbProfiles: toProfileMap(pgProfile('mock-pg-local', { name: 'Local PG' })) });
++    useSqlTabStore.getState().reset();
++    useDbTreeStore.getState().reset();
++    useSqlHintStore.getState().reset();
++    useSqlHintStore.setState({ ensureHints: vi.fn().mockResolvedValue(undefined) });
++    useSettingStore.getState().reset();
++    useSettingStore.setState({ sqlEditorFontSize: 0 });
++    editor.view = createView('select 1', { anchor: 0 });
++  });
++
++  afterEach(async () => {
++    await act(async () => {});
++    (editor.view as EditorView).destroy();
++  });
++
++  it('places encoding right after Run SQL, then the two font buttons', () => {
++    render(true);
++
++    expectOrder(button('Run SQL'), button(/^Encoding: /), button(DECREASE), button(INCREASE));
++  });
++
++  it('places Cancel between Run SQL and encoding while a statement runs', async () => {
++    vi.mocked(callIPC).mockImplementation(binding =>
++      binding === ExecuteSql ? (new Promise(() => {}) as never) : (Promise.resolve(null) as never)
++    );
++    render(true);
++
++    await act(async () => (editor.props as EditorProps).onExecute());
++
++    expectOrder(button('Run SQL'), button('Cancel execution'), button(/^Encoding: /), button(DECREASE));
++  });
++
++  it('changes the editor font size from the buttons, also without a connection', async () => {
++    const user = userEvent.setup();
++    render(false);
++
++    await user.click(button(INCREASE));
++    expect(size()).toBe(15);
++    await user.click(button(DECREASE));
++    await user.click(button(DECREASE));
++
++    expect(size()).toBe(13);
++  });
++
++  it.each([
++    [8, true, false],
++    [32, false, true],
++    [20, false, false],
++  ])('at %i px: decrease disabled %s, increase disabled %s', (px, decrease, increase) => {
++    useSettingStore.setState({ sqlEditorFontSize: px });
++    render(true);
++
++    expect(button(DECREASE).hasAttribute('disabled')).toBe(decrease);
++    expect(button(INCREASE).hasAttribute('disabled')).toBe(increase);
++  });
++});
+diff --git a/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.fontSize.test.tsx b/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.fontSize.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.fontSize.test.tsx
+@@ -0,0 +1,148 @@
++import { undo } from '@codemirror/commands';
++import type { EditorView } from '@codemirror/view';
++import { act, createEvent, fireEvent, render } from '@testing-library/react';
++import { createRef } from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { useSettingStore } from '@/common/stores/settingStore';
++import SqlEditor from '@/pages/sql/components/sqlEditor/SqlEditor';
++import { polyfillCodeMirrorLayout } from '@/test/_helpers/codemirror';
++
++polyfillCodeMirrorLayout();
++
++vi.mock('@/common/utils/ipcUtils', () => ({ callIPC: vi.fn(), invalidateLoads: vi.fn() }));
++vi.mock('@wails/S3Browser/internal/handlers/settinghandler', () => ({ SetSqlEditorFontSize: vi.fn() }));
++
++const size = () => useSettingStore.getState().sqlEditorFontSize;
++const setSize = (sqlEditorFontSize: number) => act(() => useSettingStore.setState({ sqlEditorFontSize }));
++const cssVar = () => document.documentElement.style.getPropertyValue('--sql-editor-font-size');
++
++const mount = () => {
++  const viewRef = createRef<EditorView | null>() as { current: EditorView | null };
++  const utils = render(<SqlEditor viewRef={viewRef} dialect={null} />);
++  return { ...utils, viewRef, view: viewRef.current as EditorView };
++};
++
++const press = (view: EditorView, key: string, keyCode: number, shiftKey = false) => {
++  const event = createEvent.keyDown(view.contentDOM, {
++    key,
++    keyCode,
++    shiftKey,
++    ctrlKey: true,
++    bubbles: true,
++    cancelable: true,
++  });
++  act(() => {
++    fireEvent(view.contentDOM, event);
++  });
++  return event;
++};
++
++const wheel = (target: Element, deltaY: number, ctrlKey = true) => {
++  const event = createEvent.wheel(target, { deltaY, ctrlKey, bubbles: true, cancelable: true });
++  act(() => {
++    fireEvent(target, event);
++  });
++  return event;
++};
++
++describe('SqlEditor: font size (F3)', () => {
++  beforeEach(() => {
++    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
++    useSettingStore.getState().reset();
++    useSettingStore.setState({ sqlEditorFontSize: 0 });
++    document.documentElement.style.removeProperty('--sql-editor-font-size');
++  });
++
++  afterEach(async () => {
++    await act(() => vi.runOnlyPendingTimersAsync());
++    vi.useRealTimers();
++  });
++
++  it('applies the saved size on mount, follows changes and removes it for the default', () => {
++    setSize(20);
++    mount();
++    expect(cssVar()).toBe('20px');
++
++    setSize(11);
++    expect(cssVar()).toBe('11px');
++
++    setSize(0);
++    expect(cssVar()).toBe('');
++  });
++
++  it('re-measures on a size change without recreating the view or losing undo', () => {
++    const { viewRef, view } = mount();
++    act(() => view.dispatch({ changes: { from: 0, insert: 'select 1' }, userEvent: 'input.type' }));
++    const measure = vi.spyOn(view, 'requestMeasure');
++
++    setSize(22);
++
++    expect(cssVar()).toBe('22px');
++    expect(measure).toHaveBeenCalled();
++    expect(viewRef.current).toBe(view);
++    act(() => {
++      undo(view);
++    });
++    expect(view.state.doc.toString()).toBe('');
++  });
++
++  it.each([
++    ['Ctrl+=', '=', 187, false, 15],
++    ['Ctrl++', '+', 187, true, 15],
++    ['Ctrl+-', '-', 189, false, 13],
++  ] as const)('%s changes the size and keeps the key from the browser', (_n, key, keyCode, shift, expected) => {
++    const { view } = mount();
++
++    const event = press(view, key, keyCode, shift);
++
++    expect(size()).toBe(expected);
++    expect(event.defaultPrevented).toBe(true);
++    expect(view.state.doc.toString()).toBe('');
++  });
++
++  it('Ctrl+0 goes back to the default size', () => {
++    setSize(25);
++    const { view } = mount();
++
++    const event = press(view, '0', 48);
++
++    expect(size()).toBe(0);
++    expect(event.defaultPrevented).toBe(true);
++  });
++
++  it('Ctrl+wheel changes one step per 50 of accumulated movement, up is bigger', () => {
++    const { view } = mount();
++
++    expect(wheel(view.scrollDOM, -30).defaultPrevented).toBe(true);
++    expect(size()).toBe(0);
++    wheel(view.scrollDOM, -30);
++    expect(size()).toBe(15);
++    wheel(view.scrollDOM, -40);
++    expect(size()).toBe(16);
++    wheel(view.scrollDOM, 100);
++    expect(size()).toBe(14);
++  });
++
++  it('counts every 50 of one large wheel movement', () => {
++    const { view } = mount();
++
++    wheel(view.scrollDOM, -100);
++
++    expect(size()).toBe(16);
++  });
++
++  it('leaves the wheel without Ctrl to scrolling and stops listening after unmount', () => {
++    const { view, container, unmount } = mount();
++    const host = container.firstElementChild as HTMLElement;
++
++    expect(wheel(view.scrollDOM, -200, false).defaultPrevented).toBe(false);
++    expect(size()).toBe(0);
++    expect(wheel(host, -50).defaultPrevented).toBe(true);
++    expect(size()).toBe(15);
++
++    unmount();
++
++    expect(wheel(host, -50).defaultPrevented).toBe(false);
++    expect(size()).toBe(15);
++  });
++});
+diff --git a/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.keys.test.tsx b/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.keys.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/test/pages/sql/components/sqlEditor/SqlEditor.keys.test.tsx
+@@ -0,0 +1,70 @@
++import { type CompletionSource, completionStatus, startCompletion } from '@codemirror/autocomplete';
++import type { EditorView } from '@codemirror/view';
++import { act, createEvent, fireEvent, render } from '@testing-library/react';
++import { createRef } from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import SqlEditor from '@/pages/sql/components/sqlEditor/SqlEditor';
++import { polyfillCodeMirrorLayout } from '@/test/_helpers/codemirror';
++
++polyfillCodeMirrorLayout();
++
++const source: CompletionSource = context => ({
++  from: context.matchBefore(/\w*/)?.from ?? context.pos,
++  options: [{ label: 'PING' }],
++});
++
++const mount = (doc: string) => {
++  const viewRef = createRef<EditorView | null>() as { current: EditorView | null };
++  render(<SqlEditor viewRef={viewRef} dialect={null} mode="redis" completionSource={source} initialDoc={doc} />);
++  const view = viewRef.current as EditorView;
++  view.dispatch({ selection: { anchor: doc.length } });
++  return view;
++};
++
++const press = (view: EditorView, key: 'Tab' | 'Enter', keyCode: number) => {
++  const event = createEvent.keyDown(view.contentDOM, { key, keyCode, bubbles: true, cancelable: true });
++  fireEvent(view.contentDOM, event);
++  return event;
++};
++
++describe('SqlEditor: Tab and Enter (RG-F3-01)', () => {
++  beforeEach(() => {
++    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
++  });
++
++  afterEach(() => {
++    vi.useRealTimers();
++  });
++
++  it('Tab accepts the highlighted suggestion', async () => {
++    const view = mount('PI');
++    act(() => {
++      startCompletion(view);
++    });
++    await act(() => vi.advanceTimersByTimeAsync(300));
++    expect(completionStatus(view.state)).toBe('active');
++
++    await act(async () => {
++      press(view, 'Tab', 9);
++    });
++
++    expect(view.state.doc.toString()).toBe('PING');
++  });
++
++  it('Tab is left to the browser when there is no suggestion list', () => {
++    const view = mount('PI');
++
++    const event = press(view, 'Tab', 9);
++
++    expect(event.defaultPrevented).toBe(false);
++    expect(view.state.doc.toString()).toBe('PI');
++  });
++
++  it('Enter adds a new line when there is no suggestion list', () => {
++    const view = mount('PI');
++
++    press(view, 'Enter', 13);
++
++    expect(view.state.doc.toString()).toBe('PI\n');
++  });
++});
+diff --git a/frontend/src/test/pages/sql/utils/editorCompletions.explicit.test.ts b/frontend/src/test/pages/sql/utils/editorCompletions.explicit.test.ts
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/test/pages/sql/utils/editorCompletions.explicit.test.ts
+@@ -0,0 +1,103 @@
++import { CompletionContext, type CompletionResult, type CompletionSource } from '@codemirror/autocomplete';
++import { javascriptLanguage } from '@codemirror/lang-javascript';
++import { EditorState } from '@codemirror/state';
++import { describe, expect, it, vi } from 'vitest';
++import { mongoCompletionSource } from '@/pages/sql/utils/editorCompletions';
++
++vi.mock('@codemirror/language', async importOriginal => ({
++  ...(await importOriginal<typeof import('@codemirror/language')>()),
++  ensureSyntaxTree: vi.fn(),
++  forceParsing: vi.fn(),
++}));
++
++const COLLECTION_METHODS = [
++  'find',
++  'findOne',
++  'aggregate',
++  'countDocuments',
++  'estimatedDocumentCount',
++  'distinct',
++  'insertOne',
++  'insertMany',
++  'updateOne',
++  'updateMany',
++  'replaceOne',
++  'deleteOne',
++  'deleteMany',
++  'drop',
++];
++const VALUE_FUNCTIONS = ['ObjectId', 'ISODate', 'NumberLong', 'NumberInt', 'Double', 'NumberDecimal', 'UUID'];
++
++/** `doc` có một dấu `|` đánh dấu con trỏ; `explicit` nghĩa là người dùng bấm Ctrl+Space. */
++const at = (doc: string, explicit = true) => {
++  const pos = doc.indexOf('|');
++  const state = EditorState.create({ doc: doc.replace('|', ''), extensions: [javascriptLanguage] });
++  const source: CompletionSource = mongoCompletionSource(['users']);
++  const result = source(new CompletionContext(state, pos, explicit)) as CompletionResult | null;
++  return { result, pos };
++};
++const labels = (r: CompletionResult | null) => r?.options.map(o => o.label);
++
++describe('mongoCompletionSource: Ctrl+Space (F2)', () => {
++  it.each([
++    ['empty editor', '|', 0],
++    ['`d` typed', 'd|', 1],
++    ['`db` typed', 'db|', 2],
++    ['start of the second statement', 'db.users.find();\n|', 0],
++    ['`d` as the second statement', 'db.users.find();\nd|', 1],
++  ])('offers `db` at the statement start: %s', (_n, doc, typed) => {
++    const { result, pos } = at(doc);
++
++    expect(labels(result)).toEqual(['db']);
++    expect(result?.options[0].type).toBe('variable');
++    expect(result?.from).toBe(pos - typed);
++  });
++
++  it.each([
++    ['after `(`', 'db.users.find(|'],
++    ['after `:`', 'db.users.find({ _id: |'],
++    ['after `[`', 'db.users.find({ _id: { $in: [|'],
++    ['after `,` in an array', 'db.users.find({ _id: { $in: [1, |'],
++    ['after `,` between arguments', 'db.users.find({}, |'],
++    ['in closed brackets', 'db.users.find({ a: | })'],
++  ])('offers the value functions %s with nothing typed', (_n, doc) => {
++    const { result, pos } = at(doc);
++
++    expect(labels(result)).toEqual(VALUE_FUNCTIONS);
++    expect(result?.from).toBe(pos);
++  });
++
++  it.each([
++    ['nothing typed', 'db.foo.|', 0],
++    ['prefix matching a method', 'db.foo.fi|', 2],
++  ])('offers the collection methods for a collection missing from the metadata: %s', (_n, doc, typed) => {
++    const { result, pos } = at(doc);
++
++    expect(labels(result)).toEqual(COLLECTION_METHODS);
++    expect(result?.from).toBe(pos - typed);
++  });
++});
++
++describe('mongoCompletionSource: positions that stay silent (RG-F2-01)', () => {
++  it.each([['|'], ['d|'], ['db|'], ['db.users.find(|'], ['db.users.find({ a: |'], ['db.users.find({ a: [|']])(
++    'suggests nothing while typing normally at %j',
++    doc => {
++      expect(at(doc, false).result).toBeNull();
++    }
++  );
++
++  it.each([
++    ['a string', 'db.users.find({ a: "x: |" })'],
++    ['a template string', 'db.users.find({ a: `(|` })'],
++    ['a line comment', '// db.users.find(|'],
++    ['a block comment', '/* |'],
++    ['a regular expression', 'db.users.find({ a: /x(|/ })'],
++    ['a key position after `{`', 'db.users.find({ |'],
++    ['a key position after `,` in an object', 'db.users.find({ a: 1, |'],
++    ['a word that is not a prefix of `db`', 'x|'],
++    ['an argument of a call that is not a db command', 'print(|'],
++    ['a value outside a db command', 'var x = |'],
++  ])('gives nothing on Ctrl+Space in %s', (_n, doc) => {
++    expect(at(doc).result).toBeNull();
++  });
++});
+diff --git a/internal/handlers/setting_handler_test.go b/internal/handlers/setting_handler_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/handlers/setting_handler_test.go
+@@ -0,0 +1,126 @@
++package handlers
++
++import (
++	"S3Browser/internal/modules/setting"
++	"S3Browser/internal/pkg/cnst"
++	"S3Browser/internal/pkg/portable"
++	"bytes"
++	"io"
++	"log/slog"
++	"os"
++	"path/filepath"
++	"runtime"
++	"testing"
++)
++
++const settingTestAppName = "S3BrowserSettingHandlerTest"
++
++// newTestSettingHandler trỏ thư mục dữ liệu vào chỗ tạm (bản portable: cạnh exe test). open tạo handler mới trên cùng
++// thư mục, tương đương mở lại app.
++func newTestSettingHandler(t *testing.T) (open func() *SettingHandler, path string) {
++	t.Helper()
++	tmp := t.TempDir()
++	t.Setenv("AppData", tmp)
++	t.Setenv("XDG_CONFIG_HOME", tmp)
++	t.Setenv("HOME", tmp)
++
++	dir, err := portable.DataDir(settingTestAppName)
++	if err != nil {
++		t.Fatal(err)
++	}
++	path = filepath.Join(dir, "settings.json")
++	clean := func() {
++		_ = os.Chmod(path, 0o600)
++		if err := os.RemoveAll(path); err != nil {
++			t.Error(err)
++		}
++	}
++	clean()
++	t.Cleanup(clean)
++
++	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
++	return func() *SettingHandler {
++		return NewSettingHandler(setting.NewModule(logger, settingTestAppName), nil)
++	}, path
++}
++
++func TestSettingHandler_SetSqlEditorFontSize(t *testing.T) {
++	for _, size := range []int{0, 8, 20, 32} {
++		open, _ := newTestSettingHandler(t)
++
++		out := open().SetSqlEditorFontSize(size)
++
++		if !out.Result || !out.Body || len(out.MessageList) != 0 {
++			t.Errorf("SetSqlEditorFontSize(%d) = %+v", size, out)
++		}
++		if got := open().GetSettings().Body.Settings.SqlEditorFontSize; got != size {
++			t.Errorf("mở lại sau %d: GetSettings = %d", size, got)
++		}
++	}
++}
++
++func TestSettingHandler_SetSqlEditorFontSizeErrors(t *testing.T) {
++	assertFailed := func(t *testing.T, h *SettingHandler, size int, code string) {
++		t.Helper()
++		out := h.SetSqlEditorFontSize(size)
++		if out.Result || out.Body || len(out.MessageList) != 1 {
++			t.Fatalf("SetSqlEditorFontSize(%d) = %+v", size, out)
++		}
++		msg := out.MessageList[0]
++		if msg.MessageCode != code || msg.MessageType != cnst.MessageTypeError || msg.ModuleName != cnst.Setting {
++			t.Fatalf("message = %+v, muốn lỗi %s", msg, code)
++		}
++	}
++
++	t.Run("ngoài khoảng, file không đổi", func(t *testing.T) {
++		open, path := newTestSettingHandler(t)
++		h := open()
++		if out := h.SetSqlEditorFontSize(20); !out.Result {
++			t.Fatalf("output = %+v", out)
++		}
++		before, err := os.ReadFile(path)
++		if err != nil {
++			t.Fatal(err)
++		}
++		for _, size := range []int{-1, 7, 33} {
++			assertFailed(t, h, size, setting.STE004)
++			after, err := os.ReadFile(path)
++			if err != nil {
++				t.Fatal(err)
++			}
++			if !bytes.Equal(before, after) {
++				t.Fatalf("file đổi sau %d: %s", size, after)
++			}
++		}
++	})
++
++	t.Run("ngoài khoảng, không tạo file", func(t *testing.T) {
++		open, path := newTestSettingHandler(t)
++		assertFailed(t, open(), 33, setting.STE004)
++		if _, err := os.Stat(path); !os.IsNotExist(err) {
++			t.Fatalf("stat err = %v", err)
++		}
++	})
++
++	t.Run("đường dẫn file không dùng được", func(t *testing.T) {
++		open, path := newTestSettingHandler(t)
++		if err := os.Mkdir(path, 0o700); err != nil {
++			t.Fatal(err)
++		}
++		assertFailed(t, open(), 20, setting.STE002)
++	})
++
++	// Chỉ Windows chặn rename đè lên file chỉ đọc: đọc được nhưng ghi lỗi.
++	if runtime.GOOS == "windows" {
++		t.Run("ghi file lỗi", func(t *testing.T) {
++			open, path := newTestSettingHandler(t)
++			if err := os.WriteFile(path, []byte(`{"theme":"dark"}`), 0o600); err != nil {
++				t.Fatal(err)
++			}
++			if err := os.Chmod(path, 0o400); err != nil {
++				t.Fatal(err)
++			}
++			assertFailed(t, open(), 20, setting.STE002)
++		})
++	}
++}
+diff --git a/internal/modules/setting/module_test.go b/internal/modules/setting/module_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/modules/setting/module_test.go
+@@ -0,0 +1,305 @@
++package setting
++
++import (
++	"S3Browser/internal/pkg/cnst"
++	"S3Browser/internal/pkg/portable"
++	"S3Browser/models"
++	"encoding/json"
++	"errors"
++	"io"
++	"log/slog"
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++// testAppName khác tên ứng dụng thật để không đụng cài đặt hay mục tự khởi động của máy chạy test.
++const testAppName = "S3BrowserSettingTest"
++
++// newTestModule trỏ thư mục dữ liệu vào chỗ tạm (bản portable: cạnh exe test) và trả về đường dẫn settings.json.
++func newTestModule(t *testing.T) (*Module, string) {
++	t.Helper()
++	tmp := t.TempDir()
++	t.Setenv("AppData", tmp)
++	t.Setenv("XDG_CONFIG_HOME", tmp)
++	t.Setenv("HOME", tmp)
++
++	path, err := dataFilePath(testAppName, settingsFileName)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !portable.Enabled {
++		configDir, err := os.UserConfigDir()
++		if err != nil {
++			t.Fatal(err)
++		}
++		if rel, err := filepath.Rel(tmp, configDir); err != nil || !filepath.IsLocal(rel) {
++			t.Fatalf("thư mục cấu hình %q nằm ngoài thư mục tạm", configDir)
++		}
++	}
++	clean := func() {
++		if err := os.RemoveAll(path); err != nil {
++			t.Error(err)
++		}
++	}
++	clean()
++	t.Cleanup(clean)
++	return NewModule(slog.New(slog.NewTextHandler(io.Discard, nil)), testAppName), path
++}
++
++func writeSettingsFile(t *testing.T, path, content string) {
++	t.Helper()
++	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func readSettingsFile(t *testing.T, path string) models.AppSettings {
++	t.Helper()
++	data, err := os.ReadFile(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var s models.AppSettings
++	if err := json.Unmarshal(data, &s); err != nil {
++		t.Fatal(err)
++	}
++	return s
++}
++
++func assertNoFile(t *testing.T, path string) {
++	t.Helper()
++	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
++		t.Fatalf("settings.json không được tạo, stat err = %v", err)
++	}
++}
++
++func assertError(t *testing.T, result bool, messages []models.Message, code string) {
++	t.Helper()
++	if result {
++		t.Fatal("Result = true, muốn false")
++	}
++	if len(messages) != 1 || messages[0].MessageCode != code || messages[0].MessageType != cnst.MessageTypeError ||
++		messages[0].ModuleName != cnst.Setting {
++		t.Fatalf("MessageList = %+v, muốn một lỗi %s", messages, code)
++	}
++}
++
++func validInput() models.SaveSettingInput {
++	return models.SaveSettingInput{
++		Theme: "dark", Font: "jetbrains-mono", Language: "vi", Size: "large",
++		// Chỉ bật khi tự khởi động không được hỗ trợ: tránh ghi registry thật.
++		LaunchOnStartup: !autostartSupported(),
++		AutoUpdate:      false, BetaUpdate: true,
++	}
++}
++
++// RG-B1-01
++func TestSaveSettings_KeepsOldBehaviour(t *testing.T) {
++	want := models.AppSettings{
++		Theme: "dark", Font: "jetbrains-mono", Language: "vi", Size: "large",
++		LaunchOnStartup: false, AutoUpdate: false, BetaUpdate: true,
++	}
++
++	t.Run("lưu mọi trường", func(t *testing.T) {
++		m, path := newTestModule(t)
++
++		out := m.SaveSettings(validInput())
++
++		if !out.Result || len(out.MessageList) != 0 {
++			t.Fatalf("output = %+v", out)
++		}
++		if out.Body.Settings != want {
++			t.Fatalf("Body.Settings = %+v, muốn %+v", out.Body.Settings, want)
++		}
++		if out.Body.AutostartSupported != autostartSupported() {
++			t.Fatalf("AutostartSupported = %v", out.Body.AutostartSupported)
++		}
++		if got := readSettingsFile(t, path); got != want {
++			t.Fatalf("file = %+v, muốn %+v", got, want)
++		}
++	})
++
++	invalid := []struct {
++		name   string
++		change func(*models.SaveSettingInput)
++	}{
++		{"theme sai", func(in *models.SaveSettingInput) { in.Theme = "blue" }},
++		{"font sai", func(in *models.SaveSettingInput) { in.Font = "comic" }},
++		{"language sai", func(in *models.SaveSettingInput) { in.Language = "fr" }},
++		{"size sai", func(in *models.SaveSettingInput) { in.Size = "" }},
++	}
++	for _, tc := range invalid {
++		t.Run(tc.name, func(t *testing.T) {
++			m, path := newTestModule(t)
++			in := validInput()
++			tc.change(&in)
++
++			out := m.SaveSettings(in)
++
++			assertError(t, out.Result, out.MessageList, STE004)
++			assertNoFile(t, path)
++		})
++	}
++
++	t.Run("đường dẫn file không dùng được", func(t *testing.T) {
++		m, path := newTestModule(t)
++		if err := os.Mkdir(path, 0o700); err != nil {
++			t.Fatal(err)
++		}
++
++		out := m.SaveSettings(validInput())
++
++		assertError(t, out.Result, out.MessageList, STE002)
++	})
++}
++
++// RG-B1-02
++func TestGetSettings_KeepsOldBehaviour(t *testing.T) {
++	def := models.AppSettings{Theme: "light", Font: "sf-pro", Language: "en", Size: "medium", AutoUpdate: true}
++	cases := []struct {
++		name    string
++		content string // rỗng = không có file
++		want    models.AppSettings
++	}{
++		{"chưa có file", "", def},
++		{
++			"file cũ không có trường mới",
++			`{"theme":"dark","font":"nunito","language":"ja","size":"small","launchOnStartup":true,` +
++				`"autoUpdate":false,"betaUpdate":true}`,
++			models.AppSettings{
++				Theme: "dark", Font: "nunito", Language: "ja", Size: "small",
++				LaunchOnStartup: true, BetaUpdate: true,
++			},
++		},
++		{
++			"giá trị lạ được thay bằng mặc định",
++			`{"theme":"blue","font":"","language":"fr","size":"huge","autoUpdate":true}`,
++			def,
++		},
++		{"file hỏng", `{"theme":"dark",`, def},
++		{"sai kiểu", `{"theme":"dark","autoUpdate":"yes"}`, def},
++		{"chuỗi null", `null`, def},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			m, path := newTestModule(t)
++			if tc.content != "" {
++				writeSettingsFile(t, path, tc.content)
++			}
++
++			out := m.GetSettings()
++
++			if !out.Result || len(out.MessageList) != 0 {
++				t.Fatalf("output = %+v", out)
++			}
++			if out.Body.Settings != tc.want {
++				t.Fatalf("Settings = %+v, muốn %+v", out.Body.Settings, tc.want)
++			}
++		})
++	}
++
++	t.Run("lỗi đọc", func(t *testing.T) {
++		m, path := newTestModule(t)
++		if err := os.Mkdir(path, 0o700); err != nil {
++			t.Fatal(err)
++		}
++
++		out := m.GetSettings()
++
++		assertError(t, out.Result, out.MessageList, STE001)
++		if out.Body.Settings != def {
++			t.Fatalf("Settings = %+v, muốn mặc định", out.Body.Settings)
++		}
++	})
++}
++
++// B1: cỡ chữ editor chỉ đổi qua setSqlEditorFontSize, luồng Settings không ghi đè.
++func TestSaveSettings_KeepsSqlEditorFontSize(t *testing.T) {
++	cases := []struct {
++		name    string
++		current int
++		input   int
++	}{
++		{"input gửi 0", 20, 0},
++		{"input gửi giá trị khác", 20, 30},
++		{"chưa chỉnh, input có giá trị", 0, 30},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			m, path := newTestModule(t)
++			if err := m.setting.setSqlEditorFontSize(tc.current); err != nil {
++				t.Fatal(err)
++			}
++			in := validInput()
++			in.SqlEditorFontSize = tc.input
++
++			out := m.SaveSettings(in)
++
++			if !out.Result {
++				t.Fatalf("output = %+v", out)
++			}
++			if got := out.Body.Settings.SqlEditorFontSize; got != tc.current {
++				t.Errorf("Body.Settings.SqlEditorFontSize = %d, muốn %d", got, tc.current)
++			}
++			file := readSettingsFile(t, path)
++			if file.SqlEditorFontSize != tc.current || file.Theme != in.Theme {
++				t.Errorf("file = %+v, muốn cỡ %d và theme %q", file, tc.current, in.Theme)
++			}
++		})
++	}
++
++	t.Run("input ngoài khoảng", func(t *testing.T) {
++		m, path := newTestModule(t)
++		in := validInput()
++		in.SqlEditorFontSize = 99
++
++		out := m.SaveSettings(in)
++
++		assertError(t, out.Result, out.MessageList, STE004)
++		assertNoFile(t, path)
++	})
++
++	t.Run("SetLaunchOnStartup", func(t *testing.T) {
++		m, _ := newTestModule(t)
++		if err := m.setting.setSqlEditorFontSize(20); err != nil {
++			t.Fatal(err)
++		}
++
++		out := m.SetLaunchOnStartup(false)
++
++		if !out.Result || out.Body.Settings.SqlEditorFontSize != 20 {
++			t.Fatalf("output = %+v", out)
++		}
++		if got := m.GetSettings().Body.Settings.SqlEditorFontSize; got != 20 {
++			t.Fatalf("đọc lại = %d, muốn 20", got)
++		}
++	})
++}
++
++// B1: giá trị hỏng trong file đọc ra 0.
++func TestGetSettings_SqlEditorFontSize(t *testing.T) {
++	cases := []struct {
++		name    string
++		content string
++		want    int
++	}{
++		{"giá trị hợp lệ", `{"theme":"dark","sqlEditorFontSize":20}`, 20},
++		{"99", `{"theme":"dark","sqlEditorFontSize":99}`, 0},
++		{"7", `{"theme":"dark","sqlEditorFontSize":7}`, 0},
++		{"âm", `{"theme":"dark","sqlEditorFontSize":-1}`, 0},
++		{"null", `{"theme":"dark","sqlEditorFontSize":null}`, 0},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			m, path := newTestModule(t)
++			writeSettingsFile(t, path, tc.content)
++
++			out := m.GetSettings()
++
++			if !out.Result || out.Body.Settings.SqlEditorFontSize != tc.want || out.Body.Settings.Theme != "dark" {
++				t.Fatalf("output = %+v, muốn cỡ %d, theme dark", out, tc.want)
++			}
++		})
++	}
++}
+diff --git a/internal/modules/setting/submodule_setting_mng_test.go b/internal/modules/setting/submodule_setting_mng_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/modules/setting/submodule_setting_mng_test.go
+@@ -0,0 +1,145 @@
++package setting
++
++import (
++	"S3Browser/models"
++	"bytes"
++	"os"
++	"testing"
++)
++
++func TestSqlEditorFontSizeRange(t *testing.T) {
++	cases := []struct {
++		size  int
++		valid bool
++	}{
++		{0, true}, {8, true}, {20, true}, {32, true},
++		{-1, false}, {1, false}, {7, false}, {33, false}, {99, false},
++	}
++	if minSqlEditorFontSize != 8 || maxSqlEditorFontSize != 32 {
++		t.Fatalf("khoảng = %d..%d, muốn 8..32", minSqlEditorFontSize, maxSqlEditorFontSize)
++	}
++	for _, tc := range cases {
++		s := defaultSettings()
++		s.SqlEditorFontSize = tc.size
++		want := tc.size
++		if !tc.valid {
++			want = 0
++		}
++		if got := sanitize(s).SqlEditorFontSize; got != want {
++			t.Errorf("sanitize(%d) = %d, muốn %d", tc.size, got, want)
++		}
++		if err := validate(s); (err == nil) != tc.valid {
++			t.Errorf("validate(%d) = %v, muốn hợp lệ = %v", tc.size, err, tc.valid)
++		}
++	}
++}
++
++func TestSetSqlEditorFontSizeAction(t *testing.T) {
++	t.Run("chỉ đổi một trường", func(t *testing.T) {
++		m, path := newTestModule(t)
++		writeSettingsFile(t, path, `{"theme":"dark","font":"nunito","language":"ja","size":"small",`+
++			`"launchOnStartup":true,"autoUpdate":false,"betaUpdate":true}`)
++
++		if err := m.setting.setSqlEditorFontSize(20); err != nil {
++			t.Fatal(err)
++		}
++
++		want := models.AppSettings{
++			Theme: "dark", Font: "nunito", Language: "ja", Size: "small",
++			LaunchOnStartup: true, BetaUpdate: true, SqlEditorFontSize: 20,
++		}
++		if got := readSettingsFile(t, path); got != want {
++			t.Fatalf("file = %+v, muốn %+v", got, want)
++		}
++		data, err := os.ReadFile(path)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if !bytes.Contains(data, []byte(`"sqlEditorFontSize": 20`)) {
++			t.Fatalf("thiếu key sqlEditorFontSize: %s", data)
++		}
++	})
++
++	t.Run("0 bỏ khỏi file", func(t *testing.T) {
++		m, path := newTestModule(t)
++		for _, size := range []int{20, 0} {
++			if err := m.setting.setSqlEditorFontSize(size); err != nil {
++				t.Fatal(err)
++			}
++		}
++		data, err := os.ReadFile(path)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if bytes.Contains(data, []byte("sqlEditorFontSize")) {
++			t.Fatalf("file còn sqlEditorFontSize: %s", data)
++		}
++	})
++
++	for name, content := range map[string]string{"chưa có file": "", "file hỏng": `{"theme":`} {
++		t.Run(name, func(t *testing.T) {
++			m, path := newTestModule(t)
++			if content != "" {
++				writeSettingsFile(t, path, content)
++			}
++
++			if err := m.setting.setSqlEditorFontSize(20); err != nil {
++				t.Fatal(err)
++			}
++
++			want := defaultSettings()
++			want.SqlEditorFontSize = 20
++			if got := readSettingsFile(t, path); got != want {
++				t.Fatalf("file = %+v, muốn %+v", got, want)
++			}
++		})
++	}
++
++	t.Run("lỗi đọc", func(t *testing.T) {
++		m, path := newTestModule(t)
++		if err := os.Mkdir(path, 0o700); err != nil {
++			t.Fatal(err)
++		}
++		if err := m.setting.setSqlEditorFontSize(20); err == nil {
++			t.Fatal("muốn lỗi")
++		}
++	})
++
++	// Lưu Settings chạy xen kẽ không được làm mất cỡ chữ vừa ghi.
++	t.Run("song song với save", func(t *testing.T) {
++		m, _ := newTestModule(t)
++		done := make(chan struct{})
++		stop := make(chan struct{})
++		go func() {
++			defer close(done)
++			for {
++				select {
++				case <-stop:
++					return
++				default:
++				}
++				if _, _, err := m.setting.save(defaultSettings()); err != nil {
++					t.Error(err)
++					return
++				}
++			}
++		}()
++		defer func() {
++			close(stop)
++			<-done
++		}()
++
++		for size := 8; size <= 32; size++ {
++			if err := m.setting.setSqlEditorFontSize(size); err != nil {
++				t.Fatal(err)
++			}
++			got, err := m.setting.get()
++			if err != nil {
++				t.Fatal(err)
++			}
++			if got.SqlEditorFontSize != size {
++				t.Fatalf("cỡ = %d, muốn %d", got.SqlEditorFontSize, size)
++			}
++		}
++	})
++}

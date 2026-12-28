@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import TransferRow from '@/pages/s3/transfer/TransferRow';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const renderRow = (onCancel = vi.fn()) =>
@@ -42,6 +43,12 @@ describe('TransferRow', () => {
 
     await userEvent.click(button);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('SP-22 F8: draws the cancel button filled red', () => {
+    renderRow();
+
+    expect(fillOf(screen.getByRole('button', { name: 'Cancel', hidden: true }))).toBe('red');
   });
 
   it('collapses the cancel button again when the pointer leaves', async () => {

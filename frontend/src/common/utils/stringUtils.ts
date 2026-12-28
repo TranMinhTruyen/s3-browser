@@ -90,7 +90,10 @@ export const createUUID = (prefix?: string) => [prefix, v7()].filter(Boolean).jo
  */
 export const formatFileSize = (sizeInBytes: number): string => {
   if (sizeInBytes < 1024) return `${sizeInBytes} bytes`;
-  else if (sizeInBytes < 1024 * 1024) return `${(sizeInBytes / 1024).toFixed(2)} KiB`;
-  else if (sizeInBytes < 1024 * 1024 * 1024) return `${(sizeInBytes / (1024 * 1024)).toFixed(2)} MiB`;
-  else return `${(sizeInBytes / (1024 * 1024 * 1024)).toFixed(2)} GiB`;
+  // Chọn đơn vị sau khi làm tròn để không ra "1024.00 KiB".
+  const kib = sizeInBytes / 1024;
+  if (Number(kib.toFixed(2)) < 1024) return `${kib.toFixed(2)} KiB`;
+  const mib = kib / 1024;
+  if (Number(mib.toFixed(2)) < 1024) return `${mib.toFixed(2)} MiB`;
+  return `${(mib / 1024).toFixed(2)} GiB`;
 };

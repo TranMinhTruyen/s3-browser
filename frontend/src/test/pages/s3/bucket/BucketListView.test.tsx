@@ -11,6 +11,7 @@ import { callIPC } from '@/common/utils/ipcUtils';
 import BucketListView, { BucketListViewRef } from '@/pages/s3/bucket/BucketListView';
 import { useTabListStore } from '@/pages/s3/stores/tabListStore';
 import { BUCKET_ITEM_LABELS } from '@/test/_helpers/bucketItemLabels';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 // jsdom không có layout nên render mọi hàng; `endIndex` là hàng cuối người dùng "nhìn thấy" (null = cuối danh sách).
@@ -581,6 +582,13 @@ describe('BucketListView', () => {
         { connectionId: 'conn', profileName: 'my-profile', nextCursor: '', limit: 1000, lazyAccess: true },
       ]);
       expect(loader()).not.toBeInTheDocument();
+    });
+
+    it('SP-22 F8: the "Search more" button is filled blue', async () => {
+      queue = [page([], 'c1')];
+      renderList({ keyword: 'kw' });
+
+      expect(fillOf(await screen.findByRole('button', { name: 'Search more' }))).toBe('blue');
     });
 
     it('does not auto-load an empty search page with a cursor; the button continues it', async () => {

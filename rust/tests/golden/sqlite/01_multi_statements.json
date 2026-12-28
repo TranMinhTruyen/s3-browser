@@ -90,7 +90,8 @@
             ],
             "sql": "SELECT a, b FROM m1 ORDER BY a"
           }
-        ]
+        ],
+        "wrote": true
       }
     },
     "step": "script create/insert/select/update/delete/select"
@@ -136,7 +137,8 @@
             ],
             "sql": "; -- tail\n SELECT 2 AS two;"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "comments, empty statements and trailing semicolon"

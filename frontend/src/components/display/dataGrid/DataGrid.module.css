@@ -4,7 +4,7 @@
   height: 100%;
   overflow: auto;
   font-size: var(--mantine-font-size-sm);
-  background-color: var(--mantine-color-body);
+  background-color: var(--ds-surface);
 }
 
 .canvas {
@@ -17,7 +17,7 @@
   z-index: 2;
   height: 2rem;
   font-weight: 600;
-  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  background-color: var(--ds-chrome);
 }
 
 .row {
@@ -38,8 +38,8 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  border-right: 1px solid var(--mantine-color-default-border);
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-right: 1px solid var(--ds-grid-major);
+  border-bottom: 1px solid var(--ds-grid);
 }
 
 .index {
@@ -52,10 +52,10 @@
   padding-inline: 0.5rem;
   line-height: 2rem;
   text-align: right;
-  color: var(--mantine-color-dimmed);
-  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
-  border-right: 1px solid var(--mantine-color-default-border);
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  color: var(--ds-muted);
+  background-color: var(--ds-chrome);
+  border-right: 1px solid var(--ds-grid-major);
+  border-bottom: 1px solid var(--ds-grid);
 }
 
 /* Góc này nằm trên cả header cố định và cột index cố định */
@@ -65,7 +65,7 @@
 
 .null {
   font-style: italic;
-  color: var(--mantine-color-dimmed);
+  color: var(--ds-muted);
 }
 
 /* Vùng kéo ở mép phải ô header; rộng hơn viền 1px để dễ thao tác ở mọi cỡ */
@@ -81,7 +81,7 @@
 }
 
 .resizer:hover {
-  background-color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
+  background-color: var(--ds-line);
 }
 
 /* Grid nhận tiêu điểm bàn phím; ô đang hoạt động hiển thị viền focus thay cho toàn grid. */
@@ -94,13 +94,13 @@
 }
 
 .focused {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--ds-accent);
   outline-offset: -2px;
 }
 
-/* Các ô trong vùng/cột được chọn, hàng được chọn và tiêu đề cột được chọn: lớp phủ trên màu nền hàng. */
+/* Các ô trong vùng/cột được chọn, hàng được chọn và tiêu đề cột được chọn. Hàng/ô có trạng thái dùng selector ghép bên dưới. */
 .selected {
-  background-image: linear-gradient(var(--mantine-primary-color-light), var(--mantine-primary-color-light));
+  background-color: color-mix(in srgb, var(--ds-accent) 12%, transparent);
 }
 
 /* Trạng thái hàng: phủ màu lên hàng và thêm vạch ở ô số thứ tự. Hàng bị xóa có gạch ngang. */
@@ -113,25 +113,58 @@
 }
 
 .rowDeleted {
-  color: var(--mantine-color-red-filled);
+  color: var(--ds-danger);
   text-decoration: line-through;
-  background-color: color-mix(in srgb, var(--mantine-color-red-filled) 12%, transparent);
+  background-color: color-mix(in srgb, var(--mantine-color-red-filled) 14%, transparent);
 }
 
 .indexNew {
-  box-shadow: inset 0.25rem 0 0 var(--mantine-color-green-filled);
+  border-left: 0.1875rem solid var(--mantine-color-green-filled);
 }
 
 .indexEdited {
-  box-shadow: inset 0.25rem 0 0 var(--mantine-color-yellow-filled);
+  border-left: 0.1875rem solid var(--mantine-color-yellow-filled);
 }
 
 .indexDeleted {
-  box-shadow: inset 0.25rem 0 0 var(--mantine-color-red-filled);
+  border-left: 0.1875rem solid var(--mantine-color-red-filled);
 }
 
 .cellEdited {
   background-color: color-mix(in srgb, var(--mantine-color-yellow-filled) 30%, transparent);
+}
+
+/* Vừa có trạng thái vừa được chọn: trộn accent lên màu trạng thái. */
+.rowNew.selected {
+  background-color: color-mix(
+    in srgb,
+    var(--ds-accent) 12%,
+    color-mix(in srgb, var(--mantine-color-green-filled) 14%, transparent)
+  );
+}
+
+.rowEdited.selected {
+  background-color: color-mix(
+    in srgb,
+    var(--ds-accent) 12%,
+    color-mix(in srgb, var(--mantine-color-yellow-filled) 14%, transparent)
+  );
+}
+
+.rowDeleted.selected {
+  background-color: color-mix(
+    in srgb,
+    var(--ds-accent) 12%,
+    color-mix(in srgb, var(--mantine-color-red-filled) 14%, transparent)
+  );
+}
+
+.cellEdited.selected {
+  background-color: color-mix(
+    in srgb,
+    var(--ds-accent) 12%,
+    color-mix(in srgb, var(--mantine-color-yellow-filled) 30%, transparent)
+  );
 }
 
 /* Input lấp đầy ô và bị ô cắt theo kích thước, nhờ đó giá trị dài cuộn bên trong input thay vì tràn ra ngoài. */
@@ -164,7 +197,7 @@
 }
 
 .cell:has(> .editor) {
-  background-color: var(--mantine-color-body);
-  outline: 2px solid var(--mantine-primary-color-filled);
+  background-color: var(--ds-surface);
+  outline: 2px solid var(--ds-accent);
   outline-offset: -2px;
 }

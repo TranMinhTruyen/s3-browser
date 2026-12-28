@@ -592,3 +592,47 @@ describe('useMongoDocs commitDocs and editedCache', () => {
     expect(result.current.getDoc(0)).toEqual({ a: 1 });
   });
 });
+
+describe('useMongoDocs parsing of edited documents', () => {
+  const rows = rowsOf(...Array.from({ length: 100 }, (_, i) => ({ n: i })));
+  const textOf = (i: number, value = 'edited') => raw({ n: i, [value]: true });
+  const editOf = (texts: string[]) =>
+    makeGridEdit({ edited: new Map(texts.map((text, i) => [i, new Map([[0, text]])])) });
+  const timesParsed = (parse: { mock: { calls: unknown[][] } }, text: string) =>
+    parse.mock.calls.filter(call => call[0] === text).length;
+
+  it('RG-F2-03: editing the same document twice parses its text only when it changes', () => {
+    const parse = vi.spyOn(JSON, 'parse');
+    const first = textOf(0);
+    const second = textOf(0, 'again');
+    const other = textOf(1);
+    const { result, rerender } = setup(rows, editOf([first]));
+    expect(result.current.getDoc(0)).toEqual({ n: 0, edited: true });
+
+    rerender({ rows, edit: editOf([first, other]) });
+    expect(result.current.getDoc(0)).toEqual({ n: 0, edited: true });
+    expect(timesParsed(parse, first)).toBe(1);
+
+    rerender({ rows, edit: editOf([second, other]) });
+    expect(result.current.getDoc(0)).toEqual({ n: 0, again: true });
+    expect(result.current.getDoc(1)).toEqual({ n: 1, edited: true });
+    expect(timesParsed(parse, second)).toBe(1);
+    expect(timesParsed(parse, other)).toBe(1);
+  });
+
+  it('Q11: rolling back 100 edited documents drops their parsed copies', () => {
+    const texts = Array.from({ length: 100 }, (_, i) => textOf(i));
+    const parse = vi.spyOn(JSON, 'parse');
+    const { result, rerender } = setup(rows, editOf(texts));
+    expect(result.current.getDoc(99)).toEqual({ n: 99, edited: true });
+
+    rerender({ rows, edit: makeGridEdit() });
+    expect(result.current.getDoc(99)).toEqual({ n: 99 });
+
+    parse.mockClear();
+    rerender({ rows, edit: editOf(texts) });
+    expect(result.current.getDoc(99)).toEqual({ n: 99, edited: true });
+    // Bộ nhớ đệm đã trống nên chuỗi cũ phải được parse lại.
+    expect(texts.filter(text => timesParsed(parse, text) === 1)).toHaveLength(100);
+  });
+});

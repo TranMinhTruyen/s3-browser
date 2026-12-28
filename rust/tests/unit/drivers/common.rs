@@ -1,6 +1,7 @@
 use super::*;
 use crate::context::Interrupt;
 use crate::drivers::Job;
+use crate::drivers::cancel_wait::CancelWait;
 use crate::protocol::FetchParams;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -434,31 +435,56 @@ struct Fake {
     pages: VecDeque<DbResult<Page>>,
     calls: Arc<AtomicUsize>,
     abandoned: Arc<AtomicUsize>,
-    /// Đặt `cancel` của request ngay trong `next_page` (giả lập huỷ đúng lúc đọc).
+    /// Đặt `signal` ngay trong `next_page` (giả lập huỷ đúng lúc đọc).
     cancel_during_read: bool,
+    /// Cờ huỷ của request, test đưa vào lệnh `fetch` bằng `fetch_cmd_with`.
+    signal: Arc<CancelSignal>,
     /// Gọi `registry.cancel(id)` ngay trong `next_page` (giả lập `s3b_cancel` tới lúc đang đọc).
     registry_cancel: Option<u64>,
     seen_limits: Arc<std::sync::Mutex<Vec<(usize, usize)>>>,
+    /// Cursor do `execute` của người dùng mở.
+    user: bool,
+    /// Kết quả `settle` khi không có `settle_takes`.
+    settles_to: bool,
+    settled: Arc<AtomicUsize>,
+    /// Thời gian chờ server trong `next_page`/`settle`, chờ qua `CancelWait::run`.
+    read_takes: Option<tokio::time::Duration>,
+    settle_takes: Option<tokio::time::Duration>,
+    /// `wait.is_user()` của từng lần `next_page`.
+    seen_user: Arc<std::sync::Mutex<Vec<bool>>>,
 }
 
 struct Counters {
     calls: Arc<AtomicUsize>,
     abandoned: Arc<AtomicUsize>,
     limits: Arc<std::sync::Mutex<Vec<(usize, usize)>>>,
+    signal: Arc<CancelSignal>,
+    settled: Arc<AtomicUsize>,
+    seen_user: Arc<std::sync::Mutex<Vec<bool>>>,
 }
 
 fn fake(id: u64, pages: Vec<DbResult<Page>>, cancel_during_read: bool) -> (Fake, Counters) {
     let calls = Arc::new(AtomicUsize::new(0));
     let abandoned = Arc::new(AtomicUsize::new(0));
     let limits = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let signal = Arc::new(CancelSignal::new());
+    let settled = Arc::new(AtomicUsize::new(0));
+    let seen_user = Arc::new(std::sync::Mutex::new(Vec::new()));
     let cursor = Fake {
         id,
         pages: pages.into(),
         calls: calls.clone(),
         abandoned: abandoned.clone(),
         cancel_during_read,
+        signal: signal.clone(),
         registry_cancel: None,
         seen_limits: limits.clone(),
+        user: false,
+        settles_to: true,
+        settled: settled.clone(),
+        read_takes: None,
+        settle_takes: None,
+        seen_user: seen_user.clone(),
     };
     (
         cursor,
@@ -466,6 +492,9 @@ fn fake(id: u64, pages: Vec<DbResult<Page>>, cancel_during_read: bool) -> (Fake,
             calls,
             abandoned,
             limits,
+            signal,
+            settled,
+            seen_user,
         },
     )
 }
@@ -475,21 +504,39 @@ impl Cursor for Fake {
         self.id
     }
 
-    async fn next_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
+    fn is_user(&self) -> bool {
+        self.user
+    }
+
+    async fn next_page(&mut self, limits: Limits, wait: &CancelWait<'_>) -> DbResult<Page> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.seen_limits
             .lock()
             .unwrap()
             .push((limits.page_size, limits.max_bytes));
+        self.seen_user.lock().unwrap().push(wait.is_user());
         if self.cancel_during_read {
-            cancel.cancel();
+            self.signal.cancel();
         }
         if let Some(id) = self.registry_cancel {
             context::global().cancel(id);
         }
+        if let Some(takes) = self.read_takes
+            && wait.run(tokio::time::sleep(takes)).await.is_none()
+        {
+            return Err(cancelled());
+        }
         self.pages
             .pop_front()
             .unwrap_or_else(|| Err(DbError::internal("no more pages")))
+    }
+
+    async fn settle(self, wait: &CancelWait<'_>) -> bool {
+        self.settled.fetch_add(1, Ordering::SeqCst);
+        match self.settle_takes {
+            Some(takes) => wait.run(tokio::time::sleep(takes)).await.is_some(),
+            None => self.settles_to,
+        }
     }
 
     async fn abandon(self) {
@@ -720,12 +767,14 @@ async fn hold_cancelled_error_is_passed_through() {
 async fn hold_cancel_during_unfinished_page_replies_cancelled_and_abandons() {
     let (cursor, c) = fake(7, vec![Ok(page(vec![row(&[Some("x")])], false))], true);
     let (tx, mut rx) = mpsc::channel(4);
-    let (f, r, cancel) = fetch_cmd(7, 10, 10);
+    let (f, r, cancel) = fetch_cmd_with(c.signal.clone(), 7, 10, 10);
     tx.send(f).await.unwrap();
     assert!(hold(1, cursor, &mut rx).await.is_none());
     assert_eq!(err_code(r), CANCELLED);
     assert!(cancel.is_cancelled());
     assert_eq!(c.abandoned.load(Ordering::SeqCst), 1);
+    // RG-N5-02: cursor của app không chờ server sau khi huỷ.
+    assert_eq!(c.settled.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -733,11 +782,82 @@ async fn hold_cancel_on_last_page_still_delivers_the_data() {
     // Trang cuối đã đọc xong (`done`) thì không còn cursor treo cờ interrupt: trả dữ liệu.
     let (cursor, c) = fake(7, vec![Ok(page(vec![row(&[Some("x")])], true))], true);
     let (tx, mut rx) = mpsc::channel(4);
-    let (f, r, _) = fetch_cmd(7, 10, 10);
+    let (f, r, _) = fetch_cmd_with(c.signal.clone(), 7, 10, 10);
     tx.send(f).await.unwrap();
     assert!(hold(1, cursor, &mut rx).await.is_none());
     assert_eq!(ok_rows(r), (vec![row(&[Some("x")])], true));
     assert_eq!(c.abandoned.load(Ordering::SeqCst), 1);
+}
+
+// ---- hold: cursor của người dùng (plan sql_cancel.md, N5) ----
+
+/// Chạy `hold` với hai lệnh `fetch` cùng cờ huỷ của cursor giả; trả phản hồi của lệnh đầu và
+/// cho biết lệnh sau có còn nguyên trong kênh (cursor đã bỏ).
+async fn hold_one_fetch(cursor: Fake, c: &Counters) -> (FetchReply, bool) {
+    let (tx, mut rx) = mpsc::channel(4);
+    let (f, r, _) = fetch_cmd_with(c.signal.clone(), 7, 10, 10);
+    let (next, _rn, _) = fetch_cmd(7, 10, 10);
+    tx.send(f).await.unwrap();
+    tx.send(next).await.unwrap();
+    assert!(hold(1, cursor, &mut rx).await.is_none());
+    (r, rx.try_recv().is_ok())
+}
+
+#[tokio::test]
+async fn hold_passes_the_policy_of_the_cursor_to_next_page() {
+    for user in [false, true] {
+        let (mut cursor, c) = fake(7, vec![Ok(page(vec![], true))], false);
+        cursor.user = user;
+        let _ = hold_one_fetch(cursor, &c).await;
+        assert_eq!(*c.seen_user.lock().unwrap(), vec![user]);
+    }
+}
+
+#[tokio::test]
+async fn hold_user_cursor_returns_the_page_that_arrived_after_cancel() {
+    let (mut cursor, c) = fake(7, vec![Ok(page(vec![row(&[Some("x")])], false))], true);
+    cursor.user = true;
+    let (r, next_left) = hold_one_fetch(cursor, &c).await;
+    // `done` đúng thực tế (còn dòng), cursor đã bỏ.
+    assert_eq!(ok_rows(r), (vec![row(&[Some("x")])], false));
+    assert!(next_left);
+    assert_eq!(c.settled.load(Ordering::SeqCst), 1);
+    assert_eq!(c.abandoned.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn hold_user_cursor_that_cannot_settle_replies_cancelled() {
+    let (mut cursor, c) = fake(7, vec![Ok(page(vec![row(&[Some("x")])], false))], true);
+    cursor.user = true;
+    cursor.settles_to = false;
+    let (r, next_left) = hold_one_fetch(cursor, &c).await;
+    assert_eq!(err_code(r), CANCELLED);
+    assert!(next_left);
+    assert_eq!(c.settled.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn hold_user_cursor_delivers_the_last_page_without_settling() {
+    let (mut cursor, c) = fake(7, vec![Ok(page(vec![row(&[Some("x")])], true))], true);
+    cursor.user = true;
+    cursor.settles_to = false;
+    let (r, _) = hold_one_fetch(cursor, &c).await;
+    assert_eq!(ok_rows(r), (vec![row(&[Some("x")])], true));
+    assert_eq!(c.settled.load(Ordering::SeqCst), 0);
+}
+
+/// Một hạn 5 giây cho cả request: đọc trang mất 3 giây thì `settle` chỉ còn 2 giây.
+#[tokio::test(start_paused = true)]
+async fn hold_user_cursor_shares_one_deadline_between_read_and_settle() {
+    let (mut cursor, c) = fake(7, vec![Ok(page(vec![row(&[Some("x")])], false))], true);
+    cursor.user = true;
+    cursor.read_takes = Some(tokio::time::Duration::from_secs(3));
+    cursor.settle_takes = Some(tokio::time::Duration::from_secs(3));
+    let started = tokio::time::Instant::now();
+    let (r, _) = hold_one_fetch(cursor, &c).await;
+    assert_eq!(err_code(r), CANCELLED);
+    assert_eq!(c.settled.load(Ordering::SeqCst), 1);
+    assert_eq!(started.elapsed(), tokio::time::Duration::from_secs(5));
 }
 
 #[tokio::test]

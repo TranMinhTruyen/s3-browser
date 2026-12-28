@@ -11,6 +11,7 @@ import type { FetchRowsOutput, SchemaMetadataOutput, SchemaTreeOutput, TableInfo
 import type { Output } from '@wails/S3Browser/models/common';
 import { JSONStream } from '@wailsio/runtime';
 import { isDraft, original } from 'immer';
+import type { DbRequest } from '@/common/utils/dbRequest';
 import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 import type { Provider } from '@/pages/sql/stores/dbProfileStore';
 
@@ -255,12 +256,16 @@ export const loadTableInfo = async (ref: TableRef, signal: AbortSignal): Promise
 /** Một trang dữ liệu. Trang có thể ít hàng hơn kích thước trang mà vẫn chưa phải trang cuối. */
 export type RowPage = { rows: (string | null)[][]; done: boolean };
 
-/** Stream every remaining page from an open row cursor. */
+/**
+ * Stream every remaining page from an open row cursor. Cancelling through `request` keeps the stream open so the page
+ * being read still arrives; aborting `signal` closes it at once.
+ */
 export const streamCursorRows = (
   tabId: string,
   cursorId: number,
   signal: AbortSignal,
-  onPage: (page: RowPage) => void
+  onPage: (page: RowPage) => void,
+  request?: DbRequest
 ): Promise<boolean> => {
   const stream = JSONStream('db-fetch-rows');
 
@@ -285,7 +290,7 @@ export const streamCursorRows = (
         onAbort();
         return;
       }
-      stream.send({ tabId, cursorId, all: true });
+      stream.send({ tabId, cursorId, all: true, ...(request && { requestId: request.requestId }) });
     };
 
     stream.onmessage = event => {
@@ -318,7 +323,7 @@ export const streamCursorRows = (
     };
 
     stream.onclose = () => {
-      if (signal.aborted) finish(false);
+      if (signal.aborted || request?.cancelled) finish(false);
       else if (!settled) finish(false, new Error('Rows stream closed before all rows arrived'));
     };
 

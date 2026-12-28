@@ -21,13 +21,11 @@
 //!   nhiều batch, nên `Held` nhớ batch đang đọc dở và vị trí.
 //! - Thả `RawBatchCursor` còn dở thì crate tự gửi `killCursors` ngầm (best-effort), nên bỏ cursor
 //!   chỉ cần `drop`.
-//! - Huỷ = `select!` giữa tín hiệu huỷ và future của crate; thả future giữa chừng thì crate bỏ
-//!   connection đó khỏi pool. Server vẫn có thể chạy tiếp lệnh đã gửi tới khi xong (MongoDB không
-//!   có "huỷ theo request"), nhưng client không chờ nữa và connection pool vẫn dùng được.
+//! - Huỷ: MongoDB không có "huỷ theo request" nên chỉ quyết định còn chờ future của crate không
+//!   (`CancelWait`). Thôi chờ thì thả future, crate bỏ connection đó khỏi pool; server vẫn có thể
+//!   chạy tiếp lệnh đã gửi tới khi xong.
 //!
 //! Khái niệm Rust xuất hiện ở đây:
-//! - `tokio::select!`: chờ nhiều future cùng lúc, cái nào xong trước thì chạy nhánh của nó và các
-//!   future còn lại bị thả (giống `select` của Go trên nhiều channel).
 //! - `Peekable`: bọc một iterator để xem phần tử kế tiếp mà không lấy nó đi.
 
 use super::command::{self, Command, Kind};
@@ -35,14 +33,17 @@ use super::schema;
 use super::{error_text, shutdown};
 use crate::context::CancelSignal;
 use crate::drivers::actor::{Driver, Methods, Running};
+use crate::drivers::cancel_wait::{
+    CancelWait, cancelled_statement, push_not_run, settle_cancelled,
+};
 use crate::drivers::common::{
     Cursor, Limits, Page, PageBuilder, affected_statement, cancelled, elapsed_ms, rows_statement,
     statement_error,
 };
 use crate::protocol::{
-    CANCELLED, Column, CommitParams, CommitResult, DbError, DbResult, ListDatabasesResult,
-    SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult,
-    TABLE_NOT_FOUND, TableRowsParams,
+    CANCELLED, Column, CommitParams, CommitResult, DbError, DbResult, ExecuteResult,
+    ListDatabasesResult, SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
+    StatementResult, TABLE_NOT_FOUND, TableRowsParams,
 };
 use futures_util::StreamExt;
 use mongodb::Client;
@@ -60,17 +61,19 @@ pub struct Session {
     pub db: String,
 }
 
-/// Chạy `fut` (một lời gọi của crate `mongodb`; các "action" của crate là `IntoFuture`, chưa chạy tới khi `.await`) tới khi xong hoặc request bị huỷ. Huỷ thì thả
-/// `fut` và trả `cancelled`.
+/// Chạy `fut` (một lời gọi của crate `mongodb`; các "action" của crate là `IntoFuture`, chưa chạy
+/// tới khi `.await`) theo `wait`. Đã huỷ từ trước thì không gửi; lỗi sau khi huỷ là `cancelled`.
 pub(super) async fn drive<T>(
     fut: impl IntoFuture<Output = Result<T, MongoError>>,
-    cancel: &CancelSignal,
+    wait: &CancelWait<'_>,
 ) -> DbResult<T> {
-    tokio::select! {
-        // `biased`: kiểm huỷ trước, để request đã huỷ không bị coi là thành công.
-        biased;
-        () = cancel.cancelled() => Err(cancelled()),
-        r = fut.into_future() => r.map_err(|e| DbError::new(SQL_ERROR, error_text(&e))),
+    if wait.is_cancelled() {
+        return Err(cancelled());
+    }
+    match wait.run(fut.into_future()).await {
+        Some(Ok(value)) => Ok(value),
+        Some(Err(e)) if !wait.is_cancelled() => Err(DbError::new(SQL_ERROR, error_text(&e))),
+        _ => Err(cancelled()),
     }
 }
 
@@ -85,6 +88,8 @@ fn document_column() -> Vec<Column> {
 /// Cursor đang mở của lệnh cuối: stream batch của crate cùng batch đang đọc dở.
 pub struct Held {
     id: u64,
+    /// Cursor của `execute` (không phải của `tableRows`).
+    user: bool,
     /// Đặt trong `Box` (con trỏ tới heap) vì `RawBatchCursor` lớn ~450 byte; không thì mọi giá
     /// trị `Option<Held>` luôn tốn chừng đó dù không có cursor.
     cursor: Box<RawBatchCursor>,
@@ -99,9 +104,10 @@ pub struct Held {
 }
 
 impl Held {
-    fn new(id: u64, cursor: RawBatchCursor) -> Self {
+    fn new(id: u64, cursor: RawBatchCursor, user: bool) -> Self {
         Self {
             id,
+            user,
             cursor: Box::new(cursor),
             batch: None,
             pos: 0,
@@ -112,7 +118,7 @@ impl Held {
 
     /// Đọc một trang: lấy document từ batch hiện tại, hết batch thì xin batch kế (`getMore`), dừng
     /// khi đủ `pageSize` dòng hoặc đủ `maxPageBytes` (luôn ≥ 1 dòng nếu còn).
-    async fn read_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
+    async fn read_page(&mut self, limits: Limits, wait: &CancelWait<'_>) -> DbResult<Page> {
         if let Some(e) = self.deferred.take() {
             return Err(e);
         }
@@ -126,13 +132,12 @@ impl Held {
                     if self.finished {
                         break;
                     }
+                    if wait.must_stop() {
+                        return Err(cancelled());
+                    }
                     #[cfg(feature = "bench-timing")]
                     let waited = Instant::now();
-                    let next = tokio::select! {
-                        biased;
-                        () = cancel.cancelled() => return Err(cancelled()),
-                        next = self.cursor.next() => next,
-                    };
+                    let next = wait.run(self.cursor.next()).await.ok_or_else(cancelled)?;
                     #[cfg(feature = "bench-timing")]
                     builder.add_read(waited.elapsed());
                     match next {
@@ -140,6 +145,7 @@ impl Held {
                             self.finished = true;
                             break;
                         }
+                        Some(Err(_)) if wait.is_cancelled() => return Err(cancelled()),
                         Some(Err(e)) => {
                             let e = DbError::new(SQL_ERROR, error_text(&e));
                             // Trang đã đầy thì trả trang trước, lỗi báo ở lần đọc sau.
@@ -218,8 +224,12 @@ impl Cursor for Held {
         self.id
     }
 
-    async fn next_page(&mut self, limits: Limits, cancel: &CancelSignal) -> DbResult<Page> {
-        self.read_page(limits, cancel).await
+    fn is_user(&self) -> bool {
+        self.user
+    }
+
+    async fn next_page(&mut self, limits: Limits, wait: &CancelWait<'_>) -> DbResult<Page> {
+        self.read_page(limits, wait).await
     }
 
     // `abandon` giữ mặc định (`drop`): thả `RawBatchCursor` còn dở là crate gửi `killCursors`.
@@ -247,10 +257,16 @@ impl Driver for Session {
         cancel: &CancelSignal,
         cursor_id: u64,
         running: &Running,
-    ) -> (DbResult<Vec<StatementResult>>, Option<Held>) {
-        let Executed { res, held } = execute(self, sql, limits, cancel, cursor_id).await;
+    ) -> (DbResult<ExecuteResult>, Option<Held>) {
+        let wait = CancelWait::user(cancel);
+        let Executed { res, held, wrote } = execute(self, sql, limits, &wait, cursor_id).await;
         running.done();
-        drop_if_cancelled(res, held, cancel)
+        let mut statements = match res {
+            Ok(statements) => statements,
+            Err(e) => return (Err(e), None),
+        };
+        let held = settle_cancelled(&mut statements, held, &wait).await;
+        (Ok(ExecuteResult { statements, wrote }), held)
     }
 
     async fn table_rows(
@@ -327,7 +343,8 @@ async fn table_rows(
     // Dựng lệnh bằng serde_json để tên được thoát đúng; `$db` đưa lệnh tới database `schema`.
     let sql = serde_json::json!({ "find": p.table, "$db": p.schema }).to_string();
     let limits = Limits::new(p.page_size, p.max_page_bytes);
-    let Executed { res, held } = execute(session, &sql, limits, cancel, cursor_id).await;
+    let wait = CancelWait::app(cancel);
+    let Executed { res, held, .. } = execute(session, &sql, limits, &wait, cursor_id).await;
     // Lấy câu đầu tiên; lỗi của câu đó thành lỗi cả request.
     let first = res.and_then(|statements| match statements.into_iter().next() {
         Some(s) => match s.error {
@@ -341,8 +358,10 @@ async fn table_rows(
 
 /// Kết quả của `execute`.
 struct Executed {
-    /// Kết quả từng lệnh. Lỗi cấp request (`Err`) chỉ dành cho huỷ.
+    /// Kết quả từng lệnh. Lỗi cấp request (`Err`) chỉ dành cho lệnh của app bị huỷ.
     res: DbResult<Vec<StatementResult>>,
+    /// Có lệnh ghi đã chạy xong.
+    wrote: bool,
     /// Cursor của lệnh cuối còn document để actor giữ.
     held: Option<Held>,
 }
@@ -353,8 +372,8 @@ enum Step {
     Continue(Option<Held>),
     /// Lệnh lỗi (đã ghi vào kết quả): các lệnh sau không chạy.
     Stop,
-    /// Request bị huỷ.
-    Cancelled(DbError),
+    /// Lệnh bị huỷ (đã ghi vào kết quả): các lệnh sau không chạy.
+    Cancelled,
 }
 
 /// Chạy lần lượt các lệnh trong `sql`, dừng ở lệnh lỗi đầu tiên (lỗi từng lệnh nằm trong
@@ -364,44 +383,78 @@ async fn execute(
     session: &Session,
     sql: &str,
     limits: Limits,
-    cancel: &CancelSignal,
+    wait: &CancelWait<'_>,
     cursor_id: u64,
 ) -> Executed {
     let parsed = command::parse(sql);
-    let count = parsed.commands.len();
+    let mut commands = parsed.commands;
+    let count = commands.len();
     let mut out: Vec<StatementResult> = Vec::with_capacity(count + 1);
+    let mut wrote = false;
     let run = Run {
         limits,
-        cancel,
+        wait,
         cursor_id,
     };
-    for (index, mut cmd) in parsed.commands.into_iter().enumerate() {
+    for index in 0..count {
+        if wait.is_cancelled() {
+            return stopped(out, &commands[index..], index, wrote, wait);
+        }
         // Chỉ lệnh cuối (không có lỗi cú pháp theo sau) được giữ cursor.
         let keep = index + 1 == count && parsed.error.is_none();
-        match statement(session, &mut cmd, index, &run, keep, &mut out).await {
-            Step::Continue(held) if keep => {
-                return Executed { res: Ok(out), held };
+        let cmd = &mut commands[index];
+        // Lệnh Write tính theo `n` của reply, ngay trong `statement`.
+        let writes = cmd.kind != Kind::Write && cmd.writes();
+        match statement(session, cmd, index, &run, keep, &mut out, &mut wrote).await {
+            Step::Continue(held) => {
+                wrote |= writes;
+                if keep {
+                    let res = Ok(out);
+                    return Executed { res, wrote, held };
+                }
             }
-            Step::Continue(_) => {}
             Step::Stop => {
                 return Executed {
                     res: Ok(out),
+                    wrote,
                     held: None,
                 };
             }
-            Step::Cancelled(e) => {
-                return Executed {
-                    res: Err(e),
-                    held: None,
-                };
+            Step::Cancelled => {
+                return stopped(out, &commands[index + 1..], index + 1, wrote, wait);
             }
         }
     }
-    if let Some(e) = parsed.error {
+    if let Some(e) = parsed.error
+        && !wait.is_cancelled()
+    {
         out.push(statement_error(count, &e.text, Instant::now(), e.message));
     }
     Executed {
         res: Ok(out),
+        wrote,
+        held: None,
+    }
+}
+
+/// Script bị huỷ trước `rest` (bắt đầu ở lệnh thứ `from`): lệnh người dùng chạy trả từng câu
+/// `notRun`, lệnh của app là lỗi cả request.
+fn stopped(
+    mut out: Vec<StatementResult>,
+    rest: &[Command],
+    from: usize,
+    wrote: bool,
+    wait: &CancelWait<'_>,
+) -> Executed {
+    let res = if wait.is_user() {
+        push_not_run(&mut out, (from..).zip(rest.iter().map(|c| c.text.as_str())));
+        Ok(out)
+    } else {
+        Err(cancelled())
+    };
+    Executed {
+        res,
+        wrote,
         held: None,
     }
 }
@@ -410,7 +463,7 @@ async fn execute(
 #[derive(Clone, Copy)]
 struct Run<'a> {
     limits: Limits,
-    cancel: &'a CancelSignal,
+    wait: &'a CancelWait<'a>,
     cursor_id: u64,
 }
 
@@ -423,7 +476,8 @@ fn fail(
     e: DbError,
 ) -> Step {
     if e.code == CANCELLED {
-        return Step::Cancelled(e);
+        out.push(cancelled_statement(index, text, start));
+        return Step::Cancelled;
     }
     out.push(statement_error(index, text, start, e.message));
     Step::Stop
@@ -437,10 +491,11 @@ async fn statement(
     run: &Run<'_>,
     keep: bool,
     out: &mut Vec<StatementResult>,
+    wrote: &mut bool,
 ) -> Step {
     let Run {
         limits,
-        cancel,
+        wait,
         cursor_id,
     } = *run;
     let start = Instant::now();
@@ -468,7 +523,7 @@ async fn statement(
                 db.run_raw_cursor_command(raw)
                     .batch_size(batch_size)
                     .batch(),
-                cancel,
+                wait,
             )
             .await;
             let cursor = match opened {
@@ -478,8 +533,8 @@ async fn statement(
             // Batch đầu nằm sẵn trong reply của lệnh mở cursor, nên mốc "có dòng đầu" là lúc này,
             // trước khi đổi cả trang sang JSON (cùng mốc với các driver khác).
             let first_row_ms = elapsed_ms(start);
-            let mut held = Held::new(cursor_id, cursor);
-            let page = match held.read_page(limits, cancel).await {
+            let mut held = Held::new(cursor_id, cursor, wait.is_user());
+            let page = match held.read_page(limits, wait).await {
                 Ok(page) => page,
                 Err(e) => return fail(out, index, &text, start, e),
             };
@@ -497,20 +552,24 @@ async fn statement(
             // Còn dòng mà không giữ cursor: `held` bị thả ở cuối nhánh, crate tự `killCursors`.
             Step::Continue(keep_cursor.then_some(held))
         }
-        Kind::Write => match drive(db.run_raw_command(raw), cancel).await {
-            Ok(reply) => match written(&reply) {
-                Ok(n) => {
-                    out.push(affected_statement(index, text, n, start));
-                    Step::Continue(None)
+        Kind::Write => match drive(db.run_raw_command(raw), wait).await {
+            Ok(reply) => {
+                // Reply có `writeErrors`/`writeConcernError` vẫn có thể đã ghi `n` document.
+                *wrote |= affected(&reply) > 0;
+                match written(&reply) {
+                    Ok(n) => {
+                        out.push(affected_statement(index, text, n, start));
+                        Step::Continue(None)
+                    }
+                    Err(message) => {
+                        out.push(statement_error(index, &text, start, message));
+                        Step::Stop
+                    }
                 }
-                Err(message) => {
-                    out.push(statement_error(index, &text, start, message));
-                    Step::Stop
-                }
-            },
+            }
             Err(e) => fail(out, index, &text, start, e),
         },
-        Kind::Plain => match drive(db.run_raw_command(raw), cancel).await {
+        Kind::Plain => match drive(db.run_raw_command(raw), wait).await {
             Ok(reply) => {
                 let first_row_ms = elapsed_ms(start);
                 match reply_row(&reply) {
@@ -546,16 +605,21 @@ fn reply_row(reply: &Document) -> Result<String, String> {
     super::ejson::document_to_string(&raw).map_err(|e| e.to_string())
 }
 
-/// Số document bị ảnh hưởng của lệnh ghi, hoặc lỗi nếu server báo `writeErrors`/
-/// `writeConcernError` (lệnh vẫn `ok: 1` nên crate không tự coi là lỗi).
-fn written(reply: &Document) -> Result<i64, String> {
-    let n = match reply.get("n") {
+/// `n` trong reply của lệnh ghi (vắng thì 0).
+fn affected(reply: &Document) -> i64 {
+    match reply.get("n") {
         Some(Bson::Int32(n)) => i64::from(*n),
         Some(Bson::Int64(n)) => *n,
         // Số thực của server rất cũ; làm tròn xuống, `as` bão hoà ở giá trị biên.
         Some(Bson::Double(n)) => *n as i64,
         _ => 0,
-    };
+    }
+}
+
+/// Số document bị ảnh hưởng của lệnh ghi, hoặc lỗi nếu server báo `writeErrors`/
+/// `writeConcernError` (lệnh vẫn `ok: 1` nên crate không tự coi là lỗi).
+fn written(reply: &Document) -> Result<i64, String> {
+    let n = affected(reply);
     let first_error = |key: &str| {
         let item = match reply.get(key) {
             Some(Bson::Array(items)) => items.first(),

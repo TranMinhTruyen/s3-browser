@@ -1,25 +1,26 @@
 //! Dịch một lệnh kiểu mongosh (`db.users.find({age: {$gt: 30}}).sort({name: 1}).limit(10)`) thành
-//! document lệnh `runCommand` dạng Extended JSON v2 canonical (`serde_json::Value`).
+//! document lệnh `runCommand` (BSON `Document`).
 //!
 //! Vị trí trong luồng: `command::parse` gọi `parse_one` khi lệnh bắt đầu bằng `db.`; document trả
-//! về được `Bson::try_from` đổi thành BSON rồi đi tiếp như một lệnh JSON. File này thuần (không
-//! chạm mạng) nên test được riêng.
+//! về đi tiếp như lệnh đọc từ JSON. File này thuần (không chạm mạng) nên test được riêng.
 //!
 //! Literal đối số theo cú pháp JavaScript: khoá không nháy (`{a: 1}`), nháy đơn hoặc kép, dấu phẩy
 //! cuối, chú thích `//` và `/* */`, regex `/p/i`, và các hàm `ObjectId`, `ISODate`, `NumberLong`...
 //! Số theo luật của mongosh: giá trị nguyên vừa i32 (không phải `-0`) là Int32, còn lại là Double
 //! (kể cả `3000000000`; muốn Int64 viết `NumberLong(...)`). Object người dùng viết dạng Extended
-//! JSON (`{"$oid": "..."}`, `{$numberLong: "5"}`) giữ nguyên để `Bson::try_from` đổi kiểu; dán
-//! document từ chế độ JSON thì số trơn cũng theo luật trên (Int64 lớn thành Double).
+//! JSON (`{"$oid": "..."}`, `{$numberLong: "5"}`) được giữ nguyên lúc đọc (đối số kiểm theo hình
+//! đã viết), dịch xong thì `resolve` mới đổi kiểu; dán document từ chế độ JSON thì số trơn cũng
+//! theo luật trên (Int64 lớn thành Double).
 //!
 //! Khái niệm Rust xuất hiện ở đây:
 //! - Parser đệ quy xuống (recursive descent): mỗi hàm `value`/`object`/`array` đọc một mảnh cú
 //!   pháp rồi tiến `pos`; độ sâu bị giới hạn để văn bản lồng sâu không làm tràn stack.
-//! - `serde_json::Map` ở đây giữ thứ tự khoá như người dùng gõ (tên lệnh phải đứng đầu).
+//! - `Document` của `bson` giữ thứ tự khoá như người dùng gõ (tên lệnh phải đứng đầu).
 
-use mongodb::bson::DateTime;
+use super::command::{SCOPE_NOT_OBJECT, extjson_error};
 use mongodb::bson::oid::ObjectId;
-use serde_json::{Map, Value, json};
+use mongodb::bson::{Bson, DateTime, Document, Regex, doc};
+use serde_json::{Value, json};
 
 /// Độ sâu lồng tối đa, bằng giới hạn của `serde_json`.
 const MAX_DEPTH: usize = 128;
@@ -88,14 +89,27 @@ pub fn trivia(s: &str, semicolons: bool) -> usize {
 
 /// Đọc một lệnh mongosh ở đầu `text` (đã qua `is_call`). Trả document lệnh `runCommand` và số
 /// byte đã dùng (hết `)` cuối của chuỗi gọi).
-pub fn parse_one(text: &str) -> Res<(Value, usize)> {
+pub fn parse_one(text: &str) -> Res<(Document, usize)> {
     let mut p = Parser {
         s: text,
         pos: "db".len(),
         depth: 0,
+        tags: false,
     };
     let command = p.command()?;
-    Ok((command, p.pos))
+    // Không có thẻ viết tay thì khỏi duyệt lại cả document (vd `insertMany` lớn).
+    if !p.tags {
+        return Ok((command, p.pos));
+    }
+    let error = |reason| ShellError { offset: 0, reason };
+    let mut root = Bson::Document(command);
+    resolve(&mut root).map_err(error)?;
+    match root {
+        Bson::Document(command) => Ok((command, p.pos)),
+        _ => Err(error(
+            "a command must be a document, not an extended JSON value".to_owned(),
+        )),
+    }
 }
 
 /// Một lời gọi `name(args)`.
@@ -105,7 +119,7 @@ struct Call {
     at: usize,
     /// Vị trí dấu `(`: nơi báo lỗi đối số.
     paren: usize,
-    args: Vec<Value>,
+    args: Vec<Bson>,
 }
 
 /// Một lời gọi nối sau `find()`; `dot` là vị trí dấu `.` trước nó.
@@ -118,6 +132,8 @@ struct Parser<'a> {
     s: &'a str,
     pos: usize,
     depth: usize,
+    /// Có thẻ Extended JSON chưa đổi kiểu, cần `resolve` sau khi dịch.
+    tags: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -172,10 +188,19 @@ impl<'a> Parser<'a> {
         Some(&rest[..len])
     }
 
+    /// Tên tại `at` như đã gõ, kể cả chữ ngoài ASCII mà `ident` dừng lại; chỉ dùng trong câu lỗi.
+    fn typed_name(&self, at: usize) -> &'a str {
+        let rest = &self.s[at..];
+        let ends = |c: char| {
+            c.is_whitespace() || (c.is_ascii() && !(c.is_ascii_alphanumeric() || "_$".contains(c)))
+        };
+        &rest[..rest.find(ends).unwrap_or(rest.len())]
+    }
+
     // ---- lệnh ----
 
     /// `db.<tên>.<tên>...method(args)` + chuỗi `.sort(...)`...
-    fn command(&mut self) -> Res<Value> {
+    fn command(&mut self) -> Res<Document> {
         let mut coll: Vec<String> = Vec::new();
         let call = loop {
             self.eat('.')?;
@@ -193,7 +218,7 @@ impl<'a> Parser<'a> {
             // Chỉ ngay sau `db`: `db.x.getCollection('y')` không bỏ im lặng phần `x`.
             if name == "getCollection" && coll.is_empty() {
                 let mut call = self.call(name, at)?;
-                if let (1, Some(Value::String(c))) = (call.args.len(), call.args.pop()) {
+                if let (1, Some(Bson::String(c))) = (call.args.len(), call.args.pop()) {
                     coll = vec![c];
                     continue;
                 }
@@ -226,13 +251,15 @@ impl<'a> Parser<'a> {
                 return self.unexpected("a method name");
             };
             if call.name != "find" {
+                let name = self.typed_name(at);
                 return self.err(dot, format!(".{name}() is only supported after find()"));
             }
             if !CURSOR_METHODS.contains(&name) {
                 return self.err(
                     at,
                     format!(
-                        "unsupported method {name}; supported after find(): {}",
+                        "unsupported method {}; supported after find(): {}",
+                        self.typed_name(at),
                         CURSOR_METHODS.join(", ")
                     ),
                 );
@@ -289,7 +316,7 @@ impl<'a> Parser<'a> {
 
     // ---- literal ----
 
-    fn value(&mut self) -> Res<Value> {
+    fn value(&mut self) -> Res<Bson> {
         self.skip_ws();
         if self.depth >= MAX_DEPTH {
             return self.err(self.pos, "recursion limit exceeded");
@@ -300,11 +327,11 @@ impl<'a> Parser<'a> {
         v
     }
 
-    fn value_inner(&mut self) -> Res<Value> {
+    fn value_inner(&mut self) -> Res<Bson> {
         match self.peek() {
             Some('{') => self.object(),
             Some('[') => self.array(),
-            Some(q @ ('\'' | '"')) => Ok(Value::String(self.string(q)?)),
+            Some(q @ ('\'' | '"')) => Ok(Bson::String(self.string(q)?)),
             Some('/') => self.regex(),
             Some(c) if c.is_ascii_digit() || matches!(c, '-' | '+' | '.') => self.number(),
             Some(c) if c.is_ascii_alphabetic() || c == '_' || c == '$' => self.word(),
@@ -312,16 +339,16 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn object(&mut self) -> Res<Value> {
+    fn object(&mut self) -> Res<Bson> {
         self.pos += 1;
-        let mut map = Map::new();
+        let mut doc = Document::new();
         loop {
             self.skip_ws();
             let key = match self.peek() {
                 Some('}') => {
                     self.pos += 1;
-                    plain_tag_numbers(&mut map);
-                    return Ok(Value::Object(map));
+                    self.tags |= doc.keys().any(|k| is_tag_key(k));
+                    return Ok(Bson::Document(doc));
                 }
                 Some(q @ ('\'' | '"')) => self.string(q)?,
                 _ => match self.ident() {
@@ -331,7 +358,7 @@ impl<'a> Parser<'a> {
             };
             self.eat(':')?;
             let v = self.value()?;
-            map.insert(key, v);
+            doc.insert(key, v);
             self.skip_ws();
             match self.peek() {
                 Some(',') => self.pos += 1,
@@ -341,14 +368,14 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn array(&mut self) -> Res<Value> {
+    fn array(&mut self) -> Res<Bson> {
         self.pos += 1;
         let mut items = Vec::new();
         loop {
             self.skip_ws();
             if self.peek() == Some(']') {
                 self.pos += 1;
-                return Ok(Value::Array(items));
+                return Ok(Bson::Array(items));
             }
             items.push(self.value()?);
             self.skip_ws();
@@ -427,8 +454,8 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Regex `/pattern/flags` thành `$regularExpression`.
-    fn regex(&mut self) -> Res<Value> {
+    /// Regex `/pattern/flags`.
+    fn regex(&mut self) -> Res<Bson> {
         let open = self.pos;
         self.pos += 1;
         let start = self.pos;
@@ -459,14 +486,17 @@ impl<'a> Parser<'a> {
         while self.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
             self.pos += 1;
         }
-        Ok(json!({"$regularExpression": {
-            "pattern": pattern,
-            "options": &self.s[flags_start..self.pos],
-        }}))
+        // BSON quy định cờ xếp theo thứ tự chữ cái.
+        let mut options: Vec<char> = self.s[flags_start..self.pos].chars().collect();
+        options.sort_unstable();
+        Ok(Bson::RegularExpression(Regex {
+            pattern: pattern.to_owned(),
+            options: options.into_iter().collect(),
+        }))
     }
 
     /// Số theo luật mongosh (xem doc đầu file).
-    fn number(&mut self) -> Res<Value> {
+    fn number(&mut self) -> Res<Bson> {
         let start = self.pos;
         let rest = &self.s[start..];
         let b = rest.as_bytes();
@@ -502,15 +532,15 @@ impl<'a> Parser<'a> {
     }
 
     /// `true`/`false`/`null`, hàm `Name(...)`, hoặc `new Name(...)`.
-    fn word(&mut self) -> Res<Value> {
+    fn word(&mut self) -> Res<Bson> {
         let at = self.pos;
         let Some(mut name) = self.ident() else {
             return self.unexpected("a value");
         };
         match name {
-            "true" => return Ok(Value::Bool(true)),
-            "false" => return Ok(Value::Bool(false)),
-            "null" => return Ok(Value::Null),
+            "true" => return Ok(Bson::Boolean(true)),
+            "false" => return Ok(Bson::Boolean(false)),
+            "null" => return Ok(Bson::Null),
             _ => {}
         }
         self.skip_ws();
@@ -522,18 +552,101 @@ impl<'a> Parser<'a> {
             name = n;
             self.skip_ws();
             if self.peek() != Some('(') {
+                let name = self.typed_name(at);
                 return self.err(at, format!("expected '(' after new {name}"));
             }
         }
         if self.peek() != Some('(') {
+            let name = self.typed_name(at);
             return self.err(at, format!("unexpected identifier {name}"));
         }
-        function(self.call(name, at)?)
+        let call = self.call(name, at)?;
+        self.function(call)
+    }
+
+    /// Hàm dựng giá trị (`ObjectId("...")`, `NumberLong(5)`...). Lỗi báo tại `(`.
+    fn function(&mut self, mut call: Call) -> Res<Bson> {
+        let bad = |c: &Call, why: &str| -> Res<Bson> {
+            Err(ShellError {
+                offset: c.paren,
+                reason: format!("{}: {why}", c.name),
+            })
+        };
+        let n = call.args.len();
+        match call.name.as_str() {
+            "ObjectId" => match call.args.pop() {
+                None => Ok(Bson::ObjectId(ObjectId::new())),
+                Some(Bson::String(s)) if n == 1 => Ok(self.typed("$oid", &s)),
+                _ => bad(&call, "expected an optional hex string"),
+            },
+            "ISODate" | "Date" => {
+                let ms = match call.args.pop() {
+                    None => Some(DateTime::now().timestamp_millis()),
+                    Some(Bson::String(s)) if n == 1 => parse_date(&s),
+                    _ => None,
+                };
+                match ms {
+                    Some(ms) => Ok(Bson::DateTime(DateTime::from_millis(ms))),
+                    None => bad(&call, "expected an optional RFC 3339 date string"),
+                }
+            }
+            "NumberLong" | "Long" => match call.args.first().filter(|_| n == 1).and_then(as_i64) {
+                Some(v) => Ok(Bson::Int64(v)),
+                None => bad(
+                    &call,
+                    "expected one integer (quote values beyond 2^53) or numeric string",
+                ),
+            },
+            "NumberInt" | "Int32" => {
+                match call
+                    .args
+                    .first()
+                    .filter(|_| n == 1)
+                    .and_then(as_i64)
+                    .and_then(|v| i32::try_from(v).ok())
+                {
+                    Some(v) => Ok(Bson::Int32(v)),
+                    None => bad(&call, "expected one 32-bit integer or numeric string"),
+                }
+            }
+            "NumberDecimal" | "Decimal128" => match call.args.pop() {
+                Some(Bson::String(s)) if n == 1 => Ok(self.typed("$numberDecimal", &s)),
+                _ => bad(&call, "expected one numeric string"),
+            },
+            "UUID" => match call.args.pop() {
+                Some(Bson::String(s)) if n == 1 => Ok(self.typed("$uuid", &s)),
+                _ => bad(&call, "expected one UUID string"),
+            },
+            "Double" => {
+                let v = match call.args.first().filter(|_| n == 1) {
+                    Some(Bson::String(s)) => s.trim().parse::<f64>().ok(),
+                    Some(v) => as_f64(v),
+                    None => None,
+                };
+                match v.filter(|v| v.is_finite()) {
+                    Some(v) => Ok(Bson::Double(v)),
+                    None => bad(&call, "expected one number or numeric string"),
+                }
+            }
+            _ => Err(ShellError {
+                offset: call.at,
+                reason: format!("unsupported function {}", call.name),
+            }),
+        }
+    }
+
+    /// Đổi `{tag: s}` sang kiểu BSON. Chuỗi sai thì giữ nguyên thẻ để `resolve` báo lỗi, tức là
+    /// sau các lỗi cú pháp và lỗi đối số.
+    fn typed(&mut self, tag: &str, s: &str) -> Bson {
+        Bson::try_from(json!({ tag: s })).unwrap_or_else(|_| {
+            self.tags = true;
+            Bson::Document(doc! { tag: s })
+        })
     }
 }
 
-/// Số thành Extended JSON canonical: nguyên vừa i32 (trừ `-0`) là Int32, còn lại Double.
-fn number(v: f64) -> Value {
+/// Số theo luật mongosh: nguyên vừa i32 (trừ `-0`) là Int32, còn lại Double.
+fn number(v: f64) -> Bson {
     let int = v.fract() == 0.0
         && (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&v)
         && !(v == 0.0 && v.is_sign_negative());
@@ -541,60 +654,147 @@ fn number(v: f64) -> Value {
         // Đã kiểm vừa i32 và không có phần lẻ.
         #[allow(clippy::cast_possible_truncation)]
         let i = v as i32;
-        json!({"$numberInt": i.to_string()})
+        Bson::Int32(i)
     } else {
-        json!({"$numberDouble": format!("{v:?}")})
+        Bson::Double(v)
     }
 }
 
-/// Thẻ số `{"$numberX": "<chuỗi>"}` (một khoá): trả khoá và chuỗi bên trong.
-fn number_tag(v: &Value) -> Option<(&str, &str)> {
-    let o = v.as_object()?;
+/// Thẻ số viết tay `{"$numberX": "<chuỗi>"}` (một khoá): trả khoá và chuỗi bên trong.
+fn number_tag(v: &Bson) -> Option<(&str, &str)> {
+    let o = v.as_document()?;
     let (k, s) = o.iter().next()?;
     (o.len() == 1 && matches!(k.as_str(), "$numberInt" | "$numberDouble" | "$numberLong"))
         .then(|| Some((k.as_str(), s.as_str()?)))?
 }
 
-/// Số đọc lại từ giá trị `number()` tạo ra (hoặc thẻ số do người dùng viết).
-fn as_f64(v: &Value) -> Option<f64> {
-    number_tag(v)?.1.parse().ok()
+/// Đối số số thực: số hoặc thẻ số viết tay.
+fn as_f64(v: &Bson) -> Option<f64> {
+    match v {
+        Bson::Int32(i) => Some(f64::from(*i)),
+        Bson::Int64(i) => Some(*i as f64),
+        Bson::Double(f) => Some(*f),
+        _ => number_tag(v)?.1.parse().ok(),
+    }
 }
 
 /// Số nguyên lớn nhất mà f64 biểu diễn chính xác và không nhập nhằng (2^53 - 1).
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
-/// Đối số số nguyên: chuỗi số, thẻ `$numberInt`/`$numberLong` (parse thẳng, không qua f64),
-/// hoặc `$numberDouble` nguyên trong ±2^53 (literal lớn hơn đã mất chính xác khi đọc, nên từ chối).
-fn as_i64(v: &Value) -> Option<i64> {
-    if let Some(s) = v.as_str() {
-        return s.trim().parse().ok();
+/// Số thực nguyên trong ±2^53 (literal lớn hơn đã mất chính xác khi đọc, nên từ chối).
+fn float_integer(f: f64) -> Option<i64> {
+    (f.fract() == 0.0 && f.abs() <= MAX_SAFE_INTEGER).then(|| {
+        // Đã kiểm nguyên và trong ±2^53.
+        #[allow(clippy::cast_possible_truncation)]
+        let i = f as i64;
+        i
+    })
+}
+
+/// Số nguyên trong chuỗi của thẻ số: `$numberInt`/`$numberLong` parse thẳng, không qua f64.
+fn tag_integer(tag: &str, s: &str) -> Option<i64> {
+    if tag == "$numberDouble" {
+        float_integer(s.parse().ok()?)
+    } else {
+        s.parse().ok()
     }
-    match number_tag(v)? {
-        ("$numberDouble", s) => {
-            let f: f64 = s.parse().ok()?;
-            (f.fract() == 0.0 && f.abs() <= MAX_SAFE_INTEGER).then(|| {
-                // Đã kiểm nguyên và trong ±2^53.
-                #[allow(clippy::cast_possible_truncation)]
-                let i = f as i64;
-                i
-            })
+}
+
+/// Đối số số nguyên: số, chuỗi số hoặc thẻ số viết tay.
+fn as_i64(v: &Bson) -> Option<i64> {
+    match v {
+        Bson::String(s) => s.trim().parse().ok(),
+        Bson::Int32(i) => Some(i64::from(*i)),
+        Bson::Int64(i) => Some(*i),
+        Bson::Double(f) => float_integer(*f),
+        _ => number_tag(v).and_then(|(tag, s)| tag_integer(tag, s)),
+    }
+}
+
+/// Khoá biến object chứa nó thành thẻ Extended JSON (`Bson::try_from` đổi kiểu).
+pub(super) fn is_tag_key(k: &str) -> bool {
+    matches!(
+        k,
+        "$oid"
+            | "$date"
+            | "$numberInt"
+            | "$numberLong"
+            | "$numberDouble"
+            | "$numberDecimal"
+            | "$regularExpression"
+            | "$uuid"
+            | "$binary"
+            | "$timestamp"
+            | "$symbol"
+            | "$code"
+            | "$minKey"
+            | "$maxKey"
+            | "$undefined"
+            | "$dbPointer"
+    )
+}
+
+/// Đổi các thẻ viết tay trong cây sang kiểu BSON, duyệt theo thứ tự khoá (lỗi đầu tiên thắng).
+/// Chỉ cây con mang thẻ mới đi vòng qua Extended JSON.
+fn resolve(v: &mut Bson) -> Result<(), String> {
+    match v {
+        Bson::Array(items) => items.iter_mut().try_for_each(resolve),
+        Bson::Document(d) if d.keys().any(|k| is_tag_key(k)) => {
+            check_scope(v)?;
+            let mut json = std::mem::take(v).into_canonical_extjson();
+            plain_tag_numbers(&mut json);
+            *v = Bson::try_from(json).map_err(|e| extjson_error(&e))?;
+            Ok(())
         }
-        (_, s) => s.parse().ok(),
+        Bson::Document(d) => d.iter_mut().try_for_each(|(_, v)| resolve(v)),
+        _ => Ok(()),
+    }
+}
+
+/// Duyệt trước khi đổi sang Extended JSON: sau đó không còn phân biệt được `$scope` là object gõ
+/// tay (hợp lệ) với giá trị đã đổi kiểu như `NumberLong(5)`.
+fn check_scope(v: &Bson) -> Result<(), String> {
+    match v {
+        Bson::Array(items) => items.iter().try_for_each(check_scope),
+        Bson::Document(d) => {
+            let bad = |s: &Bson| !matches!(s, Bson::Document(_));
+            if d.contains_key("$code") && d.get("$scope").is_some_and(bad) {
+                return Err(SCOPE_NOT_OBJECT.to_owned());
+            }
+            d.values().try_for_each(check_scope)
+        }
+        _ => Ok(()),
     }
 }
 
 /// Số trơn bên trong thẻ Extended JSON (`$minKey`, `$maxKey`, `$date`, `t`/`i` của `$timestamp`)
 /// phải là số JSON, không phải `$numberInt`: `Bson::try_from` không nhận thẻ ở đó.
-/// `$numberLong` giữ nguyên vì `$date` nhận dạng đó.
-fn plain_tag_numbers(map: &mut Map<String, Value>) {
+/// `$numberLong` giữ nguyên vì `$date` nhận dạng đó. Đi từ object trong ra ngoài.
+fn plain_tag_numbers(v: &mut Value) {
     fn plain(v: &mut Value) {
-        if v.as_object()
-            .is_some_and(|o| !o.contains_key("$numberLong"))
-            && let Some(n) = as_i64(v)
-        {
+        let Some(o) = v.as_object().filter(|o| o.len() == 1) else {
+            return;
+        };
+        let n = o.iter().next().and_then(|(tag, s)| match tag.as_str() {
+            "$numberInt" | "$numberDouble" => tag_integer(tag, s.as_str()?),
+            _ => None,
+        });
+        if let Some(n) = n {
             *v = json!(n);
         }
     }
+    let map = match v {
+        Value::Array(items) => return items.iter_mut().for_each(plain_tag_numbers),
+        Value::Object(map) => map,
+        // `into_canonical_extjson` để Double subnormal thành số trơn; trả lại dạng thẻ như Double khác.
+        Value::Number(n) if n.is_f64() => {
+            let tagged = json!({ "$numberDouble": n.to_string() });
+            *v = tagged;
+            return;
+        }
+        _ => return,
+    };
+    map.values_mut().for_each(plain_tag_numbers);
     if map.len() != 1 {
         return;
     }
@@ -610,77 +810,6 @@ fn plain_tag_numbers(map: &mut Map<String, Value>) {
             }
             _ => {}
         }
-    }
-}
-
-/// Hàm dựng giá trị (`ObjectId("...")`, `NumberLong(5)`...). Lỗi báo tại `(`.
-fn function(mut call: Call) -> Res<Value> {
-    let bad = |c: &Call, why: &str| -> Res<Value> {
-        Err(ShellError {
-            offset: c.paren,
-            reason: format!("{}: {why}", c.name),
-        })
-    };
-    let n = call.args.len();
-    match call.name.as_str() {
-        "ObjectId" => match call.args.pop() {
-            None => Ok(json!({"$oid": ObjectId::new().to_hex()})),
-            Some(Value::String(s)) if n == 1 => Ok(json!({"$oid": s})),
-            _ => bad(&call, "expected an optional hex string"),
-        },
-        "ISODate" | "Date" => {
-            let ms = match call.args.pop() {
-                None => Some(DateTime::now().timestamp_millis()),
-                Some(Value::String(s)) if n == 1 => parse_date(&s),
-                _ => None,
-            };
-            match ms {
-                Some(ms) => Ok(json!({"$date": {"$numberLong": ms.to_string()}})),
-                None => bad(&call, "expected an optional RFC 3339 date string"),
-            }
-        }
-        "NumberLong" | "Long" => match call.args.first().filter(|_| n == 1).and_then(as_i64) {
-            Some(v) => Ok(json!({"$numberLong": v.to_string()})),
-            None => bad(
-                &call,
-                "expected one integer (quote values beyond 2^53) or numeric string",
-            ),
-        },
-        "NumberInt" | "Int32" => {
-            match call
-                .args
-                .first()
-                .filter(|_| n == 1)
-                .and_then(as_i64)
-                .and_then(|v| i32::try_from(v).ok())
-            {
-                Some(v) => Ok(json!({"$numberInt": v.to_string()})),
-                None => bad(&call, "expected one 32-bit integer or numeric string"),
-            }
-        }
-        "NumberDecimal" | "Decimal128" => match call.args.pop() {
-            Some(Value::String(s)) if n == 1 => Ok(json!({"$numberDecimal": s})),
-            _ => bad(&call, "expected one numeric string"),
-        },
-        "UUID" => match call.args.pop() {
-            Some(Value::String(s)) if n == 1 => Ok(json!({"$uuid": s})),
-            _ => bad(&call, "expected one UUID string"),
-        },
-        "Double" => {
-            let v = match call.args.first().filter(|_| n == 1) {
-                Some(Value::String(s)) => s.trim().parse::<f64>().ok(),
-                Some(v) => as_f64(v),
-                None => None,
-            };
-            match v.filter(|v| v.is_finite()) {
-                Some(v) => Ok(json!({"$numberDouble": format!("{v:?}")})),
-                None => bad(&call, "expected one number or numeric string"),
-            }
-        }
-        _ => Err(ShellError {
-            offset: call.at,
-            reason: format!("unsupported function {}", call.name),
-        }),
     }
 }
 
@@ -727,40 +856,23 @@ impl Call {
         let Some(v) = self.args.get(i) else {
             return Ok(());
         };
-        // Literal số/hàm/regex sinh ra object thẻ Extended JSON; đó là giá trị, không phải document.
-        let document = v.as_object().is_some_and(|o| {
-            !(o.len() == 1
-                && o.keys().next().is_some_and(|k| {
-                    matches!(
-                        k.as_str(),
-                        "$oid"
-                            | "$date"
-                            | "$numberInt"
-                            | "$numberLong"
-                            | "$numberDouble"
-                            | "$numberDecimal"
-                            | "$regularExpression"
-                            | "$uuid"
-                            | "$binary"
-                            | "$timestamp"
-                            | "$symbol"
-                            | "$code"
-                            | "$minKey"
-                            | "$maxKey"
-                            | "$undefined"
-                            | "$dbPointer"
-                    )
-                }))
-        });
+        // Thẻ viết tay một khoá (chưa đổi kiểu) là giá trị, không phải document.
+        let tag = v
+            .as_document()
+            .filter(|d| d.len() == 1)
+            .and_then(|d| d.keys().next())
+            .filter(|k| is_tag_key(k))
+            .map(String::as_str);
+        let document = matches!(v, Bson::Document(_)) && tag.is_none();
+        let array = matches!(v, Bson::Array(_));
         let (ok, what) = match want {
             Want::Object => (document, "an object"),
-            Want::ObjectOrArray => (document || v.is_array(), "an object or an array"),
-            Want::Array => (v.is_array(), "an array"),
-            Want::Text => (v.is_string(), "a string"),
+            Want::ObjectOrArray => (document || array, "an object or an array"),
+            Want::Array => (array, "an array"),
+            Want::Text => (matches!(v, Bson::String(_)), "a string"),
             Want::Integer => (
-                v.as_object().is_some_and(|o| {
-                    o.len() == 1 && (o.contains_key("$numberInt") || o.contains_key("$numberLong"))
-                }),
+                matches!(v, Bson::Int32(_) | Bson::Int64(_))
+                    || matches!(tag, Some("$numberInt" | "$numberLong")),
                 "an integer",
             ),
         };
@@ -779,26 +891,28 @@ impl Call {
     }
 
     /// Lấy đối số `i`, hoặc `default` nếu không có.
-    fn take_or(&mut self, i: usize, default: Value) -> Value {
-        self.args.get_mut(i).map_or(default, std::mem::take)
+    fn take_or(&mut self, i: usize, default: impl Into<Bson>) -> Bson {
+        self.args
+            .get_mut(i)
+            .map_or_else(|| default.into(), std::mem::take)
     }
 
     /// Lấy đối số `i` nếu có.
-    fn take(&mut self, i: usize) -> Option<Value> {
+    fn take(&mut self, i: usize) -> Option<Bson> {
         self.args.get_mut(i).map(std::mem::take)
     }
 }
 
-fn into_map(v: Value) -> Map<String, Value> {
+fn into_document(v: Bson) -> Document {
     match v {
-        Value::Object(m) => m,
-        _ => Map::new(),
+        Bson::Document(d) => d,
+        _ => Document::new(),
     }
 }
 
-fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Value> {
-    let c = coll.map(Value::String);
-    let mut m = Map::new();
+fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Document> {
+    let c = coll.map(Bson::String);
+    let mut m = Document::new();
     // Sao tên ra để `call` vẫn mượn được mutable trong các nhánh.
     let name = call.name.clone();
     match (name.as_str(), c) {
@@ -807,60 +921,62 @@ fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Val
             call.arity(0, 2)?;
             call.want(0, Want::Object)?;
             call.want(1, Want::Object)?;
-            m.insert("find".into(), c);
-            m.insert("filter".into(), call.take_or(0, json!({})));
+            m.insert("find", c);
+            m.insert("filter", call.take_or(0, doc! {}));
             if let Some(p) = call.take(1) {
-                m.insert("projection".into(), p);
+                m.insert("projection", p);
             }
-            m.insert("limit".into(), json!(1));
-            m.insert("singleBatch".into(), json!(true));
+            m.insert("limit", 1);
+            m.insert("singleBatch", true);
         }
         ("aggregate", Some(c)) => {
             call.arity(1, 2)?;
             call.want(0, Want::Array)?;
             call.want(1, Want::Object)?;
-            m.insert("aggregate".into(), c);
-            m.insert("pipeline".into(), call.take_or(0, Value::Null));
-            m.insert("cursor".into(), json!({}));
-            // Tuỳ chọn khác (`allowDiskUse`, `collation`...) đi thẳng vào lệnh; không ghi đè tên lệnh.
-            for (k, v) in into_map(call.take(1).unwrap_or_default()) {
-                if k != "aggregate" && k != "pipeline" {
-                    m.insert(k, v);
-                }
+            m.insert("aggregate", c);
+            m.insert("pipeline", call.take_or(0, Bson::Null));
+            m.insert("cursor", doc! {});
+            // Tuỳ chọn khác (`allowDiskUse`, `collation`...) đi thẳng vào lệnh.
+            let options = into_document(call.take(1).unwrap_or_default());
+            if let Some(k) = options
+                .keys()
+                .find(|k| *k == "aggregate" || *k == "pipeline")
+            {
+                return call.fail(format!(
+                    "unsupported option {k}; it is already set by the call"
+                ));
             }
+            m.extend(options);
         }
         ("countDocuments", Some(c)) => {
             call.arity(0, 1)?;
             call.want(0, Want::Object)?;
-            m.insert("count".into(), c);
-            m.insert("query".into(), call.take_or(0, json!({})));
+            m.insert("count", c);
+            m.insert("query", call.take_or(0, doc! {}));
         }
         ("estimatedDocumentCount", Some(c)) => {
             call.arity(0, 0)?;
-            m.insert("count".into(), c);
+            m.insert("count", c);
         }
         ("distinct", Some(c)) => {
             call.arity(1, 2)?;
             call.want(0, Want::Text)?;
             call.want(1, Want::Object)?;
-            m.insert("distinct".into(), c);
-            m.insert("key".into(), call.take_or(0, Value::Null));
-            m.insert("query".into(), call.take_or(1, json!({})));
+            m.insert("distinct", c);
+            m.insert("key", call.take_or(0, Bson::Null));
+            m.insert("query", call.take_or(1, doc! {}));
         }
         ("insertOne", Some(c)) => {
             call.arity(1, 1)?;
             call.want(0, Want::Object)?;
-            m.insert("insert".into(), c);
-            m.insert(
-                "documents".into(),
-                Value::Array(vec![call.take_or(0, Value::Null)]),
-            );
+            m.insert("insert", c);
+            m.insert("documents", vec![call.take_or(0, Bson::Null)]);
         }
         ("insertMany", Some(c)) => {
             call.arity(1, 1)?;
             call.want(0, Want::Array)?;
-            m.insert("insert".into(), c);
-            m.insert("documents".into(), call.take_or(0, Value::Null));
+            m.insert("insert", c);
+            m.insert("documents", call.take_or(0, Bson::Null));
         }
         (name @ ("updateOne" | "updateMany" | "replaceOne"), Some(c)) => {
             call.arity(2, 3)?;
@@ -876,7 +992,7 @@ fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Val
             call.want(2, Want::Object)?;
             // Lệnh `update` thô hiểu document không có toán tử là THAY THẾ (ghi đè cả document),
             // còn mongosh chặn ở client; luật theo khoá đầu như driver Node. Pipeline (mảng) bỏ qua.
-            if let Some(Value::Object(u)) = call.args.get(1) {
+            if let Some(Bson::Document(u)) = call.args.get(1) {
                 let operators = u.keys().next().is_some_and(|k| k.starts_with('$'));
                 if name == "replaceOne" && operators {
                     return call
@@ -887,12 +1003,12 @@ fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Val
                         .fail("update document requires update operators such as $set".into());
                 }
             }
-            let mut spec = Map::new();
-            spec.insert("q".into(), call.take_or(0, Value::Null));
-            spec.insert("u".into(), call.take_or(1, Value::Null));
-            spec.insert("multi".into(), Value::Bool(name == "updateMany"));
+            let mut spec = Document::new();
+            spec.insert("q", call.take_or(0, Bson::Null));
+            spec.insert("u", call.take_or(1, Bson::Null));
+            spec.insert("multi", name == "updateMany");
             // Khoá lạ báo lỗi: bỏ im lặng (vd `sort`) có thể sửa nhầm document.
-            for (k, v) in into_map(call.take(2).unwrap_or_default()) {
+            for (k, v) in into_document(call.take(2).unwrap_or_default()) {
                 if !matches!(k.as_str(), "upsert" | "arrayFilters" | "collation" | "hint") {
                     return call.fail(format!(
                         "unsupported option {k}; supported: upsert, arrayFilters, collation, hint"
@@ -900,45 +1016,46 @@ fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Val
                 }
                 spec.insert(k, v);
             }
-            m.insert("update".into(), c);
-            m.insert("updates".into(), Value::Array(vec![Value::Object(spec)]));
+            m.insert("update", c);
+            m.insert("updates", vec![spec]);
         }
         (name @ ("deleteOne" | "deleteMany"), Some(c)) => {
             call.arity(1, 1)?;
             call.want(0, Want::Object)?;
             let spec =
-                json!({"q": call.take_or(0, Value::Null), "limit": i32::from(name == "deleteOne")});
-            m.insert("delete".into(), c);
-            m.insert("deletes".into(), Value::Array(vec![spec]));
+                doc! {"q": call.take_or(0, Bson::Null), "limit": i32::from(name == "deleteOne")};
+            m.insert("delete", c);
+            m.insert("deletes", vec![spec]);
         }
         ("drop", Some(c)) => {
             call.arity(0, 0)?;
-            m.insert("drop".into(), c);
+            m.insert("drop", c);
         }
         ("runCommand", None) => {
             call.arity(1, 1)?;
             call.want(0, Want::Object)?;
-            return Ok(call.take_or(0, Value::Null));
+            return Ok(into_document(call.take_or(0, Bson::Null)));
         }
         ("getCollectionNames", None) => {
             call.arity(0, 0)?;
-            m.insert("listCollections".into(), json!(1));
-            m.insert("nameOnly".into(), json!(true));
+            m.insert("listCollections", 1);
+            m.insert("nameOnly", true);
         }
         ("createCollection", None) => {
             call.arity(1, 2)?;
             call.want(0, Want::Text)?;
             call.want(1, Want::Object)?;
-            m.insert("create".into(), call.take_or(0, Value::Null));
-            for (k, v) in into_map(call.take(1).unwrap_or_default()) {
-                if k != "create" {
-                    m.insert(k, v);
-                }
+            m.insert("create", call.take_or(0, Bson::Null));
+            let options = into_document(call.take(1).unwrap_or_default());
+            if options.contains_key("create") {
+                return call
+                    .fail("unsupported option create; it is already set by the call".into());
             }
+            m.extend(options);
         }
         ("dropDatabase", None) => {
             call.arity(0, 0)?;
-            m.insert("dropDatabase".into(), json!(1));
+            m.insert("dropDatabase", 1);
         }
         // `command` đã chặn method lạ và method sai cấp trước khi gọi vào đây.
         _ => {
@@ -948,15 +1065,15 @@ fn translate(coll: Option<String>, mut call: Call, chain: Vec<Chain>) -> Res<Val
             });
         }
     }
-    Ok(Value::Object(m))
+    Ok(m)
 }
 
 /// `find(filter?, projection?)` + `.sort/.limit/.skip/.projection/.batchSize` (mỗi cái tối đa một lần).
-fn find(c: Value, mut call: Call, chain: Vec<Chain>) -> Res<Value> {
+fn find(c: Bson, mut call: Call, chain: Vec<Chain>) -> Res<Document> {
     call.arity(0, 2)?;
     call.want(0, Want::Object)?;
     call.want(1, Want::Object)?;
-    let filter = call.take_or(0, json!({}));
+    let filter = call.take_or(0, doc! {});
     let mut projection = call.take(1);
     let (mut sort, mut limit, mut skip, mut batch_size) = (None, None, None, None);
     for Chain { mut call, dot } in chain {
@@ -991,9 +1108,9 @@ fn find(c: Value, mut call: Call, chain: Vec<Chain>) -> Res<Value> {
         }
         *slot = call.take(0);
     }
-    let mut m = Map::new();
-    m.insert("find".into(), c);
-    m.insert("filter".into(), filter);
+    let mut m = Document::new();
+    m.insert("find", c);
+    m.insert("filter", filter);
     for (k, v) in [
         ("projection", projection),
         ("sort", sort),
@@ -1002,10 +1119,10 @@ fn find(c: Value, mut call: Call, chain: Vec<Chain>) -> Res<Value> {
         ("batchSize", batch_size),
     ] {
         if let Some(v) = v {
-            m.insert(k.into(), v);
+            m.insert(k, v);
         }
     }
-    Ok(Value::Object(m))
+    Ok(m)
 }
 
 #[cfg(test)]

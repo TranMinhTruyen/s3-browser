@@ -188,21 +188,34 @@ both! {
 
     fn cancel_over_tls_returns_cancelled_and_the_connection_keeps_working(s: &Server) {
         let monitor = s.conn();
+        // Câu chờ khoá dòng, không dùng `sleep()`: `KILL QUERY` làm `sleep()` của MySQL trả 1 và
+        // câu vẫn thành công, còn đang chờ khoá thì cả hai server đều báo lỗi.
+        let holder = s.conn();
+        let table = format!("s3b.{}", marker("tls_lock"));
+        ok(&holder.exec(&format!("create table {table}(a int primary key, b int) engine = innodb")));
+        ok(&holder.exec(&format!("insert into {table} values (1, 0)")));
+        ok(&holder.exec(&format!("begin; update {table} set b = 1 where a = 1")));
         for mode in ["require", "verify-full"] {
             let c = s.connect(mode);
             let m = marker("ctls");
             let id = next_id();
-            let t = c.exec_in_thread(id, &format!("select sleep(30), '{m}' as m"));
+            let t = c.exec_in_thread(
+                id,
+                &format!("select * from {table} where a = 1 and '{m}' = '{m}' for update"),
+            );
             wait_until_active(&monitor, &m);
             let t0 = Instant::now();
             cancel(id);
             let r = t.join().unwrap();
-            assert_eq!(err_code(&r), "cancelled", "{mode}: {r}");
+            let st = statements(&r);
+            assert_eq!(st.len(), 1, "{mode}: {r}");
+            assert_eq!(st[0]["error"]["code"], "cancelled", "{mode}: {r}");
             assert!(t0.elapsed() < Duration::from_secs(5), "{mode}: {:?}", t0.elapsed());
             assert_eq!(c.first("select 1"), "1", "{mode}");
             // KILL đi bằng connection thứ hai nhưng connection chính vẫn là TLS.
             assert!(is_ssl(&c), "{mode}");
         }
+        ok(&holder.exec(&format!("rollback; drop table {table}")));
     }
 
     fn abandoning_a_cursor_over_tls_works(s: &Server) {

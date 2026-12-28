@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import Button from '@/components/buttons/Button';
 import Combobox from '@/components/inputs/combobox/Combobox';
+import EditorFontSizeInput from '@/pages/sql/components/EditorFontSizeInput';
 import { REOPEN_ENCODINGS } from '@/pages/sql/utils/sqlFile';
 
 type SqlTabActionBarProps = {
@@ -22,6 +23,8 @@ type SqlTabActionBarProps = {
   onClickExecute: () => void;
   /** Đang thực thi truy vấn: Execute bị tắt và nút Cancel được hiển thị. */
   running: boolean;
+  /** Đã bấm Cancel, đang chờ server dừng. */
+  canceling?: boolean;
   onClickCancel: () => void;
   /** Encoding của file gắn với tab; null là tab nháp (menu chỉ có "Lưu với encoding"). */
   fileEncoding: string | null;
@@ -50,6 +53,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     onClickConnect,
     onClickExecute,
     running,
+    canceling,
     onClickCancel,
     fileEncoding,
     fileBom,
@@ -81,18 +85,18 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
     fileEncoding === null ? 'UTF-8' : fileBom ? t('encoding.withBom', { encoding: fileEncoding }) : fileEncoding;
 
   return (
-    <Group gap="xs" p="0.25rem" style={{ flexShrink: 0 }}>
-      <ActionIcon onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
+    <Group gap="xs" p="0.25rem" wrap="nowrap" style={{ flexShrink: 0 }}>
+      <ActionIcon color="blue" onClick={onClickOpen} tooltip={t('tooltip.openFile')}>
         <FolderOpen />
       </ActionIcon>
 
-      <ActionIcon onClick={onClickSave} tooltip={t('tooltip.saveFile')}>
+      <ActionIcon color="green" onClick={onClickSave} tooltip={t('tooltip.saveFile')}>
         <Save />
       </ActionIcon>
 
       <Menu position="bottom-start" withinPortal>
         <Menu.Target>
-          <ActionIcon tooltip={t('tooltip.saveMenu')}>
+          <ActionIcon color="green" tooltip={t('tooltip.saveMenu')}>
             <ChevronDown />
           </ActionIcon>
         </Menu.Target>
@@ -109,7 +113,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         data={profileOptions}
         searchPlaceholder={t('search.placeholderProfile')}
         emptyText={t('search.emptyProfile')}
-        style={{ width: '12.5rem' }}
+        style={{ width: '12.5rem', minWidth: '7rem', flexShrink: 1 }}
       />
 
       {databaseOptions && (
@@ -119,11 +123,13 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
           data={databaseOptions}
           searchPlaceholder={t('search.placeholderDatabase')}
           emptyText={t('search.emptyDatabase')}
-          style={{ width: '10rem' }}
+          disabled={!isConnected}
+          style={{ width: '10rem', minWidth: '7rem', flexShrink: 1 }}
         />
       )}
 
       <ActionIcon
+        color="blue"
         onClick={onClickConnect}
         tooltip={t('tooltip.connect')}
         loading={busy && !isConnected}
@@ -132,27 +138,32 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
         <PlugZap />
       </ActionIcon>
 
-      {/* Running only needs a chosen profile, not a connection. */}
       <ActionIcon
+        color="green"
         onClick={onClickExecute}
         tooltip={t('tooltip.execute')}
-        disabled={!selectedProfileId || running || busy}
+        disabled={!isConnected || running || busy}
       >
         <Play />
       </ActionIcon>
 
       {running && (
-        <ActionIcon onClick={onClickCancel} tooltip={t('tooltip.cancel')} color="var(--mantine-color-red-6)">
+        <ActionIcon
+          onClick={onClickCancel}
+          tooltip={canceling ? t('tooltip.canceling') : t('tooltip.cancel')}
+          loading={canceling}
+          color="red"
+        >
           <Square />
         </ActionIcon>
       )}
 
-      <Menu position="bottom-end" withinPortal>
+      <Menu position="bottom-start" withinPortal>
         <Menu.Target>
           <Button
-            variant="subtle"
-            size="xs"
-            ml="auto"
+            h="2.125rem"
+            px="0.625rem"
+            style={{ flexShrink: 0 }}
             aria-label={t('encoding.ariaLabel', { encoding: encodingLabel })}
           >
             {encodingLabel}
@@ -191,6 +202,8 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
           ))}
         </Menu.Dropdown>
       </Menu>
+
+      <EditorFontSizeInput />
     </Group>
   );
 }

@@ -321,6 +321,47 @@ describe('dbProfileStore', () => {
       expect(store().dbProfiles['pg-1']?.isConnected).toBe(true);
     });
 
+    it('clears config.noPassword when ConnectDb fails for a profile that has it', async () => {
+      seed(profile('pg-1', { config: { ...profile('pg-1').config, noPassword: true } }));
+      callIPCMock.mockResolvedValue(null);
+
+      expect(await store().connectDbProfile('pg-1')).toBe(false);
+
+      expect(store().dbProfiles['pg-1']?.config.noPassword).toBe(false);
+      expect(store().dbProfiles['pg-1']?.isConnected).toBe(false);
+    });
+
+    it('does not recreate a profile deleted while its connect was failing', async () => {
+      seed(profile('pg-1', { config: { ...profile('pg-1').config, noPassword: true } }));
+      let release!: (value: unknown) => void;
+      callIPCMock.mockReturnValue(new Promise(resolve => (release = resolve)) as never);
+
+      const pending = store().connectDbProfile('pg-1');
+      store().deleteDbProfile('pg-1');
+      release(null);
+
+      expect(await pending).toBe(false);
+      expect(store().dbProfiles['pg-1']).toBeUndefined();
+    });
+
+    it('keeps config.noPassword when ConnectDb succeeds', async () => {
+      seed(profile('pg-1', { config: { ...profile('pg-1').config, noPassword: true } }));
+      callIPCMock.mockResolvedValue(true as never);
+
+      expect(await store().connectDbProfile('pg-1')).toBe(true);
+
+      expect(store().dbProfiles['pg-1']?.config.noPassword).toBe(true);
+    });
+
+    it('does not add config.noPassword when a profile without it fails to connect', async () => {
+      seed(profile('pg-1'));
+      callIPCMock.mockResolvedValue(null);
+
+      await store().connectDbProfile('pg-1');
+
+      expect(store().dbProfiles['pg-1']?.config.noPassword).toBeFalsy();
+    });
+
     it('keeps the flag of a PostgreSQL profile when the connect fails', async () => {
       seed(profile('pg-1'));
       callIPCMock.mockResolvedValue(null);

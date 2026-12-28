@@ -15,7 +15,7 @@
 - `s3b_db.dll` export 4 hàm: `s3b_init`, `s3b_call(req_ptr, req_len, out_ptr*, out_len*)`, `s3b_cancel(id)`, `s3b_free(ptr, len)`. Payload JSON, trường camelCase.
 - Mọi export bọc trong `catch_unwind`; profile Cargo `panic = "unwind"`. Không `unwrap`/`expect` ngoài test.
 - Buffer do Rust cấp phát chỉ giải phóng qua `s3b_free`; Rust không giữ con trỏ nào của Go sau khi trả về.
-- Mỗi request đăng ký một tín hiệu huỷ theo `id`. ctx của Go bị huỷ → `s3b_cancel(id)`: huỷ future và, nếu được hỗ trợ, gửi lệnh huỷ tới server (vd cancel token của PostgreSQL); Rust trả mã `cancelled` → Go trả `Result=false`, không báo gì.
+- Mỗi request đăng ký một tín hiệu huỷ theo `id`. ctx của Go bị huỷ → `s3b_cancel(id)`: huỷ future và, nếu được hỗ trợ, gửi lệnh huỷ tới server (vd cancel token của PostgreSQL). Lệnh app tự sinh thôi chờ ngay, Rust trả mã `cancelled` → Go trả `Result=false`, không báo gì. SQL người dùng chạy có thể đã ghi nên còn chờ server tối đa `CANCEL_WAIT` (`drivers/cancel_wait.rs`): `execute` đã bắt đầu trả `ok` với kết quả từng câu (`cancelled`/`notRun`, `wrote`).
 - Lỗi Rust có mã ổn định; Go ánh xạ chúng sang `DBE<NNN>` trong `modules/db/module.go`, có key trong cả 7 file `ipcMessage.json`.
 
 ## Hiệu năng và bộ nhớ (mọi code Rust)
@@ -26,6 +26,16 @@
 - Giải phóng sớm: drop cursor, kết nối, buffer lớn khi xong; cache/pool có giới hạn; buffer đã phình sau một lần dùng lớn thì `shrink_to_fit` hoặc drop.
 - Bộ nhớ trả qua FFI được giải phóng bằng `s3b_free` của chính DLL đó; Rust không giữ bản sao.
 - Thay đổi đường nóng (đọc dòng, export/import) phải kèm thời gian và RAM đỉnh trước/sau.
+
+## Bẫy đúng đắn
+Mỗi hàm bị đổi: `rust-tester` test và `rust-native` tự kiểm những bẫy hàm đó chạm tới.
+- **Cụt**: dữ liệu dừng giữa chừng (stream đóng sớm, trang cuối thiếu dòng, file cắt ngang) → không panic, trả lỗi rõ hoặc phần đã đọc kèm cờ hết.
+- **Rỗng**: chuỗi rỗng, SQL chỉ có khoảng trắng/comment, 0 dòng, 0 cột → kết quả rỗng đúng kiểu, không lỗi giả.
+- **UTF-8 nhiều byte** (tiếng Việt, CJK, emoji): cắt/đếm theo ký tự (`char_indices`), không `&s[..n]` theo byte tuỳ ý.
+- **NULL**: khác chuỗi rỗng và khác 0 ở mọi kiểu cột; ra JSON vẫn là `null`.
+- **Tuỳ chọn lạ**: `method`, tham số, kiểu cột không biết → mã lỗi rõ, không `unwrap`/panic qua FFI.
+- **Huỷ**: `s3b_cancel(id)` giữa chừng → dừng, đóng cursor, trả `cancelled` (SQL người dùng chạy: theo kết quả thật server xác nhận, không bao giờ `cancelled` cho câu đã xong); huỷ sau khi xong không ảnh hưởng request khác.
+- **Mất kết nối**: server đóng hoặc timeout giữa lệnh → lỗi rõ, registry bỏ kết nối chết, lần sau mở lại được.
 
 ## Driver
 - **Hiệu năng cao nhất.** Mục tiêu: `elapsedMs` của Rust cho một trang 10.000 dòng (~2 MB JSON) **< 40 ms, hướng tới < 20 ms**, đo trên bản release, không chạy dưới debugger (debug heap của Windows làm cấp phát chậm ~10 lần), với DB cục bộ (Docker Desktop thêm sàn mạng ~24 ms, nên chỉ dùng để so trước/sau). Thay đổi đường đọc dòng cần số trước/sau và golden test không đổi.
@@ -51,4 +61,4 @@ Kiểm đầy đủ (fmt, clippy, build DLL, test, kiểm tĩnh an toàn FFI, fi
 - Build `cargo build --release --target x86_64-pc-windows-msvc` (task `common:build:dll` chạy trước build Go; `build:native` chép DLL cạnh exe, vào bản portable và NSIS).
 - Test `cargo test --target x86_64-pc-windows-msvc` cho protocol, dispatch và driver (SQLite dùng file DB tạm), do `rust-tester` viết và **được commit**. Hẹp: `cargo test --target x86_64-pc-windows-msvc -p <crate> --test <file> <test name>` (vd `-p s3b_db --test mongo`).
   - Unit test cần hàm private đặt ở `rust/tests/unit/<src tree>.rs`, gắn vào cuối file nguồn bằng `#[cfg(test)] #[path = "<relative from the source file's dir>/tests/unit/<src tree>.rs"] mod tests;`. Không tạo `tests/unit/main.rs` (cargo biến nó thành target). Test qua hàm export đặt ở `rust/tests/*.rs`.
-  - Test dùng DB qua mạng chạy với `test-env/docker-compose.yml` (`sh test-env/scripts/test-env.sh up`: tạo cert nếu thiếu, khởi động mọi container); không có server thì skip qua `skip_or_fail`. `S3B_REQUIRE_DB=1` biến skip thành lỗi: verifier luôn đặt biến này khi Docker chạy, và test bị skip không tính là PASS.
+  - Test dùng DB qua mạng chạy với `test-env/docker-compose.yml` (`s3b-check env up --profile db`: tạo cert nếu thiếu, khởi động container, bỏ qua khi đã healthy; tool lỗi mới chạy `sh test-env/scripts/test-env.sh up`); không có server thì skip qua `skip_or_fail`. `S3B_REQUIRE_DB=1` biến skip thành lỗi: verifier luôn đặt biến này khi Docker chạy, và test bị skip không tính là PASS.

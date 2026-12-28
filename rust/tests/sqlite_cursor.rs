@@ -979,8 +979,11 @@ fn cancel_mid_page_of_last_select_returns_only_cancelled() {
             json!({"connId": conn, "sql": sql, "pageSize": 4_000_000_000u64, "maxPageBytes": 4_000_000_000u64}),
         )
     });
-    // Lỗi cấp request, không trả một phần `statements`; không còn cursor nào.
-    assert_eq!(err_code(&r), "cancelled");
+    // Kết quả theo từng câu: câu đã xong còn nguyên, câu đang đọc bị huỷ; không còn cursor nào.
+    let sts = statements(&r);
+    assert_eq!(rows(&sts[0])[0], json!(["1"]), "{r}");
+    assert_eq!(sts[1]["error"]["code"], "cancelled", "{r}");
+    assert!(sts[1]["cursorId"].is_null(), "{r}");
     assert_eq!(err_code(&fetch(db.conn, 1)), "cursorNotFound");
     assert_eq!(rows(&statements(&db.exec("SELECT 5"))[0])[0], json!(["5"]));
 }
@@ -998,7 +1001,9 @@ fn cancel_mid_page_of_non_last_select_stops_script() {
             json!({"connId": conn, "sql": sql, "pageSize": 4_000_000_000u64, "maxPageBytes": 4_000_000_000u64}),
         )
     });
-    assert_eq!(err_code(&r), "cancelled");
+    let sts = statements(&r);
+    assert_eq!(sts[0]["error"]["code"], "cancelled", "{r}");
+    assert_eq!(sts[1]["error"]["code"], "notRun", "{r}");
     // Câu sau câu bị huỷ không chạy.
     let r = db.exec("SELECT count(*) FROM after_cancel");
     assert_eq!(rows(&statements(&r)[0])[0], json!(["0"]));
@@ -1091,10 +1096,10 @@ fn call_while_cancelling(id: u64, method: &str, params: Value) -> Value {
 }
 
 /// Chạy `execute` 300 lần trong lúc có thread spam `s3b_cancel`. Mỗi lần kết quả hợp lệ là:
-/// `cancelled` (không còn cursor), hoặc `ok` kèm cursor đọc tiếp được. `ok` mà `fetch` sau đó báo
-/// `interrupted` là lỗi B1 (cancel interrupt cursor sau khi đã trả lời). `ok` mang lỗi câu
-/// `interrupted` (prepare bị interrupt, không phải `cancelled`) thì `strict` mới coi là lỗi.
-fn race_execute(strict: bool) {
+/// lỗi request `cancelled` (huỷ khi còn xếp hàng), `ok` mà câu lỗi `cancelled`, `ok` kèm trang đầu
+/// bị cắt (không cursor, `truncated`), hoặc `ok` kèm cursor đọc tiếp được. `ok` mà `fetch` sau đó
+/// báo `interrupted` là lỗi B1 (cancel interrupt cursor sau khi đã trả lời).
+fn race_execute() {
     let db = Db::new();
     for _ in 0..300 {
         let id = next_id();
@@ -1106,12 +1111,15 @@ fn race_execute(strict: bool) {
         if r["ok"] == true {
             let st = &statements(&r)[0];
             if st["error"].is_object() {
-                assert!(!strict, "huỷ đua phải là `cancelled`, thực tế: {r}");
-                assert_eq!(st["error"]["message"], "interrupted", "{r}");
-            } else {
-                let cur = st["cursorId"].as_u64().unwrap();
+                assert_eq!(st["error"]["code"], "cancelled", "{r}");
+            } else if let Some(cur) = st["cursorId"].as_u64() {
                 let f = fetch_page(db.conn, cur, 10, MAX_BYTES);
                 assert_eq!(ok(&f)["rows"][0], json!(["11"]), "{f}");
+            } else {
+                assert_eq!(st["truncated"], true, "{r}");
+                assert_eq!(st["done"], false, "{r}");
+                let first: Vec<Value> = (1..=10).map(|n| json!([n.to_string()])).collect();
+                assert_eq!(st["rows"], json!(first), "{r}");
             }
         } else {
             assert_eq!(err_code(&r), "cancelled");
@@ -1125,17 +1133,11 @@ fn race_execute(strict: bool) {
 /// interrupt cursor sau khi đã trả lời `ok` (B1) sẽ thỉnh thoảng làm `fetch` kế tiếp lỗi.
 #[test]
 fn cancel_racing_execute_never_leaves_interrupted_cursor() {
-    race_execute(false);
-}
-
-/// Bản chặt: `execute` bị huỷ đua không được trả `ok` kèm lỗi câu `sqlError: interrupted`.
-#[test]
-fn cancel_racing_execute_is_cancelled_not_statement_error() {
-    race_execute(true);
+    race_execute();
 }
 
 /// Như trên cho `fetch`: huỷ đua thì `cancelled` (cursor bị bỏ, `fetch` sau đó `cursorNotFound`)
-/// hoặc `ok`; không bao giờ `sqlError`.
+/// hoặc `ok` (cursor có thể đã bỏ, `fetch` kế được trả `cursorNotFound`); không bao giờ `sqlError`.
 #[test]
 fn cancel_racing_fetch_never_yields_sql_error() {
     let db = Db::new();
@@ -1144,6 +1146,8 @@ fn cancel_racing_fetch_never_yields_sql_error() {
         statements(&r)[0]["cursorId"].as_u64().unwrap()
     };
     let mut cur = new_cursor();
+    // `ok` của lần trước có thể đã kèm việc bỏ cursor.
+    let mut may_be_dropped = false;
     for _ in 0..300 {
         let id = next_id();
         let r = call_while_cancelling(
@@ -1153,6 +1157,10 @@ fn cancel_racing_fetch_never_yields_sql_error() {
         );
         if r["ok"] == true {
             assert!(!ok(&r)["rows"].as_array().unwrap().is_empty(), "{r}");
+            may_be_dropped = true;
+        } else if may_be_dropped && err_code(&r) == "cursorNotFound" {
+            cur = new_cursor();
+            may_be_dropped = false;
         } else {
             assert_eq!(err_code(&r), "cancelled");
             assert_eq!(
@@ -1160,6 +1168,217 @@ fn cancel_racing_fetch_never_yields_sql_error() {
                 "cursorNotFound"
             );
             cur = new_cursor();
+            may_be_dropped = false;
         }
     }
+}
+
+// ---------- huỷ khi đọc tiếp cursor của câu ghi có trả dòng (N7 b9) ----------
+
+const WRITE_ROWS: u64 = 200_000;
+/// Số dòng, số byte của một trang chứa được mọi dòng.
+const ALL: u64 = 4_000_000_000;
+
+/// Chạy câu ghi `write` (trả `WRITE_ROWS` dòng) với trang 1 dòng, trả id cursor còn mở.
+fn open_write_cursor(conn: u64, write: &str) -> u64 {
+    let r = exec_page(conn, write, 1, MAX_BYTES);
+    let st = &statements(&r)[0];
+    assert!(st["error"].is_null(), "{st}");
+    st["cursorId"].as_u64().unwrap()
+}
+
+fn insert_returning() -> String {
+    format!("INSERT INTO t {} RETURNING a", series(WRITE_ROWS))
+}
+
+/// `fetch` trong lúc `s3b_cancel` được gọi liên tục, nên tín hiệu rơi vào giữa lúc đọc trang.
+fn fetch_while_cancelling(conn: u64, cursor: u64, page: u64) -> Value {
+    call_while_cancelling(
+        next_id(),
+        "fetch",
+        json!({"connId": conn, "cursorId": cursor, "pageSize": page, "maxPageBytes": ALL}),
+    )
+}
+
+/// Số dòng và số dòng theo một connection khác: chỉ thấy phần đã commit.
+fn committed_count(db: &Db) -> Value {
+    let other = db.open_more();
+    let r = exec(other, "SELECT count(*) FROM t");
+    ok(&call("close", json!({"connId": other})));
+    statements(&r)[0]["rows"][0][0].clone()
+}
+
+/// Câu đọc lâu vẫn phải bị `s3b_cancel` ngắt (cursor ghi đã bỏ thì interrupt hoạt động lại).
+/// Câu hữu hạn để lỗi ra assert thay vì treo.
+fn assert_still_interruptible(conn: u64) {
+    let sql = format!("SELECT count(*) FROM ({})", series(50_000_000));
+    let id = next_id();
+    let r = run_and_cancel(id, move || {
+        call_with_id(
+            id,
+            "execute",
+            json!({"connId": conn, "sql": sql, "pageSize": 10, "maxPageBytes": MAX_BYTES}),
+        )
+    });
+    assert_eq!(statements(&r)[0]["error"]["code"], "cancelled", "{r}");
+}
+
+#[test]
+fn cancelled_fetch_of_insert_returning_with_room_for_every_row_keeps_all_rows() {
+    let db = Db::new();
+    ok(&db.exec("CREATE TABLE t(a)"));
+    let cur = open_write_cursor(db.conn, &insert_returning());
+
+    let r = fetch_while_cancelling(db.conn, cur, ALL);
+
+    let page = ok(&r);
+    assert_eq!(page["done"], true);
+    assert_eq!(
+        page["rows"].as_array().unwrap().len() as u64,
+        WRITE_ROWS - 1
+    );
+    assert_eq!(
+        rows(&statements(&db.exec("SELECT count(*) FROM t"))[0])[0],
+        json!(["200000"])
+    );
+    assert_eq!(committed_count(&db), "200000");
+    assert_still_interruptible(db.conn);
+}
+
+#[test]
+fn cancelled_fetch_of_insert_returning_returns_the_page_and_keeps_all_rows() {
+    let db = Db::new();
+    ok(&db.exec("CREATE TABLE t(a)"));
+    let cur = open_write_cursor(db.conn, &insert_returning());
+    // Một trang không huỷ trước: việc không ngắt phải kéo dài qua các trang của cursor.
+    assert_eq!(
+        ok(&fetch_page(db.conn, cur, 10, MAX_BYTES))["rows"][0],
+        json!(["2"])
+    );
+
+    let r = fetch_while_cancelling(db.conn, cur, 100_000);
+
+    let page = ok(&r);
+    assert_eq!(page["done"], false);
+    let got = page["rows"].as_array().unwrap();
+    assert_eq!(got.len(), 100_000);
+    assert_eq!(got[0], json!(["12"]));
+    assert_eq!(got[99_999], json!(["100011"]));
+    assert_eq!(err_code(&fetch(db.conn, cur)), "cursorNotFound");
+    assert_eq!(committed_count(&db), "200000");
+    assert_still_interruptible(db.conn);
+}
+
+#[test]
+fn cancelled_fetch_of_insert_returning_keeps_the_open_transaction() {
+    for page in [ALL, 100_000] {
+        let db = Db::new();
+        ok(&db.exec("CREATE TABLE t(a)"));
+        ok(&db.exec("BEGIN; INSERT INTO t VALUES (0)"));
+        let cur = open_write_cursor(db.conn, &insert_returning());
+
+        let r = fetch_while_cancelling(db.conn, cur, page);
+
+        assert_eq!(ok(&r)["done"], page == ALL, "page {page}");
+        let commit = db.exec("COMMIT");
+        assert!(
+            statements(&commit)[0]["error"].is_null(),
+            "page {page}: {commit}"
+        );
+        let after = db.exec("SELECT count(*), sum(a = 0) FROM t");
+        assert_eq!(rows(&statements(&after)[0])[0], json!(["200001", "1"]));
+        assert_eq!(committed_count(&db), "200001");
+    }
+}
+
+#[test]
+fn cancelled_fetch_of_any_returning_write_keeps_the_write() {
+    // (câu ghi, câu kiểm, kỳ vọng sau khi ghi)
+    let cte = format!(
+        "WITH s(v) AS ({}) INSERT INTO t SELECT v FROM s RETURNING a",
+        series(WRITE_ROWS)
+    );
+    for (write, check, expected) in [
+        (
+            "UPDATE t SET a = a + 1 RETURNING a",
+            "SELECT count(*), min(a), max(a) FROM t",
+            json!(["200000", "2", "200001"]),
+        ),
+        (
+            "DELETE FROM t RETURNING a",
+            "SELECT count(*), min(a), max(a) FROM t",
+            json!(["0", null, null]),
+        ),
+        (
+            cte.as_str(),
+            "SELECT count(*), min(a), max(a) FROM t",
+            json!(["400000", "1", "200000"]),
+        ),
+    ] {
+        let db = Db::new();
+        ok(&db.exec(&format!(
+            "CREATE TABLE t(a); INSERT INTO t {}",
+            series(WRITE_ROWS)
+        )));
+        let cur = open_write_cursor(db.conn, write);
+
+        let r = fetch_while_cancelling(db.conn, cur, ALL);
+
+        assert_eq!(
+            ok(&r)["rows"].as_array().unwrap().len() as u64,
+            WRITE_ROWS - 1,
+            "{write}"
+        );
+        assert_eq!(
+            rows(&statements(&db.exec(check))[0])[0],
+            expected,
+            "{write}"
+        );
+    }
+}
+
+// Câu đọc có chữ `delete` vẫn huỷ được: nhận ra câu ghi phải theo SQLite, không theo chữ.
+#[test]
+fn cancelled_fetch_of_a_read_that_mentions_delete_stops_quickly() {
+    let db = Db::new();
+    let r = db.exec(
+        "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c) \
+         SELECT x, 'delete' AS \"update\" FROM c",
+    );
+    let cur = statements(&r)[0]["cursorId"].as_u64().unwrap();
+    let (conn, id) = (db.conn, next_id());
+    let start = std::time::Instant::now();
+    // Trần byte để nếu không ngắt được thì test fail chứ không ăn hết RAM.
+    let r = run_and_cancel(id, move || {
+        call_with_id(
+            id,
+            "fetch",
+            json!({"connId": conn, "cursorId": cur, "pageSize": ALL, "maxPageBytes": 256u64 << 20}),
+        )
+    });
+    assert!(
+        start.elapsed() <= Duration::from_secs(1),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(err_code(&r), "cancelled");
+    assert_eq!(err_code(&fetch(db.conn, cur)), "cursorNotFound");
+}
+
+#[test]
+fn connection_is_interruptible_again_after_a_write_cursor_is_released() {
+    let db = Db::new();
+    ok(&db.exec("CREATE TABLE t(a)"));
+    let insert = format!("INSERT INTO t {} RETURNING a", series(1200));
+
+    // Đọc hết.
+    let cur = open_write_cursor(db.conn, &insert);
+    assert_eq!(ok(&fetch_page(db.conn, cur, ALL, ALL))["done"], true);
+    assert_still_interruptible(db.conn);
+
+    // Bỏ giữa chừng bởi lệnh khác.
+    open_write_cursor(db.conn, &insert);
+    assert_still_interruptible(db.conn);
+
+    assert_eq!(committed_count(&db), "2400");
 }

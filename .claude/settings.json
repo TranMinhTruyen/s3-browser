@@ -1,4 +1,5 @@
 {
+  "agent": "orchestrator",
   "attribution": {
     "commit": "",
     "pr": ""
@@ -38,6 +39,7 @@
       "Bash(git branch --show-current)",
       "Bash(git branch --list *)",
       "Bash(git rev-parse *)",
+      "Bash(git merge-base *)",
       "Bash(git ls-remote *)",
       "Bash(git show *)",
       "Bash(git fetch origin staging)",
@@ -81,6 +83,10 @@
       "Bash(tools/s3b-check/target/release/s3b-check.exe *)",
       "Bash(./tools/s3b-check/target/release/s3b-check.exe *)"
     ],
+    "ask": [
+      "Edit(/.claude/**)",
+      "Edit(/CLAUDE.md)"
+    ],
     "deny": [
       "Bash(git reset *)",
       "Bash(git checkout *)",
@@ -95,8 +101,6 @@
       "Edit(/frontend/dist/**)",
       "Edit(/build/bin/**)",
       "Edit(/rust/target/**)",
-      "Edit(/.claude/**)",
-      "Edit(/CLAUDE.md)",
       "Edit(/go.sum)",
       "Edit(**/.env)",
       "Edit(**/.env.*)",

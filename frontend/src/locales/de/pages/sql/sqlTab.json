@@ -7,9 +7,11 @@
     "connect": "Verbinden",
     "execute": "SQL ausführen",
     "cancel": "Ausführung abbrechen",
+    "canceling": "Wird abgebrochen...",
     "openFile": "SQL-Datei öffnen (Ctrl+O)",
     "saveFile": "Speichern (Ctrl+S)",
-    "saveMenu": "Weitere Speicheroptionen"
+    "saveMenu": "Weitere Speicheroptionen",
+    "fontSize": "Schriftgröße im Editor (8–32 px)"
   },
   "search": {
     "placeholderProfile": "Profil suchen",
@@ -31,9 +33,12 @@
     "rowsAffected": "{{n}} Zeile(n) betroffen",
     "rowsReturned": "{{n}} Zeile(n) zurückgegeben",
     "elapsed": "{{seconds}} s",
-    "cancelled": "Ausführung abgebrochen."
+    "cancelled": "Ausführung abgebrochen.",
+    "statementCancelled": "Abgebrochen",
+    "statementNotRun": "Nicht ausgeführt"
   },
   "toast": {
+    "savedAfterClose": "Das SQL wurde bereits auf dem Server gespeichert, bevor es abgebrochen werden konnte.",
     "noProfile": "Wählen Sie zuerst ein Datenbankprofil aus.",
     "emptySql": "Es gibt kein SQL zum Ausführen.",
     "formatAll": "SQL formatiert.",
@@ -43,7 +48,8 @@
     "tabLimit": "Es können höchstens {{max}} SQL-Tabs geöffnet sein. Schließen Sie einen Tab, um einen neuen zu öffnen.",
     "tooManyTabs": "Es können höchstens {{max}} SQL-Tabs geöffnet sein. {{count}} Datei(en) wurden nicht geöffnet.",
     "malformed": "{{name}} enthält Bytes, die in {{encoding}} ungültig sind. Wenn der Text falsch aussieht, öffnen Sie die Datei mit einer anderen Kodierung erneut.",
-    "filesMissing": "{{count}} Datei(en) existieren nicht mehr. Ihre Tabs behalten den letzten Inhalt: {{names}}"
+    "filesMissing": "{{count}} Datei(en) existieren nicht mehr. Ihre Tabs behalten den letzten Inhalt: {{names}}",
+    "notConnected": "Das Profil {{name}} ist nicht verbunden. Verbinden Sie es zuerst."
   },
   "fileFilter": {
     "all": "Alle Abfragedateien",

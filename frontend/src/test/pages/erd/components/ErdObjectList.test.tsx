@@ -299,4 +299,12 @@ describe('ErdObjectList', () => {
       expect(within(document.body).queryByText('Tables (3)')).toBeInTheDocument();
     });
   });
+
+  it('SP-22 F8 (guard): the search clear button keeps no background', async () => {
+    renderList();
+
+    await userEvent.type(search(), 'ord');
+
+    expect(screen.getByRole('button', { name: 'Clear' })).toHaveClass('ds-quiet');
+  });
 });

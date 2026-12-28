@@ -82,6 +82,35 @@ describe('SqlMessageList', () => {
     expect(screen.queryByText('#1')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['cancelled', 'Canceled'],
+    ['notRun', 'Not run'],
+  ])('F17 step 11: shows one muted line for a %s statement, without error code or outcome', (code, line) => {
+    const stopped = statement({ kind: 'affected', rows: [], rowsAffected: null, error: { code, message: '' } });
+
+    renderWithProviders(<SqlMessageList statements={[stopped]} cancelled={false} />);
+
+    expect(screen.getByText(line).getAttribute('style')).toContain('--ds-muted');
+    expect(screen.queryByText(/db\.|row\(s\)|Execution canceled/)).not.toBeInTheDocument();
+  });
+
+  it('F17 step 11: shows only the time when the statement has no rowsAffected', () => {
+    const stopped = statement({ kind: 'affected', rows: [], rowsAffected: null });
+
+    renderWithProviders(<SqlMessageList statements={[stopped]} cancelled={false} />);
+
+    expect(screen.getByText('0.003 s')).toBeInTheDocument();
+    expect(screen.queryByText(/affected/)).not.toBeInTheDocument();
+  });
+
+  it('F17 step 12: still shows 0 rows affected when the server reports zero', () => {
+    const update = statement({ kind: 'affected', rows: [], rowsAffected: 0 });
+
+    renderWithProviders(<SqlMessageList statements={[update]} cancelled={false} />);
+
+    expect(screen.getByText('0 row(s) affected · 0.003 s')).toBeInTheDocument();
+  });
+
   it('is empty without statements and without cancel', () => {
     renderWithProviders(<SqlMessageList statements={[]} cancelled={false} />);
     expect(screen.queryByText(/#|canceled/)).not.toBeInTheDocument();

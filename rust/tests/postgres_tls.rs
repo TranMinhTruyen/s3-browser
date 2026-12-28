@@ -210,7 +210,15 @@ fn cancel_over_tls_returns_cancelled_and_the_connection_keeps_working() {
         let t0 = Instant::now();
         cancel(id);
         let r = t.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{mode}: {r}");
+        // `execute` đã bắt đầu: `ok`, mã huỷ nằm ở câu.
+        assert_eq!(r["ok"], true, "{mode}: {r}");
+        assert_eq!(statements(&r).len(), 1, "{mode}: {r}");
+        assert_eq!(
+            statements(&r)[0]["error"]["code"],
+            "cancelled",
+            "{mode}: {r}"
+        );
+        assert_eq!(ok(&r)["wrote"], false, "{mode}: {r}");
         assert!(
             t0.elapsed() < Duration::from_secs(5),
             "{mode}: {:?}",

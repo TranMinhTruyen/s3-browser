@@ -1,16 +1,18 @@
 use super::*;
+use crate::drivers::cancel_wait::CancelWait;
 use mysql_async::{DriverError, Opts, ServerError};
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use tokio::runtime::Handle;
 
-/// `Shared` không nối tới đâu cả: `drive` chỉ dùng cờ `broken`.
+/// `Shared` không nối tới đâu cả: `drive` chỉ dùng cờ `broken` và `lost`.
 fn shared() -> Shared {
     Shared {
         kill_opts: Opts::default(),
-        thread_id: 1,
+        thread_id: AtomicU32::new(1),
         seq: AtomicU64::new(0),
         busy: AtomicBool::new(false),
         broken: AtomicBool::new(false),
+        lost: AtomicBool::new(false),
         handle: Handle::current(),
     }
 }
@@ -81,7 +83,12 @@ fn db_error_of_an_io_error_has_a_single_prefix() {
 async fn drive_returns_a_ready_value_without_touching_the_flags() {
     let s = shared();
     let cancel = CancelSignal::new();
-    let r = drive(async { Ok::<_, mysql_async::Error>(7) }, &cancel, &s).await;
+    let r = drive(
+        async { Ok::<_, mysql_async::Error>(7) },
+        &CancelWait::app(&cancel),
+        &s,
+    )
+    .await;
     assert_eq!(r.unwrap(), 7);
     assert!(!s.is_broken());
 }
@@ -92,7 +99,7 @@ async fn drive_maps_a_server_error_without_marking_the_connection_broken() {
     let cancel = CancelSignal::new();
     let r = drive(
         async { Err::<(), _>(server_error(1146, "no table")) },
-        &cancel,
+        &CancelWait::app(&cancel),
         &s,
     )
     .await;
@@ -106,9 +113,13 @@ async fn drive_maps_a_server_error_without_marking_the_connection_broken() {
 async fn drive_marks_the_connection_broken_on_a_fatal_error() {
     let s = shared();
     let cancel = CancelSignal::new();
-    let e = drive(async { Err::<(), _>(fatal_error()) }, &cancel, &s)
-        .await
-        .unwrap_err();
+    let e = drive(
+        async { Err::<(), _>(fatal_error()) },
+        &CancelWait::app(&cancel),
+        &s,
+    )
+    .await
+    .unwrap_err();
     assert_eq!(e.code, SQL_ERROR);
     assert!(s.is_broken());
 }
@@ -122,7 +133,7 @@ async fn drive_waits_for_a_future_that_needs_more_than_one_poll() {
             tokio::task::yield_now().await;
             Ok::<_, mysql_async::Error>("done")
         },
-        &cancel,
+        &CancelWait::app(&cancel),
         &s,
     )
     .await;
@@ -140,7 +151,7 @@ async fn drive_on_a_cancelled_request_still_lets_the_future_finish() {
             tokio::task::yield_now().await;
             Ok::<_, mysql_async::Error>(1)
         },
-        &cancel,
+        &CancelWait::app(&cancel),
         &s,
     )
     .await;
@@ -158,7 +169,7 @@ async fn drive_turns_the_error_of_a_cancelled_request_into_cancelled() {
             tokio::task::yield_now().await;
             Err::<(), _>(server_error(1317, "Query execution was interrupted"))
         },
-        &cancel,
+        &CancelWait::app(&cancel),
         &s,
     )
     .await
@@ -178,7 +189,7 @@ async fn drive_gives_up_after_the_grace_period_and_marks_the_connection_broken()
     // Future không bao giờ xong: đồng hồ ảo nhảy tới hết `CANCEL_GRACE`.
     let e = drive(
         std::future::pending::<mysql_async::Result<()>>(),
-        &cancel,
+        &CancelWait::app(&cancel),
         &s,
     )
     .await
@@ -201,7 +212,7 @@ async fn drive_keeps_the_result_when_the_cancel_arrives_while_waiting() {
         Ok::<_, mysql_async::Error>(5)
     };
     // Huỷ lúc giây 1, future xong ở giây 3 (< CANCEL_GRACE): kết quả được giữ.
-    assert_eq!(drive(fut, &cancel, &s).await.unwrap(), 5);
+    assert_eq!(drive(fut, &CancelWait::app(&cancel), &s).await.unwrap(), 5);
     canceller.await.unwrap();
     assert!(!s.is_broken());
 }
@@ -376,4 +387,193 @@ async fn drop_if_cancelled_without_a_cursor_passes_the_result_through() {
     let (res, held) = drop_if_cancelled::<u8>(Ok(4), None, &cancel).await;
     assert_eq!(res.unwrap(), 4);
     assert!(held.is_none());
+}
+
+// ---- hạn chờ sau huỷ theo người gọi (R16) ----
+
+fn cancelled_signal() -> CancelSignal {
+    let cancel = CancelSignal::new();
+    cancel.cancel();
+    cancel
+}
+
+/// Future trả `value` sau `secs` giây (đồng hồ giả của `start_paused`).
+async fn answers_after(secs: u64) -> mysql_async::Result<u64> {
+    tokio::time::sleep(Duration::from_secs(secs)).await;
+    Ok(secs)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_user_statement_that_finishes_within_five_seconds_keeps_its_result() {
+    let cancel = cancelled_signal();
+    let s = shared();
+    let r = drive(answers_after(4), &CancelWait::user(&cancel), &s).await;
+    assert_eq!(r.unwrap(), 4);
+    assert!(!s.broken.load(Ordering::Acquire));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_user_statement_is_abandoned_five_seconds_after_cancel() {
+    let cancel = cancelled_signal();
+    let s = shared();
+    let start = tokio::time::Instant::now();
+    let r = drive(
+        std::future::pending::<mysql_async::Result<()>>(),
+        &CancelWait::user(&cancel),
+        &s,
+    )
+    .await;
+    assert_eq!(r.unwrap_err().code, CANCELLED);
+    let waited = start.elapsed();
+    assert!(
+        waited >= Duration::from_secs(5) && waited < Duration::from_millis(5100),
+        "{waited:?}"
+    );
+    assert!(s.broken.load(Ordering::Acquire));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_app_command_still_waits_ten_seconds_after_cancel() {
+    let cancel = cancelled_signal();
+    let s = shared();
+    let r = drive(answers_after(8), &CancelWait::app(&cancel), &s).await;
+    assert_eq!(r.unwrap(), 8);
+    assert!(!s.broken.load(Ordering::Acquire));
+}
+
+// ---- Q57: chỉ người dùng huỷ mới cho phép nối lại (`lost`) ----
+
+/// `(broken, lost)` của connection.
+fn flags(s: &Shared) -> (bool, bool) {
+    (
+        s.broken.load(Ordering::Acquire),
+        s.lost.load(Ordering::Acquire),
+    )
+}
+
+/// Future trả lỗi `e` sau `secs` giây (đồng hồ giả).
+async fn fails_after(secs: u64, e: mysql_async::Error) -> mysql_async::Result<()> {
+    tokio::time::sleep(Duration::from_secs(secs)).await;
+    Err(e)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_user_statement_abandoned_after_cancel_marks_the_session_lost() {
+    let cancel = cancelled_signal();
+    let s = shared();
+    let r = drive(
+        std::future::pending::<mysql_async::Result<()>>(),
+        &CancelWait::user(&cancel),
+        &s,
+    )
+    .await;
+    assert_eq!(r.unwrap_err().code, CANCELLED);
+    assert_eq!(flags(&s), (true, true));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fatal_error_after_a_user_cancel_marks_the_session_lost() {
+    // Cả đường chờ và đường lỗi đã có sẵn lúc gọi.
+    for secs in [1, 0] {
+        let cancel = cancelled_signal();
+        let s = shared();
+        let r = if secs == 0 {
+            let ready = std::future::ready(Err::<(), _>(fatal_error()));
+            drive(ready, &CancelWait::user(&cancel), &s).await
+        } else {
+            drive(
+                fails_after(secs, fatal_error()),
+                &CancelWait::user(&cancel),
+                &s,
+            )
+            .await
+        };
+        assert_eq!(r.unwrap_err().code, CANCELLED);
+        assert_eq!(flags(&s), (true, true), "lỗi sau {secs} s");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_server_error_after_a_user_cancel_keeps_the_connection() {
+    let cancel = cancelled_signal();
+    let s = shared();
+    let interrupted = server_error(1317, "Query execution was interrupted");
+    let r = drive(fails_after(1, interrupted), &CancelWait::user(&cancel), &s).await;
+    assert_eq!(r.unwrap_err().code, CANCELLED);
+    assert_eq!(flags(&s), (false, false));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_app_command_abandoned_after_cancel_is_broken_but_not_lost() {
+    let cancel = cancelled_signal();
+    let s = shared();
+    let r = drive(
+        std::future::pending::<mysql_async::Result<()>>(),
+        &CancelWait::app(&cancel),
+        &s,
+    )
+    .await;
+    assert_eq!(r.unwrap_err().code, CANCELLED);
+    assert_eq!(flags(&s), (true, false));
+
+    let s = shared();
+    let r = drive(fails_after(1, fatal_error()), &CancelWait::app(&cancel), &s).await;
+    assert_eq!(r.unwrap_err().code, CANCELLED);
+    assert_eq!(flags(&s), (true, false));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_network_error_without_a_cancel_is_broken_but_not_lost() {
+    let cancel = CancelSignal::new();
+    let s = shared();
+    let r = drive(
+        fails_after(1, fatal_error()),
+        &CancelWait::user(&cancel),
+        &s,
+    )
+    .await;
+    assert_eq!(r.unwrap_err().code, SQL_ERROR);
+    assert_eq!(flags(&s), (true, false));
+}
+
+// ---- Q57: câu để lại trạng thái trong phiên ----
+
+#[test]
+fn statements_that_leave_state_in_the_session_are_recognised() {
+    for sql in [
+        "USE d",
+        "use d",
+        "SET x=1",
+        "Set @x = 1",
+        "begin",
+        "START TRANSACTION",
+        "XA START 'a'",
+        "LOCK TABLES t READ",
+        "FLUSH TABLES WITH READ LOCK",
+        "PREPARE s FROM 'select 1'",
+        "CALL p()",
+        "CREATE TEMPORARY TABLE t(a int)",
+        "create temporary table t(a int)",
+        "CREATE OR REPLACE TEMPORARY TABLE t(a int)",
+        "SELECT GET_LOCK('a',1)",
+        "select get_lock('a', 1)",
+        "SELECT @a := 1",
+    ] {
+        assert!(changes_session_state(sql), "{sql:?}");
+    }
+}
+
+#[test]
+fn statements_that_leave_no_state_in_the_session_are_not_counted() {
+    for sql in [
+        "SELECT 1",
+        "select * from settings",
+        "UPDATE t SET a=1",
+        "INSERT INTO t VALUES (1)",
+        "DELETE FROM t",
+        "SHOW TABLES",
+        "CREATE TABLE t(a int)",
+    ] {
+        assert!(!changes_session_state(sql), "{sql:?}");
+    }
 }

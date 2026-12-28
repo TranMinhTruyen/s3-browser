@@ -41,7 +41,6 @@
     "redis": "Redis"
   },
   "toast": {
-    "noBackend": "此功能需要資料庫後端，目前尚無法使用。",
     "connected": "已連線到 {{name}}",
     "disconnected": "已中斷與 {{name}} 的連線",
     "deleted": "已刪除 {{name}}"

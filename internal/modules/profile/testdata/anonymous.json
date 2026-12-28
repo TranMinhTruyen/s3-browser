@@ -1,0 +1,20 @@
+{
+  "format": "s3browser-profile",
+  "version": 1,
+  "profile": {
+    "name": "anonymous",
+    "color": "#d0ebff",
+    "provider": "aws",
+    "endpoint": "",
+    "region": "eu-west-1",
+    "pathStyle": false,
+    "autoConnect": true,
+    "authType": "anonymous",
+    "authConfig": {
+      "buckets": [
+        "alpha",
+        "beta"
+      ]
+    }
+  }
+}

@@ -599,4 +599,51 @@ describe('streamCursorRows', () => {
     await expect(start()).resolves.toBe(false);
     expect(stream.close).toHaveBeenCalled();
   });
+
+  it('RG-F17-01: without a request (Data tab) unticking closes the stream at once and asks for no request id', async () => {
+    const promise = start();
+    stream.onopen?.();
+    expect(stream.send.mock.calls[0][0]).not.toHaveProperty('requestId');
+
+    controller.abort();
+
+    expect(stream.close).toHaveBeenCalled();
+    await expect(promise).resolves.toBe(false);
+  });
+
+  describe('with a DbRequest (F17 step 7)', () => {
+    const request = { requestId: 'r-1', cancelled: false, cancel: vi.fn() };
+    const startWith = () => streamCursorRows('t1', 7, controller.signal, onPage, request);
+
+    beforeEach(() => {
+      request.cancelled = false;
+      onPage.mockReset();
+    });
+
+    it('sends the request id when it opens the stream', () => {
+      void startWith();
+      stream.onopen?.();
+
+      expect(stream.send).toHaveBeenCalledExactlyOnceWith({ tabId: 't1', cursorId: 7, all: true, requestId: 'r-1' });
+    });
+
+    it('still hands over the pages after a cancel and resolves false when the stream then closes', async () => {
+      const promise = startWith();
+      request.cancelled = true;
+
+      stream.onmessage?.(page([['1']], false));
+      stream.onclose?.();
+
+      await expect(promise).resolves.toBe(false);
+      expect(onPage.mock.calls).toEqual([[{ rows: [['1']], done: false }]]);
+    });
+
+    it('still rejects when the stream closes early without a cancel', async () => {
+      const promise = startWith();
+
+      stream.onclose?.();
+
+      await expect(promise).rejects.toThrow('closed before all rows arrived');
+    });
+  });
 });

@@ -1,13 +1,16 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { useCallback, useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { useCallback, useMemo, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
 import type { GridEdit, GridPicker } from '@/components/display/dataGrid/useGridEdit';
 import MongoTree from '@/components/display/mongoView/MongoTree';
 import type { MongoEditError } from '@/components/display/mongoView/mongoValue';
 import { useMongoDocs } from '@/components/display/mongoView/useMongoDocs';
 import { showDateTimePickerModal } from '@/components/modals/lazyModals';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { makeGridEdit } from '@/test/_helpers/dataGrid';
+import { expansionOf } from '@/test/_helpers/mongoExpansion';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 type Options = {
@@ -115,9 +118,22 @@ type HarnessProps = {
   onEndReached?: () => void;
   onEditError?: (e: MongoEditError) => void;
   onToggleNode?: (id: string) => void;
+  /** Trạng thái sau Expand All; `initial` khi đó là các node ngoại lệ. */
+  all?: boolean;
+  /** Bọc `docs` để đếm lời gọi lúc dựng danh sách node; phải là hàm ổn định. */
+  wrapDocs?: (docs: ReturnType<typeof useMongoDocs>) => ReturnType<typeof useMongoDocs>;
 };
 
-function Harness({ rows = ROWS, edit, initial = [], onToggleNode, onEditError = () => {}, ...rest }: HarnessProps) {
+function Harness({
+  rows = ROWS,
+  edit,
+  initial = [],
+  all = false,
+  wrapDocs,
+  onToggleNode,
+  onEditError = () => {},
+  ...rest
+}: HarnessProps) {
   // Như `TableDataView`: mỗi document đổi đi vào `onSetCell` của cột 0.
   const onSetDocs = useCallback(
     (values: ReadonlyMap<number, string | null>) => {
@@ -125,15 +141,16 @@ function Harness({ rows = ROWS, edit, initial = [], onToggleNode, onEditError = 
     },
     [edit]
   );
-  const docs = useMongoDocs({ rows, edit, onSetDocs });
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(initial));
+  const source = useMongoDocs({ rows, edit, onSetDocs });
+  const docs = useMemo(() => (wrapDocs ? wrapDocs(source) : source), [source, wrapDocs]);
+  const [expanded, setExpanded] = useState(() => expansionOf(initial, all));
   const toggle = useCallback(
     (id: string) => {
       onToggleNode?.(id);
       setExpanded(prev => {
-        const next = new Set(prev);
+        const next = new Set(prev.ids);
         if (!next.delete(id)) next.add(id);
-        return next;
+        return expansionOf(next, prev.all);
       });
     },
     [onToggleNode]
@@ -143,7 +160,7 @@ function Harness({ rows = ROWS, edit, initial = [], onToggleNode, onEditError = 
       docs={docs}
       nullText="NULL"
       labels={LABELS}
-      expanded={expanded}
+      expanded={expanded as never}
       onToggleNode={toggle}
       edit={edit}
       onEditError={onEditError}
@@ -715,6 +732,39 @@ describe('MongoTree', () => {
     });
   });
 
+  describe('SP-22 F8: button colours', () => {
+    const one = (selector: string) => document.querySelector(selector) as HTMLElement;
+
+    it('fills add field blue, then its confirm green and its cancel red', () => {
+      renderTree({ edit: makeGridEdit(), initial: ['L0|[]'] });
+      const plus = one('[data-add-field][data-doc="0"][data-path=""]');
+      expect(fillOf(plus)).toBe('blue');
+
+      fireEvent.click(plus);
+
+      expect({ confirm: fillOf(one('[data-add-confirm]')), cancel: fillOf(one('[data-add-cancel]')) }).toEqual({
+        confirm: 'green',
+        cancel: 'red',
+      });
+    });
+
+    it('fills delete field red', () => {
+      renderTree({ edit: makeGridEdit(), initial: ['L0|[]'] });
+
+      expect(fillOf(node('name').querySelector('[data-remove-field]') as HTMLElement)).toBe('red');
+    });
+
+    it('fills the value picker button gray', () => {
+      const picker: GridPicker = { label: 'Choose date or time', canPick: vi.fn(() => false), onPick: vi.fn() };
+      const rows = [[raw({ _id: oid(0), at: { $date: { $numberLong: '0' } } })]];
+      renderTree({ rows, edit: makeGridEdit({ picker }), initial: ['L0|[]'] });
+
+      fireEvent.doubleClick(valueOf(node('at')));
+
+      expect(fillOf(one('[data-pick-value]'))).toBe('gray');
+    });
+  });
+
   describe('removing a field', () => {
     const remove = (path: string, doc = 0) => node(path, doc).querySelector('[data-remove-field]') as HTMLElement;
 
@@ -832,5 +882,538 @@ describe('MongoTree', () => {
       renderTree({ rows: many(3), hasMore: true, onEndReached, edit: makeGridEdit({ newRows: [[null], [null]] }) });
       expect(onEndReached).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('MongoTree F2: clicking the selected document again', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    virtual.visible = undefined;
+    virtual.stale = false;
+    virtual.range = null;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const click = (el: HTMLElement, detail = 1, init: MouseEventInit = {}) => fireEvent.click(el, { detail, ...init });
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  const calls = (edit: GridEdit) => (edit.onSelectionChange as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0]);
+  const selectedDocs = () => [0, 1, 2].filter(doc => root(doc)?.getAttribute('aria-selected') === 'true');
+  /** Click chọn rồi click lại sau một lúc (hai click đơn riêng biệt). */
+  const clickAgain = (doc: number) => {
+    click(root(doc));
+    wait(1000);
+    click(root(doc));
+  };
+
+  it('deselects the only selected document 250 ms after a second click, and selects it again on the next one', () => {
+    const edit = makeGridEdit();
+    renderTree({ edit });
+    click(root(0));
+    expect(selectedDocs()).toEqual([0]);
+    wait(1000);
+    click(root(0));
+    wait(249);
+    expect(selectedDocs()).toEqual([0]);
+    wait(1);
+    expect(selectedDocs()).toEqual([]);
+    expect(calls(edit).at(-1)).toEqual([]);
+    click(root(0));
+    expect(selectedDocs()).toEqual([0]);
+    expect(calls(edit).at(-1)).toEqual([0]);
+  });
+
+  it.each([
+    ['a value, which opens the editor', () => valueOf(node('name', 0))],
+    ['the document line, which opens or closes it', () => root(0)],
+  ])('double click on %s leaves the selection as it was', (_name, target) => {
+    const edit = makeGridEdit();
+    renderTree({ edit, initial: ['L0|[]'] });
+    click(root(0));
+    wait(1000);
+    const el = target();
+    click(el, 1);
+    click(el, 2);
+    fireEvent.doubleClick(el, { detail: 2 });
+    wait(1000);
+    expect(selectedDocs()).toEqual([0]);
+    expect(calls(edit)).not.toContainEqual([]);
+    if (editor()) fireEvent.keyDown(editor() as HTMLInputElement, { key: 'Escape' });
+    // Sau đó một click đơn vẫn bỏ chọn.
+    click(root(0));
+    wait(250);
+    expect(selectedDocs()).toEqual([]);
+  });
+
+  it('with several documents selected, a click on one keeps only it; clicking that one again deselects', () => {
+    const edit = makeGridEdit();
+    renderTree({ edit });
+    click(root(0));
+    click(root(1), 1, { ctrlKey: true });
+    wait(1000);
+    click(root(0));
+    wait(1000);
+    expect(selectedDocs()).toEqual([0]);
+    expect(calls(edit).at(-1)).toEqual([0]);
+    click(root(0));
+    wait(250);
+    expect(selectedDocs()).toEqual([]);
+  });
+
+  it('a click on another document within 250 ms cancels the pending deselect', () => {
+    const edit = makeGridEdit();
+    renderTree({ edit });
+    clickAgain(0);
+    wait(100);
+    click(root(1));
+    wait(1000);
+    expect(selectedDocs()).toEqual([1]);
+    expect(calls(edit).at(-1)).toEqual([1]);
+    click(root(1));
+    wait(250);
+    expect(selectedDocs()).toEqual([]);
+  });
+
+  it.each([
+    ['within 250 ms', 100],
+    ['after the deselect happened', 1000],
+  ])('a click on the only selected document moves the Shift anchor there, Shift click %s', (_name, delay) => {
+    const edit = makeGridEdit({ newRows: [] });
+    renderTree({ rows: [...ROWS, [raw({ _id: oid(2), name: 'Cat' })]], edit });
+    click(root(0));
+    click(root(1), 1, { ctrlKey: true });
+    // Bỏ chọn B bằng Ctrl: còn A nhưng mốc Shift đang ở B.
+    click(root(1), 1, { ctrlKey: true });
+    wait(1000);
+    click(root(0));
+    wait(delay);
+    click(root(2), 1, { shiftKey: true });
+    wait(1000);
+    expect(selectedDocs()).toEqual([0, 1, 2]);
+    expect(calls(edit).at(-1)).toEqual([0, 1, 2]);
+  });
+
+  it('a Ctrl click within 250 ms cancels the pending deselect', () => {
+    const edit = makeGridEdit();
+    renderTree({ edit });
+    clickAgain(0);
+    wait(100);
+    click(root(1), 1, { ctrlKey: true });
+    wait(1000);
+    expect(selectedDocs()).toEqual([0, 1]);
+    click(root(1));
+    wait(1000);
+    click(root(1));
+    wait(250);
+    expect(selectedDocs()).toEqual([]);
+  });
+
+  it('unmounting while the deselect is pending reports nothing afterwards', () => {
+    const first = makeGridEdit();
+    const view = renderTree({ edit: first });
+    clickAgain(0);
+    wait(250);
+    expect(calls(first).at(-1)).toEqual([]);
+    view.unmount();
+
+    const edit = makeGridEdit();
+    const second = renderTree({ edit });
+    clickAgain(0);
+    const before = calls(edit).length;
+    second.unmount();
+    wait(1000);
+    expect(calls(edit)).toHaveLength(before);
+  });
+
+  it('inserting a row while the deselect is pending cancels it', () => {
+    const edit = makeGridEdit();
+    const view = renderTree({ edit });
+    clickAgain(0);
+    wait(250);
+    expect(selectedDocs()).toEqual([]);
+
+    wait(1000);
+    clickAgain(0);
+    wait(100);
+    const inserted = makeGridEdit({ onSelectionChange: edit.onSelectionChange, newRows: [[raw({ name: 'new' })]] });
+    view.rerender(<Harness edit={inserted} />);
+    const before = calls(edit).length;
+    wait(1000);
+    expect(calls(edit)).toHaveLength(before);
+  });
+
+  it('the open/close arrow of the selected document does not deselect it', () => {
+    const edit = makeGridEdit();
+    renderTree({ edit });
+    click(root(0));
+    wait(1000);
+    click(root(0).querySelector('[data-toggle]') as HTMLElement);
+    wait(1000);
+    expect(root(0)).toHaveAttribute('aria-expanded', 'true');
+    expect(selectedDocs()).toEqual([0]);
+    click(root(0));
+    wait(250);
+    expect(selectedDocs()).toEqual([]);
+  });
+});
+
+describe('RG-F2-02: selecting and editing among 5 documents', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    virtual.visible = undefined;
+    virtual.stale = false;
+    virtual.range = null;
+  });
+
+  const five = Array.from({ length: 5 }, (_, i) => [raw({ _id: oid(i), name: `n${i}`, qty: int(i) })]);
+  const selectedDocs = () => [0, 1, 2, 3, 4].filter(doc => root(doc).getAttribute('aria-selected') === 'true');
+
+  it('Ctrl, Shift, the arrow, double click edit, add and delete field work as before', () => {
+    const edit = makeGridEdit();
+    renderTree({ rows: five, edit });
+    fireEvent.click(root(1), { detail: 1 });
+    fireEvent.click(root(3), { detail: 1, ctrlKey: true });
+    expect(selectedDocs()).toEqual([1, 3]);
+    fireEvent.click(root(4), { detail: 1, shiftKey: true });
+    expect(selectedDocs()).toEqual([3, 4]);
+    fireEvent.click(root(4), { detail: 1, metaKey: true });
+    expect(selectedDocs()).toEqual([3]);
+    fireEvent.click(root(3), { detail: 1, ctrlKey: true });
+    expect(selectedDocs()).toEqual([]);
+
+    fireEvent.click(root(0), { detail: 1 });
+    fireEvent.click(root(2).querySelector('[data-toggle]') as HTMLElement, { detail: 1 });
+    expect(root(2)).toHaveAttribute('aria-expanded', 'true');
+    expect(selectedDocs()).toEqual([0]);
+
+    fireEvent.doubleClick(valueOf(node('name', 2)));
+    fireEvent.change(editor() as HTMLInputElement, { target: { value: 'typed' } });
+    fireEvent.keyDown(editor() as HTMLInputElement, { key: 'Enter' });
+    expect(lastSet(edit)).toEqual([2, 0, raw({ _id: oid(2), name: 'typed', qty: int(2) })]);
+
+    fireEvent.click(document.querySelector('[data-add-field][data-doc="2"][data-path=""]') as HTMLElement);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Field name' }), { target: { value: 'rating' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Value' }), { target: { value: 'top' } });
+    fireEvent.click(document.querySelector('[data-add-confirm]') as HTMLElement);
+    expect(lastSet(edit)).toEqual([2, 0, raw({ _id: oid(2), name: 'n2', qty: int(2), rating: 'top' })]);
+
+    fireEvent.click(node('qty', 2).querySelector('[data-remove-field]') as HTMLElement);
+    expect(lastSet(edit)).toEqual([2, 0, raw({ _id: oid(2), name: 'n2' })]);
+  });
+});
+
+describe('MongoTree F3: Expand All state', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    virtual.visible = undefined;
+    virtual.stale = false;
+    virtual.range = null;
+  });
+
+  const D2 = { _id: oid(2), meta: { city: 'Z' } };
+  const MORE = [...ROWS, [raw(D2)]];
+
+  it('opens every node of every document, including arrays', () => {
+    renderTree({ all: true });
+    expect(node('meta.city', 0)).not.toBeNull();
+    expect(node('meta.tags.1', 0)).not.toBeNull();
+    expect(node('name', 1)).not.toBeNull();
+  });
+
+  it('keeps a closed node closed and opens the documents of the next page', () => {
+    const view = renderTree({ all: true, initial: ['L0|["meta"]'] });
+    expect(node('meta', 0)).toHaveAttribute('aria-expanded', 'false');
+    expect(node('meta.city', 0)).toBeNull();
+    view.rerender(<Harness rows={MORE} all initial={['L0|["meta"]']} />);
+    expect(node('meta.city', 2)).not.toBeNull();
+    expect(node('meta.city', 0)).toBeNull();
+  });
+
+  it('a new document is open and shows the fields that a later page brings', () => {
+    const edit = makeGridEdit({ newRows: [[raw({ name: 'new' })]] });
+    const view = renderTree({ all: true, edit });
+    expect(root(0)).toHaveAttribute('aria-expanded', 'true');
+    expect(node('extra', 0)).toBeNull();
+    view.rerender(<Harness rows={[...ROWS, [raw({ extra: 'x' })]]} all edit={edit} />);
+    expect(node('extra', 0)).not.toBeNull();
+  });
+
+  describe('rebuilding only the document that changed', () => {
+    const built: number[] = [];
+    // `canAddField` được gọi cho mỗi Document đang mở khi dựng danh sách node.
+    const counting = (docs: ReturnType<typeof useMongoDocs>): ReturnType<typeof useMongoDocs> => ({
+      ...docs,
+      canAddField: (row, path) => {
+        built.push(row);
+        return docs.canAddField(row, path);
+      },
+    });
+    const OPEN = ['L0|[]', 'L1|[]', 'L0|["meta"]'];
+    /** Chỉ dòng gốc của hai document và vài field đầu được render, không có hàng thêm field. */
+    const reset = () => {
+      built.length = 0;
+    };
+
+    it('closing a node rebuilds its document only', () => {
+      virtual.visible = 5;
+      renderTree({ edit: makeGridEdit(), initial: OPEN, wrapDocs: counting });
+      reset();
+      fireEvent.click(node('meta', 0).querySelector('[data-toggle]') as HTMLElement);
+      expect(node('meta', 0)).toHaveAttribute('aria-expanded', 'false');
+      expect([...new Set(built)]).toEqual([0]);
+    });
+
+    it('marking a document for deletion updates it without rebuilding the others', () => {
+      const edit = makeGridEdit();
+      const view = renderTree({ edit, initial: OPEN, wrapDocs: counting });
+      const plus = (doc: number) => document.querySelector(`[data-add-field][data-doc="${doc}"][data-path=""]`);
+      expect(plus(0)).not.toBeNull();
+      reset();
+      const marked = { ...edit, deleted: new Set([0]) };
+      view.rerender(<Harness edit={marked} initial={OPEN} wrapDocs={counting} />);
+      expect(plus(0)).toBeNull();
+      expect(plus(1)).not.toBeNull();
+      expect(built).not.toContain(1);
+      view.rerender(<Harness edit={edit} initial={OPEN} wrapDocs={counting} />);
+      expect(plus(0)).not.toBeNull();
+    });
+  });
+});
+
+describe('RG-F10-01: the row buttons behave as before', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    virtual.visible = undefined;
+    virtual.stale = false;
+    virtual.range = null;
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const addButton = () => document.querySelector('[data-add-field][data-doc="0"][data-path=""]') as HTMLElement;
+  const removeButton = () => node('name').querySelector('[data-remove-field]') as HTMLElement;
+  const selected = () => screen.queryAllByRole('treeitem', { selected: true });
+
+  it.each([
+    ['add field', addButton],
+    ['delete field', removeButton],
+  ])('mouse down, double click and click on %s of the only selected document keep it selected', (_name, button) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const edit = makeGridEdit();
+    renderTree({ edit, initial: ['L0|[]'] });
+    fireEvent.click(root(0), { detail: 1 });
+    act(() => void vi.advanceTimersByTime(1000));
+    vi.mocked(edit.onSelectionChange).mockClear();
+
+    const target = button();
+    fireEvent.mouseDown(target, { detail: 1 });
+    fireEvent.doubleClick(target, { detail: 2 });
+    fireEvent.click(target, { detail: 1 });
+    act(() => void vi.advanceTimersByTime(1000));
+
+    expect(editor()).toBeNull();
+    expect(root(0)).toHaveAttribute('aria-selected', 'true');
+    expect(root(0)).toHaveAttribute('aria-expanded', 'true');
+    expect(edit.onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  it.each(['{Enter}', ' '])('the key "%s" on a focused row button activates it without selecting', async key => {
+    const user = userEvent.setup();
+    const edit = makeGridEdit();
+    renderTree({ edit, initial: ['L0|[]'] });
+
+    act(() => addButton().focus());
+    await user.keyboard(key);
+    expect(screen.getByRole('textbox', { name: 'Field name' })).toHaveFocus();
+
+    act(() => removeButton().focus());
+    await user.keyboard(key);
+    const { name: _n, ...rest } = D0;
+    expect(lastSet(edit)).toEqual([0, 0, raw(rest)]);
+    expect(selected()).toHaveLength(0);
+    expect(edit.onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  it('leaves the arrow and page keys to the browser so that the tree still scrolls', () => {
+    const edit = makeGridEdit();
+    renderTree({ edit, initial: ['L0|[]'] });
+
+    for (const target of [screen.getByRole('tree'), addButton(), removeButton()])
+      for (const key of ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'])
+        expect(fireEvent.keyDown(target, { key })).toBe(true);
+
+    expect(editor()).toBeNull();
+    expect(selected()).toHaveLength(0);
+    expect(edit.onSetCell).not.toHaveBeenCalled();
+  });
+});
+
+describe('SP-22 F10: light row buttons', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    virtual.visible = undefined;
+    virtual.stale = false;
+    virtual.range = null;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const addButton = () => document.querySelector('[data-add-field][data-doc="0"][data-path=""]') as HTMLElement;
+  const removeButton = () =>
+    document.querySelector('[data-doc="0"][data-path="name"] [data-remove-field]') as HTMLElement;
+  const tooltips = () => [...document.querySelectorAll('[role="tooltip"]')].map(t => t.textContent);
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  const render = () => renderTree({ edit: makeGridEdit(), initial: ['L0|[]'] });
+
+  const BUTTONS = [
+    { name: 'add field', button: addButton, label: 'Add field', colour: 'blue', icon: 'lucide-plus' },
+    { name: 'delete field', button: removeButton, label: 'Delete field', colour: 'red', icon: 'lucide-circle-minus' },
+  ];
+
+  it.each(BUTTONS)('$name is a plain button that looks like a filled one', ({ button, label, colour, icon }) => {
+    render();
+    const el = button();
+
+    expect(el.tagName).toBe('BUTTON');
+    expect(el).toHaveAttribute('type', 'button');
+    expect(el).toHaveAttribute('aria-label', label);
+    expect(el).not.toHaveClass('mantine-ActionIcon-root');
+    expect(el).toHaveClass('mantine-focus-auto', 'mantine-active');
+    expect(el.className).toContain('rowButton');
+    expect(el).toHaveAttribute('data-variant', 'filled');
+    expect(el.style.getPropertyValue('--ai-bg')).toBe(`var(--mantine-color-${colour}-filled)`);
+    expect(el.style.getPropertyValue('--ai-hover')).toBe(`var(--mantine-color-${colour}-filled-hover)`);
+    expect(el.querySelector('svg')).toHaveClass(icon);
+    expect(el.querySelector('svg')).toHaveAttribute('width', '0.875rem');
+  });
+
+  it('puts both buttons directly in their row, keeping their data attributes and the hover-only class', () => {
+    render();
+
+    expect(addButton().parentElement).toHaveAttribute('role', 'none');
+    expect(addButton()).toHaveAttribute('data-doc', '0');
+    expect(addButton()).toHaveAttribute('data-path', '');
+    expect(removeButton().parentElement).toBe(node('name'));
+    expect(removeButton().className).toContain('rowAction');
+  });
+
+  it('changes only the two row buttons: confirm, cancel and value picker stay ActionIcon', () => {
+    const picker: GridPicker = { label: 'Choose date or time', canPick: vi.fn(() => false), onPick: vi.fn() };
+    const rows = [[raw({ _id: oid(0), at: { $date: { $numberLong: '0' } } })]];
+    renderTree({ rows, edit: makeGridEdit({ picker }), initial: ['L0|[]'] });
+    expect(document.querySelector('[data-add-field]')).not.toHaveClass('mantine-ActionIcon-root');
+    expect(document.querySelector('[data-remove-field]')).not.toHaveClass('mantine-ActionIcon-root');
+
+    fireEvent.click(addButton());
+    fireEvent.doubleClick(valueOf(node('at')));
+
+    for (const selector of ['[data-add-confirm]', '[data-add-cancel]', '[data-pick-value]'])
+      expect(document.querySelector(selector)).toHaveClass('mantine-ActionIcon-root');
+  });
+
+  it.each(BUTTONS)(
+    'shows the tooltip of $name 300 ms after the pointer enters, on the same button element',
+    ({ button, label }) => {
+      render();
+      const el = button();
+
+      fireEvent.mouseEnter(el);
+      wait(299);
+      expect(tooltips()).toEqual([]);
+      wait(1);
+
+      expect(tooltips()).toEqual([label]);
+      expect(button()).toBe(el);
+      expect(el.isConnected).toBe(true);
+    }
+  );
+
+  it.each(BUTTONS)('removes the tooltip of $name when the pointer leaves', ({ button, label }) => {
+    render();
+    const el = button();
+    fireEvent.mouseEnter(el);
+    wait(300);
+    expect(tooltips()).toEqual([label]);
+
+    fireEvent.mouseLeave(el);
+    wait(1000);
+
+    expect(tooltips()).toEqual([]);
+    expect(button()).toBe(el);
+  });
+
+  it.each(BUTTONS)(
+    'forgets a hover on $name shorter than 300 ms and waits the full delay again',
+    ({ button, label }) => {
+      render();
+      fireEvent.mouseEnter(button());
+      wait(299);
+      fireEvent.mouseLeave(button());
+      wait(1000);
+      expect(tooltips()).toEqual([]);
+
+      fireEvent.mouseEnter(button());
+      wait(299);
+      expect(tooltips()).toEqual([]);
+      wait(1);
+      expect(tooltips()).toEqual([label]);
+    }
+  );
+
+  it.each(BUTTONS)('shows no tooltip when $name gets the keyboard focus, only on hover', ({ button, label }) => {
+    render();
+    act(() => button().focus());
+    wait(1000);
+    expect(button()).toHaveFocus();
+    expect(tooltips()).toEqual([]);
+
+    fireEvent.mouseEnter(button());
+    wait(300);
+    expect(tooltips()).toEqual([label]);
+  });
+
+  it.each(BUTTONS)('drops the pending tooltip of $name when the tree is closed', ({ button }) => {
+    const view = render();
+    wait(1000);
+    const idle = vi.getTimerCount();
+    fireEvent.mouseEnter(button());
+    expect(vi.getTimerCount()).toBeGreaterThan(idle);
+
+    view.unmount();
+
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(idle);
+    wait(1000);
+    expect(tooltips()).toEqual([]);
+  });
+
+  it.each(BUTTONS)('drops the pending tooltip of $name when its row scrolls out of the window', ({ button }) => {
+    const rows = Array.from({ length: 30 }, (_, i) => [raw({ _id: oid(i % 10), name: `n${i}` })]);
+    const edit = makeGridEdit();
+    virtual.range = [0, 3];
+    const { rerender } = renderTree({ rows, edit, initial: ['L0|[]'] });
+    wait(1000);
+    const idle = vi.getTimerCount();
+    fireEvent.mouseEnter(button());
+    expect(vi.getTimerCount()).toBeGreaterThan(idle);
+
+    virtual.range = [25, 29];
+    rerender(<Harness rows={rows} edit={edit} initial={['L0|[]']} />);
+
+    expect(button()).toBeFalsy();
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(idle);
+    wait(1000);
+    expect(tooltips()).toEqual([]);
+  });
+
+  it('leaves no tooltip behind when the hovered add button turns into the form', () => {
+    render();
+    fireEvent.mouseEnter(addButton());
+    wait(300);
+    expect(tooltips()).toEqual(['Add field']);
+
+    fireEvent.click(addButton());
+    wait(1000);
+
+    expect(screen.getByRole('textbox', { name: 'Field name' })).toBeInTheDocument();
+    expect(tooltips()).toEqual([]);
   });
 });

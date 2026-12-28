@@ -7,9 +7,11 @@
     "connect": "Connect",
     "execute": "Run SQL",
     "cancel": "Cancel execution",
+    "canceling": "Canceling...",
     "openFile": "Open SQL file (Ctrl+O)",
     "saveFile": "Save (Ctrl+S)",
-    "saveMenu": "More save options"
+    "saveMenu": "More save options",
+    "fontSize": "Editor font size (8–32 px)"
   },
   "search": {
     "placeholderProfile": "Search profile",
@@ -31,9 +33,12 @@
     "rowsAffected": "{{n}} row(s) affected",
     "rowsReturned": "{{n}} row(s) returned",
     "elapsed": "{{seconds}} s",
-    "cancelled": "Execution canceled."
+    "cancelled": "Execution canceled.",
+    "statementCancelled": "Canceled",
+    "statementNotRun": "Not run"
   },
   "toast": {
+    "savedAfterClose": "The SQL was already saved on the server before it could be canceled.",
     "noProfile": "Select a database profile first.",
     "emptySql": "There is no SQL to run.",
     "formatAll": "SQL formatted.",
@@ -43,7 +48,8 @@
     "tabLimit": "At most {{max}} SQL tabs can be open. Close a tab to open a new one.",
     "tooManyTabs": "At most {{max}} SQL tabs can be open. {{count}} file(s) were not opened.",
     "malformed": "{{name}} contains bytes that are not valid {{encoding}}. If the text looks wrong, use Reopen with encoding.",
-    "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}"
+    "filesMissing": "{{count}} file(s) no longer exist. Their tabs keep the last content: {{names}}",
+    "notConnected": "Profile {{name}} is not connected. Connect it first."
   },
   "fileFilter": {
     "all": "All query files",

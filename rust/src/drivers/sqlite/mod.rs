@@ -19,6 +19,7 @@ mod split;
 /// Đổi giá trị ô sang chuỗi.
 mod value;
 
+use crate::context::Interrupt;
 use crate::drivers::actor::spawn_actor;
 use crate::protocol::{
     DbError, DbResult, INVALID_REQUEST, NOT_A_DATABASE, OPEN_FAILED, OpenParams, OpenResult,
@@ -27,6 +28,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
 use sqlx::{ConnectOptions, Connection};
 use std::ffi::c_int;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Tên driver trong `open.driver`.
@@ -142,7 +144,7 @@ pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
     }
 
     // Lấy handle `sqlite3*` thô để `s3b_cancel` có thể ngắt câu đang chạy từ thread khác.
-    let interrupt = match conn.lock_handle().await {
+    let handle = match conn.lock_handle().await {
         // SAFETY: handle chỉ được dùng qua registry; actor gỡ nó khỏi registry (`RegistryGuard`,
         // `Close`) trước khi connection bị đóng/drop, và `close` cũng gỡ trước khi gửi `Close`.
         Ok(mut h) => unsafe { raw::InterruptHandle::of(&mut h) },
@@ -150,9 +152,28 @@ pub async fn open(p: OpenParams) -> DbResult<OpenResult> {
     };
     // `conn` được chuyển (move) vào actor; sau dòng này hàm `open` không còn dùng được nó.
     let session = actor::Session::new(conn, p.read_only);
+    let interrupt = SqliteInterrupt {
+        handle,
+        shield: session.shield(),
+    };
     Ok(OpenResult {
         conn_id: spawn_actor(DRIVER, session, Arc::new(interrupt)),
     })
+}
+
+/// `Interrupt` của connection: không ngắt khi `shield` bật, tức là actor đang giữ cursor của câu ghi
+/// có trả dòng.
+struct SqliteInterrupt {
+    handle: raw::InterruptHandle,
+    shield: Arc<AtomicBool>,
+}
+
+impl Interrupt for SqliteInterrupt {
+    fn interrupt(&self) {
+        if !self.shield.load(Ordering::SeqCst) {
+            self.handle.interrupt();
+        }
+    }
 }
 
 #[cfg(test)]

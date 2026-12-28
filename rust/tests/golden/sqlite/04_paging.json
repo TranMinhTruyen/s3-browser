@@ -40,7 +40,8 @@
             ],
             "sql": "SELECT id, name FROM p ORDER BY id"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "execute pageSize=4"
@@ -213,7 +214,8 @@
             ],
             "sql": "SELECT id, name FROM p ORDER BY id"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "execute maxPageBytes=30 (cut early, 4 rows)"
@@ -403,7 +405,8 @@
             ],
             "sql": "SELECT id FROM p ORDER BY id LIMIT 3"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "execute pageSize=0 maxPageBytes=0 (at least one row)"
@@ -471,7 +474,8 @@
             ],
             "sql": "SELECT id FROM p ORDER BY id LIMIT 5"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "exactly pageSize rows"
@@ -511,7 +515,8 @@
             ],
             "sql": "SELECT id FROM p ORDER BY id LIMIT 5"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "fewer rows than pageSize"
@@ -535,7 +540,8 @@
             "rows": [],
             "sql": "SELECT id FROM p WHERE id < 0"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "no rows"
@@ -567,7 +573,8 @@
             ],
             "sql": "SELECT id FROM p ORDER BY id"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "replace cursor by next execute"
@@ -599,7 +606,8 @@
             ],
             "sql": "SELECT id FROM p ORDER BY id DESC"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "second execute"

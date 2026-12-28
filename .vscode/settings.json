@@ -39,7 +39,7 @@
   },
   // Open Markdown in Markdown Preview Enhanced by default (right-click tab > Reopen Editor With... > Text Editor to edit)
   "workbench.editorAssociations": {
-    "*.md": "markdown-preview-enhanced"
+    "{hexdiff}:/**/*": "hexEditor.hexedit"
   },
   // vscode.css reads the current VS Code theme colors, so the preview follows theme switches
   "markdown-preview-enhanced.previewTheme": "vscode.css",

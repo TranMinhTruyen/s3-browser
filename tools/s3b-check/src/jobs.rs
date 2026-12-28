@@ -104,7 +104,7 @@ pub fn grep(text: &str, patterns: &[&str], max: usize) -> Vec<String> {
     out
 }
 
-fn strip_ansi(s: &str) -> String {
+pub fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars();
     while let Some(c) = chars.next() {
@@ -120,4 +120,72 @@ fn strip_ansi(s: &str) -> String {
         }
     }
     out
+}
+
+/// Kết quả một lệnh chạy có giới hạn thời gian.
+pub struct Captured {
+    /// Mã thoát; `None` khi không chạy được hoặc hết giờ.
+    pub code: Option<i32>,
+    /// stdout + stderr đã bỏ mã màu.
+    pub text: String,
+    pub timed_out: bool,
+}
+
+impl Captured {
+    pub fn ok(&self) -> bool {
+        self.code == Some(0)
+    }
+}
+
+/// Chạy lệnh, output ra file tạm (tránh nghẽn pipe), quá `timeout` thì tắt cây tiến trình.
+pub fn capture(program: &Path, args: &[&str], dir: &Path, timeout: std::time::Duration) -> Captured {
+    let log = std::env::temp_dir().join(format!(
+        "s3b-check-capture-{}-{:?}.txt",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let spawned = File::create(&log).and_then(|f| {
+        let err = f.try_clone()?;
+        Command::new(program)
+            .args(args)
+            .current_dir(dir)
+            .envs([("NO_COLOR", "1"), ("FORCE_COLOR", "0")])
+            .stdin(Stdio::null())
+            .stdout(f)
+            .stderr(err)
+            .spawn()
+    });
+    let mut child = match spawned {
+        Ok(c) => c,
+        Err(e) => {
+            return Captured {
+                code: None,
+                text: format!("không chạy được {}: {e}", program.display()),
+                timed_out: false,
+            };
+        }
+    };
+    let start = Instant::now();
+    let (code, timed_out) = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break (st.code(), false),
+            Ok(None) if start.elapsed() >= timeout => {
+                if cfg!(windows) {
+                    let _ = Command::new("taskkill")
+                        .args(["/PID", &child.id().to_string(), "/T", "/F"])
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .status();
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                break (None, true);
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(_) => break (None, false),
+        }
+    };
+    let text = strip_ansi(&std::fs::read(&log).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default());
+    let _ = std::fs::remove_file(&log);
+    Captured { code, text, timed_out }
 }

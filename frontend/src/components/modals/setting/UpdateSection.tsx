@@ -4,7 +4,6 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useUpdateStore } from '@/common/stores/updateStore';
-import { tintedColor } from '@/common/theme/tintedColor';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
 import UpdateProgress from '@/components/display/UpdateProgress';
@@ -52,13 +51,21 @@ function UpdateSection() {
         </Text>
         {state === 'downloading' ? <UpdateProgress written={written} total={total} /> : null}
         <Group gap="xs" wrap="nowrap">
-          <Button onClick={check} disabled={busy}>
+          <Button className="ds-pill" color="gray" onClick={check} disabled={busy}>
             {t('check')}
           </Button>
-          {state === 'available' ? <Button onClick={download}>{t('download')}</Button> : null}
-          {state === 'ready' ? <Button onClick={install}>{t('install')}</Button> : null}
+          {state === 'available' ? (
+            <Button className="ds-pill" color="blue" onClick={download}>
+              {t('download')}
+            </Button>
+          ) : null}
+          {state === 'ready' ? (
+            <Button className="ds-pill" color="green" onClick={install}>
+              {t('install')}
+            </Button>
+          ) : null}
           {releaseUrl ? (
-            <Button {...tintedColor('gray', 'button')} onClick={onClickViewRelease}>
+            <Button className="ds-pill" color="gray" onClick={onClickViewRelease}>
               {t('viewRelease')}
             </Button>
           ) : null}

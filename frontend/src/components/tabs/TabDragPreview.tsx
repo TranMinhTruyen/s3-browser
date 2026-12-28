@@ -1,7 +1,8 @@
 import { CloseButton, Group } from '@mantine/core';
 import { memo, type ReactNode } from 'react';
+import chrome from './chromeTab.module.css';
 import classes from './SortableTab.module.css';
-import { TAB_HEIGHT, TAB_WIDTH } from './tabConst';
+import { STRIP_STYLE, TAB_HEIGHT, TAB_WIDTH } from './tabConst';
 
 type TabDragPreviewProps = {
   label: ReactNode;
@@ -12,25 +13,24 @@ type TabDragPreviewProps = {
 function TabDragPreview({ label, closable }: TabDragPreviewProps) {
   return (
     <Group
+      className={`${chrome.tab} ${chrome.picture}`}
+      data-active
       gap="xs"
       wrap="nowrap"
       justify="space-between"
       p="0.5rem"
       h={TAB_HEIGHT}
       w={TAB_WIDTH}
-      style={{
-        cursor: 'grabbing',
-        // Dùng giao diện như tab đang hoạt động (SortableTab.module.css): biến thể "light" của màu chính.
-        background: 'var(--mantine-primary-color-light)',
-        color: 'var(--mantine-primary-color-light-color)',
-        borderRadius: 'var(--mantine-radius-md)',
-        // Dùng viền trong suốt 1px như tab đang hoạt động để nội dung thẳng hàng.
-        border: '1px solid transparent',
-      }}
+      style={{ ...STRIP_STYLE, cursor: 'grabbing' }}
     >
-      <div style={{ minWidth: 0, flex: 1 }}>{label}</div>
+      {/* Nhãn không nhận chuột để tooltip của nó không mở trên ảnh kéo. */}
+      <div style={{ minWidth: 0, flex: 1, pointerEvents: 'none' }}>{label}</div>
       {closable && (
-        <CloseButton component="span" className={classes.close} style={{ flexShrink: 0, pointerEvents: 'none' }} />
+        <CloseButton
+          component="span"
+          className={`${chrome.close} ${classes.close}`}
+          style={{ flexShrink: 0, pointerEvents: 'none' }}
+        />
       )}
     </Group>
   );

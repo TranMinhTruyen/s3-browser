@@ -1,0 +1,6 @@
+interface:
+  display_name: "Graphify"
+  short_description: "Dựng và truy vấn đồ thị mã nguồn cục bộ"
+  default_prompt: "Dùng $graphify để dựng đồ thị cho thư mục hiện tại."
+policy:
+  allow_implicit_invocation: false

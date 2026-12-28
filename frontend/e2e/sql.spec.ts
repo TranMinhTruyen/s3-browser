@@ -34,12 +34,14 @@ test.beforeAll(() => {
 
 const card = (page: Page) => page.locator('[data-profile-key]', { hasText: PROFILE });
 
-/** Chế độ SQL với hồ sơ được chọn trong tab truy vấn đang hoạt động. */
+/** Chế độ SQL với hồ sơ đã kết nối được chọn trong tab truy vấn đang hoạt động. */
 async function openSqlTab(page: Page) {
   await switchMode(page, 'sql');
   await expect(card(page)).toBeVisible();
+  await card(page).dblclick();
   await page.locator('[aria-haspopup="listbox"]:visible').first().click();
   await page.getByRole('option').filter({ hasText: PROFILE }).first().click();
+  await expect(page.getByRole('button', { name: t(TAB, 'tooltip.execute'), exact: true })).toBeEnabled();
 }
 
 /** Thay nội dung trình soạn thảo rồi chạy bằng nút Run. */

@@ -12,6 +12,8 @@ interface Optionals<T> {
   showMessage?: boolean;
   /** Hủy lời gọi (và loại bỏ kết quả) khi signal bị abort. */
   signal?: AbortSignal;
+  /** Được hỏi khi lời gọi ném lỗi: trả true (không còn ai chờ kết quả) thì bỏ qua lỗi, không toast. */
+  ignoreError?: () => boolean;
   /** Chạy khi backend báo thành công. */
   resolveAction?: (output?: Output<T>) => void;
   /** Chạy khi backend báo thất bại hoặc lời gọi phát sinh lỗi (`output` khi đó là undefined). */
@@ -59,7 +61,7 @@ export async function callIPC<A extends unknown[], T>(
   args: A,
   options: Optionals<T> = {}
 ): Promise<T | null | undefined> {
-  const { scope, showMessage = true, signal, resolveAction, rejectAction } = options;
+  const { scope, showMessage = true, signal, ignoreError, resolveAction, rejectAction } = options;
   const sequence = scope ? nextSequence(scope) : '';
 
   try {
@@ -86,8 +88,8 @@ export async function callIPC<A extends unknown[], T>(
     // Body phía Go là kiểu giá trị nên lời gọi thất bại vẫn mang body có giá trị zero; ẩn body đó đi.
     return output.result ? output.body : null;
   } catch (err) {
-    // Chủ động hủy: không xem đây là lỗi cần báo cho người dùng.
-    if (err instanceof CancelError) {
+    // Chủ động hủy hoặc không còn ai chờ: không xem đây là lỗi cần báo cho người dùng.
+    if (err instanceof CancelError || ignoreError?.()) {
       return null;
     }
     toast.error(i18n.t('ipcMessage:common.CME001'), {

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Chất vấn kế hoạch"
+  short_description: "Làm rõ các quyết định theo từng vòng câu hỏi"
+  default_prompt: "Dùng $grilling để rà các điểm chưa rõ trong kế hoạch của tôi."
+policy:
+  allow_implicit_invocation: true

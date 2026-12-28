@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import DeleteConfirmModal from '@/pages/s3/modals/delete/DeleteConfirmModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 // jsdom không có layout, nên virtualizer thật sẽ không hiển thị hàng nào; thay vào đó, hiển thị mọi hàng.
@@ -53,6 +54,12 @@ describe('DeleteConfirmModal', () => {
     expect(checkboxes().every(c => c.checked)).toBe(true);
     expect(selectAll().indeterminate).toBe(false);
     expect(screen.getByRole('button', { name: 'Delete (3)' })).toBeEnabled();
+  });
+
+  it('names the dialog after its title', async () => {
+    await open({ files: FILES });
+
+    expect(screen.getByRole('dialog', { name: 'Delete files' })).toBeInTheDocument();
   });
 
   it('puts Cancel on the left and Delete on the right of a non-wrapping footer', async () => {
@@ -126,5 +133,11 @@ describe('DeleteConfirmModal', () => {
 
     expect(screen.getByText('0/0 files')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete (0)' })).toBeDisabled();
+  });
+
+  it('SP-22 F7: fills Cancel gray and Delete red', async () => {
+    await open({ files: FILES });
+
+    expect(fillsByName('Cancel', 'Delete (3)')).toEqual({ Cancel: 'gray', 'Delete (3)': 'red' });
   });
 });

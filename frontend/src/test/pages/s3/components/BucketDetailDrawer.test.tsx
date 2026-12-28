@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
 import BucketDetailDrawer from '@/pages/s3/components/BucketDetailDrawer';
 import { useTabListStore } from '@/pages/s3/stores/tabListStore';
+import { fillOf } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@wails/S3Browser/internal/handlers/buckethandler', () => ({ GetBucketDetail: vi.fn() }));
@@ -414,5 +415,13 @@ describe('BucketDetailDrawer', () => {
     cleanup();
 
     expect(signal.aborted).toBe(true);
+  });
+
+  it('SP-22 F8: the retry button after a failed load is filled blue', async () => {
+    callIPCMock.mockResolvedValueOnce(null as never);
+    openBucket(bucketA);
+    renderDrawer();
+
+    expect(fillOf(await screen.findByRole('button', { name: 'Retry' }))).toBe('blue');
   });
 });

@@ -390,6 +390,28 @@ fn parse_version(kind: Kind, cell: &str) -> String {
 /// Đo một DB cho mọi `n`, trả một `Entry` mỗi `n`. Không bao giờ panic vì DB hỏng: lỗi thành
 /// `Skip`/`Failed`.
 fn bench_db(kind: Kind, args: &Args, env: &HashMap<String, String>) -> Vec<Entry> {
+    bench_db_at(kind, args, env, temp_db_path())
+}
+
+/// Đường dẫn file SQLite tạm riêng cho mỗi lần gọi: hai lần đo cùng tiến trình (test chạy song
+/// song) không được dùng chung file, vì `TempDb` xoá file khi drop.
+fn temp_db_path() -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!("s3b_db_bench_{}_{n}.db", std::process::id()))
+}
+
+/// Như `bench_db`, `sqlite_path` là file tạm dùng khi `kind` là SQLite.
+fn bench_db_at(
+    kind: Kind,
+    args: &Args,
+    env: &HashMap<String, String>,
+    sqlite_path: PathBuf,
+) -> Vec<Entry> {
+    // Không có số dòng nào để đo thì khỏi tạo file hay kết nối.
+    if args.rows.is_empty() {
+        return Vec::new();
+    }
     let all = |outcome: fn(String) -> Outcome, why: String| -> Vec<Entry> {
         args.rows
             .iter()
@@ -402,11 +424,10 @@ fn bench_db(kind: Kind, args: &Args, env: &HashMap<String, String>) -> Vec<Entry
             .collect()
     };
     let (srv, temp) = if kind == Kind::Sqlite {
-        let path = std::env::temp_dir().join(format!("s3b_db_bench_{}.db", std::process::id()));
-        if fs::File::create(&path).is_err() {
+        if fs::File::create(&sqlite_path).is_err() {
             return all(Outcome::Skip, "không tạo được file SQLite tạm".to_owned());
         }
-        (None, Some(TempDb(path)))
+        (None, Some(TempDb(sqlite_path)))
     } else {
         match server_for(kind, env) {
             Ok(s) => (Some(s), None),
@@ -1114,7 +1135,8 @@ mod tests {
     fn bench_db_sqlite_measures_every_row_count() {
         init();
         let a = args(vec![Kind::Sqlite], vec![30, 60]);
-        let entries = bench_db(Kind::Sqlite, &a, &HashMap::new());
+        let tmp = temp_db_path();
+        let entries = bench_db_at(Kind::Sqlite, &a, &HashMap::new(), tmp.clone());
         assert_eq!(entries.len(), 2);
         for (e, n) in entries.iter().zip([30, 60]) {
             assert_eq!((e.db, e.n), ("sqlite", n));
@@ -1127,8 +1149,30 @@ mod tests {
             assert!(runs.iter().all(|r| r.rows == n));
         }
         // File SQLite tạm đã được dọn.
-        let tmp = std::env::temp_dir().join(format!("s3b_db_bench_{}.db", std::process::id()));
         assert!(!tmp.exists());
+    }
+
+    #[test]
+    fn temp_db_path_is_unique_per_call() {
+        let (a, b) = (temp_db_path(), temp_db_path());
+        assert_ne!(a, b);
+        let pid = format!("s3b_db_bench_{}_", std::process::id());
+        for p in [&a, &b] {
+            assert!(
+                p.file_name().unwrap().to_string_lossy().starts_with(&pid),
+                "{p:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn bench_db_sqlite_with_no_row_counts_creates_no_file() {
+        init();
+        let a = args(vec![Kind::Sqlite], vec![]);
+        let path = temp_db_path();
+        let entries = bench_db_at(Kind::Sqlite, &a, &HashMap::new(), path.clone());
+        assert!(entries.is_empty());
+        assert!(!path.exists(), "không có số dòng thì không được tạo file");
     }
 
     #[test]

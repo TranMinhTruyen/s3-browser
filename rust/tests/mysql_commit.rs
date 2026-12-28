@@ -447,6 +447,56 @@ both! {
         assert_eq!(t.scalar("select count(*) from {t}"), "3");
     }
 
+    // R16: huỷ đúng lúc đang chờ trả lời `COMMIT`: server trả lời trong hạn thì báo đúng là đã ghi.
+    fn cancel_while_commit_is_awaiting_its_reply_reports_what_the_server_did(s: &Server) {
+        let c = s.conn();
+        let t = Table::new(&c, "midcommit", BASE);
+        seed(&t);
+        let proxy = hold_reply_proxy(s.port, b"\x03COMMIT".to_vec());
+        let writer = s.conn_with("disable", json!({"port": proxy.port}));
+        let id = next_id();
+        let params = json!({
+            "connId": writer.id, "schema": DB, "table": t.name, "columns": ["id", "name"],
+            "deletes": [{"original": ["1", "a"]}]
+        });
+        let h = thread::spawn(move || call_with_id(id, "commit", params));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("COMMIT chưa tới proxy");
+        cancel(id);
+        // Để lệnh huỷ có thời gian "thắng" nếu code không chờ trả lời.
+        thread::sleep(Duration::from_secs(1));
+        let _ = proxy.release.send(());
+        let r = h.join().unwrap();
+        assert_eq!(t.scalar("select count(*) from {t}"), "3", "server đã commit: {r}");
+        assert_eq!(ok(&r)["applied"], 1, "{r}");
+        assert_eq!(writer.first("select 1"), "1");
+    }
+
+    // COMMIT do người dùng huỷ dùng hạn 5 giây của SQL người dùng, không phải 10 giây của app.
+    fn cancel_of_a_commit_that_never_answers_is_abandoned_in_five_seconds(s: &Server) {
+        let c = s.conn();
+        let t = Table::new(&c, "hungcommit", BASE);
+        seed(&t);
+        let proxy = hold_reply_proxy(s.port, b"\x03COMMIT".to_vec());
+        let writer = s.conn_with("disable", json!({"port": proxy.port}));
+        let id = next_id();
+        let params = json!({
+            "connId": writer.id, "schema": DB, "table": t.name, "columns": ["id", "name"],
+            "deletes": [{"original": ["1", "a"]}]
+        });
+        let h = thread::spawn(move || call_with_id(id, "commit", params));
+        proxy.held.recv_timeout(Duration::from_secs(10)).expect("COMMIT chưa tới proxy");
+        let t0 = std::time::Instant::now();
+        cancel(id);
+        let r = h.join().unwrap();
+        let elapsed = t0.elapsed();
+        drop(proxy.release);
+        assert_eq!(r["ok"], false, "không biết kết quả thì không được báo thành công: {r}");
+        assert!(
+            elapsed >= Duration::from_millis(4500) && elapsed < Duration::from_secs(7),
+            "{elapsed:?}"
+        );
+    }
+
     // RG-N5-01 trên MySQL/MariaDB: method lạ vẫn bị từ chối, method cũ chạy như trước.
     fn old_methods_still_route(s: &Server) {
         let c = s.conn();

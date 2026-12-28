@@ -15,7 +15,7 @@ function PolicyBadge({ mode }: PolicyBadgeProps) {
   const policyMode = mode as keyof typeof POLICY_BADGE_COLORS;
   return (
     <Tooltip label={t(`tooltip.policy.${policyMode}`)}>
-      <Badge size="sm" variant="light" color={`var(--mantine-color-${POLICY_BADGE_COLORS[policyMode]}-6)`}>
+      <Badge size="sm" variant="light" color={POLICY_BADGE_COLORS[policyMode]}>
         {t(`badge.policy.${policyMode}`)}
       </Badge>
     </Tooltip>

@@ -1,0 +1,20 @@
+{
+  "format": "s3browser-profile",
+  "version": 1,
+  "profile": {
+    "name": "minioOidc",
+    "color": "#d0ebff",
+    "provider": "minio",
+    "endpoint": "https://localhost:9000",
+    "pathStyle": true,
+    "autoConnect": false,
+    "authType": "minioOidc",
+    "authConfig": {
+      "roleArn": "arn:minio:iam:::role/fixture",
+      "clientId": "client",
+      "issuerUrl": "http://localhost:8080/realm",
+      "scope": "openid",
+      "callbackPort": 9999
+    }
+  }
+}

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import UnsavedSettingModal from '@/components/modals/setting/UnsavedSettingModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const flush = () => act(async () => {});
@@ -30,6 +31,13 @@ describe('UnsavedSettingModal', () => {
     expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Discard changes' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+
+  it('names the dialog after its title', async () => {
+    open();
+    await flush();
+
+    expect(screen.getByRole('dialog', { name: 'Unsaved settings' })).toBeInTheDocument();
   });
 
   it.each([
@@ -62,5 +70,16 @@ describe('UnsavedSettingModal', () => {
     await userEvent.keyboard('{Escape}');
 
     await expect(result).resolves.toBe('back');
+  });
+
+  it('SP-22 F7: fills Go back and Discard gray, Save green', async () => {
+    open();
+    await flush();
+
+    expect(fillsByName('Go back', 'Discard changes', 'Save')).toEqual({
+      'Go back': 'gray',
+      'Discard changes': 'gray',
+      Save: 'green',
+    });
   });
 });

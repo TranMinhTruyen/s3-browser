@@ -1,8 +1,10 @@
 import { Bucket, type ObjectItem } from '@wails/S3Browser/models/bucket';
 import type { TabState } from '@wails/S3Browser/models/setting';
+import { toast } from 'sonner';
 import { createAppStore } from '@/common/stores/createStore';
 import { invalidateLoads } from '@/common/utils/ipcUtils';
 import { createUUID } from '@/common/utils/stringUtils';
+import i18n from '@/locales/i18n';
 import { buildTabState } from '@/pages/s3/utils/tabState';
 
 type KeySet = Record<string, true>;
@@ -71,6 +73,8 @@ interface TabListAction {
 }
 
 const SCOPE = 'tabList';
+// Khớp `maxTabs` ở `submodule_tab_mng.go`.
+export const MAX_S3_TABS = 100;
 const initialId = createUUID();
 
 /** Quay về gốc danh sách bucket: không có bucket, thư mục, lựa chọn hoặc chi tiết. Gọi bên trong `set` của immer. */
@@ -112,6 +116,10 @@ export const useTabListStore = createAppStore<TabListState & TabListAction>((set
     },
 
     addTab: () => {
+      if (Object.keys(get().tabList).length >= MAX_S3_TABS) {
+        toast.warning(i18n.t('tabLayout:toast.tabLimit', { max: MAX_S3_TABS }));
+        return;
+      }
       const tabId = createUUID();
       set(
         state => ({

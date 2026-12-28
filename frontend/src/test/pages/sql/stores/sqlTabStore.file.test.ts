@@ -554,6 +554,7 @@ describe('sqlTabStore file flow', () => {
           message: expect.stringContaining('a.sql was changed by another program'),
           primaryLabel: 'Overwrite',
           secondaryLabel: 'Save as',
+          secondaryColor: 'green',
         });
         expect(saveMock).toHaveBeenCalledTimes(2);
         expect(saveMock.mock.calls[1][0]).toEqual({ ...saveMock.mock.calls[0][0], force: true });
@@ -573,6 +574,7 @@ describe('sqlTabStore file flow', () => {
           message: expect.stringContaining('a.sql was deleted or moved'),
           primaryLabel: 'Save to same path',
           secondaryLabel: 'Save as',
+          secondaryColor: 'green',
         });
       });
 
@@ -624,6 +626,18 @@ describe('sqlTabStore file flow', () => {
         await expect(store().saveTab(id, 'save')).resolves.toBe(false);
 
         expect(chooseSaveMock).not.toHaveBeenCalled();
+      });
+
+      it.each(['modified', 'deleted'])('SP-22 F7: %s offers Save as with a green secondary button', async reason => {
+        const id = putFileTab('f1', { dirty: true });
+        saveMock.mockResolvedValueOnce({ status: 'conflict', reason } as never);
+        choiceMock.mockResolvedValue('cancel' as never);
+
+        await store().saveTab(id, 'save');
+
+        expect(choiceMock).toHaveBeenCalledWith(
+          expect.objectContaining({ secondaryLabel: 'Save as', secondaryColor: 'green' })
+        );
       });
     });
 

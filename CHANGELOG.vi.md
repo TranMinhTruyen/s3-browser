@@ -5,6 +5,42 @@
 Mọi thay đổi đáng chú ý của dự án được ghi trong file này.
 Định dạng dựa theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0-beta.22] - 2026-12-28
+
+### Thêm mới
+
+- **Xuất** trong menu chuột phải của hồ sơ cơ sở dữ liệu và **Nhập hồ sơ cơ sở dữ liệu** phía trên danh sách giờ chạy được với cả 7 loại cơ sở dữ liệu. Mật khẩu đã lưu chỉ được ghi khi chọn **Kèm secret**, mã hoá bằng mật khẩu bạn đặt, và file hồ sơ S3 với file hồ sơ cơ sở dữ liệu không nhập lẫn được.
+- Ô **Cỡ chữ trình soạn thảo** ở cuối phải thanh công cụ tab SQL (8–32 px), kèm **Ctrl++**, **Ctrl+-**, **Ctrl+0** và **Ctrl**+lăn chuột. Cỡ chữ áp dụng cho mọi tab SQL, được ghi nhớ, và đi theo **Cỡ giao diện** cho tới khi bạn đổi.
+- **Mở rộng tất cả** và **Thu gọn tất cả** mở hoặc đóng mọi document MongoDB cùng lúc ở dạng **Lưới** và **Cây**, trong tab **Dữ liệu** và trong kết quả truy vấn.
+- Kéo được tab của cửa sổ ERD để đổi vị trí.
+
+### Thay đổi
+
+- Cửa sổ chính giờ dùng chung thiết kế với cửa sổ ERD: cùng màu, bo góc và thanh tiêu đề, nút có màu theo ý nghĩa, icon màu cho bucket, thư mục và mục trên cây, và một kiểu dải tab cho S3, SQL, ERD với tab giống tab trình duyệt, trượt vào chỗ khi kéo.
+- **Chạy SQL** và ô chọn cơ sở dữ liệu bị khoá tới khi hồ sơ kết nối xong, còn **Ctrl+E** chỉ nhắc bạn kết nối trước; cả hai không còn tự kết nối.
+- Huỷ giờ chờ máy chủ (tối đa 5 giây) và báo đúng điều đã xảy ra: nút hiện **Đang huỷ...**, và mỗi câu lệnh trong script hiện là đã xong, **Đã huỷ** hoặc **Chưa chạy**. Script hết thời gian chờ hoặc mất kết nối vẫn giữ kết quả của các câu đã xong. Nếu tab đã đóng mà thay đổi vẫn được lưu, ứng dụng báo cho bạn.
+- Thanh công cụ tab **Dữ liệu** dùng nút icon, và nút encoding của file trong tab SQL nằm cạnh **Chạy SQL**.
+- Ở dạng **Cây**, nhấp lại vào document MongoDB đang được chọn duy nhất sẽ bỏ chọn.
+- Máy chủ cơ sở dữ liệu không cần mật khẩu chỉ hỏi một lần: để trống ô mật khẩu, các lần sau kết nối thẳng.
+- Nút lịch sử tải lên và tải xuống được ẩn ở chế độ SQL.
+- Lệnh `insertMany` lớn tốn ít bộ nhớ hơn khi được đọc.
+
+### Sửa lỗi
+
+- Yêu cầu huỷ truy vấn PostgreSQL có thể bị mất, khiến truy vấn vẫn chạy và lệnh kế tiếp phải chờ.
+- Giờ chỉ mở được tối đa 100 tab S3 và có thông báo; vượt giới hạn này thì các tab không lưu được.
+- Dung lượng ngay dưới ngưỡng đơn vị hiện `1024.00 KiB` thay vì `1.00 MiB`.
+- Kết nối lỗi hiện hai thông báo khi bạn quay lại một tab ERD.
+- **Issuer URL** của OIDC chứa `\` được biểu mẫu chấp nhận rồi mới báo lỗi sau đó.
+- Nhấn **Ctrl+Space** trong truy vấn MongoDB không hiện gì ở đầu câu lệnh hoặc chỗ đang chờ giá trị.
+- `db.runCommand({})` và `$db` sai kiểu giờ báo dòng và cột của lỗi.
+- Tiêu đề cửa sổ hộp thoại có thể rớt dòng và tràn khỏi phần đầu với một số font và ngôn ngữ.
+
+### Vấn đề đã biết
+
+- Nếu máy chủ không trả lời trong 5 giây, lệnh huỷ được báo là xong dù câu lệnh vẫn có thể đã đổi dữ liệu. Khi việc đó làm hỏng phiên (SQL Server, MySQL, MariaDB) và phiên đang có giao dịch hoặc thiết lập, lần chạy kế tiếp không thực thi mà báo kết nối đã được mở lại.
+- Các bản dịch mới (tiếng Việt, Nhật, Trung giản thể và phồn thể, Nga, Đức) chưa được người bản ngữ duyệt.
+
 ## [1.1.0-beta.21] - 2026-12-16
 
 ### Thêm mới

@@ -17,7 +17,7 @@ use crate::drivers::common::hex;
 use crate::protocol::Column;
 use libsqlite3_sys as ffi;
 use sqlx::sqlite::LockedSqliteHandle;
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr::{self, NonNull};
 use std::slice;
 
@@ -199,6 +199,12 @@ impl<'c> Stmt<'c> {
         })
     }
 
+    /// Câu không ghi gì vào database (theo SQLite, không đoán theo chữ).
+    pub fn is_readonly(&self) -> bool {
+        // SAFETY: `ptr` còn sống (xem `Drop`).
+        unsafe { ffi::sqlite3_stmt_readonly(self.ptr.as_ptr()) != 0 }
+    }
+
     /// Chạy tới dòng kế và đổi mọi ô sang chuỗi. `Ok(None)` là hết dòng.
     /// Gộp `step` và đọc ô vào một hàm để không bao giờ đọc ô khi chưa đứng ở một dòng.
     /// Câu bị `sqlite3_interrupt` trả lỗi `interrupted`; caller nhận ra là huỷ qua cờ `cancel`.
@@ -256,11 +262,28 @@ unsafe fn bytes<'a>(p: *const c_void, len: c_int) -> &'a [u8] {
     }
 }
 
+/// `sql` kết thúc trọn một câu theo SQLite (`CREATE TRIGGER` chỉ trọn sau `END;`). Có byte NUL thì
+/// coi là trọn.
+pub fn is_complete(sql: &[u8]) -> bool {
+    let Ok(sql) = CString::new(sql) else {
+        return true;
+    };
+    // SAFETY: `sql` kết thúc NUL và sống qua lời gọi; SQLite chỉ đọc.
+    unsafe { ffi::sqlite3_complete(sql.as_ptr()) == 1 }
+}
+
 /// Tổng số dòng đã thay đổi trên connection (so trước/sau để biết câu có ghi dữ liệu không).
 pub fn total_changes(handle: &mut LockedSqliteHandle<'_>) -> i32 {
     let db = handle.as_raw_handle().as_ptr();
     // SAFETY: `db` hợp lệ trong lúc `handle` còn được mượn.
     unsafe { ffi::sqlite3_total_changes(db) }
+}
+
+/// Connection đang trong transaction (kể cả mở từ lần chạy trước) hay không.
+pub fn in_transaction(handle: &mut LockedSqliteHandle<'_>) -> bool {
+    let db = handle.as_raw_handle().as_ptr();
+    // SAFETY: `db` hợp lệ khi còn giữ khoá handle.
+    unsafe { ffi::sqlite3_get_autocommit(db) == 0 }
 }
 
 /// Đặt `busy_timeout` của connection (ms; 0 là không chờ, báo `SQLITE_BUSY` ngay).

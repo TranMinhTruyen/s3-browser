@@ -5,6 +5,7 @@ import { useModalStackStore } from '@/common/stores/modalStackStore';
 import { type DateTimeTarget, MONGO_DATE_TARGET } from '@/common/utils/dateTimeValue';
 import DateTimePickerModal from '@/components/modals/dateTimePicker/DateTimePickerModal';
 import i18n from '@/locales/i18n';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const flush = () => act(async () => {});
@@ -54,6 +55,16 @@ describe('DateTimePickerModal', () => {
 
     await expect(result).resolves.toBe('2024-01-09 03:04:05.5');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ['datetime', DATETIME, '2024-01-02 03:04:05', 'Date and time'],
+    ['date', DATE, '2024-01-02', 'Date'],
+    ['time', TIME, '03:04:05', 'Time'],
+  ])('names the dialog after its %s title', async (_kind, target, text, name) => {
+    await open(target, text);
+
+    expect(screen.getByRole('dialog', { name })).toBeInTheDocument();
   });
 
   it('keeps the selected day when the same day is clicked again (null change ignored)', async () => {
@@ -242,5 +253,16 @@ describe('DateTimePickerModal', () => {
     await open(DATETIME, '2024-01-02 03:04:05');
 
     expect(screen.getByText(new RegExp(month, 'i'))).toBeInTheDocument();
+  });
+
+  it('SP-22 F7: fills Today gray, Cancel red and OK green', async () => {
+    await open(DATETIME, '2026-01-15 10:00:00');
+
+    // Đọc màu rồi đóng modal trước khi assert, để case đỏ không bỏ lại cập nhật ngoài `act`.
+    const fills = fillsByName('Today', 'Cancel', 'OK');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(fills).toEqual({ Today: 'gray', Cancel: 'red', OK: 'green' });
   });
 });

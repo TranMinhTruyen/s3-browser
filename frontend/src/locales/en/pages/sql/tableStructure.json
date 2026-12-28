@@ -80,6 +80,8 @@
     "arraySummary": "(Array) {{count}} Items",
     "expand": "Expand",
     "collapse": "Collapse",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
     "invalidValue": "\"{{value}}\" is not a valid {{type}} value.",
     "addField": "Add field",
     "deleteField": "Delete field",

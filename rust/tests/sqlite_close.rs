@@ -165,7 +165,8 @@ fn close_after_cancel_mid_statement_still_closes_and_checkpoints() {
     while rx.recv_timeout(Duration::from_millis(20)).is_err() {
         cancel(id);
     }
-    assert_eq!(err_code(&h.join().unwrap()), "cancelled");
+    let r = h.join().unwrap();
+    assert_eq!(ok(&r)["statements"][0]["error"]["code"], "cancelled", "{r}");
     // Cờ interrupt có thể còn treo; close vẫn phải đóng sạch và dọn -wal.
     close(db.conn);
     assert_checkpointed(&db.dir, &db.path, "SELECT count(*) FROM t", "1");
@@ -177,4 +178,54 @@ fn close_twice_is_idempotent() {
     ok(&db.exec("CREATE TABLE t(a)"));
     close(db.conn);
     close(db.conn);
+}
+
+// ---------- đóng khi còn cursor của câu ghi có trả dòng (N7 b9) ----------
+
+const WRITE_ROWS: u64 = 200_000;
+
+/// DB có bảng `t` rỗng và cursor còn mở của `INSERT ... RETURNING` (`WRITE_ROWS` dòng, mới đọc 1).
+fn db_with_write_cursor() -> (Db, u64) {
+    let db = Db::new();
+    ok(&db.exec("CREATE TABLE t(a)"));
+    let insert = format!("INSERT INTO t {} RETURNING a", series(WRITE_ROWS));
+    let r = exec_page(db.conn, &insert, 1, MAX_BYTES);
+    let cur = statements(&r)[0]["cursorId"].as_u64().unwrap();
+    (db, cur)
+}
+
+#[test]
+fn close_with_idle_insert_returning_cursor_keeps_all_rows() {
+    let (db, _) = db_with_write_cursor();
+    close(db.conn);
+    assert_checkpointed(&db.dir, &db.path, "SELECT count(*) FROM t", "200000");
+}
+
+#[test]
+fn close_while_fetching_insert_returning_keeps_all_rows() {
+    let (db, cur) = db_with_write_cursor();
+    let conn = db.conn;
+    let (tx, rx) = mpsc::channel();
+    let fetching = thread::spawn(move || {
+        tx.send(()).unwrap();
+        call(
+            "fetch",
+            json!({"connId": conn, "cursorId": cur,
+                   "pageSize": 4_000_000_000u64, "maxPageBytes": 4_000_000_000u64}),
+        )
+    });
+    rx.recv().unwrap();
+    // Không có tín hiệu "đang đọc" để chờ; đọc 200.000 dòng lâu hơn khoảng này nhiều.
+    thread::sleep(Duration::from_millis(10));
+
+    close(db.conn);
+
+    let r = fetching.join().unwrap();
+    assert_checkpointed(&db.dir, &db.path, "SELECT count(*) FROM t", "200000");
+    let page = ok(&r);
+    assert_eq!(page["done"], true);
+    assert_eq!(
+        page["rows"].as_array().unwrap().len() as u64,
+        WRITE_ROWS - 1
+    );
 }

@@ -1,4 +1,4 @@
--- internal/db/schemas/000003_db_profiles.sql
+-- internal/pkg/db/schemas/000003_db_profiles.sql
 -- +goose Up
 CREATE TABLE db_profiles(
     id TEXT PRIMARY KEY

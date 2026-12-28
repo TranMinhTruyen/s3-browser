@@ -26,7 +26,8 @@
             ],
             "sql": "SELECT id FROM p ORDER BY id"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "execute with open cursor"

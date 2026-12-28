@@ -196,6 +196,8 @@ export function useGridSelection({
         const rows = new Set(seq(Math.min(anchor.row, row), Math.max(anchor.row, row)));
         return { kind: 'row', cursor, anchor, rows, cols: NONE };
       }
+      // Click lại hàng đang chọn duy nhất thì bỏ chọn.
+      if (!mod && prev.kind === 'row' && prev.rows.size === 1 && prev.rows.has(row)) return EMPTY;
       const rows = new Set(mod ? (prev.kind === 'row' ? prev.rows : prev.cursor ? [prev.cursor.row] : []) : []);
       if (!(mod && rows.delete(row))) rows.add(row);
       // Bỏ chọn hàng cuối cùng khiến không còn hàng nào được chọn.

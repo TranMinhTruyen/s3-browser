@@ -1,4 +1,4 @@
-import { Box, Center, Divider, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { Box, Center, Divider, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { PickFiles } from '@wails/S3Browser/internal/handlers/buckethandler';
 import { DroppedFile, FilesDroppedOutput } from '@wails/S3Browser/models/bucket';
 import { Events } from '@wailsio/runtime';
@@ -6,14 +6,12 @@ import { FileDown, Trash2, Upload } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { tintedColor } from '@/common/theme/tintedColor';
 import { callIPC } from '@/common/utils/ipcUtils';
 import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import TruncatedText from '@/components/display/TruncatedText';
-import { INFO_BG_COLOR } from '@/components/modals/modalColors';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 import i18n from '@/locales/i18n';
 import BucketPicker from '@/pages/s3/components/BucketPicker';
 import { FileRow, GroupRow, GroupStat, UploadRow, VirtualRowList } from '@/pages/s3/modals/upload/UploadFileList';
@@ -241,18 +239,7 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
     <Modal.Root {...mantine.props} size={size} centered={centered} {...restProps}>
       <Modal.Overlay />
       <Modal.Content className={classes.dropZone} data-file-drop-target="" data-drop-kind="picker" data-tab-id={tabId}>
-        <Modal.Header
-          pos="relative"
-          p="0.5rem"
-          mih="0"
-          style={{ justifyContent: 'flex-end', backgroundColor: INFO_BG_COLOR }}
-        >
-          <Group gap="xs" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-            <Upload />
-            <Title order={4}>{t('title')}</Title>
-          </Group>
-          <CloseButton tooltip={t('common:button.close')} onClick={mantine.props.onClose} />
-        </Modal.Header>
+        <ModalHeader title={t('title')} icon={<Upload />} onClose={mantine.props.onClose} />
 
         <Divider />
 
@@ -280,6 +267,8 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
             <Stack gap="0.25rem" p="0.5rem">
               <Group gap="xs">
                 <Button
+                  className="ds-pill"
+                  color="gray"
                   leftSection={<Upload size="1rem" />}
                   onClick={onClickPickFiles}
                   loading={isPicking}
@@ -288,7 +277,8 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
                   {t('selectFiles')}
                 </Button>
                 <Button
-                  {...tintedColor('red', 'button')}
+                  className="ds-pill"
+                  color="red"
                   leftSection={<Trash2 size="1rem" />}
                   onClick={onClickRemoveSelected}
                   disabled={isPicking || selected.size === 0}
@@ -331,10 +321,15 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
         <Divider />
 
         <Group p="0.5rem" justify="space-between" wrap="nowrap">
-          <Button onClick={onClickCancel} color="red">
+          <Button className="ds-pill" color="red" onClick={onClickCancel}>
             {t('common:button.cancel')}
           </Button>
-          <Button onClick={onClickUpload} disabled={!targetBucket || hasViolation || result.length === 0}>
+          <Button
+            className="ds-pill"
+            color="green"
+            onClick={onClickUpload}
+            disabled={!targetBucket || hasViolation || result.length === 0}
+          >
             {t('upload')} ({result.length})
           </Button>
         </Group>

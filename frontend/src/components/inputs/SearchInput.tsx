@@ -45,9 +45,12 @@ function SearchInput(props: SearchInputProps) {
   }, [onClear]);
 
   return (
-    <Group gap="xs" wrap="nowrap">
+    // miw=0: ô nhập co lại khi thanh công cụ hết chỗ thay vì đẩy nút xuống dòng.
+    <Group gap="xs" wrap="nowrap" miw={0}>
       <FieldInput
+        miw={0}
         type="search"
+        radius="xl"
         value={text}
         placeholder={placeholder}
         disabled={disabled}
@@ -55,7 +58,7 @@ function SearchInput(props: SearchInputProps) {
         onKeyDown={onKeyDownText}
         rightSection={
           text && !disabled ? (
-            <ActionIcon size="sm" variant="subtle" onClick={onClickClear} tooltip={clearLabel}>
+            <ActionIcon size="sm" className="ds-quiet" onClick={onClickClear} tooltip={clearLabel}>
               <X />
             </ActionIcon>
           ) : null

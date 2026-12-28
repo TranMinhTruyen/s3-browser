@@ -70,6 +70,8 @@ interface DbProfileAction {
   /** Xóa profile ở backend trước. Trả về false nếu profile không bị xóa. */
   removeDbProfile: (key: string) => Promise<boolean>;
   setConnected: (key: string, connected: boolean) => void;
+  /** Thêm profile vừa nhập từ file vào cuối danh sách, chưa kết nối. */
+  addImported: (output: DbProfileOutput) => void;
   /** Kết nối profile ở backend. Trả về false nếu thất bại hoặc đang bận. */
   connectDbProfile: (key: string) => Promise<boolean>;
   /**
@@ -197,11 +199,34 @@ export const useDbProfileStore = createAppStore<DbProfileState & DbProfileAction
       );
     },
 
+    addImported: output => {
+      set(
+        state => {
+          state.dbProfiles[output.id] = fromOutput(output, false);
+        },
+        undefined,
+        `${SCOPE}/addImported`
+      );
+    },
+
     connectDbProfile: key =>
       runExclusive(key, async () => {
         const profile = get().dbProfiles[key];
         if (!profile || profile.isConnected) return false;
-        if (!(await callIPC(ConnectDb, [{ profileId: key }]))) return false;
+        if (!(await callIPC(ConnectDb, [{ profileId: key }]))) {
+          // Backend đã xoá cờ; đồng bộ để lần sau hỏi lại mật khẩu.
+          if (profile.config.noPassword) {
+            set(
+              state => {
+                const stored = state.dbProfiles[key];
+                if (stored) stored.config.noPassword = false;
+              },
+              undefined,
+              `${SCOPE}/clearNoPassword`
+            );
+          }
+          return false;
+        }
         get().setConnected(key, true);
         return true;
       }),

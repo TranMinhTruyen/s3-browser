@@ -2,14 +2,14 @@
 
 > Nạp vào mọi session và subagent (import trong `CLAUDE.md`), nên **chỉ giữ trạng thái hiện tại**: tối đa 30 dòng, khoảng 3 KB. Lịch sử sprint nằm ở `sprints/sprint-NN/report.md`. Chỉ `orchestrator` ghi (xem `CLAUDE.md` mục 7). Không ghi secret, endpoint thật, đường dẫn máy cá nhân. Mâu thuẫn với code hoặc `CLAUDE.md` thì code và `CLAUDE.md` đúng.
 
-## 1. Trạng thái hiện tại (cập nhật 2026-12-16)
+## 1. Trạng thái hiện tại (cập nhật 2026-12-28)
 
-- **Sprint-21** (nối 5 DB mạng, Commit dữ liệu bảng, modal Connect, loại file query, mongosh, gợi ý editor, ERD, tài liệu SQL): mọi branch của plan đã merge vào `SP-21/release` (PR #65–#76), **DONE 2026-12-16**, chờ người dùng merge PR `SP-21/release` → `staging` (`sprints/sprint-21/report.md`).
-  - Ba lỗi tab SQL (Run chạy vùng chọn, hỏi mật khẩu khi kết nối từ tab, chặn 100 tab) đã sửa thẳng trên `SP-21/release`; VF-SEH-05 (Redis) cần chạy lại sau khi khởi động lại Docker.
-  - Việc tiếp theo: sprint-22 (chưa có requirement).
-  - Chuyển sang sprint-22: Import profile (FileUp) ở `SqlHeaderButtonGroup`, Export trong menu chuột phải profile SQL.
+- **Sprint-22** (design mới, profile SQL import/export, lỗi người dùng, huỷ lệnh DB, tài liệu): **DONE** 2026-12-28, beta `1.1.0-beta.22`; PR #78–#87 đã merge vào `SP-22/release` (`sprints/sprint-22/report.md`).
+  - Việc tiếp theo: merge PR `sprint_docs`, rồi PR `SP-22/release` → `staging`; sau đó lập plan sprint-23.
+  - Sprint-23: `requirement.md` đã có (R1 bản thử ERD GPUI, R10–R12, R14, R15), chưa lập plan.
+  - Kiểm tay: VF-DSB-02/07, VF-SPT-04, VF-DOC-02, UI-14/15/16.
 - Planner được chia task trong một branch thành nhóm song song (`process.md`, planner bước 13b); mọi branch có kịch bản verify Playwright (`docs/conventions/testing.md`).
-- **Release**: stable mới nhất `1.0.1` (`master`); beta mới nhất `1.1.0-beta.21` (ra khi PR trên được merge). Chỉ build Windows.
+- **Release**: stable mới nhất `1.0.1` (`master`); beta mới nhất `1.1.0-beta.21`. Chỉ build Windows.
 - **Hoãn**: đo hiệu năng sprint-20 (R1 đo lại, R2, R3), đo một lần khi chức năng SQL hoàn thiện (`sprints/sprint-20/measurements.md`).
 
 ## 2. Chưa test tay (gặp lỗi thì mở sprint sửa)

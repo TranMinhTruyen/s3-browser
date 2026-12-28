@@ -55,9 +55,13 @@ pub fn run_snapshot(args: &[String]) -> Result<bool, String> {
     Ok(true)
 }
 
-/// `git diff HEAD` của pathspec cộng diff "file mới" của file chưa track (không cần `/dev/null`, chạy được trên Windows).
+/// `git diff <mốc>` (mặc định HEAD) của pathspec cộng diff "file mới" của file chưa track (không cần `/dev/null`, chạy được trên Windows).
 fn diff_text(root: &Path, specs: &[&str]) -> Result<String, String> {
-    let mut args = vec!["diff", "HEAD", "--"];
+    diff_text_from(root, crate::git::base(), specs)
+}
+
+fn diff_text_from(root: &Path, base: &str, specs: &[&str]) -> Result<String, String> {
+    let mut args = vec!["diff", base, "--"];
     args.extend(specs);
     let mut text = git(root, &args)?;
     let mut ls = vec!["ls-files", "-o", "--exclude-standard", "-z", "--"];
@@ -158,5 +162,18 @@ mod tests {
         assert!(t.contains("+++ b/frontend/src/b.ts") && t.contains("+export const b = 1;"));
         assert!(t.contains("+func F() {}"));
         assert!(!t.contains("sprints/"));
+    }
+
+    #[test]
+    fn base_keeps_committed_branch_changes() {
+        let d = repo("base");
+        git(&d, &["branch", "release"]).unwrap();
+        std::fs::write(d.join("frontend/src/a.ts"), "export const a = 3;\n").unwrap();
+        git(&d, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "work"]).unwrap();
+        let specs = ["frontend"];
+        assert!(diff_text(&d, &specs).unwrap().is_empty(), "so với HEAD: đã commit nên rỗng");
+        let base = crate::git::merge_base(&d, "release").unwrap();
+        let t = diff_text_from(&d, &base, &specs).unwrap();
+        assert!(t.contains("+export const a = 3;"), "so với merge-base vẫn thấy thay đổi đã commit");
     }
 }

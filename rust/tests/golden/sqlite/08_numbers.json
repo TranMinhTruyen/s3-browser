@@ -124,7 +124,8 @@
             ],
             "sql": "SELECT id, i, r, n, u, typeof(r), typeof(u) FROM r ORDER BY id"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "typed columns"
@@ -202,7 +203,8 @@
             ],
             "sql": "SELECT 0.1, 1e308, -0.0, 0.0, 9007199254740993, 9007199254740993.0, 9223372036854775807, -9223372036854775808, 0.1+0.2, 1e22, 1e-7"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "literals"

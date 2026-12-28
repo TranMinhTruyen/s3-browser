@@ -1,0 +1,23 @@
+{
+  "format": "s3browser-profile",
+  "version": 1,
+  "profile": {
+    "name": "assumeRole",
+    "color": "#d0ebff",
+    "provider": "aws",
+    "endpoint": "",
+    "region": "eu-west-1",
+    "accessKey": "AKFIXTURE",
+    "pathStyle": false,
+    "autoConnect": false,
+    "authType": "assumeRole",
+    "authConfig": {
+      "sourceType": "static",
+      "roleArn": "arn:aws:iam::000000000000:role/fixture",
+      "externalId": "ext",
+      "sessionName": "session",
+      "durationSeconds": 3600,
+      "mfaSerial": "arn:aws:iam::000000000000:mfa/fixture"
+    }
+  }
+}

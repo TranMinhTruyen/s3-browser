@@ -259,12 +259,58 @@ mongo! {
             cancel(id);
         }
         let r = h.join().unwrap();
-        assert_eq!(err_code(&r), "cancelled", "{r}");
+        // Standalone đã ghi một phần: kết quả `ok` kèm số thay đổi đã áp dụng.
+        let res = ok(&r);
+        assert_eq!(res["transaction"], false, "{r}");
+        assert_eq!(res["failure"]["kind"], "cancelled", "{r}");
+        assert_eq!(res["total"], N, "{r}");
         let written = int_of(&monitor.doc(&cmd("count", json!("t"), json!({}), Some(&db)))["n"]);
         assert!(written > 0 && written < i64::from(N), "đã ghi {written}");
+        assert_eq!(res["applied"], written, "{r}");
         // Connection dùng lại được.
         let r = commit(&c, &db, "t", json!({"deletes": [{"original": [doc(1, json!({}))]}]}));
         assert_eq!(r["applied"], 1, "{r}");
+    }
+
+    // Trả lời của thay đổi thứ hai bị giữ để huỷ đúng lúc đang chờ nó.
+    fn cancel_on_standalone_counts_the_replies_that_arrived(s: &Server) {
+        const HOLD: &str = "s3b_hold_reply";
+        for (held_at, release, applied) in [(1, true, Some(2)), (1, false, Some(1)), (0, false, None)] {
+            let direct = s.conn();
+            let db = direct.scratch_db("cm_partial");
+            let proxy = hold_reply_proxy(s.port, HOLD.as_bytes().to_vec());
+            let c = s.conn_with("disable", json!({"port": proxy.port}));
+            let inserts: Vec<Value> = (0..3)
+                .map(|i| {
+                    let tag = if i == held_at { HOLD } else { "x" };
+                    json!([doc(i, json!({"tag": tag}))])
+                })
+                .collect();
+            let body = commit_body(&c, &db, "t", json!({"inserts": inserts}));
+            let id = next_id();
+            let t = thread::spawn(move || call_with_id(id, "commit", body));
+            proxy.held.recv_timeout(Duration::from_secs(10)).expect("thay đổi đã tới server");
+            cancel(id);
+            if release {
+                let _ = proxy.release.send(());
+            }
+            let r = t.join().unwrap();
+            let _ = proxy.release.send(());
+            match applied {
+                Some(applied) => {
+                    assert_eq!(ok(&r)["applied"], applied, "{r}");
+                    assert_eq!(r["result"]["total"], 3, "{r}");
+                    assert_eq!(r["result"]["transaction"], false, "{r}");
+                    assert_eq!(
+                        r["result"]["failure"],
+                        json!({"kind": "cancelled", "key": "", "message": ""}),
+                        "{r}"
+                    );
+                }
+                None => assert_eq!(err_code(&r), "cancelled", "{r}"),
+            }
+            assert!(by_id(&direct, &db, "t", 2).is_none(), "thay đổi sau khi huỷ vẫn chạy: {r}");
+        }
     }
 
     // RG-N7-01: `execute` và `tableRows` MongoDB giữ canonical như branch 3.
@@ -440,4 +486,146 @@ fn replica_empty_change_set_applies_nothing() {
     assert_eq!(r["applied"], 0, "{r}");
     assert_eq!(r["total"], 0);
     assert!(r["failure"].is_null());
+}
+
+mongo! {
+    /// Sửa một trường khác của document có object con `{a, $code}`: `a` không được mất im lặng.
+    fn update_never_silently_drops_keys_before_a_literal_dollar_code_key(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("cm_dollar");
+        seed_ints(&c, &db, "t", 1, false);
+        // Khoá `$code` thật chỉ ghi được bằng biểu thức: viết thẳng sẽ bị đọc thành thẻ.
+        let code_key = json!({"$concat": [{"$literal": "$"}, "code"]});
+        ok(&c.exec(&cmd(
+            "update",
+            json!("t"),
+            json!({"updates": [{"q": {"_id": 1}, "u": [{"$set": {"v": {"$arrayToObject": [[
+                {"k": "a", "v": 7},
+                {"k": code_key, "v": "x"}
+            ]]}}}]}]}),
+            Some(&db),
+        )));
+        let original = by_id(&c, &db, "t", 1).unwrap();
+        assert_eq!(original["v"], json!({"a": int(7), "$code": "x"}), "seed: {original}");
+        let mut new = original.clone();
+        new["extra"] = json!("y");
+        let r = commit(&c, &db, "t", json!({"updates": [{
+            "original": [original.to_string()],
+            "changes": {"document": new.to_string()}
+        }]}));
+        let after = by_id(&c, &db, "t", 1).unwrap();
+        if r["applied"] == 1 {
+            assert_eq!(after, new, "lưu thành công thì không được mất khoá: {r}");
+        } else {
+            assert_eq!(after, original, "lưu lỗi thì không được đổi document: {r}");
+        }
+    }
+}
+
+// ---- N4: document có object con `{a, <khoá thẻ>}` (server 8.0.38 nhận khoá `$...` lồng) ----
+
+/// `v` mà khoá thường `a` đứng trước khoá trùng tên thẻ, dạng canonical.
+const TAIL_V: [(&str, &str); 3] = [
+    ("code", r#"{"a":{"$numberInt":"7"},"$code":"x"}"#),
+    (
+        "numberLong",
+        r#"{"a":{"$numberInt":"7"},"$numberLong":"5"}"#,
+    ),
+    ("date", r#"{"a":{"$numberInt":"7"},"$date":"x"}"#),
+];
+
+/// Document `_id` = `id` thành chuỗi ô của lưới (giữ thứ tự khoá, so từng byte).
+fn raw_by_id(c: &Conn, db: &str, id: i32) -> Option<String> {
+    let r = c.exec(&cmd(
+        "find",
+        json!("t"),
+        json!({"filter": {"_id": int(id)}}),
+        Some(db),
+    ));
+    ok(&r)["statements"][0]["rows"][0][0]
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// Gán `v: {a: 7, $<tag>: <value>}` cho document `_id` = `id`, bằng biểu thức vì viết thẳng khoá
+/// `$...` trong lệnh JSON sẽ bị đọc thành thẻ.
+fn seed_tag_key(c: &Conn, db: &str, id: i32, tag: &str) {
+    let key = json!({"$concat": [{"$literal": "$"}, tag]});
+    let value = if tag == "numberLong" { "5" } else { "x" };
+    ok(&c.exec(&cmd(
+        "update",
+        json!("t"),
+        json!({"updates": [{"q": {"_id": id}, "u": [{"$set": {"v": {"$arrayToObject": [[
+            {"k": "a", "v": 7},
+            {"k": key, "v": value}
+        ]]}}}]}]}),
+        Some(db),
+    )));
+}
+
+/// Lưu thành công thì đọc lại đúng `sent`; server từ chối thì `failure` và dữ liệu như `before`.
+fn assert_saved_or_refused(r: &Value, after: Option<String>, sent: &str, before: Option<&str>) {
+    if r["applied"] == 1 {
+        assert!(r["failure"].is_null(), "{r}");
+        assert_eq!(
+            after.as_deref(),
+            Some(sent),
+            "lưu thành công mà mất khoá: {r}"
+        );
+    } else {
+        let message = r["failure"]["message"].as_str().unwrap_or_default();
+        assert!(
+            !message.is_empty() && !message.starts_with("invalid JSON"),
+            "chỉ server được từ chối: {r}"
+        );
+        assert_eq!(after.as_deref(), before, "lưu lỗi mà dữ liệu đổi: {r}");
+    }
+}
+
+mongo! {
+    fn n4_delete_of_a_document_with_tag_like_second_keys_removes_it(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("cm_n4_del");
+        seed_ints(&c, &db, "t", 3, false);
+        for (id, (tag, v)) in (1..).zip(TAIL_V) {
+            seed_tag_key(&c, &db, id, tag);
+            let original = raw_by_id(&c, &db, id).unwrap();
+            assert!(original.contains(v), "seed: {original}");
+            let r = commit(&c, &db, "t", json!({"deletes": [{"original": [original]}]}));
+            assert_eq!(r["applied"], 1, "{tag}: {r}");
+            assert!(raw_by_id(&c, &db, id).is_none(), "{tag}");
+        }
+        assert!(all(&c, &db, "t").is_empty());
+    }
+
+    fn n4_insert_keeps_every_key_of_tag_like_objects(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("cm_n4_ins");
+        let mut docs: Vec<String> = TAIL_V.iter().map(|(_, v)| format!(r#""v":{v}"#)).collect();
+        // Khoá thẻ đứng sau khoá thường ở cấp gốc.
+        docs.push(r#""a":{"$numberInt":"1"},"$code":"x""#.to_owned());
+        for (id, body) in (1..).zip(docs) {
+            let sent = format!(r#"{{"_id":{{"$numberInt":"{id}"}},{body}}}"#);
+            let r = commit(&c, &db, "t", json!({"inserts": [[sent]]}));
+            assert_saved_or_refused(&r, raw_by_id(&c, &db, id), &sent, None);
+        }
+    }
+
+    fn n4_update_of_another_field_keeps_every_key_of_tag_like_objects(s: &Server) {
+        let c = s.conn();
+        let db = c.scratch_db("cm_n4_upd");
+        seed_ints(&c, &db, "t", 3, false);
+        for (id, (tag, v)) in (1..).zip(TAIL_V) {
+            seed_tag_key(&c, &db, id, tag);
+            let original = raw_by_id(&c, &db, id).unwrap();
+            assert!(original.contains(v), "seed: {original}");
+            let head = original.strip_suffix('}').unwrap();
+            let sent = format!(r#"{head},"extra":"y"}}"#);
+            let r = commit(&c, &db, "t", json!({"updates": [{
+                "original": [original],
+                "changes": {"document": sent}
+            }]}));
+            assert_saved_or_refused(&r, raw_by_id(&c, &db, id), &sent, Some(&original));
+        }
+    }
 }

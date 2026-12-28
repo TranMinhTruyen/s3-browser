@@ -11,7 +11,7 @@ function SegmentedControl(props: SegmentedControlProps) {
     label: [given?.label, classes.label].filter(Boolean).join(' '),
     innerLabel: [given?.innerLabel, classes.innerLabel].filter(Boolean).join(' '),
   };
-  return <MSegmentedControl {...props} classNames={classNames} />;
+  return <MSegmentedControl color="blue" {...props} classNames={classNames} />;
 }
 
 export default SegmentedControl;

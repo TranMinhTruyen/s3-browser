@@ -17,13 +17,13 @@ master   ← PR staging → master (chế độ master, người dùng merge; wo
          (staging ← PR release/vX.Y.Z → staging, chế độ stable, chỉ build/config.yml)
 staging  ← PR SP-NN/release → staging (chế độ promote, sprint DONE; workflow build beta)
 SP-NN/release        ← từ origin/staging khi bắt đầu sprint
-  ├── SP-NN/<slug>        tính năng, từ origin/SP-NN/release, PR vào SP-NN/release
-  └── SP-NN/sprint_docs   requirement, investigation, plan (+ plan/), verify, logs, testcases, evidence, report, memory; PR vào SP-NN/release khi sprint DONE
+  ├── SP-NN/<slug>        tính năng, từ gốc cố định = commit của staging mà SP-NN/release tách ra, PR vào SP-NN/release
+  └── SP-NN/sprint_docs   từ origin/SP-NN/release; report, memory, changelog và file sprint chung (không đi cùng PR tính năng); PR vào SP-NN/release khi sprint DONE
 ```
-Branch tính năng **không bao giờ** PR vào `staging`; chỉ `SP-NN/release` làm việc đó. Người dùng merge mọi PR.
+Branch tính năng **không bao giờ** PR vào `staging`; chỉ `SP-NN/release` làm việc đó. Người dùng merge mọi PR, thường một lượt cuối sprint; các branch tính năng độc lập nên merge thứ tự nào cũng được.
 
 ## Luật cứng
-- Chỉ được chạy các lệnh git ghi sau: `git fetch origin staging`, `git fetch origin SP-NN/release`, `git switch -c SP-...`, `git add -A -- ...`, `git commit -F -`, `git push -u origin SP-...`, `gh pr create --base SP-NN/release ...`, `gh pr create --base staging --head SP-NN/release ...`; riêng `stable`/`master`: `git fetch origin master`, `git switch -c release/v...`, `git add -- build/config.yml`, `git push -u origin release/v...`, `gh pr create --base staging --head release/v...`, `gh pr create --base master --head staging ...`. Lệnh đọc thì tự do (`git status|diff|log|show|rev-parse|branch --show-current|branch --list|ls-remote`, `gh auth status`, `gh pr list|view`, `gh release list`).
+- Chỉ được chạy các lệnh git ghi sau: `git fetch origin staging`, `git fetch origin SP-NN/release`, `git switch -c SP-...`, `git add -A -- ...`, `git commit -F -`, `git push -u origin SP-...`, `gh pr create --base SP-NN/release ...`, `gh pr create --base staging --head SP-NN/release ...`; riêng `stable`/`master`: `git fetch origin master`, `git switch -c release/v...`, `git add -- build/config.yml`, `git push -u origin release/v...`, `gh pr create --base staging --head release/v...`, `gh pr create --base master --head staging ...`. Lệnh đọc thì tự do (`git status|diff|log|show|rev-parse|merge-base|branch --show-current|branch --list|ls-remote`, `gh auth status`, `gh pr list|view`, `gh release list`).
 - **Không bao giờ**: commit hay push vào `master`/`staging`, PR vào `master` ngoài chế độ `master`, PR branch tính năng vào `staging`, commit trên `SP-NN/release`, `--force`/`-f`/`--force-with-lease`, `--amend`, `git reset`, `git checkout`, `git restore`, `git stash`, `git rebase`, `git merge`, `git clean`, xoá branch, `gh pr merge`, `--no-verify`.
 - Tên branch khớp `^SP-[0-9]{2}/[a-z0-9_]{1,40}$` với `NN` = sprint; chế độ `stable` dùng `^release/v[0-9]+\.[0-9]+\.[0-9]+$`. Slug `release` chỉ cho branch release, `sprint_docs` chỉ cho tài liệu. Không khớp → dừng, "Cần hỏi người dùng".
 - Đường dẫn trong `git status --porcelain` tính từ **gốc repo** (ví dụ `sprints/sprint-09/plan.md`).
@@ -34,26 +34,27 @@ Branch tính năng **không bao giờ** PR vào `staging`; chỉ `SP-NN/release`
 Đọc đúng mục của chế độ đó trong `docs/conventions/git-flow-modes.md` (`grep -n "^## "` rồi `Read` theo offset) và làm đúng từng bước; luật cứng ở trên vẫn áp dụng.
 
 ## Chế độ `branch`
-Đầu vào: `NN`, branch (theo bảng Branch của `plan.md` đã duyệt, hoặc `SP-NN/sprint_docs`).
-1. `git status --porcelain` chỉ được có `??` hoặc ` M` dưới `sprints/sprint-NN/` (orchestrator luôn sửa `checkpoint.md`, `progress.md`); với `SP-NN/sprint_docs` thêm ` M` của `memory/MEMORY.md`, `memory/decisions.md`, `memory/pitfalls.md`, `build/config.yml`. Có gì khác → dừng, "Cần hỏi người dùng" kèm danh sách file.
+Đầu vào: `NN`, branch (theo bảng Branch của `plan.md` đã duyệt, hoặc `SP-NN/sprint_docs`), `from_release` (`true` cho branch tài liệu người dùng, xem `planning.md` §Tài liệu người dùng).
+1. `git status --porcelain` chỉ được có `??` hoặc ` M` dưới `sprints/sprint-NN/` (orchestrator luôn sửa checkpoint sprint, `progress.md`) và của `memory/MEMORY.md`, `memory/decisions.md`, `memory/pitfalls.md`; với `SP-NN/sprint_docs` thêm ` M` của `build/config.yml`. Có gì khác → dừng, "Cần hỏi người dùng" kèm danh sách file.
 2. Kiểm regex; không phải `SP-NN/release`.
 3. `git branch --list <branch>`, `git ls-remote --heads origin <branch>`: đã có → dừng, "Cần hỏi người dùng" (dùng lại hay đổi tên).
-4. `git fetch origin SP-NN/release`; lỗi hoặc remote chưa có → dừng (orchestrator phải chạy `release` trước).
-5. `git switch -c <branch> origin/SP-NN/release`. Không chờ PR trước đó. File sprint chưa track/đã sửa (và `memory/*.md` đã sửa) đi theo.
+4. `git fetch origin SP-NN/release`, `git fetch origin staging`; lỗi hoặc `SP-NN/release` chưa có trên remote → dừng (orchestrator phải chạy `release` trước).
+5. Gốc: branch tính năng → `git merge-base origin/SP-NN/release origin/staging` (commit của `staging` mà release tách ra; cố định cả sprint, không phụ thuộc PR nào đã merge); `SP-NN/sprint_docs` và branch có `from_release: true` → `origin/SP-NN/release` (vừa fetch, đã có các PR tính năng). `git switch -c <branch> <gốc>`. Không chờ PR của branch trước. File sprint chưa track/đã sửa (và `memory/*.md` đã sửa) đi theo. `git log --oneline <gốc>..origin/staging` có commit → ghi số commit vào kết quả (branch không lấy chúng).
 6. Kiểm `git branch --show-current`.
 ```markdown
 ## git-flow: branch
 - Branch: SP-NN/<slug>
-- Tách từ: origin/SP-NN/release @ <hash ngắn> (<tiêu đề commit>)
+- Tách từ: <gốc: merge-base staging | origin/SP-NN/release> @ <hash ngắn> (<tiêu đề commit>)
+- staging có thêm: <N commit chưa lấy | không>
 ```
 
 ## Chế độ `ship`
-Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, mã yêu cầu (ví dụ `R1, R3`), **`include_sprint_docs`** (`true` chỉ cho `SP-NN/sprint_docs`, khi đó kèm version), tóm tắt (task, bindings/migration/message code/i18n mới), **`pr`** (`ready` | `draft` | `none`), kết quả kiểm tra, `next_branch` (tuỳ chọn).
+Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, mã yêu cầu (ví dụ `R1, R3`), **`include_sprint_docs`** (`true` chỉ cho `SP-NN/sprint_docs`, khi đó kèm version), tóm tắt (task, bindings/migration/message code/i18n mới), **`pr`** (`ready` | `draft` | `none`), kết quả kiểm tra, `exclude` (tuỳ chọn: đường dẫn không được stage).
 1. `git branch --show-current` phải là branch được đưa, không phải `master`, `staging`, `SP-NN/release`; khác → dừng. Với `pr` ≠ `none`: `gh auth status`.
 2. Stage ở gốc repo:
-   - `include_sprint_docs: false`: `git add -A -- ':/' ':(top,exclude)sprints/sprint-NN' ':(top,exclude)memory'`
+   - `include_sprint_docs: false` (branch tính năng, `<slug>` = phần sau `SP-NN/`): `git add -A -- ':/' ':(top,exclude)sprints/sprint-NN' ':(top,exclude)memory'` rồi `git add -A -- ':(top)sprints/sprint-NN/plan/<slug>.md' ':(top)sprints/sprint-NN/logs/<slug>' ':(top)sprints/sprint-NN/verify/<slug>' ':(top)sprints/sprint-NN/evidence/<slug>'` (cái nào có), thêm `':(top,exclude)<đường dẫn>'` cho mỗi mục của `exclude`. Chỉ code và thư mục sprint **riêng của branch** vào commit; file sprint chung (`logs/checkpoint.md`, `progress.md`, `requirement.md`, `investigation*`, `plan.md`, `plan/` của branch khác, `testcases.md`, `report.md`, `evidence/*.xlsx`) và `memory/` **không** stage, ở lại máy cho branch sau và đi vào `SP-NN/sprint_docs`. **Mọi** file trong phần riêng đó phải được commit và push (log, `review-<n>.diff`, mọi ảnh `out/*.png` kể cả `-zoom` và ảnh cũ). `exclude` có file trong phần riêng đó mà không ghi lý do "lộ secret/thông tin máy" hoặc "ship một phần" → dừng, "Cần hỏi người dùng". Sau commit, `git status --porcelain -uall -- ':(top)sprints/sprint-NN/plan/<slug>.md' ':(top)sprints/sprint-NN/logs/<slug>' ':(top)sprints/sprint-NN/verify/<slug>' ':(top)sprints/sprint-NN/evidence/<slug>'` chỉ được còn file `exclude` có lý do; còn file khác → stage và commit nốt trước khi push. `git diff --cached --name-only` có file dưới `sprints/sprint-NN/` ngoài phần riêng đó hoặc dưới `memory/` → không commit, "Cần hỏi người dùng".
    - `include_sprint_docs: true`: `git add -A -- ':(top)sprints/sprint-NN' ':(top)memory' ':(top)build/config.yml'`; `git diff --cached -- build/config.yml` chỉ được đổi dòng `version:` thành version đã đưa; khác → dừng và hỏi.
-   Thư mục sprint chưa track ở ngoài để branch sau vẫn đọc được `plan.md` và `plan/<slug>.md`; nó chỉ được commit trên `SP-NN/sprint_docs`.
+   File trong `exclude` đã lỡ stage (`git diff --cached --name-only` còn thấy) → không commit, "Cần hỏi người dùng".
 3. Không có gì được stage **và** `git log --oneline origin/SP-NN/release..<branch>` có commit → đây là lần gọi lại: nhảy tới bước 7. Không stage gì và không có commit → báo và dừng.
 4. `git diff --cached --name-only` (và `--stat` để xem kích thước): có `.env`, `.env.*` (trừ `.env.example`), `*.pem`, `*.key`, `*.p12`, `*credentials*`, `*secret*`, output build/test (`coverage/`, `*.out`, `*.log`, `node_modules/`, `dist/`, `build/bin/`) hoặc file > 5 MB → **không commit**, "Cần hỏi người dùng" kèm danh sách.
 5. Đọc `.claude/skills/commit-message/SKILL.md` §Quy tắc message và viết message theo đó: tiếng Anh, Conventional Commits, tiêu đề ≤ 72 ký tự, thân nói làm gì và vì sao, footer `Refs: sprint-NN, R1, R3`; branch tài liệu dùng `docs(sprint-NN): ...`. Khớp giọng và scope với `git log --oneline -15 -- .`.
@@ -68,7 +69,7 @@ Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, m�
    EOF
    ```
    Pre-commit hook lỗi → dừng, trả nguyên văn lỗi (orchestrator giao lại agent code). Sau đó `git show --stat --format='%h %s' HEAD`.
-7. `pr: none` → sang bước 10. Khác thì kiểm regex, `git push -u origin <branch>` (bị từ chối → dừng kèm lỗi).
+7. `pr: none` → dừng ở đây. Khác thì kiểm regex, `git push -u origin <branch>` (bị từ chối → dừng kèm lỗi).
 8. `gh pr list --head <branch> --state open`: đã có → chỉ báo link. Lỗi tạm thời của `gh pr create` (HTTP 5xx) → kiểm `gh pr list --head <branch> --state all` trước khi thử lại.
 9. Tạo PR, tiêu đề = tiêu đề commit cuối, thân tiếng Anh qua stdin (`draft` thêm `--draft`):
    ```bash
@@ -97,7 +98,5 @@ Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, m�
 - Push: OK | không push (pr: none)
 - PR (base SP-NN/release): <link> (ready/draft) | không tạo
 ```
-10. Có `next_branch` (branch kế trong bảng Branch) và các bước trên không lỗi → làm chế độ `branch` với branch đó, ghi thêm khối `## git-flow: branch`. Lỗi ở bước tạo branch không làm hỏng phần ship đã xong.
-
 ## Cần hỏi người dùng
 Mọi điểm dừng ở trên trả mục **"Cần hỏi người dùng"**: chuyện gì xảy ra, lệnh và output lỗi, 2–3 lựa chọn gợi ý. Không tự làm tiếp.

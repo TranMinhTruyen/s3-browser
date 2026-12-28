@@ -11,6 +11,7 @@ import { appTheme } from '@/common/theme/appTheme';
 import { settingColorSchemeManager } from '@/common/utils/settingUtils';
 import MotionProvider from '@/components/providers/MotionProvider';
 import { loadStartupData } from '@/pages/s3/utils/startup';
+import '@/common/theme/design.css';
 
 // Cửa sổ ERD mở cùng bundle với `/?window=erd`. Trang này chỉ cần settings: không khôi phục tab để không ghi đè tabs.json.
 const isErd = new URLSearchParams(window.location.search).get('window') === 'erd';

@@ -153,6 +153,60 @@ describe('callIPC', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it('F17 step 13: stays silent when the call throws and nobody waits for the result any more', async () => {
+    let fail!: (reason: unknown) => void;
+    const pending = new Promise<never>((_resolve, reject) => {
+      fail = reject;
+    });
+    const resolveAction = vi.fn();
+    const rejectAction = vi.fn();
+    let abandoned = false;
+
+    const call = callIPC(vi.fn().mockReturnValue(pending), [] as never, {
+      ignoreError: () => abandoned,
+      resolveAction,
+      rejectAction,
+    });
+    // Người chờ rời đi sau khi lời gọi đã bắt đầu: `ignoreError` phải được hỏi lúc lỗi xảy ra.
+    abandoned = true;
+    fail(new Error('boom'));
+
+    expect(await call).toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(resolveAction).not.toHaveBeenCalled();
+    expect(rejectAction).not.toHaveBeenCalled();
+  });
+
+  it('F17 step 13: toasts the error and runs rejectAction while somebody still waits', async () => {
+    const rejectAction = vi.fn();
+    const binding = vi.fn().mockRejectedValue(new Error('boom'));
+
+    expect(await callIPC(binding, [] as never, { ignoreError: () => false, rejectAction })).toBeNull();
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('ipcMessage:common.CME001', { description: 'boom' });
+    expect(rejectAction).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
+  it.each([true, false])(
+    'F17 step 13: ignoreError does not change how an answered call is handled (result=%s)',
+    async result => {
+      const resolveAction = vi.fn();
+      const rejectAction = vi.fn();
+      const output = ok('x', { result, messageList: [{ messageType: 'S', moduleName: 'm', messageCode: 'c' }] });
+
+      const body = await callIPC(vi.fn().mockResolvedValue(output), [] as never, {
+        ignoreError: () => true,
+        resolveAction,
+        rejectAction,
+      });
+
+      expect(body).toBe(result ? 'x' : null);
+      expect(resolveAction).toHaveBeenCalledTimes(result ? 1 : 0);
+      expect(rejectAction).toHaveBeenCalledTimes(result ? 0 : 1);
+      expect(toast.success).toHaveBeenCalledOnce();
+    }
+  );
+
   it('toasts other errors and runs rejectAction', async () => {
     const rejectAction = vi.fn();
     expect(await callIPC(vi.fn().mockRejectedValue(new Error('boom')), [] as never, { rejectAction })).toBeNull();

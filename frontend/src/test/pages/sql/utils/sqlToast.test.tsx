@@ -1,8 +1,5 @@
-import { toast } from 'sonner';
-import { describe, expect, it, vi } from 'vitest';
-import { notifyNoBackend, truncateSql } from '@/pages/sql/utils/sqlToast';
-
-vi.mock('sonner', () => ({ toast: { info: vi.fn(), warning: vi.fn() } }));
+import { describe, expect, it } from 'vitest';
+import { truncateSql } from '@/pages/sql/utils/sqlToast';
 
 describe('truncateSql', () => {
   it.each([
@@ -11,12 +8,5 @@ describe('truncateSql', () => {
     ['over the limit', 'a'.repeat(501), `${'a'.repeat(500)}…`],
   ])('%s', (_n, input, expected) => {
     expect(truncateSql(input)).toBe(expected);
-  });
-});
-
-describe('notifyNoBackend', () => {
-  it('shows the info toast about the missing backend', () => {
-    notifyNoBackend();
-    expect(toast.info).toHaveBeenCalledWith('This feature needs the database backend, which is not available yet.');
   });
 });

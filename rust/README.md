@@ -60,3 +60,23 @@ Toàn cục nằm ở `context.rs`: `init()` (tạo tokio runtime ở `s3b_init`
    `METHODS` (không có `..Methods::NONE`) thì phải thêm `x: false`, nếu không sẽ không biên dịch.
 4. `dispatch.rs` `route`: `"x"` -> `ask(id, conn_id, p, Cmd::X)`.
 5. Test: `tests/unit/drivers/mod.rs` thêm case cổng `supported_by`.
+
+## Đo RAM lúc đọc lệnh MongoDB
+
+Feature `bench-alloc` (mặc định tắt, DLL phát hành không có) bọc `mimalloc` bằng bộ đếm byte
+(`src/bench_alloc.rs`). Example dựng `insertMany` 4,4 MB toàn số nguyên (mongosh) và lệnh JSON cùng
+số document, in đỉnh cấp phát và thời gian của `parse` + `to_raw`:
+
+```
+cargo run --release --target x86_64-pc-windows-msvc --example mongo_parse_mem --features bench-alloc
+```
+
+155.555 document, trên một máy dev (đỉnh tính byte xin cấp phát; thời gian là trung vị 5 lần):
+
+"Trước" là lúc trình đọc mongosh còn dựng cây `serde_json::Value` trung gian, "sau" là khi dựng
+thẳng BSON.
+
+| Đường | Lệnh | Đỉnh trước | Đỉnh sau | Thời gian trước | Thời gian sau |
+| --- | --- | --- | --- | --- | --- |
+| mongosh | 4,40 MB | 253,2 MB | 123,1 MB | khoảng 345 ms | khoảng 70 ms |
+| JSON | 5,33 MB | 124,0 MB | 124,0 MB | khoảng 170 ms | khoảng 145 ms |

@@ -5,14 +5,15 @@ import type { Output } from '@wails/S3Browser/models/common';
 import { ArrowRight } from 'lucide-react';
 import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createDbRequest, type DbRequest } from '@/common/utils/dbRequest';
 import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 import { createMantineModal, type ModalProps } from '@/common/utils/modalUtils';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import Button from '@/components/buttons/Button';
-import CloseButton from '@/components/buttons/CloseButton';
 import TruncatedText from '@/components/display/TruncatedText';
 import FieldInput from '@/components/inputs/FieldInput';
 import SelectInput from '@/components/inputs/SelectInput';
+import ModalHeader from '@/components/modals/header/ModalHeader';
 import i18n from '@/locales/i18n';
 import { DEFAULT_FK_ACTION, defaultFkName, fkActions } from '@/pages/erd/utils/foreignKey';
 
@@ -71,7 +72,7 @@ export default createMantineModal<CreateForeignKeyModalProps, CreateForeignKeyRe
   const [preview, setPreview] = useState('');
   const [error, setError] = useState<FkError | null>(null);
   // Câu lệnh đang chạy; null khi không chạy.
-  const running = useRef<AbortController | null>(null);
+  const running = useRef<DbRequest | null>(null);
 
   const trimmed = name.trim();
   const actions = useMemo(() => [...fkActions(request.provider)], [request.provider]);
@@ -124,22 +125,23 @@ export default createMantineModal<CreateForeignKeyModalProps, CreateForeignKeyRe
       onClose();
       return;
     }
-    running.current.abort();
+    running.current.cancel();
     resolve({ status: 'aborted' });
     hide();
   }, [onClose, resolve, hide]);
 
   const onClickCreate = useCallback(async () => {
-    const controller = new AbortController();
-    running.current = controller;
+    const request = createDbRequest();
+    running.current = request;
     setError(null);
-    const output = await callIPC(CreateForeignKey, [{ ...input, dryRun: false }], {
-      signal: controller.signal,
+    const output = await callIPC(CreateForeignKey, [{ ...input, dryRun: false, requestId: request.requestId }], {
       showMessage: false,
+      ignoreError: () => request.cancelled,
+      // Không gắn signal: khoá ngoại đã tạo vẫn được báo dù hộp thoại đã đóng.
       resolveAction: done => done && showOutputMessages(done),
-      rejectAction: failed => setError(toFkError(failed)),
+      rejectAction: failed => !request.cancelled && setError(toFkError(failed)),
     });
-    if (controller.signal.aborted) return;
+    if (request.cancelled) return;
     running.current = null;
     if (!output) return;
     resolve({ status: 'created', name: input.name });
@@ -149,11 +151,8 @@ export default createMantineModal<CreateForeignKeyModalProps, CreateForeignKeyRe
   return (
     <Modal.Root {...mantine.props} onClose={onCloseModal} size={size} centered={centered} {...rest}>
       <Modal.Overlay />
-      <Modal.Content radius="lg">
-        <Modal.Header px="1rem" py="0.5rem" mih="0">
-          <Modal.Title className="ds-title">{t('erd.fk.new')}</Modal.Title>
-          <CloseButton className="ds-quiet" tooltip={t('common:button.close')} onClick={onCloseModal} />
-        </Modal.Header>
+      <Modal.Content>
+        <ModalHeader title={t('erd.fk.new')} onClose={onCloseModal} />
         <Divider />
 
         <Modal.Body p="1rem">
@@ -215,11 +214,11 @@ export default createMantineModal<CreateForeignKeyModalProps, CreateForeignKeyRe
         </Modal.Body>
 
         <Divider />
-        <Group px="1rem" py="0.625rem" justify="space-between" wrap="nowrap">
-          <Button className="ds-pill" variant="outline" onClick={onCloseModal}>
+        <Group p="0.5rem" justify="space-between" wrap="nowrap">
+          <Button className="ds-pill" color="red" onClick={onCloseModal}>
             {t('common:button.cancel')}
           </Button>
-          <Button className="ds-pill" variant="filled" disabled={!trimmed} onClick={onClickCreate}>
+          <Button className="ds-pill" color="green" disabled={!trimmed} onClick={onClickCreate}>
             {t('erd.fk.create')}
           </Button>
         </Group>

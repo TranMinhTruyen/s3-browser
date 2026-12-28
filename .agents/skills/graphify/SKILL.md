@@ -5,7 +5,9 @@ description: "Use for any question about a codebase, its architecture, file rela
 
 ## Host compatibility
 
-This skill supports agent hosts that can delegate work. Use the host's native subagent mechanism and choose workers that can write files. If delegation is unavailable, do the extraction inline and preserve the same output files and validation steps.
+In Codex, `$graphify` takes the same arguments as `/graphify` in the examples. Only start this skill on explicit request. For routine code investigation and updates use the CLI as specified in CLAUDE.md §6.
+
+This skill supports agent hosts that can delegate work. Use the host's native subagent mechanism and choose workers that can write files. If delegation is unavailable or not authorized, do the extraction inline and preserve the same output files and validation steps.
 # /graphify
 
 Turn any folder of files into a navigable knowledge graph with community detection, an honest audit trail, and three outputs: interactive HTML, GraphRAG-ready JSON, and a plain-language GRAPH_REPORT.md.
@@ -15,9 +17,6 @@ Turn any folder of files into a navigable knowledge graph with community detecti
 ```
 /graphify                                             # full pipeline on current directory (HTML viz; add --obsidian for a vault)
 /graphify <path>                                      # full pipeline on specific path
-/graphify https://github.com/<owner>/<repo>           # clone repo then run full pipeline on it
-/graphify https://github.com/<owner>/<repo> --branch <branch>  # clone a specific branch
-/graphify <url1> <url2> ...                           # clone multiple repos, build each, merge into one cross-repo graph
 /graphify <path> --mode deep                          # thorough extraction, richer INFERRED edges
 /graphify <path> --update                             # incremental - re-extract only new/changed files
 /graphify <path> --force                              # full rebuild allowing graph shrink (e.g. after deleting files)
@@ -62,13 +61,13 @@ If the user invoked `/graphify --help` or `/graphify -h` (with no other argument
 
 If no path was given, use `.` (current directory). Do not ask the user for a path.
 
-If the path argument starts with `https://github.com/` or `http://github.com/`, treat it as a GitHub URL - run Step 0 before anything else, then continue with the resolved local path.
+For repository URLs, ask for an existing local path. AGENTS.md prohibits cloning and remote repository access, including through wrappers.
 
 Follow these steps in order unless the fast path above applies.
 
-### Step 0 - GitHub repos and multi-path merge (only if a URL or several paths)
+### Step 0 - Merge local graphs
 
-Only when the path is one or more `https://github.com/...` URLs, or several local subfolders to merge. See `references/github-and-merge.md` for the clone, cross-repo merge, and monorepo flow, then continue with the resolved local path. A plain local path skips this step.
+For multiple local paths see `references/github-and-merge.md`. Skip this step for a single path.
 
 ### Step 1 - Ensure graphify is installed
 
@@ -809,7 +808,7 @@ Neither is part of the default build. When the user runs `/graphify add <url>` t
 
 ## For the commit hook and native CLAUDE.md integration
 
-When the user asks to install the post-commit auto-rebuild hook or wire graphify into a project's CLAUDE.md, see `references/hooks.md`.
+Leave hook changes and CLAUDE.md integration to the user. See `references/hooks.md` for background only.
 
 ---
 

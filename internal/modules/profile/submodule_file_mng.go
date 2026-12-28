@@ -7,24 +7,16 @@ import (
 	"S3Browser/models"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const (
-	// minExportPasswordLen là độ dài mật khẩu ngắn nhất được chấp nhận để bảo vệ secret khi xuất hồ sơ (tính bằng ký
-	// tự).
-	minExportPasswordLen = 8
-	// maxImportFileSize là kích thước tối đa của file hồ sơ được đọc khi nhập (tính bằng byte).
-	maxImportFileSize = 1 << 20
 	// maxProfileNameLen là độ dài tối đa của tên hồ sơ (tính bằng ký tự).
 	maxProfileNameLen = 100
 )
@@ -60,7 +52,7 @@ func (m *submoduleFileMng) exportTo(
 ) models.Output[string] {
 	output := models.NewOutput[string]()
 
-	if input.IncludeSecret && len([]rune(input.Password)) < minExportPasswordLen {
+	if input.IncludeSecret && len([]rune(input.Password)) < utils.MinExportPasswordLen {
 		return output.ThrowError(models.NewMessage(cnst.MessageTypeError, cnst.Profile, PFE015, ""))
 	}
 
@@ -82,7 +74,7 @@ func (m *submoduleFileMng) exportTo(
 		}
 	}
 
-	path, err := choosePath(safeFileName(row.Name.String) + ".json")
+	path, err := choosePath(utils.SafeFileName(row.Name.String) + ".json")
 	if utils.IsDialogCancelled(err) || (err == nil && path == "") {
 		m.logger.Debug("export profile dialog cancelled")
 		return output
@@ -97,7 +89,7 @@ func (m *submoduleFileMng) exportTo(
 
 	data, err := buildProfileFile(row, config, secrets, input.Password)
 	if err == nil {
-		err = os.WriteFile(path, data, 0o600)
+		err = utils.WriteJSONFile(path, data)
 	}
 	if err != nil {
 		m.logger.Error("export: write file failed", "connectionId", input.Id, "error", err)
@@ -111,13 +103,7 @@ func (m *submoduleFileMng) exportTo(
 
 // chooseSavePath mở hộp thoại lưu của hệ điều hành; đường dẫn rỗng nếu người dùng hủy.
 func (m *submoduleFileMng) chooseSavePath(filename string) (string, error) {
-	dialog := m.app.Dialog.SaveFile().SetFilename(filename)
-	dialog.AddFilter("JSON files", "*.json")
-	// Ứng dụng chỉ có một cửa sổ; gắn hộp thoại vào cửa sổ này để hộp thoại ở chế độ modal (Current có thể là nil).
-	if window := m.app.Window.Current(); window != nil {
-		dialog.AttachToWindow(window)
-	}
-	return dialog.PromptForSingleSelection()
+	return utils.ChooseSaveJSON(m.app, filename)
 }
 
 // buildProfileFile tạo JSON cho file hồ sơ. Chỉ thêm secret nếu có, sau khi mã hóa bằng password;
@@ -160,36 +146,6 @@ func buildProfileFile(
 	return json.MarshalIndent(file, "", "  ")
 }
 
-// safeFileName chuyển tên hồ sơ thành tên file ASCII dạng snake_case (ví dụ "Kết nối thử" -> "ket_noi_thu").
-// Chữ không có dạng ASCII bị bỏ qua; tên thiết bị Windows được thêm hậu tố "_". Hàm không bao giờ trả tên rỗng.
-func safeFileName(name string) string {
-	var sb strings.Builder
-	lastSep := true // true at the start so no leading "_"
-	for _, r := range strings.ToLower(name) {
-		if base, ok := cnst.ASCIIFolds[r]; ok {
-			r = base
-		}
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			sb.WriteRune(r)
-			lastSep = false
-		case r > unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsMark(r)):
-			// Không có dạng ASCII: bỏ qua.
-		case !lastSep:
-			sb.WriteByte('_')
-			lastSep = true
-		}
-	}
-	result := strings.TrimRight(sb.String(), "_")
-	if result == "" {
-		return "profile"
-	}
-	if cnst.WindowsReservedNames[result] {
-		return result + "_" // e.g. "con" -> "con_"
-	}
-	return result
-}
-
 // importedProfile là file hồ sơ đã sẵn sàng để tạo thành hồ sơ mới.
 type importedProfile struct {
 	input models.ConnectionProfileInput
@@ -203,14 +159,7 @@ type importedProfile struct {
 func (m *submoduleFileMng) chooseImportAction() models.Output[models.ImportFileOutput] {
 	output := models.NewOutput[models.ImportFileOutput]()
 
-	dialog := m.app.Dialog.OpenFile().CanChooseFiles(true).CanChooseDirectories(false)
-	dialog.AddFilter("JSON files", "*.json")
-	// Ứng dụng chỉ có một cửa sổ; gắn hộp thoại vào cửa sổ này để hộp thoại ở chế độ modal (Current có thể là nil).
-	if window := m.app.Window.Current(); window != nil {
-		dialog.AttachToWindow(window)
-	}
-
-	path, err := dialog.PromptForSingleSelection()
+	path, err := utils.ChooseOpenJSON(m.app)
 	if utils.IsDialogCancelled(err) || (err == nil && path == "") {
 		m.logger.Debug("import profile dialog cancelled")
 		return output
@@ -238,7 +187,7 @@ func (m *submoduleFileMng) importAction(input models.ImportProfileInput) (import
 
 	var secret fileSecret
 	if file.Secret != nil {
-		if len([]rune(input.Password)) < minExportPasswordLen {
+		if len([]rune(input.Password)) < utils.MinExportPasswordLen {
 			return importedProfile{}, errMessage(PFE015, errors.New("password needed"))
 		}
 		plain, err := utils.OpenWithPassword(*file.Secret, input.Password, secretAAD(file.Profile))
@@ -270,7 +219,7 @@ func (m *submoduleFileMng) importAction(input models.ImportProfileInput) (import
 	certCleared, keyCleared := slices.Contains(cleared, "certFile"), slices.Contains(cleared, "keyFile")
 	return importedProfile{
 		input: models.ConnectionProfileInput{
-			Name:         uniqueName(p.Name, taken),
+			Name:         utils.UniqueName(p.Name, taken, maxProfileNameLen),
 			Color:        p.Color,
 			Provider:     p.Provider,
 			Endpoint:     p.Endpoint,
@@ -290,20 +239,10 @@ func (m *submoduleFileMng) importAction(input models.ImportProfileInput) (import
 	}, nil
 }
 
-// readFile đọc file hồ sơ có kích thước tối đa maxImportFileSize byte rồi kiểm tra định dạng và phiên bản.
+// readFile đọc file hồ sơ có kích thước tối đa utils.MaxImportFileSize byte rồi kiểm tra định dạng và phiên bản.
 func (m *submoduleFileMng) readFile(path string) (profileFile, *models.Message) {
-	f, err := os.Open(path)
+	data, err := utils.ReadLimited(path, utils.MaxImportFileSize)
 	if err != nil {
-		m.logger.Error("import: open file failed", "error", err)
-		return profileFile{}, errMessage(PFE011, err)
-	}
-	defer func() { _ = f.Close() }()
-
-	data, err := io.ReadAll(io.LimitReader(f, maxImportFileSize+1))
-	if err != nil || len(data) > maxImportFileSize {
-		if err == nil {
-			err = errors.New("file is larger than 1 MiB")
-		}
 		m.logger.Error("import: read file failed", "error", err)
 		return profileFile{}, errMessage(PFE011, err)
 	}
@@ -322,28 +261,6 @@ func (m *submoduleFileMng) readFile(path string) (profileFile, *models.Message) 
 	return file, nil
 }
 
-// uniqueName trả name hoặc name + " (n)" với n nhỏ nhất từ 2 không có trong taken. Tên được cắt theo ký tự
-// để kết quả không dài quá maxProfileNameLen.
-func uniqueName(name string, taken map[string]struct{}) string {
-	if _, ok := taken[name]; !ok {
-		return name
-	}
-	runes := []rune(name)
-	for n := 2; ; n++ {
-		suffix := fmt.Sprintf(" (%d)", n)
-		base := runes[:min(len(runes), maxProfileNameLen-len(suffix))]
-		if candidate := string(base) + suffix; !isTaken(taken, candidate) {
-			return candidate
-		}
-	}
-}
-
-// isTaken cho biết name có nằm trong taken hay không.
-func isTaken(taken map[string]struct{}, name string) bool {
-	_, ok := taken[name]
-	return ok
-}
-
 // clearMissingPaths xóa các đường dẫn file trong cfg không tồn tại trên máy này rồi trả về tên các trường đó.
 func clearMissingPaths(cfg *models.AuthConfig) []string {
 	var cleared []string
@@ -360,8 +277,8 @@ func clearMissingPaths(cfg *models.AuthConfig) []string {
 		if *f.path == "" {
 			continue
 		}
-		path := expandHome(*f.path)
-		if isUnsafePath(path) {
+		path := utils.ExpandHome(*f.path)
+		if utils.IsUnsafePath(path) {
 			*f.path = ""
 			cleared = append(cleared, f.name)
 			continue
@@ -372,27 +289,4 @@ func clearMissingPaths(cfg *models.AuthConfig) []string {
 		}
 	}
 	return cleared
-}
-
-// isUnsafePath cho biết path có thể trỏ đến máy khác hoặc thiết bị hay không. Chỉ đường dẫn tương đối và đường dẫn ổ
-// đĩa thông thường (X:\...) được xem là an toàn: không bao giờ stat đường dẫn UNC (\\host\share, //host/share), \\?\,
-// \\.\ hoặc dạng NT \??\.
-func isUnsafePath(path string) bool {
-	isSep := func(c byte) bool { return c == '\\' || c == '/' }
-	if len(path) >= 2 && isSep(path[0]) && isSep(path[1]) ||
-		strings.HasPrefix(path, `\??\`) || strings.HasPrefix(path, `/??/`) {
-		return true
-	}
-	vol := filepath.VolumeName(path)
-	return vol != "" && (len(vol) != 2 || vol[1] != ':')
-}
-
-// expandHome thay dấu "~" ở đầu bằng thư mục home của người dùng, giống bộ nạp thông tin xác thực AWS.
-func expandHome(path string) string {
-	if path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, path[1:])
-		}
-	}
-	return path
 }

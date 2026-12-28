@@ -1,4 +1,4 @@
-use super::{InterruptHandle, Stmt, bytes, prepare_next, total_changes, value};
+use super::{InterruptHandle, Stmt, bytes, is_complete, prepare_next, total_changes, value};
 use crate::drivers::common::hex;
 use sqlx::sqlite::{SqliteConnection, SqliteRow};
 use sqlx::{AssertSqlSafe, Connection, Row, TypeInfo, ValueRef};
@@ -435,6 +435,20 @@ fn bytes_null_or_non_positive_len_is_empty() {
         assert!(bytes(p, -1).is_empty());
         assert!(bytes(ptr::null(), 5).is_empty());
     }
+}
+
+/// Byte NUL không đưa được vào chuỗi C: coi là trọn (dù đứng đâu), không panic; cùng đoạn đó không
+/// có NUL thì chưa trọn.
+#[test]
+fn is_complete_treats_sql_with_nul_as_complete() {
+    let trigger = "CREATE TRIGGER tr AFTER INSERT ON t BEGIN DELETE FROM a;";
+    for sql in ["SELECT 1", "SELECT 'a;", trigger] {
+        assert!(!is_complete(sql.as_bytes()), "{sql:?}");
+        for with_nul in [format!("\0{sql}"), format!("{sql}\0"), format!("{sql}\0;")] {
+            assert!(is_complete(with_nul.as_bytes()), "{with_nul:?}");
+        }
+    }
+    assert!(is_complete(b"\0"));
 }
 
 #[test]

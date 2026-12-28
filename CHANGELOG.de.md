@@ -5,6 +5,42 @@
 Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [1.1.0-beta.22] - 2026-12-28
+
+### Hinzugefügt
+
+- **Exportieren** im Kontextmenü eines Datenbankprofils und **Datenbankprofil importieren** über der Liste funktionieren jetzt für alle 7 Datenbanktypen. Ein gespeichertes Passwort wird nur mit **Geheimnisse einschließen** geschrieben, verschlüsselt mit einem von Ihnen gewählten Passwort; S3- und Datenbankprofildateien lassen sich nicht gegenseitig importieren.
+- Feld **Schriftgröße im Editor** am rechten Ende der Symbolleiste eines SQL-Tabs (8–32 px), außerdem **Ctrl++**, **Ctrl+-**, **Ctrl+0** und **Ctrl**+Mausrad. Die Größe gilt für alle SQL-Tabs, wird gespeichert und folgt der **Oberflächengröße**, bis Sie sie ändern.
+- **Alle erweitern** und **Alle reduzieren** öffnen oder schließen alle MongoDB-Dokumente auf einmal in **Raster** und **Baum**, im Tab **Daten** und in Abfrageergebnissen.
+- Die Tabs des ERD-Fensters lassen sich durch Ziehen umordnen.
+
+### Geändert
+
+- Das Hauptfenster nutzt jetzt dasselbe Design wie das ERD-Fenster: gleiche Farben, Ecken und Titelleiste, nach Bedeutung gefärbte Schaltflächen, farbige Symbole für Buckets, Ordner und Baumeinträge sowie eine gemeinsame Tableiste für S3, SQL und ERD, deren Tabs wie Browser-Tabs aussehen und beim Ziehen an ihren Platz gleiten.
+- **SQL ausführen** und die Datenbankauswahl sind gesperrt, bis das Profil verbunden ist, und **Ctrl+E** fordert nur dazu auf, zuerst zu verbinden; beide verbinden nicht mehr selbst.
+- Das Abbrechen wartet jetzt auf den Server (bis zu 5 Sekunden) und meldet, was wirklich geschehen ist: Die Schaltfläche zeigt **Wird abgebrochen...**, und jede Anweisung eines Skripts erscheint als abgeschlossen, **Abgebrochen** oder **Nicht ausgeführt**. Ein Skript mit Zeitüberschreitung oder verlorener Verbindung behält die Ergebnisse der abgeschlossenen Anweisungen. Wurden die Änderungen eines geschlossenen Tabs doch gespeichert, erscheint eine Meldung.
+- Die Symbolleiste im Tab **Daten** verwendet Symbolschaltflächen, und die Schaltfläche für die Dateikodierung eines SQL-Tabs steht neben **SQL ausführen**.
+- Ein erneuter Klick in **Baum** auf das einzige ausgewählte MongoDB-Dokument hebt die Auswahl auf.
+- Ein Datenbankserver ohne Passwort fragt nur einmal danach: Lassen Sie das Feld leer, danach wird direkt verbunden.
+- Die Schaltfläche für den Upload- und Download-Verlauf ist im SQL-Modus ausgeblendet.
+- Große `insertMany`-Befehle benötigen beim Einlesen weniger Speicher.
+
+### Behoben
+
+- Der Abbruch einer PostgreSQL-Abfrage konnte verloren gehen, sodass die Abfrage weiterlief und der nächste Befehl wartete.
+- Es können jetzt höchstens 100 S3-Tabs geöffnet sein, mit einer Meldung; darüber hinaus ließen sich die Tabs nicht speichern.
+- Dateigrößen knapp unter einer Einheitengrenze wurden als `1024.00 KiB` statt `1.00 MiB` angezeigt.
+- Eine fehlgeschlagene Verbindung zeigte zwei Meldungen, wenn man zu einem ERD-Tab zurückkehrte.
+- Eine OIDC-**Aussteller-URL** mit `\` wurde vom Formular angenommen und schlug erst später fehl.
+- **Ctrl+Space** zeigte in einer MongoDB-Abfrage am Anfang eines Befehls und an Stellen, an denen ein Wert erwartet wird, nichts an.
+- `db.runCommand({})` und ein `$db` mit falschem Typ melden jetzt Zeile und Spalte des Fehlers.
+- Dialogtitel konnten bei manchen Schriften und Sprachen umbrechen und über die Kopfzeile hinausragen.
+
+### Bekannte Probleme
+
+- Antwortet der Server nicht innerhalb von 5 Sekunden, gilt der Abbruch als erfolgt, obwohl die Anweisung Daten geändert haben kann. Beschädigt das die Sitzung (SQL Server, MySQL, MariaDB) und enthielt sie eine Transaktion oder Einstellungen, wird der nächste Lauf nicht ausgeführt und meldet, dass die Verbindung neu geöffnet wurde.
+- Die neuen Übersetzungen (Vietnamesisch, Japanisch, vereinfachtes und traditionelles Chinesisch, Russisch, Deutsch) wurden noch nicht von Muttersprachlern geprüft.
+
 ## [1.1.0-beta.21] - 2026-12-16
 
 ### Hinzugefügt

@@ -98,7 +98,21 @@ describe('ErdPickers', () => {
       renderPickers(seed({}, { schemas: null }));
 
       expect(loadDatabases).toHaveBeenCalledWith('p1');
-      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId());
+      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId(), false);
+    });
+
+    it('asks the schema load to stay silent when loadDatabases also runs (only it reports the failure)', () => {
+      renderPickers(seed({}, { schemas: null }));
+
+      expect(loadDatabases).toHaveBeenCalledWith('p1');
+      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId(), false);
+    });
+
+    it('lets the schema load report when the profile is not in the connected list (databases not loaded)', () => {
+      renderPickers(seed({ profiles: [MY] }, { schemas: null }));
+
+      expect(loadDatabases).not.toHaveBeenCalled();
+      expect(loadSchemaNames).toHaveBeenCalledWith(erdTabId(), true);
     });
 
     it('does not load the schemas that are already there', () => {

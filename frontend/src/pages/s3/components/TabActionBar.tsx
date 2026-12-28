@@ -2,7 +2,6 @@ import { Group } from '@mantine/core';
 import { ArrowLeft, BroomSparkles, Download, FolderPlus, PlugZap, RefreshCw, Trash, Upload } from 'lucide-react';
 import { memo, RefObject, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { tintedColor } from '@/common/theme/tintedColor';
 import { formatStringJson } from '@/common/utils/stringUtils';
 import ActionIcon from '@/components/buttons/ActionIcon';
 import Combobox from '@/components/inputs/combobox/Combobox';
@@ -90,17 +89,18 @@ function TabActionBar(props: TabActionBarProps) {
 
   return (
     <Group gap="xs" p="0.25rem" style={{ flexShrink: 0 }}>
-      <Group gap="xs">
+      <Group gap="xs" wrap="nowrap" miw={0}>
         <Combobox
           value={selectedProfileId}
           onChange={onChangeSelectProfile}
           data={profileOptions}
           searchPlaceholder={t('search.placeholderProfile')}
           emptyText={t('search.emptyProfile')}
-          style={{ width: '12.5rem' }}
+          style={{ width: '12.5rem', minWidth: 0 }}
         />
 
         <ActionIcon
+          color="blue"
           onClick={onClickConnect}
           tooltip={t('tooltip.connect')}
           disabled={isConnected || !selectedProfileId}
@@ -108,7 +108,7 @@ function TabActionBar(props: TabActionBarProps) {
           <PlugZap />
         </ActionIcon>
 
-        <ActionIcon onClick={onClickRefresh} tooltip={refreshLabel} disabled={!isConnected}>
+        <ActionIcon color="blue" onClick={onClickRefresh} tooltip={refreshLabel} disabled={!isConnected}>
           <RefreshCw />
         </ActionIcon>
 
@@ -123,12 +123,17 @@ function TabActionBar(props: TabActionBarProps) {
           onClear={onClearSearch}
         />
 
-        <ActionIcon onClick={onClickUpload} tooltip={t('tooltip.upload')} disabled={!isConnected}>
+        <ActionIcon color="blue" onClick={onClickUpload} tooltip={t('tooltip.upload')} disabled={!isConnected}>
           <Upload />
         </ActionIcon>
 
         {currentView === 'bucketList' && !isAnonymous ? (
-          <ActionIcon onClick={onClickCreateBucket} tooltip={t('tooltip.createBucket')} disabled={!isConnected}>
+          <ActionIcon
+            color="blue"
+            onClick={onClickCreateBucket}
+            tooltip={t('tooltip.createBucket')}
+            disabled={!isConnected}
+          >
             <FolderPlus />
           </ActionIcon>
         ) : null}
@@ -140,7 +145,7 @@ function TabActionBar(props: TabActionBarProps) {
             </ActionIcon>
 
             {selectedItems.length > 0 ? (
-              <Group gap="xs" ml="auto">
+              <Group gap="xs" ml="auto" wrap="nowrap">
                 <ActionIcon
                   onClick={onClickClearSelected}
                   tooltip={tObject('tooltip.clearSelected')}
@@ -149,17 +154,14 @@ function TabActionBar(props: TabActionBarProps) {
                   <BroomSparkles />
                 </ActionIcon>
                 <ActionIcon
+                  color="blue"
                   onClick={onClickDownloadSelected}
                   tooltip={tObject('tooltip.downloadSelected')}
                   disabled={hasDeletingSelected}
                 >
                   <Download />
                 </ActionIcon>
-                <ActionIcon
-                  onClick={onClickDeleteSelected}
-                  tooltip={tObject('tooltip.deleteSelected')}
-                  {...tintedColor('red', 'ai')}
-                >
+                <ActionIcon onClick={onClickDeleteSelected} tooltip={tObject('tooltip.deleteSelected')} color="red">
                   <Trash />
                 </ActionIcon>
               </Group>

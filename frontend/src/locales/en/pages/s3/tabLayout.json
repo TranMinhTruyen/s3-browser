@@ -15,5 +15,8 @@
     "emptyProfile": "No profiles found",
     "placeholderObject": "Search by key",
     "placeholderBucket": "Search by name"
+  },
+  "toast": {
+    "tabLimit": "At most {{max}} tabs can be open. Close a tab to open a new one."
   }
 }

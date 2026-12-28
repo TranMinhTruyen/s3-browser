@@ -67,7 +67,8 @@
             ],
             "sql": "SELECT id, data, length(data), typeof(data) FROM b ORDER BY id"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "table blob column"
@@ -115,7 +116,8 @@
             ],
             "sql": "SELECT x'', x'00', x'DEADBEEF', zeroblob(0), zeroblob(3)"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "blob literals"

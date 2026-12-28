@@ -7,9 +7,11 @@
     "connect": "连接",
     "execute": "运行 SQL",
     "cancel": "取消执行",
+    "canceling": "正在取消...",
     "openFile": "打开 SQL 文件 (Ctrl+O)",
     "saveFile": "保存 (Ctrl+S)",
-    "saveMenu": "更多保存选项"
+    "saveMenu": "更多保存选项",
+    "fontSize": "编辑器字号 (8–32 px)"
   },
   "search": {
     "placeholderProfile": "搜索配置文件",
@@ -31,9 +33,12 @@
     "rowsAffected": "影响了 {{n}} 行",
     "rowsReturned": "返回了 {{n}} 行",
     "elapsed": "{{seconds}} s",
-    "cancelled": "已取消执行。"
+    "cancelled": "已取消执行。",
+    "statementCancelled": "已取消",
+    "statementNotRun": "未执行"
   },
   "toast": {
+    "savedAfterClose": "在取消之前，SQL 已保存到服务器。",
     "noProfile": "请先选择数据库配置文件。",
     "emptySql": "没有可运行的 SQL。",
     "formatAll": "SQL 已格式化。",
@@ -43,7 +48,8 @@
     "tabLimit": "最多只能打开 {{max}} 个 SQL 标签页。请先关闭一个标签页再打开新的。",
     "tooManyTabs": "最多只能打开 {{max}} 个 SQL 标签页。有 {{count}} 个文件未打开。",
     "malformed": "{{name}} 包含不符合 {{encoding}} 的字节。如果文字显示异常，请使用“使用编码重新打开”。",
-    "filesMissing": "{{count}} 个文件已不存在。其标签页保留最后的内容：{{names}}"
+    "filesMissing": "{{count}} 个文件已不存在。其标签页保留最后的内容：{{names}}",
+    "notConnected": "配置文件 {{name}} 尚未连接。请先连接。"
   },
   "fileFilter": {
     "all": "所有查询文件",

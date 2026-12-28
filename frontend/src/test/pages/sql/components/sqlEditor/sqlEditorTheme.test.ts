@@ -60,21 +60,28 @@ describe('sqlEditorTheme', () => {
     expect(focused.outlineOffset).toBe('-2px');
   });
 
+  it('SP-22 F16: rounds the autocomplete popup like the tab', () => {
+    expect(themeSpec()['.cm-tooltip'].borderRadius).toBe('var(--ds-radius-md)');
+  });
+
   it('uses only theme variables for every color property in the theme', () => {
     const colorProps = ['color', 'backgroundColor', 'borderColor', 'borderLeftColor'];
     for (const rule of Object.values(themeSpec())) {
       for (const prop of colorProps) {
         // `inherit` là từ khóa CSS (nhãn gợi ý lấy màu của hàng đang chọn), không phải màu được ghi cứng.
-        if (rule[prop]) expect(rule[prop]).toMatch(/^(var\(|light-dark\(|inherit$)/);
+        if (!rule[prop]) continue;
+        expect(rule[prop]).toMatch(/^(var\(|light-dark\(|color-mix\(|inherit$)/);
+        // Mọi màu hex/rgb ghi cứng đều bị cấm, kể cả bên trong color-mix.
+        expect(rule[prop]).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
       }
     }
   });
 
-  it('uses Mantine font family and font size for scroller, content and gutters', () => {
+  it('uses Mantine font family and the editor font size (Mantine sm by default) for scroller, content and gutters', () => {
     const spec = themeSpec();
     for (const selector of ['.cm-scroller', '.cm-content', '.cm-gutters']) {
       expect(spec[selector].fontFamily).toBe('var(--mantine-font-family)');
-      expect(spec[selector].fontSize).toBe('var(--mantine-font-size-sm)');
+      expect(spec[selector].fontSize).toBe('var(--sql-editor-font-size, var(--mantine-font-size-sm))');
     }
   });
 

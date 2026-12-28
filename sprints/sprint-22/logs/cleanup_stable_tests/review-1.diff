@@ -1,0 +1,1345 @@
+diff --git a/.hintrc b/.hintrc
+deleted file mode 100644
+index 6cfcde67..00000000
+--- a/.hintrc
++++ /dev/null
+@@ -1,11 +0,0 @@
+-{
+-  "extends": [
+-    "development"
+-  ],
+-  "hints": {
+-    "typescript-config/strict": "off",
+-    "typescript-config/consistent-casing": "off",
+-    "axe/text-alternatives": "off",
+-    "no-inline-styles": "off"
+-  }
+-}
+\ No newline at end of file
+diff --git a/biome.json b/biome.json
+index 03939c9c..11437b38 100644
+--- a/biome.json
++++ b/biome.json
+@@ -1,5 +1,5 @@
+ {
+-  "$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
++  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+   "vcs": {
+     "enabled": true,
+     "clientKind": "git",
+diff --git a/frontend/knip.json b/frontend/knip.json
+index 9f44af3c..f8cee7c8 100644
+--- a/frontend/knip.json
++++ b/frontend/knip.json
+@@ -1,6 +1,6 @@
+ {
+   "$schema": "https://unpkg.com/knip@6/schema.json",
+   "project": ["src/**!", "!src/test/**"],
+-  "ignoreDependencies": ["@biomejs/biome", "oxlint", "stylelint", "stylelint-config-standard-scss"],
++  "ignoreDependencies": ["@biomejs/biome", "oxlint"],
+   "ignoreBinaries": ["go"]
+ }
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+deleted file mode 100644
+index 075eddb8..00000000
+--- a/frontend/src/App.css
++++ /dev/null
+@@ -1,4 +0,0 @@
+-#app {
+-  height: 100vh;
+-  text-align: center;
+-}
+diff --git a/frontend/src/test/components/display/WarningIcon.test.tsx b/frontend/src/test/components/display/WarningIcon.test.tsx
+index 86efb337..407ccfca 100644
+--- a/frontend/src/test/components/display/WarningIcon.test.tsx
++++ b/frontend/src/test/components/display/WarningIcon.test.tsx
+@@ -1,5 +1,5 @@
+ import { MantineProvider } from '@mantine/core';
+-import { act, fireEvent, render, screen } from '@testing-library/react';
++import { fireEvent, render, screen } from '@testing-library/react';
+ import { describe, expect, it } from 'vitest';
+ import WarningIcon from '@/components/display/WarningIcon';
+ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+@@ -32,7 +32,6 @@ describe('WarningIcon', () => {
+     const icon = screen.getByLabelText('Careful');
+     fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
+     fireEvent.mouseEnter(icon);
+-    await act(async () => {});
+-    expect(screen.getByRole('tooltip')).toHaveTextContent('Careful');
++    expect(await screen.findByRole('tooltip')).toHaveTextContent('Careful');
+   });
+ });
+diff --git a/frontend/src/test/pages/s3/modals/connect/ConnectModal.auth.test.tsx b/frontend/src/test/pages/s3/modals/connect/ConnectModal.auth.test.tsx
+index d2c4c258..18697510 100644
+--- a/frontend/src/test/pages/s3/modals/connect/ConnectModal.auth.test.tsx
++++ b/frontend/src/test/pages/s3/modals/connect/ConnectModal.auth.test.tsx
+@@ -90,8 +90,8 @@ async function chooseAuth(user: User, label: RegExp | string) {
+ }
+ 
+ async function chooseProfile(user: User, name: string) {
+-  await user.click(screen.getByRole('button', { name: /AWS CLI profile/ }));
+-  await user.click(await screen.findByText(name));
++  fireEvent.click(screen.getByRole('button', { name: /AWS CLI profile/ }));
++  fireEvent.click(await screen.findByText(name));
+ }
+ 
+ async function chooseRegion(user: User) {
+@@ -129,10 +129,10 @@ describe('ConnectModal authentication methods', () => {
+ 
+   describe('fields of each method', () => {
+     it('offers the six AWS methods and describes the selected one', async () => {
+-      const user = await open();
++      await open();
+       expect(screen.getByText('Access key and secret key, with an optional session token.')).toBeInTheDocument();
+ 
+-      await user.click(field('Authentication method'));
++      fireEvent.click(field('Authentication method'));
+ 
+       await screen.findAllByRole('option', { hidden: true });
+       expect(authOptions()).toEqual([
+@@ -173,11 +173,11 @@ describe('ConnectModal authentication methods', () => {
+       expect(queryField(/AWS credentials file/)).not.toBeInTheDocument();
+       expect(field(/AWS config file/)).toBeInTheDocument();
+ 
+-      await user.click(screen.getByRole('button', { name: /AWS CLI profile/ }));
++      fireEvent.click(screen.getByRole('button', { name: /AWS CLI profile/ }));
+       expect(await screen.findByRole('option', { name: 'corp', hidden: true })).toBeInTheDocument();
+       expect(screen.queryByRole('option', { name: 'dev', hidden: true })).not.toBeInTheDocument();
+ 
+-      await user.click(screen.getByText('corp'));
++      fireEvent.click(screen.getByText('corp'));
+       expect(await screen.findByText('Sign in first with: aws sso login --profile corp')).toBeInTheDocument();
+     });
+ 
+@@ -211,12 +211,12 @@ describe('ConnectModal authentication methods', () => {
+       const user = await open();
+       await chooseAuth(user, 'Assume role');
+ 
+-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
++      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+ 
+       expect(await screen.findByRole('button', { name: /AWS CLI profile/ })).toBeInTheDocument();
+       expect(queryField(/Access key/)).not.toBeInTheDocument();
+ 
+-      await user.click(screen.getByRole('radio', { name: 'Access key' }));
++      fireEvent.click(screen.getByRole('radio', { name: 'Access key' }));
+       expect(await screen.findByLabelText(/Access key/, { selector: 'input:not([type=radio])' })).toBeInTheDocument();
+ 
+       type(/MFA device serial/, 'arn:aws:iam::123456789012:mfa/me');
+@@ -230,7 +230,7 @@ describe('ConnectModal authentication methods', () => {
+       await chooseAuth(user, 'Assume role');
+       expect(field(/Role ARN/)).toBeInTheDocument();
+ 
+-      await user.click(screen.getByText('MinIO'));
++      fireEvent.click(screen.getByText('MinIO'));
+ 
+       await waitFor(() => expect(queryField(/Role ARN/)).not.toBeInTheDocument());
+       expect(field(/Access key/)).toBeInTheDocument();
+@@ -239,36 +239,36 @@ describe('ConnectModal authentication methods', () => {
+     });
+ 
+     it('keeps the selected method when MinIO supports it', async () => {
+-      const user = await open();
++      await open();
+ 
+-      await user.click(screen.getByText('MinIO'));
++      fireEvent.click(screen.getByText('MinIO'));
+       await waitFor(() => expect(checkbox('Path style')).toBeChecked());
+ 
+       expect(field('Authentication method')).toHaveValue('Access key');
+-      await user.click(field('Authentication method'));
++      fireEvent.click(field('Authentication method'));
+       await screen.findAllByRole('option', { hidden: true });
+       expect(authOptions()).toEqual(['Access key', 'Anonymous', 'MinIO STS', 'LDAP', 'OIDC', 'Client certificate']);
+     });
+ 
+     it('requires the endpoint for MinIO', async () => {
+-      const user = await open();
+-      await user.click(screen.getByText('MinIO'));
++      await open();
++      fireEvent.click(screen.getByText('MinIO'));
+       await waitFor(() => expect(checkbox('Path style')).toBeChecked());
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       expect(await screen.findByText('Endpoint is required')).toBeInTheDocument();
+       expect(connectCalls()).toHaveLength(0);
+     });
+ 
+     it('clears the errors of the previous provider when the provider changes', async () => {
+-      const user = await open();
+-      await user.click(screen.getByText('MinIO'));
++      await open();
++      fireEvent.click(screen.getByText('MinIO'));
+       await waitFor(() => expect(checkbox('Path style')).toBeChecked());
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+       expect(await screen.findByText('Endpoint is required')).toBeInTheDocument();
+ 
+-      await user.click(screen.getByText('AWS'));
++      fireEvent.click(screen.getByText('AWS'));
+ 
+       await waitFor(() => expect(screen.queryByText('Endpoint is required')).not.toBeInTheDocument());
+     });
+@@ -293,8 +293,8 @@ describe('ConnectModal authentication methods', () => {
+       await chooseRegion(user);
+       expect(screen.getByRole('button', { name: /Region/ })).toHaveTextContent('Tokyo');
+ 
+-      await user.click(screen.getByRole('button', { name: 'Clear' }));
+-      await user.click(button('Connect'));
++      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
++      fireEvent.click(button('Connect'));
+ 
+       expect(await screen.findByText('Region is required')).toBeInTheDocument();
+     });
+@@ -304,7 +304,7 @@ describe('ConnectModal authentication methods', () => {
+       await chooseAuth(user, 'AWS CLI profile');
+       await chooseProfile(user, 'dev');
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       await waitFor(() =>
+         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
+@@ -320,7 +320,7 @@ describe('ConnectModal authentication methods', () => {
+       await chooseProfile(user, 'dev');
+       type(/AWS config file/, ' /home/me/config ');
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       await waitFor(() =>
+         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
+@@ -339,7 +339,7 @@ describe('ConnectModal authentication methods', () => {
+       const user = await open();
+       await chooseAuth(user, 'AWS CLI profile');
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       expect(await screen.findByText('AWS CLI profile is required')).toBeInTheDocument();
+     });
+@@ -348,7 +348,7 @@ describe('ConnectModal authentication methods', () => {
+       const user = await open();
+       await chooseAuth(user, 'Default chain');
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       await waitFor(() =>
+         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
+@@ -363,7 +363,7 @@ describe('ConnectModal authentication methods', () => {
+       type(/Secret key/, 'SK');
+       type(/Session token/, ' tok ');
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       await waitFor(() =>
+         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
+@@ -378,10 +378,10 @@ describe('ConnectModal authentication methods', () => {
+       type(/Access key/, 'AK');
+       type(/Secret key/, 'SK');
+       type(/Role ARN/, 'nope');
+-      await user.clear(field(/Duration/));
++      type(/Duration/, '');
+       type(/MFA device serial/, 'arn:aws:iam::123456789012:mfa/me');
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       expect(await screen.findByText('Role ARN is not valid')).toBeInTheDocument();
+       // Một lượt kiểm tra hiển thị mọi lỗi để người dùng không phải nhấn Kết nối hai lần.
+@@ -390,10 +390,9 @@ describe('ConnectModal authentication methods', () => {
+       expect(connectCalls()).toHaveLength(0);
+ 
+       type(/Role ARN/, ROLE_ARN);
+-      await user.clear(field(/Duration/));
+-      await user.type(field(/Duration/), '1800');
++      type(/Duration/, '1800');
+       type(/MFA code/, '123456');
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       await waitFor(() =>
+         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
+@@ -416,8 +415,7 @@ describe('ConnectModal authentication methods', () => {
+       const user = await open();
+       await chooseAuth(user, 'Assume role');
+ 
+-      await user.clear(field(/Duration/));
+-      await user.type(field(/Duration/), '100');
++      type(/Duration/, '100');
+       await user.tab();
+ 
+       expect(field(/Duration/)).toHaveValue('900');
+@@ -428,12 +426,12 @@ describe('ConnectModal authentication methods', () => {
+       await chooseAuth(user, 'Assume role');
+       await chooseRegion(user);
+       type(/Role ARN/, ROLE_ARN);
+-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+-      await user.click(button('Connect'));
++      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
++      fireEvent.click(button('Connect'));
+       expect(await screen.findByText('AWS CLI profile is required')).toBeInTheDocument();
+ 
+       await chooseProfile(user, 'dev');
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       await waitFor(() =>
+         expect(callIPCMock).toHaveBeenCalledWith(ConnectS3, expect.anything(), { signal: expect.any(AbortSignal) })
+@@ -471,7 +469,7 @@ describe('ConnectModal authentication methods', () => {
+       type(/MFA device serial/, 'arn:aws:iam::123456789012:mfa/me');
+       type(/MFA code/, '123456');
+ 
+-      await user.click(button('Create profile'));
++      fireEvent.click(button('Create profile'));
+ 
+       await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
+       expect(callIPCMock.mock.calls[0][1]).toEqual([
+@@ -484,7 +482,7 @@ describe('ConnectModal authentication methods', () => {
+     it('clears the errors of the previous method', async () => {
+       const user = await open();
+       await chooseAuth(user, 'AWS CLI profile');
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+       expect(await screen.findByText('AWS CLI profile is required')).toBeInTheDocument();
+ 
+       await chooseAuth(user, 'Default chain');
+@@ -513,9 +511,9 @@ describe('ConnectModal authentication methods', () => {
+       await chooseAuth(user, 'Assume role');
+       type(/Role ARN/, ROLE_ARN);
+ 
+-      await user.click(screen.getByText('MinIO'));
++      fireEvent.click(screen.getByText('MinIO'));
+       await waitFor(() => expect(queryField(/Role ARN/)).not.toBeInTheDocument());
+-      await user.click(screen.getByText('AWS'));
++      fireEvent.click(screen.getByText('AWS'));
+       await chooseAuth(user, 'Assume role');
+ 
+       expect(field(/Role ARN/)).toHaveValue('');
+@@ -545,10 +543,10 @@ describe('ConnectModal authentication methods', () => {
+         authType: 'assumeRole',
+         authConfig: { sourceType: 'static', roleArn: ROLE_ARN, durationSeconds: 7200 } as never,
+       });
+-      const user = await open({ mode: 'editProfile', connectionProfile: saved });
++      await open({ mode: 'editProfile', connectionProfile: saved });
+       callIPCMock.mockResolvedValue({ ...saved, name: 'renamed', version: 4 } as never);
+ 
+-      await user.click(button('Update profile'));
++      fireEvent.click(button('Update profile'));
+ 
+       await waitFor(() => expect(field(/Profile name/)).toHaveValue('renamed'));
+       expect(field(/Role ARN/)).toHaveValue(ROLE_ARN);
+@@ -606,12 +604,12 @@ describe('ConnectModal authentication methods', () => {
+ 
+     it('refreshes the saved secrets and the form after an update', async () => {
+       confirmMock.mockResolvedValue(true);
+-      const user = await open({ mode: 'editProfile', connectionProfile: profile({ savedSecrets: [] }) });
++      await open({ mode: 'editProfile', connectionProfile: profile({ savedSecrets: [] }) });
+       expect(field(/Secret key/)).toHaveAttribute('placeholder', 'Secret key');
+       callIPCMock.mockResolvedValue(profile({ name: 'saved now', savedSecrets: ['secretKey'], version: 4 }) as never);
+ 
+       type(/Secret key/, 'SK');
+-      await user.click(button('Update profile'));
++      fireEvent.click(button('Update profile'));
+ 
+       await waitFor(() => expect(callIPCMock).toHaveBeenCalledWith(UpdateProfileById, expect.anything()));
+       await waitFor(() => expect(field(/Secret key/)).toHaveAttribute('placeholder', SAVED));
+@@ -638,7 +636,7 @@ describe('ConnectModal authentication methods', () => {
+     it('is enabled for an assume role from an AWS CLI profile without MFA, without ticking Save secrets', async () => {
+       const user = await open();
+       await chooseAuth(user, 'Assume role');
+-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
++      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+ 
+       await waitFor(() => expect(auto()).toBeEnabled());
+     });
+@@ -646,19 +644,19 @@ describe('ConnectModal authentication methods', () => {
+     it('stays locked for an assume role from an AWS CLI profile with MFA, even with Save secrets', async () => {
+       const user = await open();
+       await chooseAuth(user, 'Assume role');
+-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+-      await user.click(checkbox('Save secrets'));
++      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
++      fireEvent.click(checkbox('Save secrets'));
+       type(/MFA device serial/, 'arn:aws:iam::123456789012:mfa/me');
+ 
+       await waitFor(() => expect(auto()).toBeDisabled());
+     });
+ 
+     it('needs Save secrets for the access key method, then also the secret key', async () => {
+-      const user = await open();
++      await open();
+       type(/Secret key/, 'SK');
+       expect(auto()).toBeDisabled();
+ 
+-      await user.click(checkbox('Save secrets'));
++      fireEvent.click(checkbox('Save secrets'));
+ 
+       await waitFor(() => expect(auto()).toBeEnabled());
+     });
+@@ -669,20 +667,20 @@ describe('ConnectModal authentication methods', () => {
+       type(/Secret key/, 'SK');
+       expect(auto()).toBeDisabled();
+ 
+-      await user.click(checkbox('Save secrets'));
++      fireEvent.click(checkbox('Save secrets'));
+ 
+       await waitFor(() => expect(auto()).toBeEnabled());
+     });
+ 
+     it.each(['MinIO STS', 'LDAP'])('needs Save secrets for MinIO %s', async method => {
+       const user = await open();
+-      await user.click(screen.getByText('MinIO'));
++      fireEvent.click(screen.getByText('MinIO'));
+       await waitFor(() => expect(checkbox('Path style')).toBeChecked());
+       await chooseAuth(user, method);
+       type(method === 'LDAP' ? /LDAP password/ : /Secret key/, 'secret');
+       expect(auto()).toBeDisabled();
+ 
+-      await user.click(checkbox('Save secrets'));
++      fireEvent.click(checkbox('Save secrets'));
+ 
+       await waitFor(() => expect(auto()).toBeEnabled());
+     });
+@@ -704,7 +702,7 @@ describe('ConnectModal authentication methods', () => {
+     it('is locked with an explanation when the role is protected by MFA', async () => {
+       const user = await open();
+       await chooseAuth(user, 'Assume role');
+-      await user.click(checkbox('Save secrets'));
++      fireEvent.click(checkbox('Save secrets'));
+       type(/Secret key/, 'SK');
+       await waitFor(() => expect(auto()).toBeEnabled());
+ 
+@@ -728,8 +726,8 @@ describe('ConnectModal authentication methods', () => {
+     it('assume role from an AWS CLI profile needs no secret to auto connect', async () => {
+       const user = await open();
+       await chooseAuth(user, 'Assume role');
+-      await user.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
+-      await user.click(checkbox('Save secrets'));
++      fireEvent.click(screen.getByRole('radio', { name: 'AWS CLI profile' }));
++      fireEvent.click(checkbox('Save secrets'));
+ 
+       await waitFor(() => expect(auto()).toBeEnabled());
+     });
+@@ -750,7 +748,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+ 
+   /** Chuyển sang MinIO với endpoint và region, rồi chọn phương thức đã cho. */
+   async function setupMinio(user: User, method: string) {
+-    await user.click(screen.getByText('MinIO'));
++    fireEvent.click(screen.getByText('MinIO'));
+     await waitFor(() => expect(checkbox('Path style')).toBeChecked());
+     type(/Endpoint/, 'http://minio:9000');
+     await chooseRegion(user);
+@@ -779,7 +777,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+       await chooseAuth(user, 'Anonymous');
+       await chooseRegion(user);
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       expect(await screen.findByText('Buckets is required')).toBeInTheDocument();
+       expect(connectCalls()).toHaveLength(0);
+@@ -791,7 +789,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+       await chooseRegion(user);
+       await user.type(field(/Buckets/), 'one,two three{Enter}one{Enter}');
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       await connected();
+       expect(lastConnectInput()[0]).toMatchObject({
+@@ -835,7 +833,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+       type(/Secret key/, 'SK');
+       fireEvent.change(screen.getByLabelText(/Inline policy/), { target: { value: '{nope' } });
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       expect(await screen.findByText('Inline policy (JSON, optional) is not valid')).toBeInTheDocument();
+       expect(connectCalls()).toHaveLength(0);
+@@ -848,7 +846,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+       type(/Secret key/, 'SK');
+       fireEvent.change(screen.getByLabelText(/Inline policy/), { target: { value: POLICY } });
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       await connected();
+       const [input, isTest, isExisting] = lastConnectInput();
+@@ -879,7 +877,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+       const user = await open();
+       await setupMinio(user, 'LDAP');
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       expect(await screen.findByText('LDAP username is required')).toBeInTheDocument();
+       expect(screen.getByText('LDAP password is required')).toBeInTheDocument();
+@@ -891,9 +889,9 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+       await setupMinio(user, 'LDAP');
+       type(/LDAP username/, ' bob ');
+       type(/LDAP password/, 'pw');
+-      await user.type(field(/Duration/), '1800');
++      type(/Duration/, '1800');
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+ 
+       await connected();
+       expect(lastConnectInput()[0]).toMatchObject({
+@@ -911,7 +909,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+       await setupMinio(user, 'LDAP');
+       type(/LDAP username/, 'bob');
+ 
+-      await user.click(button('Create profile'));
++      fireEvent.click(button('Create profile'));
+ 
+       await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
+       expect(callIPCMock.mock.calls[0][1]).toEqual([
+@@ -940,7 +938,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+     it('can auto connect only once the password is typed or saved', async () => {
+       const user = await open();
+       await setupMinio(user, 'LDAP');
+-      await user.click(checkbox('Save secrets'));
++      fireEvent.click(checkbox('Save secrets'));
+       expect(checkbox('Auto connect')).toBeDisabled();
+ 
+       type(/LDAP password/, 'pw');
+@@ -981,7 +979,7 @@ describe('ConnectModal anonymous, MinIO STS and LDAP', () => {
+       await chooseAuth(user, 'Default chain');
+       await chooseRegion(user);
+ 
+-      await user.click(button('Connect'));
++      fireEvent.click(button('Connect'));
+       await waitFor(() => expect(signal).toBeInstanceOf(AbortSignal));
+       expect(signal?.aborted).toBe(false);
+ 
+@@ -1098,7 +1096,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
+       await setupMinio(user, 'OIDC');
+       fillOidc();
+ 
+-      await user.click(button('Create profile'));
++      fireEvent.click(button('Create profile'));
+ 
+       await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
+       expect(callIPCMock.mock.calls[0][1]).toEqual([
+@@ -1109,7 +1107,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
+     it('cannot auto connect, with an explanation', async () => {
+       const user = await open();
+       await setupMinio(user, 'OIDC');
+-      await user.click(checkbox('Save secrets'));
++      fireEvent.click(checkbox('Save secrets'));
+ 
+       expect(checkbox('Auto connect')).toBeDisabled();
+       await user.hover(checkbox('Auto connect').closest('div')!);
+@@ -1122,9 +1120,9 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
+   describe('minioCert', () => {
+     const chooseFiles = async (user: User) => {
+       const [cert, key] = screen.getAllByRole('button', { name: 'Choose file...' });
+-      await user.click(cert);
++      fireEvent.click(cert);
+       await waitFor(() => expect(field(/Client certificate file/)).toHaveValue('/cert.pem'));
+-      await user.click(key);
++      fireEvent.click(key);
+       await waitFor(() => expect(field(/Private key file/)).toHaveValue('/key.pem'));
+     };
+ 
+@@ -1160,7 +1158,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
+       const user = await open();
+       await setupMinio(user, 'Client certificate');
+       await chooseFiles(user);
+-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
++      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+ 
+       fireEvent.click(button('Connect'));
+       expect(await screen.findByText('Private key password is required')).toBeInTheDocument();
+@@ -1181,9 +1179,9 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
+       await setupMinio(user, 'Client certificate');
+       await chooseFiles(user);
+       callIPCMock.mockResolvedValue({ id: 'new-1' } as never);
+-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
++      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+ 
+-      await user.click(button('Create profile'));
++      fireEvent.click(button('Create profile'));
+ 
+       await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(3));
+       expect(callIPCMock.mock.calls[2][1]).toEqual([
+@@ -1194,12 +1192,12 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
+     it('forgets the typed key password when the method changes', async () => {
+       const user = await open();
+       await setupMinio(user, 'Client certificate');
+-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
++      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+       type(/Private key password/, 'kp');
+ 
+       await chooseAuth(user, 'LDAP');
+       await chooseAuth(user, 'Client certificate');
+-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
++      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+ 
+       expect(field(/Private key password/)).toHaveValue('');
+     });
+@@ -1223,10 +1221,10 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
+     it('can auto connect with an unencrypted key, and needs the saved password otherwise', async () => {
+       const user = await open();
+       await setupMinio(user, 'Client certificate');
+-      await user.click(checkbox('Save secrets'));
++      fireEvent.click(checkbox('Save secrets'));
+       await waitFor(() => expect(checkbox('Auto connect')).toBeEnabled());
+ 
+-      await user.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
++      fireEvent.click(screen.getByRole('checkbox', { name: 'The private key has a password' }));
+       await waitFor(() => expect(checkbox('Auto connect')).toBeDisabled());
+ 
+       type(/Private key password/, 'kp');
+@@ -1254,7 +1252,7 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
+     it('is sent with the connection and kept when the method changes', async () => {
+       const user = await open();
+       await setupMinio(user, 'Client certificate');
+-      await user.click(screen.getAllByRole('button', { name: 'Choose file...' }).at(-1)!);
++      fireEvent.click(screen.getAllByRole('button', { name: 'Choose file...' }).at(-1)!);
+       await waitFor(() => expect(field(/CA certificate file/)).toHaveValue('/ca.pem'));
+ 
+       await chooseAuth(user, 'Anonymous');
+@@ -1269,10 +1267,10 @@ describe('ConnectModal OIDC, client certificate and CA file', () => {
+     it('is emptied by the clear button', async () => {
+       const user = await open();
+       await setupMinio(user, 'LDAP');
+-      await user.click(screen.getByRole('button', { name: 'Choose file...' }));
++      fireEvent.click(screen.getByRole('button', { name: 'Choose file...' }));
+       await waitFor(() => expect(field(/CA certificate file/)).toHaveValue('/ca.pem'));
+ 
+-      await user.click(screen.getByRole('button', { name: 'Clear file' }));
++      fireEvent.click(screen.getByRole('button', { name: 'Clear file' }));
+ 
+       await waitFor(() => expect(field(/CA certificate file/)).toHaveValue(''));
+     });
+diff --git a/frontend/src/test/pages/s3/modals/profile/ExportProfileModal.test.tsx b/frontend/src/test/pages/s3/modals/profile/ExportProfileModal.test.tsx
+index 855165e5..1df90de0 100644
+--- a/frontend/src/test/pages/s3/modals/profile/ExportProfileModal.test.tsx
++++ b/frontend/src/test/pages/s3/modals/profile/ExportProfileModal.test.tsx
+@@ -1,4 +1,4 @@
+-import { act, screen, waitFor } from '@testing-library/react';
++import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+ import userEvent from '@testing-library/user-event';
+ import { ExportProfile } from '@wails/S3Browser/internal/handlers/profilehandler';
+ import { beforeEach, describe, expect, it, vi } from 'vitest';
+@@ -101,8 +101,8 @@ describe('ExportProfileModal', () => {
+     const { user, result } = await open();
+ 
+     await user.click(checkbox());
+-    await user.type(password(), 'password1');
+-    await user.type(confirm(), 'password1');
++    fireEvent.change(password(), { target: { value: 'password1' } });
++    fireEvent.change(confirm(), { target: { value: 'password1' } });
+     await user.click(exportBtn());
+ 
+     await expect(result).resolves.toBe(true);
+@@ -139,6 +139,7 @@ describe('ExportProfileModal', () => {
+     const { user, settled } = await open();
+ 
+     await user.click(exportBtn());
++    await waitFor(() => expect(confirmShowMock).toHaveBeenCalledTimes(1));
+     await flush();
+ 
+     expect(confirmShowMock).toHaveBeenCalledTimes(1);
+@@ -152,8 +153,8 @@ describe('ExportProfileModal', () => {
+     const { user, result } = await open();
+ 
+     await user.click(checkbox());
+-    await user.type(password(), 'password1');
+-    await user.type(confirm(), 'password1');
++    fireEvent.change(password(), { target: { value: 'password1' } });
++    fireEvent.change(confirm(), { target: { value: 'password1' } });
+     await user.click(exportBtn());
+ 
+     await expect(result).resolves.toBe(true);
+@@ -187,8 +188,8 @@ describe('ExportProfileModal', () => {
+     const { user } = await open();
+ 
+     await user.click(checkbox());
+-    await user.type(password(), 'short');
+-    await user.type(confirm(), 'short');
++    fireEvent.change(password(), { target: { value: 'short' } });
++    fireEvent.change(confirm(), { target: { value: 'short' } });
+     await user.click(exportBtn());
+ 
+     expect(await screen.findByText('Password must be at least 8 characters')).toBeInTheDocument();
+@@ -214,8 +215,8 @@ describe('ExportProfileModal', () => {
+     const { user } = await open();
+ 
+     await user.click(checkbox());
+-    await user.type(password(), 'password1');
+-    await user.type(confirm(), 'password2');
++    fireEvent.change(password(), { target: { value: 'password1' } });
++    fireEvent.change(confirm(), { target: { value: 'password2' } });
+     await user.click(exportBtn());
+ 
+     expect(await screen.findByText('Confirm password does not match')).toBeInTheDocument();
+@@ -230,6 +231,7 @@ describe('ExportProfileModal', () => {
+     const { user, settled } = await open();
+ 
+     await user.click(exportBtn());
++    await waitFor(() => expect(callIPCMock).toHaveBeenCalledTimes(1));
+     await flush();
+ 
+     expect(callIPCMock).toHaveBeenCalledTimes(1);
+diff --git a/frontend/src/test/pages/sql/utils/sqlFormat.test.ts b/frontend/src/test/pages/sql/utils/sqlFormat.test.ts
+index 2db41c11..977b3afb 100644
+--- a/frontend/src/test/pages/sql/utils/sqlFormat.test.ts
++++ b/frontend/src/test/pages/sql/utils/sqlFormat.test.ts
+@@ -1,6 +1,6 @@
+ import { history } from '@codemirror/commands';
+ import type { EditorView } from '@codemirror/view';
+-import { afterEach, describe, expect, it, vi } from 'vitest';
++import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { dbTypeToDialect, formatEditorSql } from '@/pages/sql/utils/sqlFormat';
+ import { createView } from '@/test/_helpers/codemirror';
+ 
+@@ -11,6 +11,11 @@ const make = (doc: string, selection?: { anchor: number; head?: number }) => {
+   return view;
+ };
+ 
++// Lần import đầu của sql-formatter (bundle lớn) tốn vài giây khi máy bận; nạp trước để không tính vào thời gian test.
++beforeAll(async () => {
++  await import('sql-formatter');
++});
++
+ afterEach(() => {
+   for (const view of views.splice(0)) view.destroy();
+   vi.doUnmock('sql-formatter');
+diff --git a/internal/pkg/db/schemas/000001_init.sql b/internal/pkg/db/schemas/000001_init.sql
+index faf63676..89365d5e 100644
+--- a/internal/pkg/db/schemas/000001_init.sql
++++ b/internal/pkg/db/schemas/000001_init.sql
+@@ -1,4 +1,4 @@
+--- internal/db/schemas/000001_init.sql
++-- internal/pkg/db/schemas/000001_init.sql
+ -- +goose Up
+ CREATE TABLE IF NOT EXISTS connection_profiles(
+     id TEXT PRIMARY KEY
+diff --git a/internal/pkg/db/schemas/000003_db_profiles.sql b/internal/pkg/db/schemas/000003_db_profiles.sql
+index 2ada4890..e05d66cf 100644
+--- a/internal/pkg/db/schemas/000003_db_profiles.sql
++++ b/internal/pkg/db/schemas/000003_db_profiles.sql
+@@ -1,4 +1,4 @@
+--- internal/db/schemas/000003_db_profiles.sql
++-- internal/pkg/db/schemas/000003_db_profiles.sql
+ -- +goose Up
+ CREATE TABLE db_profiles(
+     id TEXT PRIMARY KEY
+diff --git a/rust/Cargo.toml b/rust/Cargo.toml
+index ba1523d8..327a6546 100644
+--- a/rust/Cargo.toml
++++ b/rust/Cargo.toml
+@@ -19,7 +19,7 @@ base64 = "0.22.1"
+ fallible-iterator = "0.2"
+ futures-util = { version = "0.3.34", default-features = false }
+ itoa = "1.0.19"
+-libsqlite3-sys = "*"
++libsqlite3-sys = "0.40"
+ mimalloc = { version = "0.1.52", default-features = false }
+ mongodb = { version = "3.10.1", default-features = false, features = [
+   "compat-3-0-0",
+diff --git a/rust/examples/db_bench/main.rs b/rust/examples/db_bench/main.rs
+index 2dba0746..10b5d9da 100644
+--- a/rust/examples/db_bench/main.rs
++++ b/rust/examples/db_bench/main.rs
+@@ -390,6 +390,28 @@ fn parse_version(kind: Kind, cell: &str) -> String {
+ /// Đo một DB cho mọi `n`, trả một `Entry` mỗi `n`. Không bao giờ panic vì DB hỏng: lỗi thành
+ /// `Skip`/`Failed`.
+ fn bench_db(kind: Kind, args: &Args, env: &HashMap<String, String>) -> Vec<Entry> {
++    bench_db_at(kind, args, env, temp_db_path())
++}
++
++/// Đường dẫn file SQLite tạm riêng cho mỗi lần gọi: hai lần đo cùng tiến trình (test chạy song
++/// song) không được dùng chung file, vì `TempDb` xoá file khi drop.
++fn temp_db_path() -> PathBuf {
++    static NEXT: AtomicU64 = AtomicU64::new(0);
++    let n = NEXT.fetch_add(1, Ordering::Relaxed);
++    std::env::temp_dir().join(format!("s3b_db_bench_{}_{n}.db", std::process::id()))
++}
++
++/// Như `bench_db`, `sqlite_path` là file tạm dùng khi `kind` là SQLite.
++fn bench_db_at(
++    kind: Kind,
++    args: &Args,
++    env: &HashMap<String, String>,
++    sqlite_path: PathBuf,
++) -> Vec<Entry> {
++    // Không có số dòng nào để đo thì khỏi tạo file hay kết nối.
++    if args.rows.is_empty() {
++        return Vec::new();
++    }
+     let all = |outcome: fn(String) -> Outcome, why: String| -> Vec<Entry> {
+         args.rows
+             .iter()
+@@ -402,11 +424,10 @@ fn bench_db(kind: Kind, args: &Args, env: &HashMap<String, String>) -> Vec<Entry
+             .collect()
+     };
+     let (srv, temp) = if kind == Kind::Sqlite {
+-        let path = std::env::temp_dir().join(format!("s3b_db_bench_{}.db", std::process::id()));
+-        if fs::File::create(&path).is_err() {
++        if fs::File::create(&sqlite_path).is_err() {
+             return all(Outcome::Skip, "không tạo được file SQLite tạm".to_owned());
+         }
+-        (None, Some(TempDb(path)))
++        (None, Some(TempDb(sqlite_path)))
+     } else {
+         match server_for(kind, env) {
+             Ok(s) => (Some(s), None),
+@@ -1114,7 +1135,8 @@ mod tests {
+     fn bench_db_sqlite_measures_every_row_count() {
+         init();
+         let a = args(vec![Kind::Sqlite], vec![30, 60]);
+-        let entries = bench_db(Kind::Sqlite, &a, &HashMap::new());
++        let tmp = temp_db_path();
++        let entries = bench_db_at(Kind::Sqlite, &a, &HashMap::new(), tmp.clone());
+         assert_eq!(entries.len(), 2);
+         for (e, n) in entries.iter().zip([30, 60]) {
+             assert_eq!((e.db, e.n), ("sqlite", n));
+@@ -1127,10 +1149,32 @@ mod tests {
+             assert!(runs.iter().all(|r| r.rows == n));
+         }
+         // File SQLite tạm đã được dọn.
+-        let tmp = std::env::temp_dir().join(format!("s3b_db_bench_{}.db", std::process::id()));
+         assert!(!tmp.exists());
+     }
+ 
++    #[test]
++    fn temp_db_path_is_unique_per_call() {
++        let (a, b) = (temp_db_path(), temp_db_path());
++        assert_ne!(a, b);
++        let pid = format!("s3b_db_bench_{}_", std::process::id());
++        for p in [&a, &b] {
++            assert!(
++                p.file_name().unwrap().to_string_lossy().starts_with(&pid),
++                "{p:?}"
++            );
++        }
++    }
++
++    #[test]
++    fn bench_db_sqlite_with_no_row_counts_creates_no_file() {
++        init();
++        let a = args(vec![Kind::Sqlite], vec![]);
++        let path = temp_db_path();
++        let entries = bench_db_at(Kind::Sqlite, &a, &HashMap::new(), path.clone());
++        assert!(entries.is_empty());
++        assert!(!path.exists(), "không có số dòng thì không được tạo file");
++    }
++
+     #[test]
+     fn bench_db_for_an_unreachable_server_skips_every_row_count() {
+         init();
+diff --git a/rust/tests/mssql.rs b/rust/tests/mssql.rs
+index 0dd41b20..ccce23a6 100644
+--- a/rust/tests/mssql.rs
++++ b/rust/tests/mssql.rs
+@@ -615,9 +615,26 @@ mssql! {
+ 
+     // ---- bỏ cursor ----
+ 
+-    /// Plan: bỏ cursor 100.000 dòng thì lệnh kế không treo (< 1 giây). Server đọc bỏ kịp thì chạy
+-    /// luôn; không kịp thì connection bị thay và lệnh kế báo reset, chạy lại mới ra kết quả.
++    /// Plan: bỏ cursor 100.000 dòng thì lệnh kế không treo. Server đọc bỏ kịp thì chạy luôn;
++    /// không kịp thì connection bị thay và lệnh kế báo reset, chạy lại mới ra kết quả.
++    /// Giới hạn không cố định 1 giây (máy tải thì sai): lấy theo số đo ngay trong test, trên cùng
++    /// máy và tải, là `max(1 s, 4 x (t_conn + t_full))` với `t_conn` = tạo connection thứ hai và
++    /// `t_full` = đọc hết cùng truy vấn trên connection đó (chi phí tối đa của việc bỏ cursor).
+     fn abandoning_a_big_cursor_makes_the_next_command_fast(s: &Server) {
++        let t = Instant::now();
++        let probe = s.conn();
++        let t_conn = t.elapsed();
++        let t = Instant::now();
++        let r = probe.exec_page(&series_ms(100_000), 1000, MAX_BYTES);
++        let mut done = st(&r, 0)["done"] == true;
++        let cursor = st(&r, 0)["cursorId"].as_u64();
++        while !done {
++            let f = probe.fetch_page(cursor.expect("cursorId"), 5000, MAX_BYTES);
++            done = ok(&f)["done"] == true;
++        }
++        let t_full = t.elapsed();
++        let limit = Duration::from_secs(1).max(4 * (t_conn + t_full));
++
+         let c = s.conn();
+         let r = c.exec_page(&series_ms(100_000), 10, MAX_BYTES);
+         assert_eq!(st(&r, 0)["done"], false);
+@@ -627,7 +644,7 @@ mssql! {
+             r = c.exec("SELECT 5");
+         }
+         assert_eq!(first_cell(&r), "5");
+-        assert!(t0.elapsed() < Duration::from_secs(1), "{:?}", t0.elapsed());
++        assert!(t0.elapsed() < limit, "{:?} >= {limit:?}", t0.elapsed());
+     }
+ 
+     /// Cursor vô tận (không bao giờ đọc hết): vẫn không treo, nhưng session cũ bị bỏ (đóng TCP,
+diff --git a/rust/tests/mysql.rs b/rust/tests/mysql.rs
+index 77e672fd..b87a5712 100644
+--- a/rust/tests/mysql.rs
++++ b/rust/tests/mysql.rs
+@@ -520,14 +520,14 @@ both! {
+     fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred(s: &Server) {
+         let c = s.conn();
+         let m = marker("peek");
+-        // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 3 s ở server. Huỷ lúc đó phải ra
+-        // `cancelled` ngay, không được hoãn lỗi huỷ để trả trang 1.
++        // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 30 s ở server. Huỷ lúc đó phải ra
++        // `cancelled` ngay (< 15 s, kéo xa hai mốc để máy chậm không lẫn với chờ hết `sleep`), không được hoãn lỗi huỷ để trả trang 1.
+         // Lưu ý (T3): test chỉ kiểm hồi quy kết quả cuối (`cancelled`, nhanh, connection còn dùng
+         // được), KHÔNG khoá nhánh `e.code != CANCELLED` của B1 (race khó dựng tất định). Ở MySQL
+         // `KILL QUERY` làm `SLEEP` trả 1 chứ không báo lỗi, nên `cancelled` đến từ
+         // `drop_if_cancelled`/`shared.begin`, không phải từ lỗi server bị phân loại.
+         let sql = format!(
+-            "select x, if(x = 2, sleep(3), 0), '{m}' from ({}) q; select 1",
++            "select x, if(x = 2, sleep(30), 0), '{m}' from ({}) q; select 1",
+             series_my(2)
+         );
+         let monitor = s.conn();
+@@ -547,7 +547,7 @@ both! {
+         cancel(id);
+         let r = t.join().unwrap();
+         assert_eq!(err_code(&r), "cancelled", "{r}");
+-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
++        assert!(t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
+         assert_eq!(c.first("select 1"), "1", "connection phải dùng được sau khi huỷ");
+     }
+ 
+diff --git a/rust/tests/postgres.rs b/rust/tests/postgres.rs
+index 5f23808b..7ed7ad34 100644
+--- a/rust/tests/postgres.rs
++++ b/rust/tests/postgres.rs
+@@ -544,18 +544,19 @@ fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred() {
+     };
+     let c = pg.conn();
+     let m = marker("peek");
+-    // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 3 s ở server. Huỷ lúc đó phải ra
+-    // `cancelled` ngay, không được hoãn lỗi huỷ để trả trang 1.
++    // pageSize 1: dòng 1 làm đầy trang, dòng 2 (đọc trước) ngủ 30 s ở server. Huỷ lúc đó phải ra
++    // `cancelled` ngay (< 15 s, kéo xa hai mốc để máy chậm không lẫn với chờ hết `pg_sleep`), không
++    // được hoãn lỗi huỷ để trả trang 1.
+     // Lưu ý (T3): test chỉ kiểm hồi quy kết quả cuối (`cancelled`, nhanh, connection còn dùng được),
+     // KHÔNG khoá nhánh `e.code != CANCELLED` của B1: lỗi huỷ khó tới đúng lúc `is_full()` một cách
+     // tất định (race). Ở Postgres lần chờ đi qua `Fail::Cancelled` (`select biased`) nên huỷ ra
+     // `cancelled` dù lỗi có được phân loại hoãn hay không.
+     for sql in [
+         format!(
+-            "select x, case when x = 2 then pg_sleep(3) end, '{m}' from generate_series(1,2) x; select 1"
++            "select x, case when x = 2 then pg_sleep(30) end, '{m}' from generate_series(1,2) x; select 1"
+         ),
+         format!(
+-            "select x, case when x = 2 then (select 1 from pg_sleep(3)) end, '{m}' from generate_series(1,2) x; select 1"
++            "select x, case when x = 2 then (select 1 from pg_sleep(30)) end, '{m}' from generate_series(1,2) x; select 1"
+         ),
+     ] {
+         let monitor = pg.conn();
+@@ -575,7 +576,7 @@ fn cancel_while_peeking_the_next_row_is_cancelled_not_deferred() {
+         cancel(id);
+         let r = t.join().unwrap();
+         assert_eq!(err_code(&r), "cancelled", "{r}");
+-        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
++        assert!(t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
+         assert_eq!(
+             c.first("select 1"),
+             "1",
+@@ -799,7 +800,8 @@ fn copy_in_a_script_stops_the_script_there() {
+ // ---- huỷ ----
+ 
+ /// Huỷ `sql` (chứa `marker`) khi nó đã chạy ở server: phải ra `cancelled` nhanh và connection
+-/// `c` dùng tiếp được.
++/// `c` dùng tiếp được. Câu ngủ 60 s, giới hạn 30 s (kéo xa hai mốc để máy chậm không lẫn với
++/// "huỷ bị mất, lệnh kế chờ hết `pg_sleep`"; huỷ cần connection mới, driver chặn trên 5 s).
+ fn assert_cancelled_quickly_and_usable(pg: &Server, c: &Conn, sql: &str, marker: &str) {
+     let monitor = pg.conn();
+     let id = next_id();
+@@ -809,15 +811,15 @@ fn assert_cancelled_quickly_and_usable(pg: &Server, c: &Conn, sql: &str, marker:
+     cancel(id);
+     let r = t.join().unwrap();
+     assert_eq!(err_code(&r), "cancelled", "{r}");
+-    assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+-    // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo tới khi câu xong (~30s): phải bấm giờ cả bước này.
++    assert!(t0.elapsed() < Duration::from_secs(30), "{:?}", t0.elapsed());
++    // Huỷ bị mất (câu vẫn chạy ở server) thì lệnh kế tiếp treo tới khi câu xong (~60s): phải bấm giờ cả bước này.
+     assert_eq!(
+         c.first("select 1"),
+         "1",
+         "connection phải dùng được sau khi huỷ"
+     );
+     assert!(
+-        t0.elapsed() < Duration::from_secs(5),
++        t0.elapsed() < Duration::from_secs(30),
+         "lệnh sau huỷ bị treo: {:?}",
+         t0.elapsed()
+     );
+@@ -831,7 +833,7 @@ fn cancel_a_running_binary_query_returns_cancelled() {
+     let c = pg.conn();
+     let m = marker("cb");
+     // Cột int4 + text: đọc nhị phân.
+-    let sql = format!("select 1 as x, '{m}' as m from pg_sleep(30)");
++    let sql = format!("select 1 as x, '{m}' as m from pg_sleep(60)");
+     assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
+ }
+ 
+@@ -843,7 +845,7 @@ fn cancel_a_running_simple_query_returns_cancelled() {
+     let c = pg.conn();
+     let m = marker("cs");
+     // Cột `void` và `money` ngoài danh sách: chạy bằng simple query.
+-    let sql = format!("select pg_sleep(30), 1::money, '{m}'");
++    let sql = format!("select pg_sleep(60), 1::money, '{m}'");
+     assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
+ }
+ 
+@@ -854,7 +856,7 @@ fn cancel_in_a_script_stops_the_whole_request() {
+     };
+     let c = pg.conn();
+     let m = marker("cscript");
+-    let sql = format!("select 1; select 1 as x, '{m}' as m from pg_sleep(30); select 3");
++    let sql = format!("select 1; select 1 as x, '{m}' as m from pg_sleep(60); select 3");
+     assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
+ }
+ 
+@@ -866,7 +868,7 @@ fn cancel_repeatedly_never_leaves_the_connection_broken() {
+     let c = pg.conn();
+     for i in 0..8 {
+         let m = marker(&format!("loop{i}"));
+-        let sql = format!("select 1 as x, '{m}' as m from pg_sleep(30)");
++        let sql = format!("select 1 as x, '{m}' as m from pg_sleep(60)");
+         assert_cancelled_quickly_and_usable(&pg, &c, &sql, &m);
+     }
+     // Lần huỷ nào cũng không để sót yêu cầu huỷ làm hỏng câu sau.
+@@ -913,7 +915,7 @@ fn cancel_inside_a_transaction_aborts_it_but_rollback_recovers() {
+     let m = marker("ctx");
+     let monitor = pg.conn();
+     let id = next_id();
+-    let t = c.exec_in_thread(id, &format!("select 1 as x, '{m}' as m from pg_sleep(30)"));
++    let t = c.exec_in_thread(id, &format!("select 1 as x, '{m}' as m from pg_sleep(60)"));
+     wait_until_active(&monitor, &m);
+     let t0 = Instant::now();
+     cancel(id);
+@@ -922,9 +924,9 @@ fn cancel_inside_a_transaction_aborts_it_but_rollback_recovers() {
+     let r = c.exec("rollback");
+     assert_eq!(st(&r, 0)["kind"], "affected", "{r}");
+     assert_eq!(c.first("select 1"), "1");
+-    // Huỷ bị mất thì `rollback` treo tới khi câu 30s xong.
++    // Huỷ bị mất thì `rollback` treo tới khi câu 60s xong (giới hạn 30 s).
+     assert!(
+-        t0.elapsed() < Duration::from_secs(5),
++        t0.elapsed() < Duration::from_secs(30),
+         "lệnh sau huỷ bị treo: {:?}",
+         t0.elapsed()
+     );
+@@ -945,14 +947,15 @@ fn abandoning_a_read_cursor_cancels_it_without_a_canceling_statement_error() {
+         return;
+     };
+     let c = pg.conn();
+-    // 100.000 dòng x 10 ms = hơn 16 phút nếu phải đọc hết: chỉ nhanh khi câu bị huỷ phía server.
++    // 100.000 dòng x 10 ms = hơn 16 phút nếu phải đọc hết: chỉ nhanh khi câu bị huỷ phía server
++    // (giới hạn 30 s, xa cả hai phía nên không phụ thuộc tốc độ máy).
+     for i in 0..3 {
+         let r = c.exec_page(&slow_rows(100_000), 10, MAX_BYTES);
+         assert_eq!(st(&r, 0)["done"], false, "{r}");
+         let t0 = Instant::now();
+         let r = c.exec(&format!("select {i}"));
+         assert_eq!(first_cell(&r), i.to_string(), "{r}");
+-        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
++        assert!(t0.elapsed() < Duration::from_secs(30), "{:?}", t0.elapsed());
+     }
+ }
+ 
+@@ -962,12 +965,18 @@ fn abandoning_a_big_cursor_gives_no_canceling_statement_error() {
+         return;
+     };
+     let c = pg.conn();
+-    let r = c.exec_page("select * from generate_series(1,5000000) x", 10, MAX_BYTES);
++    // 100 triệu dòng: đọc bỏ hết mất hàng chục giây, nên chỉ nhanh khi câu bị huỷ phía server. Giới
++    // hạn 20 s nằm giữa (lệnh kế ~0,3 s lúc rảnh, ~12 s lúc máy rất bận) nên không phụ thuộc máy.
++    let r = c.exec_page(
++        "select * from generate_series(1,100000000) x",
++        10,
++        MAX_BYTES,
++    );
+     assert_eq!(st(&r, 0)["done"], false);
+     let t0 = Instant::now();
+     let r = c.exec("select 7");
+     assert_eq!(first_cell(&r), "7", "{r}");
+-    assert!(t0.elapsed() < Duration::from_secs(10), "{:?}", t0.elapsed());
++    assert!(t0.elapsed() < Duration::from_secs(20), "{:?}", t0.elapsed());
+     // Không còn lỗi "canceling statement due to user request" nằm chờ ở câu sau.
+     for i in 0..5 {
+         let r = c.exec_page("select * from generate_series(1,2000000) x", 10, MAX_BYTES);
+@@ -1237,16 +1246,60 @@ fn many_connections_can_run_concurrently() {
+ }
+ 
+ // ---- host dạng tên (`localhost`): không chờ ~2 s của `::1` ----
+-
+-/// Mở connection tới `localhost` với TLS `mode`; trả connection và thời gian `open`.
+-fn open_localhost(pg: &Server, mode: &str) -> (Conn, Duration) {
++//
++// Các test này canh lỗi `::1` làm `open`/huỷ chậm thêm ~2 s trên Windows. Giới hạn tuyệt đối không
++// đúng khi máy bận (mở connection tới Docker cũng chậm theo), nên so với số đo cùng lúc, cùng máy:
++// `localhost` phải không chậm hơn `127.0.0.1` quá `EXTRA`. Mỗi bên lấy lần NHANH NHẤT trong
++// `TRIES` lần, đo xen kẽ: lỗi `::1` làm chậm mọi lần (min vẫn cao hơn ~2 s), còn nghẽn nhất thời thì
++// ít nhất một lần thoát.
++
++const TRIES: usize = 3;
++const EXTRA: Duration = Duration::from_millis(1200);
++
++/// Thời gian `open` tới `host` với TLS `mode` (và `over` ghi đè); `Ok` kèm connection, `Err` kèm response lỗi.
++fn timed_open(pg: &Server, mode: &str, host: &str, over: Value) -> (Result<Conn, Value>, Duration) {
++    let mut over = over;
++    over["host"] = json!(host);
+     let t0 = Instant::now();
+-    let r = call("open", pg.params_with(mode, json!({"host": "localhost"})));
++    let r = call("open", pg.params_with(mode, over));
+     let took = t0.elapsed();
+-    let c = Conn {
+-        id: ok(&r)["connId"].as_u64().unwrap(),
++    let conn = match ok_connection(&r) {
++        Some(id) => Ok(Conn { id }),
++        None => Err(r),
+     };
+-    (c, took)
++    (conn, took)
++}
++
++fn ok_connection(r: &Value) -> Option<u64> {
++    if r["ok"] != true {
++        return None;
++    }
++    r["result"]["connId"].as_u64()
++}
++
++/// Mở connection tới `localhost` với TLS `mode` (giữ connection, đo một lần).
++fn open_localhost(pg: &Server, mode: &str) -> Conn {
++    timed_open(pg, mode, "localhost", json!({}))
++        .0
++        .expect("open localhost")
++}
++
++/// `TRIES` lần xen kẽ `127.0.0.1` / `localhost`; trả (nhanh nhất ip, nhanh nhất localhost).
++fn best_open_times(pg: &Server, mode: &str, over: &Value, expect_ok: bool) -> (Duration, Duration) {
++    let (mut ip, mut lh) = (Duration::MAX, Duration::MAX);
++    for _ in 0..TRIES {
++        for (host, best) in [("127.0.0.1", &mut ip), ("localhost", &mut lh)] {
++            let (r, took) = timed_open(pg, mode, host, over.clone());
++            match (&r, expect_ok) {
++                (Ok(c), true) => assert_eq!(c.first("select 1"), "1", "{mode} {host}"),
++                (Err(e), false) => assert_eq!(err_code(e), "openFailed", "{mode} {host}: {e}"),
++                (Ok(_), false) => panic!("{mode} {host}: open phải lỗi"),
++                (Err(e), true) => panic!("{mode} {host}: {e}"),
++            }
++            *best = (*best).min(took);
++        }
++    }
++    (ip, lh)
+ }
+ 
+ #[test]
+@@ -1255,9 +1308,11 @@ fn open_localhost_is_fast_in_disable_and_prefer() {
+         return;
+     };
+     for mode in ["disable", "prefer"] {
+-        let (c, took) = open_localhost(&pg, mode);
+-        assert!(took < Duration::from_millis(1500), "{mode}: {took:?}");
+-        assert_eq!(c.first("select 1"), "1", "{mode}");
++        let (ip, lh) = best_open_times(&pg, mode, &json!({}), true);
++        assert!(
++            lh < ip + EXTRA,
++            "{mode}: localhost {lh:?}, 127.0.0.1 {ip:?}"
++        );
+     }
+ }
+ 
+@@ -1268,39 +1323,58 @@ fn open_localhost_with_wrong_password_fails_fast_in_disable_and_prefer() {
+     };
+     let wrong = pg.wrong_password();
+     for mode in ["disable", "prefer"] {
+-        let t0 = Instant::now();
+-        let r = call(
+-            "open",
+-            pg.params_with(mode, json!({"host": "localhost", "password": wrong})),
++        let over = json!({"password": wrong});
++        let (ip, lh) = best_open_times(&pg, mode, &over, false);
++        assert!(
++            lh < ip + EXTRA,
++            "{mode}: localhost {lh:?}, 127.0.0.1 {ip:?}"
+         );
+-        let took = t0.elapsed();
+-        assert_eq!(err_code(&r), "openFailed", "{mode}: {r}");
+-        assert!(took < Duration::from_millis(1500), "{mode}: {took:?}");
+-        assert!(!r.to_string().contains(&wrong), "{mode}: {r}");
++        let (r, _) = timed_open(&pg, mode, "localhost", over);
++        assert!(!r.err().unwrap().to_string().contains(&wrong), "{mode}");
+     }
+ }
+ 
++/// Huỷ một câu `pg_sleep(60)` trên `c`; trả thời gian từ lúc huỷ tới khi lệnh kế chạy xong.
++fn cancel_cycle(monitor: &Conn, c: &Conn, mode: &str) -> Duration {
++    let m = marker("cl");
++    let id = next_id();
++    let t = c.exec_in_thread(id, &format!("select '{m}' as m from pg_sleep(60)"));
++    wait_until_active(monitor, &m);
++    let t0 = Instant::now();
++    cancel(id);
++    let r = t.join().unwrap();
++    assert_eq!(err_code(&r), "cancelled", "{mode}: {r}");
++    assert_eq!(c.first("select 1"), "1", "{mode}");
++    let took = t0.elapsed();
++    // Huỷ bị mất thì lệnh kế chờ hết `pg_sleep(60)`.
++    assert!(
++        took < Duration::from_secs(30),
++        "{mode}: lệnh sau huỷ bị treo {took:?}"
++    );
++    took
++}
++
+ #[test]
+ fn cancel_on_a_localhost_connection_leaves_the_next_command_fast() {
+     let Some(pg) = server("cancel_localhost") else {
+         return;
+     };
+     let monitor = pg.conn();
++    // Baseline: cùng vòng huỷ nhưng qua `127.0.0.1` (không dính `::1`).
++    let mut ip = Duration::MAX;
++    for _ in 0..TRIES {
++        let c = pg.conn();
++        ip = ip.min(cancel_cycle(&monitor, &c, "127.0.0.1"));
++    }
+     for mode in ["disable", "verify-full"] {
+-        let (c, _) = open_localhost(&pg, mode);
+-        let m = marker("cl");
+-        let id = next_id();
+-        let t = c.exec_in_thread(id, &format!("select '{m}' as m from pg_sleep(30)"));
+-        wait_until_active(&monitor, &m);
+-        let t0 = Instant::now();
+-        cancel(id);
+-        let r = t.join().unwrap();
+-        assert_eq!(err_code(&r), "cancelled", "{mode}: {r}");
+-        assert_eq!(c.first("select 1"), "1", "{mode}");
++        let mut lh = Duration::MAX;
++        for _ in 0..TRIES {
++            let c = open_localhost(&pg, mode);
++            lh = lh.min(cancel_cycle(&monitor, &c, mode));
++        }
+         assert!(
+-            t0.elapsed() < Duration::from_millis(1500),
+-            "{mode}: {:?}",
+-            t0.elapsed()
++            lh < ip + EXTRA,
++            "{mode}: localhost {lh:?}, 127.0.0.1 {ip:?}"
+         );
+     }
+ }
+diff --git a/scripts/build-dev.ps1 b/scripts/build-dev.ps1
+deleted file mode 100644
+index 7a2ea7e0..00000000
+--- a/scripts/build-dev.ps1
++++ /dev/null
+@@ -1,57 +0,0 @@
+-# Tạo binary phát triển có HMR (tag: dev) với cùng tài nguyên Windows mà
+-# `wails build` nhúng vào: biểu tượng ứng dụng và manifest GUI nhận biết DPI.
+-#
+-# `wails build` tạo file *-res.syso ở thư mục gốc dự án, liên kết file đó rồi
+-# xóa đi. Lệnh `go build` thông thường bỏ qua hoàn toàn bước này, khiến binary
+-# phát triển trước đây không hiện biểu tượng trên taskbar. Tại đây ta mô phỏng
+-# bằng go-winres rồi dọn file sau đó để không trùng với file `wails build` tạo ra.
+-#
+-# Biểu tượng BẮT BUỘC nằm trong nhóm tài nguyên #3: wails ghi cứng AppIconID = 3 và gọi
+-# LoadIcon với id đó (winc/app.go), vì vậy cửa sổ và taskbar sẽ bỏ qua biểu tượng ở id khác.
+-
+-$ErrorActionPreference = 'Stop'
+-$root = Split-Path -Parent $PSScriptRoot
+-Set-Location $root
+-
+-$syso = Join-Path $root 'wailsdev-res_windows_amd64.syso'
+-$bin = Join-Path $root 'build/bin'
+-$exe = Join-Path $bin 'S3Browser-dev.exe'
+-
+-# VSCode chạy preLaunchTask này trước khi phiên debug trước giải phóng binary,
+-# vì vậy `go build -o` sẽ gặp lỗi "Access is denied" khi khởi động lại.
+-#
+-# KHÔNG được kết thúc các tiến trình đang giữ file. Khi Restart, tiến trình giữ exe chính là
+-# dlv.exe đang làm debug adapter; kết thúc nó sẽ khiến VSCode báo
+-# "No debugger available, can not send 'restart'".
+-#
+-# Windows từ chối ghi đè image đang chạy nhưng vẫn cho phép *đổi tên*, nên ta
+-# chuyển exe cũ sang tên khác: ứng dụng đang chạy tiếp tục dùng image đã đổi tên, dlv
+-# vẫn hoạt động và lệnh restart sẽ chạy lại file vừa build ở đường dẫn cũ.
+-Get-ChildItem $bin -Filter 'S3Browser-dev.old-*.exe' -ErrorAction SilentlyContinue |
+-    ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
+-
+-if (Test-Path $exe) {
+-    try {
+-        # Không có tiến trình nào giữ file: có thể ghi đè trực tiếp.
+-        $fs = [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None')
+-        $fs.Close()
+-    } catch {
+-        $aside = 'S3Browser-dev.old-{0}.exe' -f ([guid]::NewGuid().ToString('N'))
+-        Rename-Item -LiteralPath $exe -NewName $aside -Force
+-    }
+-}
+-
+-go run github.com/tc-hib/go-winres@v0.3.3 make `
+-    --in scripts/winres/winres.json `
+-    --arch amd64 `
+-    --out wailsdev-res
+-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-
+-try {
+-    go build -buildvcs=false -tags dev -gcflags "all=-N -l" -o build/bin/S3Browser-dev.exe
+-    $code = $LASTEXITCODE
+-} finally {
+-    if (Test-Path $syso) { Remove-Item -Force $syso }
+-}
+-
+-exit $code
+diff --git a/scripts/winres/winres.json b/scripts/winres/winres.json
+deleted file mode 100644
+index 9bc0d8ca..00000000
+--- a/scripts/winres/winres.json
++++ /dev/null
+@@ -1,39 +0,0 @@
+-{
+-  "RT_GROUP_ICON": {
+-    "#3": {
+-      "0000": "../../build/appicon.png"
+-    }
+-  },
+-  "RT_MANIFEST": {
+-    "#1": {
+-      "0409": {
+-        "identity": {
+-          "name": "com.wails.S3Browser",
+-          "version": "1.0.0.0"
+-        },
+-        "minimum-os": "win7",
+-        "dpi-awareness": "per monitor v2",
+-        "use-common-controls-v6": true
+-      }
+-    }
+-  },
+-  "RT_VERSION": {
+-    "#1": {
+-      "0409": {
+-        "fixed": {
+-          "file_version": "1.0.0.0",
+-          "product_version": "1.0.0.0"
+-        },
+-        "info": {
+-          "0409": {
+-            "CompanyName": "S3 Browser",
+-            "FileDescription": "S3 Browser",
+-            "OriginalFilename": "S3Browser-dev.exe",
+-            "ProductName": "S3 Browser",
+-            "ProductVersion": "1.0.0"
+-          }
+-        }
+-      }
+-    }
+-  }
+-}

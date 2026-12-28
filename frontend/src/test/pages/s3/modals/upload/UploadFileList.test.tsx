@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type UiSizeKey } from '@/common/cnst/settingConst';
 import { useSettingStore } from '@/common/stores/settingStore';
 import { FileRow, GroupRow, rowsHeight, type UploadRow, VirtualRowList } from '@/pages/s3/modals/upload/UploadFileList';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const virtual = vi.hoisted(() => ({
@@ -141,6 +142,21 @@ describe('FileRow', () => {
 
     expect(onRemoveFile).toHaveBeenCalledWith(WIN_PATH);
   });
+
+  it('draws the remove button as a filled icon without the quiet style', () => {
+    renderRow({ onRemoveFile, removeLabel: 'Remove' });
+
+    const button = screen.getByRole('button', { name: 'Remove' });
+    expect(button).toHaveAttribute('data-variant', 'filled');
+    expect(button).not.toHaveClass('ds-quiet');
+    expect(button).not.toHaveAttribute('data-danger');
+  });
+
+  it('SP-22 F7: draws the remove button filled red', () => {
+    renderRow({ onRemoveFile, removeLabel: 'Remove' });
+
+    expect(fillsByName('Remove')).toEqual({ Remove: 'red' });
+  });
 });
 
 describe('FileRow positioning', () => {
@@ -259,7 +275,7 @@ describe('GroupRow', () => {
     for (const text of ['3/2 large', '9/5 files']) {
       const el = screen.getByText(text);
       expect(el.style.fontWeight).toBe('600');
-      expect(el.style.color).toContain('red');
+      expect(el.style.color).toBe('var(--ds-danger)');
     }
   });
 

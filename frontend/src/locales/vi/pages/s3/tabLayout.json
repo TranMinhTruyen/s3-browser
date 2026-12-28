@@ -15,5 +15,8 @@
     "emptyProfile": "Không tìm thấy profile",
     "placeholderObject": "Tìm theo key",
     "placeholderBucket": "Tìm theo tên"
+  },
+  "toast": {
+    "tabLimit": "Chỉ mở được tối đa {{max}} tab. Hãy đóng một tab để mở tab mới."
   }
 }

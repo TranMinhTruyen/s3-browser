@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useModalStackStore } from '@/common/stores/modalStackStore';
 import SqlFileChoiceModal from '@/pages/sql/modals/fileChoice/SqlFileChoiceModal';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 const flush = () => act(async () => {});
@@ -40,6 +41,12 @@ describe('SqlFileChoiceModal', () => {
     ]);
   });
 
+  it('names the dialog after its title', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Warning' })).toBeInTheDocument();
+  });
+
   it('uses the large size by default and the given size when passed', async () => {
     await open();
     expect(modalSize()).toBe('var(--modal-size-lg)');
@@ -73,5 +80,18 @@ describe('SqlFileChoiceModal', () => {
     await userEvent.keyboard('{Escape}');
 
     await expect(result).resolves.toBe('cancel');
+  });
+
+  it.each([
+    ['gray by default', undefined, 'gray'],
+    ['green when the caller asks for it', 'green', 'green'],
+  ] as const)('SP-22 F7: fills Cancel red, primary green and the secondary %s', async (_n, secondaryColor, colour) => {
+    renderWithProviders(<div />);
+    act(() => {
+      void SqlFileChoiceModal.show({ message: 'x', primaryLabel: 'Save', secondaryLabel: 'Other', secondaryColor });
+    });
+    await flush();
+
+    expect(fillsByName('Cancel', 'Other', 'Save')).toEqual({ Cancel: 'red', Other: colour, Save: 'green' });
   });
 });

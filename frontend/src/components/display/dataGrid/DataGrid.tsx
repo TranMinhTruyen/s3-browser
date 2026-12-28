@@ -375,7 +375,6 @@ function DataGrid(props: DataGridProps) {
                   {pickable && (
                     <ActionIcon
                       size="xs"
-                      variant="subtle"
                       tooltip={pickLabel}
                       data-pick-value
                       onMouseDown={keepEditorFocus}

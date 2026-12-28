@@ -25,6 +25,7 @@ function ComboboxClearButton({ onClear }: ComboboxClearButtonProps) {
     <CloseButton
       size="sm"
       variant="transparent"
+      className="ds-quiet"
       aria-label={t('button.clear')}
       onMouseDown={onMouseDownClear}
       onClick={onClickClear}

@@ -5,6 +5,7 @@ import { m, useIsPresent, useReducedMotion } from 'motion/react';
 import { memo, type ReactNode, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fadeCollapse, TRANSITION_FAST } from '@/common/cnst/motionConst';
+import chrome from './chromeTab.module.css';
 import classes from './SortableTab.module.css';
 import { TAB_HEIGHT, TAB_WIDTH } from './tabConst';
 
@@ -77,7 +78,7 @@ function SortableTab({ tabId, renderLabel, closable, sortable, onClickClose, onM
       >
         <Tabs.Tab
           value={tabId}
-          className={classes.tab}
+          className={`${chrome.tab} ${classes.tab}`}
           p="0.5rem"
           h={TAB_HEIGHT}
           miw={TAB_WIDTH}
@@ -98,7 +99,7 @@ function SortableTab({ tabId, renderLabel, closable, sortable, onClickClose, onM
                 component="span"
                 role="button"
                 aria-label={t('tab.close')}
-                className={classes.close}
+                className={`${chrome.close} ${classes.close}`}
                 onClick={onClickCloseButton}
                 style={{ flexShrink: 0 }}
               />

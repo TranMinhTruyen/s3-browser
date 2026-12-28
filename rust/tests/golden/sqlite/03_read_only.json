@@ -25,7 +25,8 @@
             ],
             "sql": "SELECT a FROM ro_t ORDER BY a"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "select"
@@ -45,7 +46,8 @@
             "kind": "affected",
             "sql": "INSERT INTO ro_t VALUES(3)"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "insert"
@@ -65,7 +67,8 @@
             "kind": "affected",
             "sql": "CREATE TABLE ro_new(a)"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "create table"
@@ -103,7 +106,8 @@
             "kind": "affected",
             "sql": "DELETE FROM ro_t;"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "write after select in one script"
@@ -131,7 +135,8 @@
             ],
             "sql": "SELECT count(*) FROM ro_t"
           }
-        ]
+        ],
+        "wrote": false
       }
     },
     "step": "select again"

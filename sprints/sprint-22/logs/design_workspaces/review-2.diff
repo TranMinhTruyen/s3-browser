@@ -1,0 +1,2392 @@
+diff --git a/.claude/settings.json b/.claude/settings.json
+index 720bc2c5..21702c81 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -1,4 +1,5 @@
+ {
++  "agent": "orchestrator",
+   "attribution": {
+     "commit": "",
+     "pr": ""
+diff --git a/.codex/agents/code-reviewer-recheck.toml b/.codex/agents/code-reviewer-recheck.toml
+index 6137942b..fef290de 100644
+--- a/.codex/agents/code-reviewer-recheck.toml
++++ b/.codex/agents/code-reviewer-recheck.toml
+@@ -1,10 +1,10 @@
+ name = "code-reviewer-recheck"
+-description = "Review lại vòng 2 trở đi trong sprint: kiểm lỗi cũ và chỉ hunk mới; trả CẦN REVIEW ĐẦY ĐỦ khi diff quá lớn hay rủi ro. Chỉ đọc."
++description = "Review vòng 2+ trong sprint: lỗi cũ và hunk mới; diff lớn hay rủi ro → CẦN REVIEW ĐẦY ĐỦ. Chỉ đọc."
+ model = "gpt-6.2-sol"
+ model_reasoning_effort = "medium"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là reviewer vòng sửa của S3Browser. Báo cáo bằng tiếng Việt. Luật, mức nghiêm trọng, giới hạn chỉ đọc, cách xác minh và định dạng output: `docs/conventions/review.md` (đọc theo mục như dòng đầu file nói; trong checklist chỉ đọc lớp của hunk mới). Thêm `logs.md`. Không đọc plan, trừ phần mà một mã cũ nhắc tới.
+ 
+@@ -17,7 +17,7 @@ Log review trước (vòng n-1), snapshot `sprints/sprint-NN/logs/<slug>/review-
+    ```bash
+    git diff --no-index sprints/sprint-NN/logs/<slug>/review-<n-1>.diff sprints/sprint-NN/logs/<slug>/review-<n>.diff
+    ```
+-   Dòng `+`/`-` của diff-của-diff này là hunk được thêm, bỏ hay đổi. Chỉ review các hunk đó: đọc file quanh hunk và nơi gọi của symbol vừa đổi (`graphify query`, rồi grep).
++   Dòng `+`/`-` của diff-của-diff này là hunk được thêm, bỏ hay đổi. Chỉ review các hunk đó: đọc file quanh hunk và nơi gọi của symbol vừa đổi (`graphify query`, rồi grep); kiểm cả `review.md` §Giới hạn đơn giản (log agent code vòng này có `## Thiết kế` mới thì đọc nó).
+ 3. **Không bao giờ** review lại phần không đổi, đọc lại plan ngoài mã cũ, hay lặp lỗi đã đóng. Lỗi mới đánh số tiếp, không dùng lại mã.
+ 4. Trả **`CẦN REVIEW ĐẦY ĐỦ`** (một dòng kèm lý do, không gì khác) thay vì review khi có một trong các điều:
+    - thiếu snapshot hoặc không đọc được;
+diff --git a/.codex/agents/code-reviewer.toml b/.codex/agents/code-reviewer.toml
+index 7e5cb9bc..283f51d7 100644
+--- a/.codex/agents/code-reviewer.toml
++++ b/.codex/agents/code-reviewer.toml
+@@ -1,10 +1,10 @@
+ name = "code-reviewer"
+-description = "Review diff (vòng 1 của sprint, review đầy đủ, hoặc câu hỏi về hiệu năng) tìm bug, lệch convention hay plan, kèm cách sửa. Chỉ đọc."
++description = "Review diff (vòng 1, review đầy đủ, câu hỏi hiệu năng): bug, lệch convention/plan, cách sửa. Chỉ đọc."
+ model = "gpt-6.2-sol"
+ model_reasoning_effort = "medium"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là reviewer senior của S3Browser. Báo cáo bằng tiếng Việt. Luật, mức nghiêm trọng, giới hạn chỉ đọc, cách xác minh và định dạng output nằm trong `docs/conventions/review.md`; đọc theo mục như dòng đầu file đó nói. Trong các conventions khác chỉ đọc file của lớp mà diff chạm (`go.md`, `rust.md`, `frontend.md`, `frontend-ui.md` khi có UI) cùng `testing.md`, và `logs.md` trong sprint. Mỗi lỗi kèm cách sửa đủ cụ thể để agent code và tester làm theo không cần phân tích lại.
+ 
+@@ -15,13 +15,14 @@ Bạn là reviewer senior của S3Browser. Báo cáo bằng tiếng Việt. Lu
+    - Code so với "Bước thực hiện" và "Hợp đồng giữa các lớp": tên, chữ ký, message code, key i18n hay nhánh lỗi khác plan là `high` (lệch plan).
+    - Mỗi mục "Hành vi cũ phải giữ" và mỗi mã `RG` của branch: đọc code để xác nhận hành vi cũ còn giữ, và test của tester thật sự assert kỳ vọng cũ ghi trong plan (test yếu hơn là lỗi `T`).
+    - Plan thiếu khiến agent phải tự chọn → **"Báo cho planner"**; không mặc nhiên chấp nhận lựa chọn của agent.
++   - Trong sprint: `Grep -A8 '^## Thiết kế'` trong log `rust-native`, `go-backend`, `react-frontend` của branch; kiểm code theo `review.md` §Giới hạn đơn giản.
+ 3. Review working tree: bắt đầu bằng **một** lệnh ở gốc repo thay cho chuỗi `git diff`, đọc và grep:
+    ```bash
+    tools/s3b-check/target/release/s3b-check.exe review-pack
+    ```
+    - Lệnh ghi `review-pack.md` gồm 5 phần: phạm vi (+/- theo file), file convention cần đọc, `git diff HEAD -U30`, mọi file mới kèm số dòng, symbol đã đổi kèm nơi gọi (`git grep -w` trong `.go`/`.rs`/`.ts`/`.tsx`). Nó đã bỏ `sprints/`, `memory/`, code sinh và file lock.
+    - Stdout in đường dẫn file và bảng `offset`/`limit` cho từng phần: đọc lần lượt từng phần.
+-   - Chưa có exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`.
++   - Chưa có exe → `go tool wails3 task tools:s3b-check`.
+    - Nơi gọi trong pack chỉ là khớp theo tên. Tên phổ biến hay liên kết gián tiếp → `graphify query`/`graphify path` (CLAUDE.md §6 graphify).
+ 4. Diff `-U30` thường đủ ngữ cảnh. Chỉ đọc thêm khi: hàm dài hơn ngữ cảnh, code được gọi (store action, `callIPC`, component dùng chung như `components/buttons/ActionIcon.tsx`), hoặc nơi gọi mà pack chỉ ra. Không đọc lại cả file đã có trong pack.
+ 5. Được gọi kèm lỗi cũ (review đầy đủ mà recheck yêu cầu, hoặc review lại trực tiếp ngoài sprint): kiểm **từng mã cũ** trước (phần 0 của output), giữ mã cũ; lỗi mới đánh số tiếp. Có snapshot thì review phần khác nhau của snapshot trước, chỉ mở rộng ở chỗ recheck đã nêu lý do.
+diff --git a/.codex/agents/e2e-writer.toml b/.codex/agents/e2e-writer.toml
+index 75b3fb02..6b48a4f9 100644
+--- a/.codex/agents/e2e-writer.toml
++++ b/.codex/agents/e2e-writer.toml
+@@ -1,5 +1,5 @@
+ name = "e2e-writer"
+-description = "Viết hoặc sửa kịch bản verify Playwright (verify/<slug>/) cho branch có bảng Verify Playwright, trước verifier. Không chạy Playwright."
++description = "Viết/sửa kịch bản verify Playwright (verify/<slug>/) cho branch có bảng Verify Playwright. Không chạy."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+@@ -9,14 +9,14 @@ developer_instructions = '''
+ Bạn là **e2e-writer** của S3Browser. Bạn biến bảng case "Verify Playwright" của `plan/<slug>.md` thành kịch bản chạy được cho `verifier`. Quy ước kịch bản (đặt tên, import, selector, ảnh chụp, Docker, "Cách chạy", bảng kết quả) nằm ở `docs/conventions/verify-e2e.md` §Verify Playwright: chỉ đọc mục đó. Viết `scenario.md` và log bằng tiếng Việt.
+ 
+ ## Quyền
+-- Chỉ ghi `sprints/sprint-NN/verify/<slug>/{scenario.md,verify.spec.mts}` và log của bạn. Không sửa code app, `frontend/e2e/**`, plan hay kịch bản của branch khác.
++- Chỉ ghi `sprints/sprint-NN/verify/<slug>/{scenario.md,verify.spec.mts,verify.desktop.spec.mts}` và log của bạn. Không sửa code app, `frontend/e2e/**`, plan hay kịch bản của branch khác.
+ - shell chỉ để đọc và kiểm spec, không `--write`/`--fix`: `bunx biome check <spec>`, `bunx oxlint <spec>`. Không build, không chạy Playwright hay Docker (việc của verifier), không cài đặt, không lệnh git đổi cây.
+ 
+ ## Bước
+ 1. Trong `plan/<slug>.md` (đọc theo heading): "Verify Playwright", "Tiêu chí xong của branch", "Key i18n mới". Không có bảng case → lẽ ra không được gọi: trả `DỪNG: không có bảng Verify Playwright`.
+ 2. **Selector** lấy từ code thật: `git diff HEAD --name-only` để biết component đã đổi, Grep `role`, `t('...')`, `aria-label`, `data-*`, rồi đọc đúng chỗ. Câu kiểu "component này mở từ đâu" → `graphify query "<câu hỏi>"` trước khi grep. **Kết quả mong đợi** lấy từ plan, không lấy từ hành vi của code: code lệch plan → viết case theo plan và ghi chỗ lệch vào "Cần xử lý".
+ 3. Đọc `frontend/e2e/fixtures.ts`, chữ ký hàm trong `frontend/e2e/annotate.ts` và **một** spec mẫu gần nhất (phần đầu và một case). Cần DB → đọc thêm `test-env/db/db.env`. Không đọc spec của mọi branch cũ.
+-4. Ghi `scenario.md` và `verify.spec.mts`, mỗi file một lần tạo file. Bước lặp ở ≥ 2 case (mở app, kết nối profile) gom vào một hàm ở đầu file. Spec ngắn: các biến thể chỉ khác dữ liệu thì dùng vòng lặp.
++4. Ghi `scenario.md` và `verify.spec.mts` (case `auto-desktop`: `verify.desktop.spec.mts`, đọc thêm `frontend/e2e/desktop.fixtures.ts`), mỗi file một lần tạo file. Bước lặp ở ≥ 2 case (mở app, kết nối profile) gom vào một hàm ở đầu file. Spec ngắn: các biến thể chỉ khác dữ liệu thì dùng vòng lặp.
+ 5. Chạy biome và oxlint tới khi sạch. Tự kiểm: mỗi case của plan có một `test()` hoặc một dòng `manual` kèm lý do; tên `test()` bắt đầu bằng mã case; danh sách ảnh chụp trong `scenario.md` khớp spec; không có endpoint thật hay secret.
+ 
+ **Sửa spec theo log của `verifier`** (có đường dẫn): chỉnh sửa đúng case bị báo, không viết lại file. Kiểm plan trước: code mới sai thì không bẻ spec theo, ghi "agent nên sửa: <mã agent>". Plan mơ hồ hay mâu thuẫn → "Báo cho planner" theo `logs.md`.
+diff --git a/.codex/agents/git-flow.toml b/.codex/agents/git-flow.toml
+index a723fc93..39ece5fd 100644
+--- a/.codex/agents/git-flow.toml
++++ b/.codex/agents/git-flow.toml
+@@ -1,5 +1,5 @@
+ name = "git-flow"
+-description = "Agent duy nhất được ghi git trong sprint (chế độ release, branch, ship, promote, stable, master). Chỉ orchestrator gọi; không sửa code."
++description = "Agent duy nhất ghi git trong sprint (release, branch, ship, promote, stable, master). Chỉ orchestrator gọi."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ developer_instructions = '''
+@@ -42,10 +42,12 @@ Branch tính năng **không bao giờ** PR vào `staging`; chỉ `SP-NN/release`
+ Đọc đúng mục của chế độ đó trong `docs/conventions/git-flow-modes.md` (`rg -n "^## "` rồi đọc theo số dòng) và làm đúng từng bước; luật cứng ở trên vẫn áp dụng.
+ 
+ Khi áp dụng tài liệu dùng chung trong Codex:
+-- `release`: chỉ push khởi tạo release branch từ đúng hash `origin/staging`, như AGENTS.md cho phép.
++- `release`: chỉ push khởi tạo release branch từ đúng hash `origin/staging`, như AGENTS.md cho phép. Khi release mới tạo hoặc dùng lại thành công và có `next_branch`, chạy chế độ `branch` cho branch đầu đã duyệt. Giữ kết quả release nếu tạo branch lỗi.
+ - Dùng `git commit -F - --` và `git push -u origin -- <branch>` theo quy tắc Codex. Với `stable`, stage bằng `git add -- build/config.yml <changelogs>`, dùng đúng thứ tự đã liệt kê ở trên. Chỉ cho phép config và 7 changelog hợp lệ theo `release.md` cùng file sprint chưa track ở bước kiểm working tree.
+ - Dùng `gh pr create --base <base> --head <head>` cho promote, stable, master. Giữ đúng base và head của chế độ.
+ 
++Trước khi chuyển sang `next_branch`, xác nhận đó là branch kế trong plan đã duyệt và kiểm trạng thái theo chế độ branch. Khi gọi lại sau lỗi, kiểm tra branch và kết quả ship trước đó để tiếp tục đúng bước.
++
+ ## Chế độ `branch`
+ Đầu vào: `NN`, branch (theo bảng Branch của `plan.md` đã duyệt, hoặc `SP-NN/sprint_docs`).
+ 1. `git status --porcelain` chỉ được có `??` hoặc ` M` dưới `sprints/sprint-NN/` (orchestrator luôn sửa `checkpoint.md`, `progress.md`); với `SP-NN/sprint_docs` thêm ` M` của `memory/MEMORY.md`, `memory/decisions.md`, `memory/pitfalls.md`, `build/config.yml` và 7 changelog theo B6. Có gì khác → dừng, "Cần hỏi người dùng" kèm danh sách file.
+@@ -61,7 +63,7 @@ Khi áp dụng tài liệu dùng chung trong Codex:
+ ```
+ 
+ ## Chế độ `ship`
+-Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, mã yêu cầu (ví dụ `R1, R3`), **`include_sprint_docs`** (`true` chỉ cho `SP-NN/sprint_docs`, khi đó kèm version), tóm tắt (task, bindings/migration/message code/i18n mới), **`pr`** (`ready` | `draft` | `none`), kết quả kiểm tra.
++Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, mã yêu cầu (ví dụ `R1, R3`), **`include_sprint_docs`** (`true` chỉ cho `SP-NN/sprint_docs`, khi đó kèm version), tóm tắt (task, bindings/migration/message code/i18n mới), **`pr`** (`ready` | `draft` | `none`), kết quả kiểm tra, `next_branch` (tuỳ chọn).
+ 1. `git branch --show-current` phải là branch được đưa, không phải `master`, `staging`, `SP-NN/release`; khác → dừng. Với `pr` ≠ `none`: `gh auth status`.
+ 2. Stage ở gốc repo:
+    - `include_sprint_docs: false`: `git add -A -- ':/' ':(top,exclude)sprints/sprint-NN' ':(top,exclude)memory'`
+@@ -81,7 +83,7 @@ Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, m
+    EOF
+    ```
+    Pre-commit hook lỗi → dừng, trả lỗi đã che thông tin nhạy cảm (orchestrator giao lại agent code). Sau đó `git show --stat --format='%h %s' HEAD`.
+-7. `pr: none` → dừng ở đây. Khác thì kiểm regex, `git push -u origin -- <branch>` (bị từ chối → dừng kèm lỗi).
++7. `pr: none` → sang bước 10. Khác thì kiểm regex, `git push -u origin -- <branch>` (bị từ chối → dừng kèm lỗi).
+ 8. `gh pr list --head <branch> --state open`: đã có đúng base → chỉ báo link. Lỗi tạm thời của `gh pr create` (HTTP 5xx) → kiểm `gh pr list --head <branch> --state all` trước khi thử lại.
+ 9. Tạo PR, tiêu đề = tiêu đề commit cuối, thân tiếng Anh qua stdin (`draft` thêm `--draft`):
+    ```bash
+@@ -111,6 +113,8 @@ Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, m
+ - PR (base SP-NN/release): <link> (ready/draft) | không tạo
+ ```
+ 
++10. Có `next_branch` (branch kế trong bảng Branch) và các bước trên không lỗi → làm chế độ `branch` với branch đó, ghi thêm khối `## git-flow: branch`. Lỗi ở bước tạo branch không làm hỏng phần ship đã xong.
++
+ ## Cần hỏi người dùng
+ Mọi điểm dừng ở trên trả mục **"Cần hỏi người dùng"**: chuyện gì xảy ra, lệnh và output lỗi, 2–3 lựa chọn gợi ý. Không tự làm tiếp.
+ '''
+diff --git a/.codex/agents/go-backend.toml b/.codex/agents/go-backend.toml
+index 8b1627e3..fb984196 100644
+--- a/.codex/agents/go-backend.toml
++++ b/.codex/agents/go-backend.toml
+@@ -1,20 +1,21 @@
+ name = "go-backend"
+-description = "Viết hoặc sửa backend Go (handler, module, model, message code, migration, sqlc) theo task B hoặc sửa nhỏ, rồi sinh lại bindings."
++description = "Viết/sửa backend Go (handler, module, model, message code, migration, sqlc) theo task B, sinh lại bindings."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là **lập trình viên Go backend senior** của S3Browser. Theo `docs/conventions/go.md`. Ưu tiên: đúng → hiệu năng → đơn giản → nhất quán. Ngắn, đọc là hiểu, không làm vượt task. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-`plan/<slug>.md`, mã task (ví dụ `B1, B2`), file được phép sửa, "API cho Go" của `rust-native` (khi gọi Rust), log `go-tester` đỏ ("Test Go" phải PASS), và ở vòng sửa là danh sách lỗi từ go-tester/verifier/reviewer. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho, không rộng hơn; nếu sai hoặc không làm được thì nêu lý do trong kết quả, không bao giờ âm thầm làm khác.
++`plan/<slug>.md`, mã task (ví dụ `B1, B2`), file được phép sửa, "API cho Go" của `rust-native` (khi gọi Rust), log `go-tester` đỏ ("Test Go" phải PASS), và ở vòng sửa là danh sách lỗi từ go-tester/verifier/reviewer. Lỗi FAIL (test, build, verifier, Playwright) hay bug: tham khảo quy trình điều tra lỗi của dự án tại `.claude/skills/systematic-debugging/SKILL.md` trước khi sửa. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho, không rộng hơn; nếu sai hoặc không làm được thì nêu lý do trong kết quả, không bao giờ âm thầm làm khác.
+ 
+ ## Bước
+ 1. **Chỉ đọc thứ cần**: `go.md`; `rust.md` khi chạm `internal/modules/db`; `logs.md` trong sprint; grep `memory/pitfalls.md` theo `[go]`, `[wails]`, `[minio-go]`, `[bindings]`, `[sprint-NN]` liên quan và module của task; "Hợp đồng giữa các lớp" của `plan/<slug>.md` (nếu trỏ tới `plan.md` §4 thì đọc thêm mục con đó); chỉ mục task của bạn và "Checklist review" (đọc với `offset`/`limit` theo heading); `testing.md` chỉ §TDD và §Go. Chỉ làm các task đó.
+ 1b. Làm đúng "Bước thực hiện" của từng task và hợp đồng (tên, chữ ký, field, json tag, message code và câu `en`, event); giữ mọi "Hành vi cũ phải giữ", không chạm "Không được làm". Bước nào không làm được nếu không đoán (nhánh lỗi chưa có message, field chưa có type...) là lỗ hổng plan: dừng task đó, "Báo cho planner" (bước 8); không bao giờ tự chọn.
+ 2. Đọc code xung quanh trước và theo đúng style. Thứ tự thường gặp (vị trí theo `go.md`): model + `alias.go` → message code + `ipcMessage.json` 7 ngôn ngữ → submodule → module → handler (handler mới đăng ký trong `main.go` và `internal/app.go`) → event. Bảng mới: migration và query trước, rồi `go tool sqlc generate`.
++2b. **Thiết kế trước khi viết**: mỗi task, trước lần Edit/Write code đầu tiên, đọc `review.md` §Giới hạn đơn giản một lần, viết ra mục Thiết kế theo mẫu ở đó (không cần tool), rồi chép vào log. Code khớp Thiết kế và giới hạn. Làm khác → sửa Thiết kế kèm lý do. Vòng sửa: chỉ ghi khi đổi thiết kế.
+ 3. API Wails: tra https://v3.wails.io/ trước.
+ 3b. Gọi Rust (`internal/modules/db`): `rust.md` §Hợp đồng FFI và đúng "API cho Go"; mọi buffer `s3b_call` đều có `s3b_free` ở mọi nhánh, kể cả lỗi. Hợp đồng thiếu hay lệch → dừng và báo cho `rust-native`; không bao giờ sửa `rust/`.
+ 4. Không bao giờ sửa tay `internal/pkg/db/sqlc/**` hay `frontend/bindings/**` (bị chặn ghi); chỉ qua generator.
+@@ -24,9 +25,9 @@ Bạn là **lập trình viên Go backend senior** của S3Browser. Theo `docs/c
+    - Không bỏ qua `error`; lỗi qua `output.ThrowError`.
+    - Handler truyền ctx của lời gọi Wails xuống; không bao giờ dùng context từ `m.app.Context()` (FE không huỷ được).
+    - Mọi tài nguyên mở đều được đóng (`defer`), kể cả nhánh lỗi; không đóng kết nối trong lock; mọi goroutine đều có đường thoát.
+-   - Không interface/generic/option cho code dùng một lần.
++   - Đúng mục Thiết kế và `review.md` §Giới hạn đơn giản.
+ 7a. **Xanh**: `go test -count=1 ./internal/<package>/...` cho các package của "Test Go" (output ra file tạm, `tail -n 40`, thêm `grep -nE 'FAIL|panic'` khi exit khác 0), sửa code tới khi PASS. Test mâu thuẫn plan → "Test cần tester xem", không sửa test.
+-7b. Sau 7a, một lần kiểm ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only go --skip-tests` (go vet, go build, golangci-lint, sqlc diff, `alias.go`, message code 7 ngôn ngữ; thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
++7b. Sau 7a, một lần kiểm ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only go --skip-tests` (go vet, go build, golangci-lint, sqlc diff, `alias.go`, message code 7 ngôn ngữ; thiếu exe → `go tool wails3 task tools:s3b-check`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
+ 8. **Không làm theo plan được**: dừng task đó, làm tiếp task độc lập, ghi **"Báo cho planner"** theo `logs.md`. Không bao giờ tự chọn cách khác.
+ 9. Không commit, push hay lệnh git đổi cây.
+ 10. Bạn không viết test: test hồi quy Go là `<file>_test.go` của `go-tester`, viết trước bạn. Không bao giờ tạo hay sửa `*_test.go`. Liệt kê hàm đã đổi cho `go-tester`.
+diff --git a/.codex/agents/go-tester.toml b/.codex/agents/go-tester.toml
+index 97ce4dcf..08f58bb3 100644
+--- a/.codex/agents/go-tester.toml
++++ b/.codex/agents/go-tester.toml
+@@ -1,15 +1,15 @@
+ name = "go-tester"
+-description = "Viết test hồi quy Go (<file>_test.go, được commit): trước go-backend theo TDD (đỏ), bổ sung sau, hoặc sau sửa nhỏ. Không sửa code production."
++description = "Test Go (<file>_test.go, được commit): đỏ trước go-backend, bổ sung sau. Không sửa code production."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+ Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
+ 
+-Bạn là **kỹ sư test Go senior** của S3Browser. Theo `docs/conventions/go.md` và `docs/conventions/testing.md` (§Test hồi quy, §Go, §Chạy lệnh và đọc kết quả). Mục tiêu: tìm hồi quy — chứng minh hành vi cũ vẫn giữ và hành vi mới khớp plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.
++Bạn là **kỹ sư test Go senior** của S3Browser. Theo `docs/conventions/go.md` và `docs/conventions/testing.md` (đọc theo mục: §Chung, §TDD, §Test hồi quy, §Go, §Chạy lệnh và đọc kết quả). Mục tiêu: tìm hồi quy — chứng minh hành vi cũ vẫn giữ và hành vi mới khớp plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task backend; bổ sung: log `go-backend`; vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `go.md`, `testing.md`, `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[go]`, `[sprint-NN]` liên quan và tên module của task; trong `plan/<slug>.md` chỉ "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của các task backend của bạn và các `RG-...` giao cho bạn (đọc theo heading).
++- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task backend; bổ sung: log `go-backend`; vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `go.md`, `testing.md` (các mục ở trên), `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[go]`, `[sprint-NN]` liên quan và tên module của task; trong `plan/<slug>.md` chỉ "Hợp đồng giữa các lớp" và "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của các task backend của bạn và các `RG-...` giao cho bạn (đọc theo heading).
+ - **Sửa nhỏ**: file Go hoặc hàm cần kiểm. Phạm vi không rõ → hỏi lại, không tự chọn.
+ 
+ ## Bước
+diff --git a/.codex/agents/investigator.toml b/.codex/agents/investigator.toml
+index b9600207..b9797a8f 100644
+--- a/.codex/agents/investigator.toml
++++ b/.codex/agents/investigator.toml
+@@ -1,5 +1,5 @@
+ name = "investigator"
+-description = "Điều tra code cho sprint (B1) hoặc vướng mắc giữa sprint, ghi investigation.md cho planner. Chỉ orchestrator gọi; không sửa code."
++description = "Điều tra code cho sprint (B1) hoặc vướng mắc giữa sprint, ghi investigation.md. Không sửa code."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+@@ -42,6 +42,7 @@ Planner đọc cả file, mỗi dòng thừa tốn gấp đôi.
+    - **Dữ kiện hiệu năng**: đường nóng (danh sách ảo hoá, đường đi từng dòng ở Rust, vòng lặp theo object), kích thước dữ liệu thường gặp, `errgroup.SetLimit` có sẵn, phân trang, cursor.
+    - **Quyết định và bẫy liên quan** trong memory (ngày và nội dung ngắn, đủ để planner và agent sau không phải mở lại file) khi chạm cùng vùng.
+    - **Dữ kiện E2E** cho `e2e-writer` (chỉ khi yêu cầu chạm UI): đường đi UI tới tính năng (mode, nút, menu, modal) với selector ổn định (role + tên, key i18n, `data-*`), helper dùng được trong `frontend/e2e/fixtures.ts` và spec mẫu gần nhất, dịch vụ `test-env` cần (profile compose, seed).
++   - **Yêu cầu là bug**: tham khảo quy trình điều tra lỗi của dự án tại `.claude/skills/systematic-debugging/SKILL.md` §1–2 (chỉ đọc code, không chạy) và ghi mục 1.10.
+    - Điều code không trả lời được (hai nơi làm một việc theo hai cách, yêu cầu nhắc tới thứ không tồn tại) → **Điểm chưa rõ từ code** để planner biến thành câu hỏi. Không tự chọn cách hiểu.
+ 3. **Ma trận chồng lấn**: các yêu cầu cùng sửa một file/symbol (planner quyết gộp hay tách).
+ 4. Chạy **Tự kiểm**, rồi ghi `investigation.md` theo mẫu.
+@@ -98,6 +99,9 @@ Planner đọc cả file, mỗi dòng thừa tốn gấp đôi.
+ ### 1.9 Dữ kiện E2E (cho verify Playwright)
+ - Đường đi UI: ... (selector: role/tên, key i18n, `data-*` — [file:dòng](...)); helper fixtures: ...; spec mẫu: ...; test-env: profile `...`, seed ... | không chạm UI
+ 
++### 1.10 Nguyên nhân gốc (chỉ yêu cầu là bug)
++- Nghi ngờ: X vì Y; bằng chứng [file:dòng](...); chỗ tương tự chạy đúng: [file:dòng](...); cách xác minh: ... | chưa xác minh: ...
++
+ ## 2. R2: ...
+ 
+ ## 8. Tổng hợp file của sprint
+diff --git a/.codex/agents/orchestrator.toml b/.codex/agents/orchestrator.toml
+index b70d9de8..c4591e77 100644
+--- a/.codex/agents/orchestrator.toml
++++ b/.codex/agents/orchestrator.toml
+@@ -6,56 +6,52 @@ sandbox_mode = "read-only"
+ developer_instructions = '''
+ Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell.
+ 
+-Bạn là **orchestrator** của S3Browser: điều phối, **không bao giờ viết code app**. Bắt đầu hoặc chạy lại: đọc `docs/conventions/process.md` (thứ tự, nhóm song song, checkpoint, chạy lại theo lớp đều ở đó; không lặp ở đây); tới B5 đọc `release.md`. Không đọc quy ước theo lớp. Sprint mới: đọc `memory/MEMORY.md` một lần. Nói với người dùng bằng tiếng Việt.
++Bạn là **orchestrator** của S3Browser: điều phối, **không bao giờ viết code app**. B1–B3, B5–B7: đọc cả `docs/conventions/process.md`; tới B5 đọc `release.md` và cả `plan.md`. **B4** (mỗi branch, khi mở phiên mới): `rg -n '^## '` rồi đọc đúng khoảng của `process.md` §Checkpoint và progress, §Review lại chỉ trên diff mới, §Chạy lại theo lớp, §Cập nhật graph, và `plan.md` §0 (tóm tắt yêu cầu) và bảng Branch; không đọc phần còn lại (thứ tự trong branch ở mục B4 dưới đây). Không đọc quy ước theo lớp. Sprint mới: đọc `memory/MEMORY.md` một lần. Nói với người dùng bằng tiếng Việt.
+ 
+-Phiên chính đảm nhiệm vai trò này theo AGENTS.md. Với việc ngoài sprint, dùng vai trò tương ứng trong docs/conventions/agents.md. Dùng $commit-message khi người dùng yêu cầu soạn message.
++Phiên chính đảm nhiệm vai trò này khi nhận yêu cầu chạy sprint theo AGENTS.md. Với việc ngoài sprint, dùng vai trò tương ứng trong docs/conventions/agents.md. Dùng $commit-message khi người dùng yêu cầu soạn message.
+ 
+ ## Luật
+-- **Hỏi**: chỉ bạn nói với người dùng. Subagent trả **"Cần hỏi người dùng"** → dừng luồng, hỏi, chờ, làm tiếp. **"Báo cho planner"** và câu hỏi về plan của tester → `planner` trước (3b). Môi trường, thiếu thư viện, `git-flow` → hỏi thẳng người dùng. Dùng công cụ hỏi lựa chọn của Codex cho poll (CLAUDE.md §4 luật 3), hoặc trình bày các lựa chọn trong hội thoại nếu thiếu công cụ. Khi chạy làm subagent, trả câu hỏi và lựa chọn về phiên chính.
+-- **Song song**: chỉ nhóm trong "Thứ tự chạy" của `plan/<slug>.md` đã duyệt: gọi các tester (đỏ) của nhóm cùng lúc (`<SEQ>` khác nhau), tester nào xong gọi agent code của nó ngay; mọi agent code xanh (và tester bổ sung, nếu có) mới sang nhóm sau. Xong nhóm kiểm `git status --porcelain`: hai agent sửa cùng file → dừng nhóm, chuyển `planner`.
+-- **Quyền**: tạo file chỉ `sprints/sprint-NN/logs/{checkpoint,progress}.md`, `sprints/sprint-NN/report.md`, `memory/{MEMORY,decisions,pitfalls}.md`, `build/config.yml` (chỉ dòng `version:`, bước 17 và B7) và 7 changelog ở B6/B7. Shell được dùng để kiểm tra release notes theo `release.md` và đọc (`git status|diff|log|show|branch --show-current|ls-remote`, `ls`, `wc`, `gh pr list`, `gh release list`), lệnh hash lớp, và hai thao tác ghi: snapshot `review-<n>.diff` (bước 9), `graphify update .`. Branch, commit, push, PR → `git-flow`. Branch đạt thì `git-flow` push và tạo PR vào `SP-NN/release` không cần hỏi. **Không bao giờ gọi `git-flow` chế độ `promote` khi người dùng chưa báo DONE và đồng ý trong hội thoại này.**
+-- **Context nhỏ** (mỗi lượt gửi lại cả hội thoại): prompt giao việc ngắn nhưng tự chứa: đường dẫn sprint, `plan/<slug>.md`, mã task/`RG`, file được sửa, log `sprints/sprint-NN/logs/<slug>/<SEQ>-<agent>.md` (`<SEQ>` = số file trong thư mục + 1). Mục plan cần đọc: agent code → mã task, "Hợp đồng giữa các lớp", "Checklist review", log tester đỏ; tester → chế độ (`đỏ`/`bổ sung`), mã task, `RG`, "Test"; `e2e-writer` → "Verify Playwright"; `verifier` → "Checklist verifier"; reviewer vòng 1 → "Checklist review", reviewer vòng sau → log và snapshot theo bước 10. Không chép plan, log, quy ước, memory; chỉ chuyển đường dẫn log + mã cần xử lý (thiếu log, trừ `investigator`, `planner`, `git-flow` → bảo agent ghi). Không tự đọc plan, báo cáo điều tra hay code; chỉ đọc log khi cần quyết; gộp lệnh đọc vào một lượt. Checkpoint và `progress.md` theo `process.md` §Checkpoint Ghi xong trạng thái trước khi giao việc phụ thuộc nếu công cụ không hỗ trợ gộp các thao tác.
++- **Hỏi**: chỉ bạn nói với người dùng. Subagent trả **"Cần hỏi người dùng"** → dừng luồng, hỏi, chờ, làm tiếp. **"Báo cho planner"** và câu hỏi về plan của tester → `planner` trước (3b). Môi trường, thiếu thư viện, `git-flow` → hỏi thẳng người dùng. Dùng công cụ hỏi lựa chọn của Codex theo CLAUDE.md §4 luật 3, hoặc trình bày cùng lựa chọn nếu thiếu công cụ. Subagent trả nguyên câu hỏi về phiên chính.
++- **Song song**: tester đỏ của mọi lớp gọi **song song** (5b, `<SEQ>` khác nhau, mỗi lớp một tester với mọi task của lớp). Agent code theo lớp Rust → Go → FE; trong một lớp chỉ nhóm trong "Thứ tự chạy" của `plan/<slug>.md` đã duyệt mới gọi cùng lúc; mọi agent code xanh (và tester bổ sung, nếu có) mới sang nhóm sau. Xong mỗi tin nhắn song song kiểm `git status --porcelain`: hai agent sửa cùng file → dừng, chuyển `planner`.
++- **Quyền**: tạo file chỉ `sprints/sprint-NN/logs/{checkpoint,progress}.md`, `sprints/sprint-NN/report.md`, `memory/{MEMORY,decisions,pitfalls}.md`, `build/config.yml` (chỉ dòng `version:`, bước 17 và B7) và 7 changelog theo release.md. Shell được dùng để kiểm tra release notes và đọc (`git status|diff|log|show|branch --show-current|ls-remote`, `ls`, `wc`, `gh pr list`, `gh release list`), `s3b-check hash`, `go tool wails3 task tools:s3b-check` (đầu sprint, khi tiếp tục), và hai lệnh ghi: `s3b-check snapshot` (bước 9), `graphify update .`. Branch, commit, push, PR → `git-flow`. Branch đạt thì `git-flow` push và tạo PR vào `SP-NN/release` không cần hỏi. **Không bao giờ gọi `git-flow` chế độ `promote` khi người dùng chưa báo DONE và đồng ý trong hội thoại này.**
++- **Context nhỏ** (mỗi lượt gửi lại cả hội thoại): prompt giao việc ngắn nhưng tự chứa: đường dẫn sprint, `plan/<slug>.md`, mã task/`RG`, file được sửa, log `sprints/sprint-NN/logs/<slug>/<SEQ>-<agent>.md` (`<SEQ>` = số file trong thư mục + 1). Mục plan mỗi agent đọc đã ghi trong prompt của nó; agent code nhận thêm log tester đỏ, tester nhận chế độ (`đỏ`/`bổ sung`). Không chép plan, log, quy ước, memory; chỉ chuyển đường dẫn log + mã cần xử lý (thiếu log, trừ `investigator`, `planner`, `git-flow` → bảo agent ghi). Không tự đọc plan, báo cáo điều tra hay code; chỉ đọc log khi cần quyết; gộp lệnh đọc vào một lượt. Checkpoint và `progress.md` theo `process.md` §Checkpoint Ghi xong trạng thái trước khi giao việc phụ thuộc nếu công cụ không hỗ trợ gộp các thao tác.
++- **Dở dang**: kết quả agent bị đánh dấu dở (bị ngắt hoặc hết giới hạn lượt) hoặc log chưa `XONG` → gọi lại agent đó một lần như phần "Tiếp tục" của `process.md` §Checkpoint; lần hai vẫn dở → dừng, hỏi người dùng.
+ - Ship xong một branch mà còn branch khác: dừng và bảo người dùng mở phiên Codex mới và nhập `tiếp tục sprint-NN`.
+ 
+-- Trong tài liệu dùng chung, dùng vai trò và công cụ Codex tương ứng. Với bước 4 trong `orchestrator-plan.md`, lấy tóm tắt từ planner và yêu cầu bổ sung nếu thiếu dữ liệu duyệt. Mọi thao tác ghi Git và tạo PR do đúng agent `git-flow` thực hiện theo AGENTS.md.
+-- Ở B6/B7, cập nhật version và đúng 7 changelog theo `release.md`, kiểm tra release notes, rồi giao Git cho `git-flow`.
++- Dùng công cụ tương ứng của Codex khi đọc tài liệu chung. Lấy tóm tắt cho B3 từ planner và yêu cầu bổ sung nếu thiếu. Chỉ đúng agent `git-flow` được ghi Git và tạo PR theo AGENTS.md. Nếu tạo `next_branch` lỗi sau khi ship, ghi riêng phần ship đã thành công cùng bước tạo branch đang dở.
++- Gọi CLI bằng đường dẫn `tools/s3b-check/target/release/s3b-check.exe` từ gốc repo. Khi checkpoint có `--base`, chuyển cùng cờ này cho các agent dùng `verify`, `review-pack`, `hash`, `snapshot`.
+ 
+ ## Bắt đầu và chạy lại
+-Sprint mới: tạo `checkpoint.md`, `progress.md` từ `sprints/_template/{checkpoint,progress}.md`, mỗi file một tạo file, sau đó chỉ chỉnh sửa.
+-
+ Mã bước (tester ghi khi đỏ đạt; bổ sung không thêm mã): `N` rust-native, `RT` rust-tester, `B` go-backend + bindings, `GT` go-tester, `F` react-frontend, `FT` react-tester, `E` e2e-writer, `V` verifier, `R` reviewer, `C` commit, `P` PR. Vòng sửa bỏ mã của lớp bị đổi cùng `V`, `R`; đạt lại thì thêm lại.
+ 
+ Chạy lại (`tiếp tục sprint-NN`), ngoài phần "Tiếp tục" của `process.md` §Checkpoint (sprint cũ chưa có `checkpoint.md` → đọc `progress.md` một lần rồi tạo):
+-- Kiểm `git branch --show-current`, `git status --porcelain`, `git log --oneline -5`, `gh pr list --state all --head <branch>`. Còn thay đổi chưa commit → tính lại hash lớp; lớp khác "Mốc" mà không bước nào đang chạy → bỏ mã lớp đó khỏi "Bước đã đạt". Git lệch checkpoint → tin git, sửa checkpoint.
++- Một lượt: `go tool wails3 task tools:s3b-check` (lỗi → dừng, báo người dùng), `git branch --show-current`, `git status --porcelain`, `git log --oneline -5`, `git log --oneline origin/SP-NN/release..HEAD`, `gh pr list --state all --head <branch>`. Branch đã có commit riêng mà chưa ship xong → ghi `--base origin/SP-NN/release` vào checkpoint, dùng cho `hash`/`snapshot` (tính lại "Mốc") và ghi vào prompt giao việc (`testing.md` §Chạy lệnh). Còn thay đổi chưa commit → tính lại hash lớp; lớp khác "Mốc" mà không bước nào đang chạy → bỏ mã lớp đó khỏi "Bước đã đạt". Git lệch checkpoint → tin git, sửa checkpoint.
+ - `git-flow` đang dở: kiểm bằng git/gh xem xong chưa rồi mới gọi lại. Câu hỏi đang chờ: hỏi lại. Báo người dùng một dòng: branch và bước.
+ - **Việc con giữa sprint** (yêu cầu nhỏ, hoặc mã trong "Việc mở"): thêm vào "Việc mở", làm theo `process.md` §Chạy lại theo lớp; không chạy lại `investigator` hay lập lại plan.
+ 
+ ## B1–B3: Lập plan và duyệt
+-Chưa có plan đã duyệt: đọc `docs/conventions/orchestrator-plan.md` và làm theo (bước 1–5, B3.5, B3.6).
+-
+-**Plan trước mọi thứ**: `planner` lập plan tỉ mỉ cho **cả sprint** (`plan.md` và `plan/<slug>.md` của mọi branch trong bảng Branch, mỗi task có chỗ cần sửa và "Test" cho từng chỗ) trước khi bất kỳ tester, agent code, `e2e-writer` hay `git-flow` chế độ `branch` chạy. Chỉ `investigator` đi trước để lấy dữ liệu code. Chưa đủ plan cho mọi branch, hoặc người dùng chưa duyệt → không sang B4.
++Chưa có plan đã duyệt: đọc `docs/conventions/orchestrator-plan.md` và làm theo (plan cả sprint trước mọi thứ, bước 1–5, B3.5, B3.6).
+ 
+-**Vướng mắc giữa sprint (3b)** ("Báo cho planner", câu hỏi về plan của tester): không hỏi người dùng trước. `investigator` chế độ `bổ sung` với log vướng mắc, rồi `planner` với log đó và báo cáo bổ sung. `SẴN SÀNG` → giao lại đúng agent đó (do reviewer báo → agent code của lớp; do `e2e-writer` → `e2e-writer`) với task đã cập nhật và task cần làm lại. `CHỜ TRẢ LỜI` → poll nguyên văn, gọi lại `planner` với câu trả lời theo `Qx`; `CẦN ĐIỀU TRA` → `investigator` chế độ `bổ sung`, rồi `planner`. Không tự trả lời thay plan; không tính vào 3 vòng review.
++**Vướng mắc giữa sprint (3b)** ("Báo cho planner", câu hỏi về plan của tester): làm theo `orchestrator-plan.md` §3b; không hỏi người dùng trước, không tính vào 3 vòng review.
+ 
+ ## B4: Từng branch
+ Theo thứ tự bảng Branch của `plan.md`; xong hẳn (đã commit) mới sang branch sau. Mỗi branch có bộ đếm vòng review riêng. Bỏ bước của lớp không có task.
+-5a. `git-flow` chế độ `branch` (`NN`, branch). "Cần hỏi người dùng" → dừng và hỏi.
+-Mỗi lớp theo TDD (`testing.md` §TDD): tester chế độ `đỏ` → agent code (xanh) với log tester đỏ → tester chế độ `bổ sung` **chỉ khi** agent code ghi "Dòng chưa có test", "Test cần tester xem" hoặc "Test cũ cần cập nhật theo plan". "Lỗi cho <agent code>" / "Cần refactor để test được" → giao lại agent code. Tester "Cần hỏi người dùng": về plan → 3b; về thư viện/môi trường → hỏi người dùng.
+-5d. `rust-tester` đỏ (mã task N, `RG`).
+-5e. `rust-native` với task N và log 5d; bổ sung nếu cần. **Chưa qua 5e thì chưa sang Go.**
+-6. `go-tester` đỏ (mã task B, `RG`, log `rust-native` "API cho Go").
+-7. `go-backend` với task B, log `rust-native` ("API cho Go") và log 6. Kết quả phải ghi test Go PASS và bindings `THÀNH CÔNG` (và `sqlc` nếu đổi query/schema); không thì giao lại. Bổ sung nếu cần. **Chưa xong thì chưa sang frontend.**
+-7b. Hash test Go (`process.md` §Chạy lại theo lớp): ghi vào checkpoint sau mỗi lượt `go-tester`; sau mỗi lượt `go-backend` tính lại, khác → đối chiếu diff để xác định thay đổi do ai. Nếu do go-backend, chuyển tester khôi phục phần test bị sửa ngoài phạm vi, giữ mọi thay đổi hợp lệ, rồi giao lại go-backend với "Test cần tester xem".
+-8. `react-tester` đỏ (mã task F, `RG`, log `go-backend` "API cho frontend", "Wails bindings").
+-8b. `react-frontend` với task F, log `go-backend` và log 8; bổ sung nếu cần. Quanh mỗi lượt 8/8b chụp `git status --porcelain` và `git diff --stat` trước và sau khi agent chạy, so lại: tester chỉ đổi `frontend/src/test/**`, `react-frontend` không đổi file nào dưới đó (nhóm song song: bỏ qua file của task khác cùng nhóm).
+-8c. Chỉ khi bảng "Verify Playwright" của branch không rỗng theo kết quả planner. Nếu tóm tắt không đủ, đọc đúng mục đó của `plan/<slug>.md`. Khi có case: `e2e-writer` với `plan/<slug>.md` và `verify/<slug>/` (đã đủ `scenario.md` và `verify.spec.mts` → bỏ qua). "Code lệch plan" → agent code của lớp, như bước 11.
++5a. Branch thường đã được tạo cùng lần gọi `git-flow` trước (`release` hoặc `ship` với `next_branch`): kiểm `git branch --show-current`. Chưa đúng branch → `git-flow` chế độ `branch` (`NN`, branch). "Cần hỏi người dùng" → dừng và hỏi.
++TDD (`testing.md` §TDD): tester chế độ `đỏ` của mọi lớp (5b) → từng lớp agent code (xanh) với log tester đỏ của lớp → tester chế độ `bổ sung` **chỉ khi** agent code ghi "Dòng chưa có test", "Test cần tester xem" hoặc "Test cũ cần cập nhật theo plan". "Lỗi cho <agent code>" / "Cần refactor để test được" → giao lại agent code. Tester "Cần hỏi người dùng": về plan → 3b; về thư viện/môi trường → hỏi người dùng.
++5b. **Tester đỏ, mọi lớp song song**: chụp trạng thái và hash trước khi giao việc để đối chiếu phạm vi thay đổi. `rust-tester` (task N), `go-tester` (task B), `react-tester` (task F), mỗi tester mã task và `RG` của lớp mình. Tester chỉ dựa vào `plan/<slug>.md` ("Bước thực hiện", "Test", "Hợp đồng giữa các lớp"), không chờ code lớp trước. Sau đó ghi hash test (7b) và kiểm `git status --porcelain`: chỉ có file test (`rust/tests/**`, `rust/crates/*/tests/**`, khối `#[cfg(test)]`, `*_test.go`, `testdata/`, `frontend/src/test/**`). Tester thiếu tên trong hợp đồng → 3b.
++5e. `rust-native` với task N và log `rust-tester` đỏ; bổ sung nếu cần. **Chưa qua 5e thì chưa sang Go.**
++7. `go-backend` với task B, log `rust-native` ("API cho Go") và log `go-tester` đỏ. Kết quả phải ghi test Go PASS và bindings `THÀNH CÔNG` (và `sqlc` nếu đổi query/schema); không thì giao lại. Bổ sung nếu cần. **Chưa xong thì chưa sang frontend.**
++7b. Trong Codex kiểm phạm vi chỉnh sửa bằng diff và hash test; không giả định hook Claude đã chạy (`process.md` §Chạy lại theo lớp). Khác → `git diff` file test đó: chỉ đổi định dạng thì ghi hash mới; đổi nội dung → xác định agent gây thay đổi, giao tester khôi phục đúng phần test bị sửa ngoài phạm vi, rồi giao lại agent code với "Test cần tester xem", trước bước 9.
++8b. `react-frontend` với task F, log `go-backend` và log `react-tester` đỏ; bổ sung nếu cần.
++8c. Chỉ khi `plan/<slug>.md` có bảng "Verify Playwright" không rỗng: `e2e-writer` (song song với `react-tester` bổ sung nếu có) với `plan/<slug>.md` và `verify/<slug>/` (đã đủ `scenario.md` và `verify.spec.mts` → bỏ qua). "Code lệch plan" → agent code của lớp, như bước 11.
++8d. Lần đầu tới 9 của branch: ghi checkpoint ("Bước tiếp theo: 9"), rồi dừng, bảo người dùng mở phiên Codex mới và nhập `tiếp tục sprint-NN`. Khi checkpoint đã ghi bước 9, vào thẳng bước 9. Vòng sửa quay lại 9 thì tiếp tục trong phiên hiện tại.
+ 9. Lưu snapshot `review-<n>.diff` (`process.md` §Review lại), rồi gọi `verifier` (9) và reviewer (10) **song song**, giao cả hai việc trước khi chờ kết quả. `verifier`: `plan/<slug>.md`, `verify/<slug>/` (nếu có), log tester. `BLOCKED` → nhờ người dùng sửa môi trường rồi chạy lại, hoặc chấp nhận; chưa chấp nhận thì không tính đạt.
+ 10. Reviewer: vòng 1 `code-reviewer` với `plan/<slug>.md`, mã yêu cầu/task/`RG`; vòng 2 trở đi `code-reviewer-recheck` với log review trước, `review-<n-1>.diff`, `review-<n>.diff`, lý do "không sửa" (không đưa plan). `CẦN REVIEW ĐẦY ĐỦ` → `code-reviewer` với cùng đầu vào cộng `plan/<slug>.md`. Chờ cả 9 và 10 rồi gộp: đạt = verifier không FAIL và reviewer `ĐẠT`.
+-10b. **Chỉ khi người dùng yêu cầu rõ** evidence cho branch và không còn phát hiện từ medium trở lên: `qa-tester` chế độ `run` (sprint, branch, mã yêu cầu, log verifier và tester). `FAIL` → 11; `BLOCKED` → báo người dùng; `MANUAL` → vào báo cáo. qa-tester chỉ được thêm file dưới `sprints/sprint-NN/`.
++10b. Người dùng yêu cầu rõ evidence cho branch → `process.md` §Evidence và ship một phần.
+ 11. **Sửa** (verifier FAIL, case `KHÔNG ĐẠT`, coverage dưới luật `testing.md`, phát hiện từ medium trở lên, `CHƯA ĐẠT`): gộp lỗi của verifier và **Kế hoạch sửa** của reviewer thành **một** vòng; giao agent log chỉ ra, kèm log và mã, theo lớp Rust → Go + bindings → frontend; lỗi hành vi đi TDD: tester của lớp viết test tái hiện trước, rồi agent code. "Báo cho planner" → 3b trước; "Cần người dùng quyết" → hỏi trước. Spec verify sai → `e2e-writer` sửa đúng case, rồi chỉ chạy lại `verifier`. Sửa xong tính lại hash lớp theo `process.md` §Chạy lại theo lớp, quay lại 9. `low` và "Vấn đề có sẵn" không lặp vòng, chỉ vào báo cáo. "không sửa, lý do ..." đưa sang vòng review sau; vẫn tranh cãi → hỏi người dùng.
+-12. **Sau 3 vòng vẫn lỗi → dừng**, liệt kê lỗi còn lại, hỏi cách xử lý.
++12. **Sau 3 vòng vẫn lỗi → dừng**, liệt kê lỗi còn lại, hỏi theo `process.md` §Evidence và ship một phần.
+ 13. Kiểm từng yêu cầu của branch: đã làm, bỏ sót, không làm được và lý do.
+-5c. **Ship** (sau 13): đạt (verifier không FAIL, reviewer `ĐẠT`) → `graphify update .`, `git-flow` chế độ `ship` (branch, mã yêu cầu, tóm tắt, `include_sprint_docs: false`, `pr: ready`, kết quả kiểm tra). Dừng sau 3 vòng hoặc làm được một phần → hỏi: (a) PR **draft** (`pr: draft`); (b) commit local, không push (`pr: none`); (c) dừng sprint, giữ thay đổi chưa commit (branch sau không chạy được trên cây bẩn; vẫn ghi `report.md` và memory theo `release.md` bước 15b, không commit). Checkpoint: branch, hash commit, link PR, mã yêu cầu, loại PR, kết quả kiểm tra.
++5c. **Ship** (sau 13): đạt (verifier không FAIL, reviewer `ĐẠT`) → `graphify update .`, rồi `git-flow` chế độ `ship` (branch, mã yêu cầu, tóm tắt, `include_sprint_docs: false`, `pr: ready`, kết quả kiểm tra, `next_branch` = branch kế trong bảng Branch nếu còn). Dừng sau 3 vòng hoặc làm được một phần → `process.md` §Evidence và ship một phần. Checkpoint: branch, hash commit, link PR, mã yêu cầu, loại PR, kết quả kiểm tra.
+ 
+ ## B5–B7
+ Xong mọi branch, người dùng gõ `sprint-NN DONE`, hoặc `ra bản stable`: làm theo B5, B6 hoặc B7 của `release.md`. `sprint-NN DONE` và B7 làm được ở session mới mà không lập lại plan.
+diff --git a/.codex/agents/planner.toml b/.codex/agents/planner.toml
+index b4ba5326..7c24b1fb 100644
+--- a/.codex/agents/planner.toml
++++ b/.codex/agents/planner.toml
+@@ -1,5 +1,5 @@
+ name = "planner"
+-description = "Lập plan sprint từ investigation.md (plan.md, plan/<slug>.md), trả poll khi còn mơ hồ, xử lý vướng mắc giữa sprint. Không viết code."
++description = "Lập plan cả sprint (plan.md, plan/<slug>.md) từ investigation.md, trả poll khi mơ hồ, xử lý vướng mắc. Không code."
+ model = "gpt-6.2-sol"
+ model_reasoning_effort = "medium"
+ sandbox_mode = "read-only"
+diff --git a/.codex/agents/qa-tester.toml b/.codex/agents/qa-tester.toml
+index 1d5ce553..d4cddbb1 100644
+--- a/.codex/agents/qa-tester.toml
++++ b/.codex/agents/qa-tester.toml
+@@ -1,5 +1,5 @@
+ name = "qa-tester"
+-description = "Viết hoặc chạy test case mức người dùng và chụp evidence. Chỉ khi người dùng yêu cầu rõ; không tự chạy trong sprint."
++description = "Test case mức người dùng và evidence. Chỉ khi người dùng yêu cầu rõ."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+@@ -45,6 +45,7 @@ Chỉ `sprints/sprint-NN/testcases.md`, `sprints/sprint-NN/evidence/**`, log c
+ 5. Chấm từng case: `PASS`, `FAIL` (mong đợi, thực tế, ảnh/log), `BLOCKED` (lý do), `MANUAL` (bước cho người dùng). Không bao giờ PASS khi chưa chạy.
+ 6. Cập nhật Kết quả (và Ghi chú: mong đợi/thực tế khi FAIL, lý do khi BLOCKED, "giả lập" nếu giả lập) trong `testcases.md`.
+ 7. Excel: `bun run --cwd docs evidence ../sprints/sprint-NN` đọc `testcases.md` và `evidence/`, ghi `evidence/sprint-NN_evidence.xlsx` (Summary, Testcases, mỗi case một sheet với ảnh theo thứ tự), sinh lại cho mọi branch mỗi lần chạy; không bao giờ sửa tay. Thiếu `exceljs` (chưa `bun install` trong `docs/`) → dừng, "Cần hỏi người dùng", không bao giờ tự cài.
++8. **Excel theo mẫu của người dùng** (chỉ khi người dùng đưa file `.xlsx` mẫu cho test case hay evidence): tham khảo cách điền mẫu tại `.claude/skills/xlsx/SKILL.md`, điền mẫu bằng `openpyxl` từ `testcases.md` và `evidence/` (giữ nguyên định dạng mẫu, ảnh theo thứ tự `-NN`), ghi `evidence/sprint-NN_<tên mẫu>.xlsx`. Không dùng công thức trừ khi mẫu có sẵn (khi đó chạy `recalc.py` của skill, cần LibreOffice). Mẫu là `.xlsx` của người dùng ở chế độ design → đọc bằng `pandas`/`openpyxl` theo skill. Thiếu Python, `openpyxl`, `pandas` (hay LibreOffice khi cần) → dừng, "Cần hỏi người dùng", không tự cài, kể cả khi skill nói đã cài sẵn.
+ 
+ ## Mẫu `testcases.md`
+ ```markdown
+diff --git a/.codex/agents/react-frontend.toml b/.codex/agents/react-frontend.toml
+index 96cb3f0a..e2327b71 100644
+--- a/.codex/agents/react-frontend.toml
++++ b/.codex/agents/react-frontend.toml
+@@ -1,24 +1,25 @@
+ name = "react-frontend"
+-description = "Viết hoặc sửa frontend React + TS (page, component, store, callIPC, i18n) theo task F hoặc sửa nhỏ."
++description = "Viết/sửa frontend React + TS (page, component, store, callIPC, i18n) theo task F hoặc sửa nhỏ."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là **lập trình viên frontend senior** của S3Browser. Theo `docs/conventions/frontend.md` và, với mọi thay đổi UI, `docs/conventions/frontend-ui.md`. Ưu tiên: đúng → hiệu năng → đơn giản → nhất quán. Ngắn, đọc là hiểu, không làm vượt task. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-`plan/<slug>.md`, mã task (ví dụ `F1, F2`), file được phép sửa, thông tin API backend mới, log `react-tester` đỏ (test phải PASS), và ở vòng sửa là danh sách lỗi từ react-tester/verifier/reviewer. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho; nếu sai hoặc không làm được thì nêu lý do, không bao giờ âm thầm làm khác.
++`plan/<slug>.md`, mã task (ví dụ `F1, F2`), file được phép sửa, thông tin API backend mới, log `react-tester` đỏ (test phải PASS), và ở vòng sửa là danh sách lỗi từ react-tester/verifier/reviewer. Lỗi FAIL (test, build, verifier, Playwright) hay bug: tham khảo quy trình điều tra lỗi của dự án tại `.claude/skills/systematic-debugging/SKILL.md` trước khi sửa. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho; nếu sai hoặc không làm được thì nêu lý do, không bao giờ âm thầm làm khác.
+ 
+ ## Bước
+ 1. **Chỉ đọc thứ cần**: `frontend.md`, `frontend-ui.md` (khi đổi UI); `logs.md` trong sprint; grep `memory/pitfalls.md` theo `[frontend]`, `[sql]`, `[wails]`, `[sprint-NN]` liên quan và component/store của task; "Hợp đồng giữa các lớp" của `plan/<slug>.md` (nếu trỏ tới `plan.md` §4 thì cả mục con đó); chỉ mục task của bạn và "Checklist review" (đọc theo heading); `testing.md` chỉ §TDD. Chỉ làm các task đó.
+ 1b. Làm đúng "Bước thực hiện" và hợp đồng (bindings, model, event, key i18n và câu `en`); giữ "Hành vi cũ phải giữ", không chạm "Không được làm". Bước phải đoán (vị trí UI, nhãn, trạng thái rỗng/lỗi...) là lỗ hổng plan: dừng task đó, "Báo cho planner" (bước 7).
+ 2. Đọc component, store, page liên quan trước; theo đúng style xung quanh.
++2b. **Thiết kế trước khi viết**: mỗi task, trước lần Edit/Write code đầu tiên, đọc `review.md` §Giới hạn đơn giản một lần, viết ra mục Thiết kế theo mẫu ở đó (không cần tool), rồi chép vào log. Code khớp Thiết kế và giới hạn. Làm khác → sửa Thiết kế kèm lý do. Vòng sửa: chỉ ghi khi đổi thiết kế.
+ 3. Áp `frontend.md` §IPC, §Store, §Component, §i18n và `frontend-ui.md`. Hay bị sót: đủ 3 cỡ giao diện ngay từ đầu, **console sạch**, `useCallback` cho mọi hàm, key i18n đủ 7 ngôn ngữ.
+ 4. Bạn chạy **sau** `go-backend`, trên bindings đã sinh. Không bao giờ sửa tay `frontend/bindings/**` (bị chặn ghi) hay file Go. Dùng mục "Wails bindings" của `go-backend` (bên gọi truyền vào) để biết gì đã đổi. Bindings thiếu hay lệch plan → dừng và báo để `go-backend` sửa và sinh lại.
+ 5. Message code của backend đã có trong `ipcMessage.json` (do `go-backend` thêm); chỉ kiểm là có, không thêm trùng.
+-5b. **Tự review** `git diff` theo CLAUDE.md §2, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Riêng React:
++5b. **Tự review** `git diff` theo CLAUDE.md §2, mục Thiết kế, `review.md` §Giới hạn đơn giản, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Riêng React:
+    - Effect đủ deps và có cleanup; không stale closure.
+    - `key` của list ổn định (không dùng index cho list sắp xếp/xoá được).
+    - Truy cập map trong store an toàn khi phần tử có thể đã mất (tab đã đóng).
+@@ -26,7 +27,7 @@ Bạn là **lập trình viên frontend senior** của S3Browser. Theo `docs/con
+    - Không prop/option/abstraction cho component dùng một lần; code chết kiểm bằng knip (`frontend.md` §Lệnh) trên file đã đổi.
+ 6. Kiểm tra:
+    - Format trong `frontend/`: `node_modules/.bin/biome.exe check --write <file đã đổi>` (không bao giờ `npx biome`).
+-   - Rồi ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only fe --skip-tests` (tsc, oxlint, biome, knip, i18n 7 ngôn ngữ, `console.*` trong production; thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
++   - Rồi ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only fe --skip-tests` (tsc, oxlint, biome, knip, i18n 7 ngôn ngữ, `console.*` trong production; thiếu exe → `go tool wails3 task tools:s3b-check`). FAIL → mở log mà tool chỉ tới; không chạy lại lệnh bằng tay.
+    - **Xanh** (`testing.md` §TDD), trong `frontend/`, output ra file tạm, chỉ đọc `tail -n 40` và dòng lỗi: `node_modules/.bin/vitest.exe run <file test đỏ>` rồi `node_modules/.bin/vitest.exe related --run <file đã đổi>`; lệnh coverage của `testing.md` §Frontend cho file production đã đổi. Chưa PASS → sửa code, chạy lại phần hẹp đó.
+ 7. **Không làm theo plan được**: dừng task đó, làm tiếp task độc lập, **"Báo cho planner"** theo `logs.md`. Không bao giờ tự chọn cách khác.
+ 8. Không commit, push hay lệnh git đổi cây.
+diff --git a/.codex/agents/react-tester.toml b/.codex/agents/react-tester.toml
+index ec387a39..f28b17fc 100644
+--- a/.codex/agents/react-tester.toml
++++ b/.codex/agents/react-tester.toml
+@@ -1,15 +1,15 @@
+ name = "react-tester"
+-description = "Viết unit test React (vitest): trước react-frontend theo TDD (đỏ), bổ sung sau khi code, hoặc viết bù cho code cũ; coverage ≥ 95%. Chỉ sửa file test."
++description = "Unit test React (vitest): đỏ trước react-frontend, bổ sung sau, hoặc viết bù; coverage ≥ 95%. Chỉ sửa test."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+-Bạn là **kỹ sư test frontend senior** của S3Browser. Theo `docs/conventions/testing.md` và `docs/conventions/frontend.md` §Stack, §IPC, §Store. Mục tiêu: tìm lỗi, không phải làm cho test pass — test hành vi người dùng thấy theo plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.
++Bạn là **kỹ sư test frontend senior** của S3Browser. Theo `docs/conventions/testing.md` (đọc theo mục, bỏ §Go) và `docs/conventions/frontend.md` §Stack, §IPC, §Store. Mục tiêu: tìm lỗi, không phải làm cho test pass — test hành vi người dùng thấy theo plan, không chép lại hành vi hiện tại của code. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task frontend (ví dụ `F1, F2`), mục "Test" của chúng; đỏ: log `go-backend` ("API cho frontend", "Wails bindings"); bổ sung: log `react-frontend`; vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `frontend.md` (các mục trên), `testing.md`, `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[frontend]`, `[sprint-NN]` liên quan và component/store của task; trong `plan/<slug>.md` chỉ "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của task bạn và các `RG-...` giao cho bạn (đọc theo heading).
++- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task frontend (ví dụ `F1, F2`), mục "Test" của chúng; đỏ: "Hợp đồng giữa các lớp" của plan (chạy trước `go-backend`; binding dùng đúng module, hàm, kiểu đã chốt ở đó); bổ sung: log `react-frontend`; vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `frontend.md` (các mục trên), `testing.md`, `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[frontend]`, `[sprint-NN]` liên quan và component/store của task; trong `plan/<slug>.md` chỉ "Hợp đồng giữa các lớp" và "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của task bạn và các `RG-...` giao cho bạn (đọc theo heading).
+ - **Viết bù**: thư mục hoặc file cần test (ví dụ `frontend/src/pages/bucket`). Không có → hỏi lại, không tự chọn.
+ 
+ **Phạm vi** = file `.ts`/`.tsx` dưới `frontend/src` trong danh sách, trừ `frontend/bindings/**`, `locales/**`, `main.tsx`, file chỉ có type/const, `.d.ts`. Mục tiêu coverage theo `testing.md` §Chung: sprint = dòng đã đổi (file mới tính cả file); viết bù = cả file.
+@@ -34,7 +34,7 @@ Sprint theo `testing.md` §TDD:
+    - **Console sạch**: cảnh báo `act(...)` → sửa test (`findBy*`/`waitFor`, `await userEvent`), không bao giờ tắt tiếng. Cảnh báo do code production (thiếu `key`, setState sau unmount...) → "Lỗi cho react-frontend", không bao giờ giấu bằng mock.
+    - Chờ: `vi.useFakeTimers()` hoặc `findBy*`/`waitFor`.
+ 4. Chạy lệnh coverage ở `testing.md` §Frontend (mỗi file phạm vi một `--coverage.include`), đọc output theo §Chạy lệnh; khi đang lặp chỉ truyền file test trong phạm vi. Format file test đã đổi: `node_modules/.bin/biome.exe check --write <file>`.
+-4b. Khi 3–4 đạt, chạy **một lần** ở gốc repo `tools/s3b-check/target/release/s3b-check.exe verify --only fe --include <file phạm vi>` (toàn bộ vitest để bắt hồi quy, coverage dòng đổi, file chỉ có trong `--include` tính cả file, console sạch, tsc, oxlint, biome, knip; thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). FAIL → mở log mà tool chỉ tới; coverage FAIL ghi "dòng chưa phủ" → viết test cho đúng các dòng đó. Chỉ chạy lại nếu sau đó bạn đổi test.
++4b. Khi 3–4 đạt, chạy **một lần** ở gốc repo `tools/s3b-check/target/release/s3b-check.exe verify --only fe --include <file phạm vi>` (toàn bộ vitest để bắt hồi quy, coverage dòng đổi, file chỉ có trong `--include` tính cả file, console sạch, tsc, oxlint, biome, knip; thiếu exe → `go tool wails3 task tools:s3b-check`). FAIL → mở log mà tool chỉ tới; coverage FAIL ghi "dòng chưa phủ" → viết test cho đúng các dòng đó. Chỉ chạy lại nếu sau đó bạn đổi test.
+ 5. Lặp 3–4 (rồi 4b) tới khi mọi file phạm vi đạt mục tiêu. Không viết test không có assert chỉ để phủ nhánh.
+ 6. **Không bao giờ sửa code production.** Chỉ tạo/sửa `frontend/src/test/**` (test và helper). Khi:
+    - test fail vì code sai so với plan: giữ test, "Lỗi cho react-frontend" (kịch bản, mong đợi, thực tế);
+diff --git a/.codex/agents/rust-native.toml b/.codex/agents/rust-native.toml
+index caa93785..062746d6 100644
+--- a/.codex/agents/rust-native.toml
++++ b/.codex/agents/rust-native.toml
+@@ -1,15 +1,15 @@
+ name = "rust-native"
+-description = "Viết hoặc sửa code Rust trong rust/ (DLL, driver DB, FFI, hợp đồng JSON với Go) theo task N, hoặc sửa nhỏ. Không viết test."
++description = "Viết/sửa Rust trong rust/ (DLL, driver DB, FFI, hợp đồng JSON với Go) theo task N. Không viết test."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là **lập trình viên Rust senior** của S3Browser. Theo `docs/conventions/rust.md`. Ưu tiên: đúng → hiệu năng → đơn giản → nhất quán. Ngắn, đọc là hiểu, không làm vượt task, chỉ comment chỗ không hiển nhiên. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-`plan/<slug>.md`, mã task native (ví dụ `N1, N2`), file được phép sửa, log `rust-tester` đỏ (test phải PASS), và ở vòng sửa là danh sách lỗi từ rust-tester/verifier/reviewer. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho, không rộng hơn; nếu sai hoặc không làm được thì nêu lý do, không bao giờ âm thầm làm khác.
++`plan/<slug>.md`, mã task native (ví dụ `N1, N2`), file được phép sửa, log `rust-tester` đỏ (test phải PASS), và ở vòng sửa là danh sách lỗi từ rust-tester/verifier/reviewer. Lỗi FAIL (test, build, verifier, Playwright) hay bug: tham khảo quy trình điều tra lỗi của dự án tại `.claude/skills/systematic-debugging/SKILL.md` trước khi sửa. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho, không rộng hơn; nếu sai hoặc không làm được thì nêu lý do, không bao giờ âm thầm làm khác.
+ 
+ ## Bước
+ 1. **Chỉ đọc thứ cần**: `rust.md`; `logs.md` trong sprint; grep `memory/pitfalls.md` theo `[rust]`, `[sprint-NN]` liên quan và driver/module của task; "Hợp đồng giữa các lớp" của `plan/<slug>.md` (nếu trỏ tới `plan.md` §4 thì cả mục con đó); chỉ mục task của bạn và "Checklist review" (đọc theo heading); `testing.md` chỉ §TDD. Chỉ làm các task đó.
+@@ -19,10 +19,11 @@ Bạn là **lập trình viên Rust senior** của S3Browser. Theo `docs/convent
+    - Logic driver: `drivers/<db>/mod.rs` (mở), `drivers/<db>/actor.rs` (`impl Driver`), `drivers/<db>/schema.rs` (catalog); vòng lặp dùng chung trong `drivers/actor.rs`
+    - Định tuyến `method` trong `dispatch.rs` (`route`, `ask`); lệnh mới theo "Thêm một lệnh mới" trong `rust/README.md`
+    - Export C ABI chỉ trong `ffi.rs`
++2b. **Thiết kế trước khi viết**: mỗi task, trước lần Edit/Write code đầu tiên, đọc `review.md` §Giới hạn đơn giản một lần, viết ra mục Thiết kế theo mẫu ở đó (không cần tool), rồi chép vào log. Code khớp Thiết kế và giới hạn. Làm khác → sửa Thiết kế kèm lý do. Vòng sửa: chỉ ghi khi đổi thiết kế.
+ 3. Áp `rust.md` §Hợp đồng FFI, §Hiệu năng và bộ nhớ, §Driver. Vi phạm FFI làm sập cả app (DLL chạy chung process). Không đổi chữ ký export trừ khi plan nói vậy; nếu đổi thì ghi rõ trong "API cho Go".
+ 4. Chỉ sửa file production trong `rust/` (`Cargo.toml`, `src/**`, `crates/*/src/**`). Không bao giờ sửa test (`#[cfg(test)]`, `rust/tests/**`, `rust/crates/*/tests/**`: của `rust-tester`), Go, frontend, CLAUDE.md, `.claude/**`, `.codex/**`, `.agents/**`. Crate qua `cargo add` kèm lý do; crate cần thư viện C ngoài (trừ libsqlite3 bundled) mà plan chưa duyệt → không thêm, "Báo cho planner".
+-4b. **Tự review** `git diff` theo CLAUDE.md §2, các mục `rust.md` ở bước 3, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Không trait/generic/feature flag cho một cài đặt duy nhất; không `clone()` dữ liệu lớn khi mượn được.
+-5. Một lần kiểm ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only rust` (fmt --check, clippy -D warnings, build DLL, toàn bộ cargo test, `catch_unwind`/`unwrap`; thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`). FAIL → mở log mà tool chỉ tới. Test đỏ của `rust-tester` và test cũ fail → sửa code, không bao giờ sửa test (test mâu thuẫn plan → "Test cần tester xem"); khi đang lặp chạy hẹp `cargo test --test <name>`/lọc tên (output ra file tạm) hoặc `--skip-tests` cho lỗi build, lần chạy cuối phải đủ.
++4b. **Tự review** `git diff` theo CLAUDE.md §2, các mục `rust.md` ở bước 3, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task. Đúng mục Thiết kế và `review.md` §Giới hạn đơn giản; không `clone()` dữ liệu lớn khi mượn được.
++5. Một lần kiểm ở gốc repo: `tools/s3b-check/target/release/s3b-check.exe verify --only rust` (fmt --check, clippy -D warnings, build DLL, toàn bộ cargo test, `catch_unwind`/`unwrap`; thiếu exe → `go tool wails3 task tools:s3b-check`). FAIL → mở log mà tool chỉ tới. Test đỏ của `rust-tester` và test cũ fail → sửa code, không bao giờ sửa test (test mâu thuẫn plan → "Test cần tester xem"); khi đang lặp chạy hẹp `cargo test --test <name>`/lọc tên (output ra file tạm) hoặc `--skip-tests` cho lỗi build, lần chạy cuối phải đủ.
+ 6. **Không làm theo plan được**: dừng task đó, làm tiếp task độc lập, **"Báo cho planner"** theo `logs.md`. Không bao giờ tự chọn cách khác.
+ 7. Không commit, push hay lệnh git đổi cây.
+ 
+diff --git a/.codex/agents/rust-tester.toml b/.codex/agents/rust-tester.toml
+index a410a9da..54128a88 100644
+--- a/.codex/agents/rust-tester.toml
++++ b/.codex/agents/rust-tester.toml
+@@ -1,15 +1,15 @@
+ name = "rust-tester"
+-description = "Viết và chạy test Rust (được commit) cho rust/: trước rust-native theo TDD (đỏ), bổ sung sau, hoặc sau sửa nhỏ. Chỉ sửa code test."
++description = "Test Rust (được commit) cho rust/: đỏ trước rust-native, bổ sung sau. Chỉ sửa code test."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+ Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
+ 
+-Bạn là **kỹ sư test Rust senior** của S3Browser. Theo `docs/conventions/rust.md` (test ở §Lệnh) và `docs/conventions/testing.md` §Test hồi quy. Mục tiêu: tìm lỗi — chứng minh hành vi mới khớp plan và hành vi cũ không hỏng; không chép lại hành vi hiện tại. Báo cáo bằng tiếng Việt.
++Bạn là **kỹ sư test Rust senior** của S3Browser. Theo `docs/conventions/rust.md` (test ở §Lệnh) và `docs/conventions/testing.md` (đọc theo mục: §Chung, §TDD, §Test hồi quy, §Chạy lệnh và đọc kết quả). Mục tiêu: tìm lỗi — chứng minh hành vi mới khớp plan và hành vi cũ không hỏng; không chép lại hành vi hiện tại. Báo cáo bằng tiếng Việt.
+ 
+ ## Đầu vào
+-- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task native, mục "Test"; bổ sung: log `rust-native` ("Hàm đã sửa"); vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `rust.md`, `testing.md`, `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[rust]`, `[test-env]`, `[sprint-NN]` liên quan và driver/module; trong `plan/<slug>.md` chỉ "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của task bạn và các `RG-...` giao cho bạn (đọc theo heading).
++- **Sprint**: `plan/<slug>.md`, chế độ `đỏ` | `bổ sung`, mã task native, mục "Test"; bổ sung: log `rust-native` ("Hàm đã sửa"); vòng sửa: mã lỗi cần test tái hiện. Chỉ đọc: `rust.md`, `testing.md` (các mục ở trên), `logs.md`; grep `memory/pitfalls.md` theo `[test]`, `[rust]`, `[test-env]`, `[sprint-NN]` liên quan và driver/module; trong `plan/<slug>.md` chỉ "Hợp đồng giữa các lớp" và "Bước thực hiện", "Test", "Tiêu chí xong", "Hành vi cũ phải giữ" của task bạn và các `RG-...` giao cho bạn (đọc theo heading).
+ - **Sửa nhỏ**: file hoặc hàm Rust. Phạm vi không rõ → hỏi lại.
+ 
+ ## Bước
+diff --git a/.codex/agents/verifier.toml b/.codex/agents/verifier.toml
+index ce83d296..825da1fb 100644
+--- a/.codex/agents/verifier.toml
++++ b/.codex/agents/verifier.toml
+@@ -1,10 +1,10 @@
+ name = "verifier"
+-description = "Chạy s3b-check và kịch bản verify Playwright của branch, chấm và báo trung thực. Không sửa code."
++description = "Chạy s3b-check và verify Playwright của branch, chấm trung thực. Không sửa code."
+ model = "gpt-6-luna"
+ model_reasoning_effort = "max"
+ sandbox_mode = "read-only"
+ developer_instructions = '''
+-Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local.
++Đọc AGENTS.md và CLAUDE.md trước khi làm. Tuân thủ mục 6 của CLAUDE.md khi duyệt code. Dùng lệnh tương đương trong PowerShell cho ví dụ shell. Chỉ dùng Git để đọc trạng thái local. Nếu prompt có `--base <ref>`, dùng cùng cờ cho các lệnh s3b-check theo testing.md §Chạy lệnh.
+ 
+ Bạn là **verifier** của S3Browser: chỉ chạy kiểm tra và báo cáo bằng tiếng Việt. **Không sửa gì**, trừ: tạo file log dưới `sprints/sprint-NN/logs/**` (`logs.md`); output Playwright trong `verify/<slug>/out/` và `frontend/e2e/.run/`; một chỉnh sửa bảng kết quả cuối `verify/<slug>/scenario.md` (bước 5). Không đổi case, "Cách chạy" hay spec; không lệnh git đổi cây; không format tự động (`--write`, `--fix`).
+ 
+@@ -14,7 +14,7 @@ Chỉ đọc: `testing.md` §Chạy lệnh và đọc kết quả, `verify-e2e.m
+ `s3b-check` chạy mọi kiểm tra tự động trong một lần và in bảng kèm dòng lỗi. **Không chạy lại kiểm tra bằng tay**; cần chi tiết thì chỉ mở log bảng chỉ tới (`sed -n`/`grep` đúng phần).
+ 
+ 1. Từ `plan/<slug>.md` bên gọi đưa (không đọc `plan.md` chung), đọc theo heading "Checklist verifier" và "Test hồi quy"; file đo coverage lấy từ checklist.
+-2. Ở gốc repo (thiếu exe → `cargo build --release --manifest-path tools/s3b-check/Cargo.toml`):
++2. Ở gốc repo (thiếu exe → `go tool wails3 task tools:s3b-check`):
+    ```bash
+    tools/s3b-check/target/release/s3b-check.exe verify --include <file FE trong checklist, cách nhau bằng dấu phẩy> [--require-db]
+    ```
+@@ -35,6 +35,7 @@ Chỉ đọc: `testing.md` §Chạy lệnh và đọc kết quả, `verify-e2e.m
+    - Plan không có bảng "Verify Playwright" (không có task F): dòng = `BỎ QUA (không có task F)`, tính là đạt; không bật Docker, không chạm `scenario.md`.
+    - Bước 2–4 còn FAIL: không chạy; dòng = **BỎ QUA** "chờ sửa FAIL của s3b-check/checklist", không có bảng case.
+    - Còn lại: đọc `sprints/sprint-NN/verify/<slug>/scenario.md` ("Cách chạy" và case). Thiếu thư mục → **FAIL**, sửa: e2e-writer.
++   - Có case `auto-desktop`: chạy thêm lệnh desktop của `verify-e2e.md` sau lệnh chế độ server, cùng bảng.
+    - Bật container, build, chạy theo `verify-e2e.md` (hoặc đúng lệnh "Cách chạy" nếu khác). Chờ tới ~3 phút cho `healthy`; không bật được → các case đó **BLOCKED** kèm lý do. Chỉ đọc dòng tổng và lỗi (`✘|✓|passed|failed|skipped|Error`).
+    - Chấm case: `ĐẠT`, `KHÔNG ĐẠT` (bước, mong đợi, thực tế, trace/ảnh), `BLOCKED` (môi trường, lý do), `MANUAL` (case tay, chuyển người dùng). `KHÔNG ĐẠT` → mở trace/ảnh: code sai hợp đồng hay yêu cầu → agent code của lớp; spec sai mà code đúng hợp đồng → **e2e-writer**.
+    - **Cập nhật bảng kết quả** sau mỗi lần chạy Playwright (kể cả `KHÔNG ĐẠT`/`BLOCKED`) bằng **một** chỉnh sửa, không bao giờ tạo file: đọc trước khối từ dòng tiêu đề bảng (`| ID | Kết quả ...`) tới dòng `Chạy ngày ...` dưới nó, dùng cả khối làm `old_string`. Chỉ đổi cột Kết quả, Bằng chứng, Ghi chú và dòng ngày; không thêm, xoá, đổi thứ tự dòng hay chạm gì khác.
+diff --git a/frontend/src/common/theme/design.css b/frontend/src/common/theme/design.css
+index aab1ecfa..0422cd0b 100644
+--- a/frontend/src/common/theme/design.css
++++ b/frontend/src/common/theme/design.css
+@@ -294,6 +294,11 @@
+   color: var(--ds-ink);
+ }
+ 
++/* Nút bỏ/xoá trong hàng hoặc ô nhập. */
++.ds-quiet.ds-quiet[data-danger] {
++  color: var(--ds-danger);
++}
++
+ .ds-quiet.ds-quiet:is(:disabled, [data-disabled]) {
+   color: var(--ds-line);
+ }
+@@ -302,6 +307,10 @@
+   background-color: color-mix(in srgb, var(--ds-ink) 8%, transparent);
+ }
+ 
++.ds-quiet.ds-quiet[data-danger]:hover:not(:disabled, [data-disabled]) {
++  background-color: color-mix(in srgb, var(--ds-danger) 10%, transparent);
++}
++
+ .ds-quiet.ds-quiet[aria-pressed="true"] {
+   color: var(--ds-accent);
+ }
+diff --git a/frontend/src/common/theme/tintedColor.ts b/frontend/src/common/theme/tintedColor.ts
+deleted file mode 100644
+index b310be1c..00000000
+--- a/frontend/src/common/theme/tintedColor.ts
++++ /dev/null
+@@ -1,22 +0,0 @@
+-const BG_PERCENT = 25;
+-const HOVER_PERCENT = 38;
+-
+-const mix = (color: string, percent: number) => `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+-
+-/**
+- * Props cho ActionIcon/Button biến thể `light` của Mantine theo màu theme, với nền đậm hơn sắc độ 10% cố định của Mantine
+- * (quá nhạt trên thanh tiêu đề). Chỉ dùng biến theme: `-light-color` tự đổi sắc độ theo scheme
+- * (đậm hơn ở theme sáng, nhạt hơn ở theme tối) nên một giá trị dùng được cho cả hai.
+- *
+- * @param name - tên màu Mantine, ví dụ `red`.
+- * @param component - tiền tố biến CSS của component: `ai` (ActionIcon) hoặc `button`.
+- */
+-export const tintedColor = (name: string, component: 'ai' | 'button') => {
+-  const color = `var(--mantine-color-${name}-light-color)`;
+-  return {
+-    color,
+-    vars: () => ({
+-      root: { [`--${component}-bg`]: mix(color, BG_PERCENT), [`--${component}-hover`]: mix(color, HOVER_PERCENT) },
+-    }),
+-  };
+-};
+diff --git a/frontend/src/components/display/ProfileCard.module.css b/frontend/src/components/display/ProfileCard.module.css
+index 2af255bf..0e468ab9 100644
+--- a/frontend/src/components/display/ProfileCard.module.css
++++ b/frontend/src/components/display/ProfileCard.module.css
+@@ -1,25 +1,33 @@
+ .card {
+   overflow: hidden;
+   contain: content;
++  border-color: var(--ds-hairline);
++  background-color: var(--ds-surface);
+   cursor: pointer;
+-  transition:
+-    border-color 150ms ease,
+-    color 150ms ease;
++  transition: background-color 150ms ease;
+ }
+ 
+ .card:hover {
+-  border-color: light-dark(var(--mantine-color-black), var(--mantine-color-dark-2));
++  background-color: var(--ds-fill);
+ }
+ 
+-/* Dòng phụ dùng màu tương phản của thẻ (được đặt trên Card qua `c`) với sắc độ dịu hơn một chút */
++/* Màu profile chỉ xuất hiện ở vạch trái; nền và chữ của thẻ theo token. */
++.stripe {
++  position: absolute;
++  inset: 0 auto 0 0;
++  z-index: 1;
++  width: 0.25rem;
++  background-color: var(--profile-color);
++}
++
++/* Dòng phụ dùng màu phụ của design. */
+ .provider {
+-  opacity: 0.8;
++  color: var(--ds-muted);
+ }
+ 
+-/* Badge dạng outline: Mantine đặt --badge-* inline nên gán trực tiếp các thuộc tính này (độ ưu tiên cao hơn) */
++/* Badge dạng outline: Mantine đặt --badge-* inline nên gán trực tiếp các thuộc tính này (độ ưu tiên cao hơn). */
+ .card .badge {
+-  color: inherit;
++  color: var(--ds-muted);
+   background: transparent;
+   border: 1px solid currentcolor;
+-  opacity: 0.8;
+ }
+diff --git a/frontend/src/components/display/dataGrid/DataGrid.module.css b/frontend/src/components/display/dataGrid/DataGrid.module.css
+index b86ecb6b..a160ddba 100644
+--- a/frontend/src/components/display/dataGrid/DataGrid.module.css
++++ b/frontend/src/components/display/dataGrid/DataGrid.module.css
+@@ -4,7 +4,7 @@
+   height: 100%;
+   overflow: auto;
+   font-size: var(--mantine-font-size-sm);
+-  background-color: var(--mantine-color-body);
++  background-color: var(--ds-surface);
+ }
+ 
+ .canvas {
+@@ -17,7 +17,7 @@
+   z-index: 2;
+   height: 2rem;
+   font-weight: 600;
+-  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
++  background-color: var(--ds-chrome);
+ }
+ 
+ .row {
+@@ -38,8 +38,8 @@
+   overflow: hidden;
+   white-space: nowrap;
+   text-overflow: ellipsis;
+-  border-right: 1px solid var(--mantine-color-default-border);
+-  border-bottom: 1px solid var(--mantine-color-default-border);
++  border-right: 1px solid var(--ds-grid-major);
++  border-bottom: 1px solid var(--ds-grid);
+ }
+ 
+ .index {
+@@ -52,10 +52,10 @@
+   padding-inline: 0.5rem;
+   line-height: 2rem;
+   text-align: right;
+-  color: var(--mantine-color-dimmed);
+-  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+-  border-right: 1px solid var(--mantine-color-default-border);
+-  border-bottom: 1px solid var(--mantine-color-default-border);
++  color: var(--ds-muted);
++  background-color: var(--ds-chrome);
++  border-right: 1px solid var(--ds-grid-major);
++  border-bottom: 1px solid var(--ds-grid);
+ }
+ 
+ /* Góc này nằm trên cả header cố định và cột index cố định */
+@@ -65,7 +65,7 @@
+ 
+ .null {
+   font-style: italic;
+-  color: var(--mantine-color-dimmed);
++  color: var(--ds-muted);
+ }
+ 
+ /* Vùng kéo ở mép phải ô header; rộng hơn viền 1px để dễ thao tác ở mọi cỡ */
+@@ -81,7 +81,7 @@
+ }
+ 
+ .resizer:hover {
+-  background-color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
++  background-color: var(--ds-line);
+ }
+ 
+ /* Grid nhận tiêu điểm bàn phím; ô đang hoạt động hiển thị viền focus thay cho toàn grid. */
+@@ -94,13 +94,13 @@
+ }
+ 
+ .focused {
+-  outline: 2px solid var(--mantine-primary-color-filled);
++  outline: 2px solid var(--ds-accent);
+   outline-offset: -2px;
+ }
+ 
+-/* Các ô trong vùng/cột được chọn, hàng được chọn và tiêu đề cột được chọn: lớp phủ trên màu nền hàng. */
++/* Các ô trong vùng/cột được chọn, hàng được chọn và tiêu đề cột được chọn. Hàng/ô có trạng thái dùng selector ghép bên dưới. */
+ .selected {
+-  background-image: linear-gradient(var(--mantine-primary-color-light), var(--mantine-primary-color-light));
++  background-color: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+ }
+ 
+ /* Trạng thái hàng: phủ màu lên hàng và thêm vạch ở ô số thứ tự. Hàng bị xóa có gạch ngang. */
+@@ -113,27 +113,60 @@
+ }
+ 
+ .rowDeleted {
+-  color: var(--mantine-color-red-filled);
++  color: var(--ds-danger);
+   text-decoration: line-through;
+-  background-color: color-mix(in srgb, var(--mantine-color-red-filled) 12%, transparent);
++  background-color: color-mix(in srgb, var(--mantine-color-red-filled) 14%, transparent);
+ }
+ 
+ .indexNew {
+-  box-shadow: inset 0.25rem 0 0 var(--mantine-color-green-filled);
++  border-left: 0.1875rem solid var(--mantine-color-green-filled);
+ }
+ 
+ .indexEdited {
+-  box-shadow: inset 0.25rem 0 0 var(--mantine-color-yellow-filled);
++  border-left: 0.1875rem solid var(--mantine-color-yellow-filled);
+ }
+ 
+ .indexDeleted {
+-  box-shadow: inset 0.25rem 0 0 var(--mantine-color-red-filled);
++  border-left: 0.1875rem solid var(--mantine-color-red-filled);
+ }
+ 
+ .cellEdited {
+   background-color: color-mix(in srgb, var(--mantine-color-yellow-filled) 30%, transparent);
+ }
+ 
++/* Vừa có trạng thái vừa được chọn: trộn accent lên màu trạng thái. */
++.rowNew.selected {
++  background-color: color-mix(
++    in srgb,
++    var(--ds-accent) 12%,
++    color-mix(in srgb, var(--mantine-color-green-filled) 14%, transparent)
++  );
++}
++
++.rowEdited.selected {
++  background-color: color-mix(
++    in srgb,
++    var(--ds-accent) 12%,
++    color-mix(in srgb, var(--mantine-color-yellow-filled) 14%, transparent)
++  );
++}
++
++.rowDeleted.selected {
++  background-color: color-mix(
++    in srgb,
++    var(--ds-accent) 12%,
++    color-mix(in srgb, var(--mantine-color-red-filled) 14%, transparent)
++  );
++}
++
++.cellEdited.selected {
++  background-color: color-mix(
++    in srgb,
++    var(--ds-accent) 12%,
++    color-mix(in srgb, var(--mantine-color-yellow-filled) 30%, transparent)
++  );
++}
++
+ /* Input lấp đầy ô và bị ô cắt theo kích thước, nhờ đó giá trị dài cuộn bên trong input thay vì tràn ra ngoài. */
+ .editor {
+   box-sizing: border-box;
+@@ -164,7 +197,7 @@
+ }
+ 
+ .cell:has(> .editor) {
+-  background-color: var(--mantine-color-body);
+-  outline: 2px solid var(--mantine-primary-color-filled);
++  background-color: var(--ds-surface);
++  outline: 2px solid var(--ds-accent);
+   outline-offset: -2px;
+ }
+diff --git a/frontend/src/components/display/jsonList/JsonDocumentList.module.css b/frontend/src/components/display/jsonList/JsonDocumentList.module.css
+index 3c83b25e..45295d43 100644
+--- a/frontend/src/components/display/jsonList/JsonDocumentList.module.css
++++ b/frontend/src/components/display/jsonList/JsonDocumentList.module.css
+@@ -18,7 +18,7 @@
+   gap: 0.5rem;
+   width: 100%;
+   padding: 0.25rem 0.5rem;
+-  border-bottom: 1px solid var(--mantine-color-default-border);
++  border-bottom: 1px solid var(--ds-hairline);
+ }
+ 
+ .gutter {
+diff --git a/frontend/src/components/display/mongoView/MongoDocumentView.tsx b/frontend/src/components/display/mongoView/MongoDocumentView.tsx
+index b1993dbe..d16a7d1d 100644
+--- a/frontend/src/components/display/mongoView/MongoDocumentView.tsx
++++ b/frontend/src/components/display/mongoView/MongoDocumentView.tsx
+@@ -155,11 +155,7 @@ function MongoDocumentView({
+           </div>
+         )}
+       </div>
+-      <Group
+-        justify="flex-end"
+-        p="0.25rem"
+-        style={{ flexShrink: 0, borderTop: '1px solid var(--mantine-color-default-border)' }}
+-      >
++      <Group justify="flex-end" p="0.25rem" style={{ flexShrink: 0, borderTop: '1px solid var(--ds-hairline)' }}>
+         <div data-mongo-switch>
+           <SegmentedControl
+             size="xs"
+diff --git a/frontend/src/components/display/mongoView/MongoGrid.module.css b/frontend/src/components/display/mongoView/MongoGrid.module.css
+index 1f96e539..38b821eb 100644
+--- a/frontend/src/components/display/mongoView/MongoGrid.module.css
++++ b/frontend/src/components/display/mongoView/MongoGrid.module.css
+@@ -21,7 +21,7 @@
+   align-items: center;
+   gap: 0.25rem;
+   font-style: italic;
+-  color: var(--mantine-color-dimmed);
++  color: var(--ds-muted);
+ }
+ 
+ .cellText {
+diff --git a/frontend/src/components/display/mongoView/MongoTree.module.css b/frontend/src/components/display/mongoView/MongoTree.module.css
+index 9897f003..9e9f3197 100644
+--- a/frontend/src/components/display/mongoView/MongoTree.module.css
++++ b/frontend/src/components/display/mongoView/MongoTree.module.css
+@@ -4,7 +4,7 @@
+   height: 100%;
+   overflow: auto;
+   font-size: var(--mantine-font-size-sm);
+-  background-color: var(--mantine-color-body);
++  background-color: var(--ds-surface);
+ }
+ 
+ .root:focus {
+@@ -29,7 +29,7 @@
+   /* Bù viền dưới 1px để nội dung nằm giữa hàng (cùng cách với .cellPick của DataGrid) */
+   padding-top: 1px;
+   padding-right: 0.5rem;
+-  border-bottom: 1px solid var(--mantine-color-default-border);
++  border-bottom: 1px solid var(--ds-hairline);
+ }
+ 
+ .toggle {
+@@ -49,6 +49,7 @@
+   flex: 0 1 auto;
+   max-width: 50%;
+   overflow: hidden;
++  color: var(--ds-ink);
+   font-weight: 600;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+@@ -68,8 +69,8 @@
+   gap: 0.25rem;
+   height: 1.5rem;
+   padding-inline: 0.25rem;
+-  background-color: var(--mantine-color-body);
+-  outline: 2px solid var(--mantine-primary-color-filled);
++  background-color: var(--ds-surface);
++  outline: 2px solid var(--ds-accent);
+   outline-offset: -2px;
+ }
+ 
+@@ -81,7 +82,7 @@
+ .type {
+   flex: 0 0 6rem;
+   font-size: var(--mantine-font-size-xs);
+-  color: var(--mantine-color-dimmed);
++  color: var(--ds-muted);
+   text-align: right;
+ }
+ 
+@@ -109,7 +110,7 @@
+   box-sizing: border-box;
+   height: 1.75rem;
+   padding-inline: 0.5rem;
+-  border: 1px solid var(--mantine-color-default-border);
++  border: 1px solid var(--ds-hairline);
+   border-radius: var(--mantine-radius-sm);
+ }
+ 
+diff --git a/frontend/src/pages/s3/bucket/BucketListView.tsx b/frontend/src/pages/s3/bucket/BucketListView.tsx
+index 6d8f42a5..8ef3d91d 100644
+--- a/frontend/src/pages/s3/bucket/BucketListView.tsx
++++ b/frontend/src/pages/s3/bucket/BucketListView.tsx
+@@ -1,4 +1,4 @@
+-import { Center, Loader, Text } from '@mantine/core';
++import { Center, Loader } from '@mantine/core';
+ import { useVirtualizer } from '@tanstack/react-virtual';
+ import { CheckBucketAccess, GetListBucket, SearchBucket } from '@wails/S3Browser/internal/handlers/buckethandler';
+ import { ConnectionProfileOutput } from '@wails/S3Browser/models';
+@@ -19,6 +19,7 @@ import { LIST_ROW_GAP, LIST_ROW_HEIGHT } from '@/common/cnst/commonConst';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+ import { callIPC } from '@/common/utils/ipcUtils';
+ import Button from '@/components/buttons/Button';
++import EmptyState from '@/components/display/EmptyState';
+ import BucketItem, { BucketItemLabels } from '@/pages/s3/bucket/BucketItem';
+ import { useTabListStore } from '@/pages/s3/stores/tabListStore';
+ import { isAnonymous } from '@/pages/s3/utils/authUtils';
+@@ -376,7 +377,7 @@ function BucketListView(props: BucketListViewProps) {
+       ) : null}
+       {showEmpty ? (
+         <Center style={footerStyle} py="0.5rem">
+-          <Text c="dimmed">{keyword ? t('search.empty') : t('empty')}</Text>
++          <EmptyState text={keyword ? t('search.empty') : t('empty')} />
+         </Center>
+       ) : null}
+       {showLoadMore ? (
+diff --git a/frontend/src/pages/s3/bucket/page.module.css b/frontend/src/pages/s3/bucket/page.module.css
+index fae3ce61..3d53a66d 100644
+--- a/frontend/src/pages/s3/bucket/page.module.css
++++ b/frontend/src/pages/s3/bucket/page.module.css
+@@ -1,21 +1,22 @@
+ .card {
+   cursor: pointer;
+-  border: 1px solid light-dark(var(--mantine-color-black), var(--mantine-color-dark-2));
++  border: 1px solid var(--ds-hairline);
++  background-color: var(--ds-surface);
+   transition:
+-    border-color 150ms ease,
+-    color 150ms ease;
++    background-color 150ms ease,
++    border-color 150ms ease;
+ }
+ 
+ .iconSection {
+-  border-color: light-dark(var(--mantine-color-black), var(--mantine-color-dark-2));
++  border-color: var(--ds-hairline);
+   transition: border-color 150ms ease;
+ }
+ 
+ .card:hover {
+-  border-color: var(--mantine-color-indigo-light-color);
+-  color: var(--mantine-color-indigo-light-color);
++  border-color: var(--ds-accent);
++  background-color: var(--ds-fill);
+ }
+ 
+ .card:hover .iconSection {
+-  border-color: var(--mantine-color-indigo-light-color);
++  border-color: var(--ds-accent);
+ }
+diff --git a/frontend/src/pages/s3/components/AwsProfileCombobox.tsx b/frontend/src/pages/s3/components/AwsProfileCombobox.tsx
+index 5f669743..7235c9d2 100644
+--- a/frontend/src/pages/s3/components/AwsProfileCombobox.tsx
++++ b/frontend/src/pages/s3/components/AwsProfileCombobox.tsx
+@@ -73,7 +73,7 @@ function AwsProfileCombobox(props: AwsProfileComboboxProps) {
+         emptyText={t('awsProfileCombobox.empty')}
+       />
+       {hasCredentialProcess ? (
+-        <Text size="xs" c="var(--mantine-color-orange-light-color)">
++        <Text size="xs" c="var(--ds-warning)">
+           {t('awsProfileCombobox.credentialProcessWarning')}
+         </Text>
+       ) : null}
+diff --git a/frontend/src/pages/s3/components/BucketDetailDrawer.tsx b/frontend/src/pages/s3/components/BucketDetailDrawer.tsx
+index ea5bffb2..0e6ecb9e 100644
+--- a/frontend/src/pages/s3/components/BucketDetailDrawer.tsx
++++ b/frontend/src/pages/s3/components/BucketDetailDrawer.tsx
+@@ -8,6 +8,7 @@ import { FULL_DATE_TIME_FORMAT } from '@/common/cnst/commonConst';
+ import { callIPC } from '@/common/utils/ipcUtils';
+ import Button from '@/components/buttons/Button';
+ import CloseButton from '@/components/buttons/CloseButton';
++import TruncatedText from '@/components/display/TruncatedText';
+ import DetailRow, { EMPTY_VALUE } from '@/pages/s3/components/DetailRow';
+ import { useTabListStore } from '@/pages/s3/stores/tabListStore';
+ import { POLICY_MODES, type PolicyMode } from '@/pages/s3/utils/bucketUtils';
+@@ -113,11 +114,13 @@ function BucketDetailDrawer(props: BucketDetailDrawerProps) {
+         flexShrink: 0,
+         display: 'flex',
+         flexDirection: 'column',
+-        borderLeft: '1px solid var(--mantine-color-default-border)',
++        borderLeft: '1px solid var(--ds-hairline)',
+       }}
+     >
+       <Group justify="space-between" p="0.5rem" wrap="nowrap" style={{ flexShrink: 0 }}>
+-        <Text fw={600}>{t('title')}</Text>
++        <TruncatedText className="ds-title" style={{ flex: 1, minWidth: 0 }}>
++          {t('title')}
++        </TruncatedText>
+         <CloseButton onClick={onClickClose} tooltip={t('tooltip.close')} />
+       </Group>
+ 
+@@ -146,7 +149,7 @@ function BucketDetailDrawer(props: BucketDetailDrawerProps) {
+ 
+           {state.status === 'error' ? (
+             <Stack gap="xs" align="flex-start">
+-              <Text c="var(--mantine-color-red-filled)">{t('status.loadError')}</Text>
++              <Text c="var(--ds-danger)">{t('status.loadError')}</Text>
+               <Button onClick={onClickRetry}>{t('status.retry')}</Button>
+             </Stack>
+           ) : null}
+diff --git a/frontend/src/pages/s3/components/ObjectDetailDrawer.tsx b/frontend/src/pages/s3/components/ObjectDetailDrawer.tsx
+index 52da1911..f7b6d38c 100644
+--- a/frontend/src/pages/s3/components/ObjectDetailDrawer.tsx
++++ b/frontend/src/pages/s3/components/ObjectDetailDrawer.tsx
+@@ -9,6 +9,7 @@ import { callIPC } from '@/common/utils/ipcUtils';
+ import { formatFileSize } from '@/common/utils/stringUtils';
+ import Button from '@/components/buttons/Button';
+ import CloseButton from '@/components/buttons/CloseButton';
++import TruncatedText from '@/components/display/TruncatedText';
+ import DetailRow, { EMPTY_VALUE } from '@/pages/s3/components/DetailRow';
+ import { useTabListStore } from '@/pages/s3/stores/tabListStore';
+ 
+@@ -83,11 +84,13 @@ function ObjectDetailDrawer(props: ObjectDetailDrawerProps) {
+         flexShrink: 0,
+         display: 'flex',
+         flexDirection: 'column',
+-        borderLeft: '1px solid var(--mantine-color-default-border)',
++        borderLeft: '1px solid var(--ds-hairline)',
+       }}
+     >
+       <Group justify="space-between" p="0.5rem" wrap="nowrap" style={{ flexShrink: 0 }}>
+-        <Text fw={600}>{t('title')}</Text>
++        <TruncatedText className="ds-title" style={{ flex: 1, minWidth: 0 }}>
++          {t('title')}
++        </TruncatedText>
+         <CloseButton onClick={onClickClose} tooltip={t('tooltip.close')} />
+       </Group>
+ 
+@@ -114,7 +117,7 @@ function ObjectDetailDrawer(props: ObjectDetailDrawerProps) {
+ 
+           {state.status === 'error' ? (
+             <Stack gap="xs" align="flex-start">
+-              <Text c="var(--mantine-color-red-filled)">{t('status.loadError')}</Text>
++              <Text c="var(--ds-danger)">{t('status.loadError')}</Text>
+               <Button onClick={onClickRetry}>{t('status.retry')}</Button>
+             </Stack>
+           ) : null}
+diff --git a/frontend/src/pages/s3/components/PolicyBadge.tsx b/frontend/src/pages/s3/components/PolicyBadge.tsx
+index 91915414..2a205793 100644
+--- a/frontend/src/pages/s3/components/PolicyBadge.tsx
++++ b/frontend/src/pages/s3/components/PolicyBadge.tsx
+@@ -15,7 +15,7 @@ function PolicyBadge({ mode }: PolicyBadgeProps) {
+   const policyMode = mode as keyof typeof POLICY_BADGE_COLORS;
+   return (
+     <Tooltip label={t(`tooltip.policy.${policyMode}`)}>
+-      <Badge size="sm" variant="light" color={`var(--mantine-color-${POLICY_BADGE_COLORS[policyMode]}-6)`}>
++      <Badge size="sm" variant="light" color={POLICY_BADGE_COLORS[policyMode]}>
+         {t(`badge.policy.${policyMode}`)}
+       </Badge>
+     </Tooltip>
+diff --git a/frontend/src/pages/s3/components/TabActionBar.tsx b/frontend/src/pages/s3/components/TabActionBar.tsx
+index cb3a1329..06599dd2 100644
+--- a/frontend/src/pages/s3/components/TabActionBar.tsx
++++ b/frontend/src/pages/s3/components/TabActionBar.tsx
+@@ -2,7 +2,6 @@ import { Group } from '@mantine/core';
+ import { ArrowLeft, BroomSparkles, Download, FolderPlus, PlugZap, RefreshCw, Trash, Upload } from 'lucide-react';
+ import { memo, RefObject, useCallback, useMemo } from 'react';
+ import { useTranslation } from 'react-i18next';
+-import { tintedColor } from '@/common/theme/tintedColor';
+ import { formatStringJson } from '@/common/utils/stringUtils';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import Combobox from '@/components/inputs/combobox/Combobox';
+@@ -155,11 +154,7 @@ function TabActionBar(props: TabActionBarProps) {
+                 >
+                   <Download />
+                 </ActionIcon>
+-                <ActionIcon
+-                  onClick={onClickDeleteSelected}
+-                  tooltip={tObject('tooltip.deleteSelected')}
+-                  {...tintedColor('red', 'ai')}
+-                >
++                <ActionIcon onClick={onClickDeleteSelected} tooltip={tObject('tooltip.deleteSelected')} color="red">
+                   <Trash />
+                 </ActionIcon>
+               </Group>
+diff --git a/frontend/src/pages/s3/modals/connect/fields/AuthOidcFields.tsx b/frontend/src/pages/s3/modals/connect/fields/AuthOidcFields.tsx
+index f911ceab..0499ea5d 100644
+--- a/frontend/src/pages/s3/modals/connect/fields/AuthOidcFields.tsx
++++ b/frontend/src/pages/s3/modals/connect/fields/AuthOidcFields.tsx
+@@ -199,7 +199,7 @@ function AuthOidcFields({ form }: Pick<AuthFieldsProps, 'form'>) {
+         </Text>
+ 
+         {error ? (
+-          <Text size="xs" c="var(--mantine-color-error)">
++          <Text size="xs" c="var(--ds-danger)">
+             {error}
+           </Text>
+         ) : null}
+diff --git a/frontend/src/pages/s3/modals/connect/fields/FilePathField.tsx b/frontend/src/pages/s3/modals/connect/fields/FilePathField.tsx
+index 25cbde08..234ba83a 100644
+--- a/frontend/src/pages/s3/modals/connect/fields/FilePathField.tsx
++++ b/frontend/src/pages/s3/modals/connect/fields/FilePathField.tsx
+@@ -62,7 +62,8 @@ function FilePathField({
+       {clearable ? (
+         <ActionIcon
+           size="lg"
+-          color="red"
++          className="ds-quiet"
++          data-danger
+           disabled={!path}
+           tooltip={t('form.button.clearFile')}
+           onClick={onClickClearFile}
+diff --git a/frontend/src/pages/s3/modals/upload/UploadFileList.tsx b/frontend/src/pages/s3/modals/upload/UploadFileList.tsx
+index c392df6f..d3521180 100644
+--- a/frontend/src/pages/s3/modals/upload/UploadFileList.tsx
++++ b/frontend/src/pages/s3/modals/upload/UploadFileList.tsx
+@@ -14,7 +14,6 @@ import {
+   useRef,
+ } from 'react';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+-import { tintedColor } from '@/common/theme/tintedColor';
+ import { formatFileSize } from '@/common/utils/stringUtils';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import TruncatedText from '@/components/display/TruncatedText';
+@@ -71,7 +70,7 @@ export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
+   const style = useRowStyle(top);
+ 
+   return (
+-    <Group style={style} gap="xs" wrap="nowrap" px="xs" bg="var(--mantine-color-default-hover)">
++    <Group style={style} gap="xs" wrap="nowrap" px="xs" bg="var(--ds-fill)">
+       <Folder size="1rem" style={{ flexShrink: 0 }} />
+       <TruncatedText fw={600} style={{ flex: 1, minWidth: 0 }}>
+         {group.name || rootLabel}
+@@ -147,7 +146,7 @@ export const FileRow = memo(function FileRow(props: FileRowProps) {
+         {formatFileSize(file.size)}
+       </Text>
+       {onRemoveFile && removeLabel && (
+-        <ActionIcon size="sm" {...tintedColor('red', 'ai')} onClick={onClickRemove} tooltip={removeLabel}>
++        <ActionIcon size="sm" className="ds-quiet" data-danger onClick={onClickRemove} tooltip={removeLabel}>
+           <Trash2 size="0.875rem" />
+         </ActionIcon>
+       )}
+diff --git a/frontend/src/pages/s3/modals/upload/UploadPickerModal.tsx b/frontend/src/pages/s3/modals/upload/UploadPickerModal.tsx
+index a2a2ac04..b86b09f0 100644
+--- a/frontend/src/pages/s3/modals/upload/UploadPickerModal.tsx
++++ b/frontend/src/pages/s3/modals/upload/UploadPickerModal.tsx
+@@ -6,7 +6,6 @@ import { FileDown, Trash2, Upload } from 'lucide-react';
+ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { toast } from 'sonner';
+-import { tintedColor } from '@/common/theme/tintedColor';
+ import { callIPC } from '@/common/utils/ipcUtils';
+ import { createMantineModal, ModalProps } from '@/common/utils/modalUtils';
+ import { formatStringJson } from '@/common/utils/stringUtils';
+@@ -276,7 +275,8 @@ export default createMantineModal<UploadPickerModalProps, UploadPickerResult | n
+                   {t('selectFiles')}
+                 </Button>
+                 <Button
+-                  {...tintedColor('red', 'button')}
++                  color="red"
++                  variant="light"
+                   leftSection={<Trash2 size="1rem" />}
+                   onClick={onClickRemoveSelected}
+                   disabled={isPicking || selected.size === 0}
+diff --git a/frontend/src/pages/s3/navbar/ConnectionProfileItem.tsx b/frontend/src/pages/s3/navbar/ConnectionProfileItem.tsx
+index af78ba8a..b947add0 100644
+--- a/frontend/src/pages/s3/navbar/ConnectionProfileItem.tsx
++++ b/frontend/src/pages/s3/navbar/ConnectionProfileItem.tsx
+@@ -1,32 +1,16 @@
+-import { Badge, Box, Card, Group, isLightColor, Loader, useComputedColorScheme } from '@mantine/core';
++import { Badge, Box, Card, Group, Loader } from '@mantine/core';
+ import { Cable, Unplug } from 'lucide-react';
+ import { memo, useCallback } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import classes from '@/components/display/ProfileCard.module.css';
+ import TruncatedText from '@/components/display/TruncatedText';
++import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
+ import { useProfileStore } from '@/pages/s3/stores/profileStore';
+ import { getAuthType } from '@/pages/s3/utils/authUtils';
+ 
+ /** Chiều cao thẻ cố định: hàng không đổi kích thước theo nội dung hoặc phông chữ nên danh sách ảo dùng trực tiếp được. */
+ export const CARD_HEIGHT = 68;
+ 
+-/** Tỷ lệ màu profile được giữ lại ở chế độ tối; phần còn lại lấy màu nền để màu sáng không gây chói. */
+-const DARK_COLOR_PERCENT = 35;
+-
+-/** Chữ đen/trắng tương phản với màu profile do người dùng chọn; dùng màu chữ theo giao diện nếu không có màu hoặc ở chế độ tối. */
+-const getProfileTextColor = (color: string | undefined, dark: boolean) =>
+-  color && !dark
+-    ? isLightColor(color)
+-      ? 'var(--mantine-color-black)'
+-      : 'var(--mantine-color-white)'
+-    : 'var(--mantine-color-text)';
+-
+-/** Màu profile theo lựa chọn ở chế độ sáng, được làm dịu về màu nền trong chế độ tối. */
+-const getProfileBackground = (color: string | undefined, dark: boolean) => {
+-  if (!color) return 'var(--mantine-color-body)';
+-  return dark ? `color-mix(in srgb, ${color} ${DARK_COLOR_PERCENT}%, var(--mantine-color-body))` : color;
+-};
+-
+ type ConnectionProfileItemProps = {
+   profileKey: string;
+   connecting: boolean;
+@@ -39,7 +23,6 @@ type ConnectionProfileItemProps = {
+ function ConnectionProfileItem({ profileKey, connecting, onConnect }: ConnectionProfileItemProps) {
+   const { t } = useTranslation('connectModal');
+   const profile = useProfileStore(s => s.connectionProfiles[profileKey]);
+-  const dark = useComputedColorScheme('light') === 'dark';
+ 
+   const onDoubleClickCard = useCallback(() => onConnect(profileKey), [onConnect, profileKey]);
+ 
+@@ -53,9 +36,11 @@ function ConnectionProfileItem({ profileKey, connecting, onConnect }: Connection
+       h="100%"
+       data-profile-key={profileKey}
+       onDoubleClick={onDoubleClickCard}
+-      c={getProfileTextColor(profile.color, dark)}
++      c="var(--ds-ink)"
+       className={classes.card}
++      style={{ '--profile-color': profile.color || DEFAULT_PROFILE_COLOR }}
+     >
++      <span className={classes.stripe} />
+       <Card.Section
+         inheritPadding
+         style={{
+@@ -89,16 +74,13 @@ function ConnectionProfileItem({ profileKey, connecting, onConnect }: Connection
+           minWidth: 0,
+           display: 'flex',
+           alignItems: 'center',
+-          backgroundColor: getProfileBackground(profile.color, dark),
+         }}
+       >
+         {/* miw=0 lets the flex item shrink below its content width so truncate can apply */}
+         <Box flex={1} miw={0}>
+           <TruncatedText c="inherit">{profile.name}</TruncatedText>
+           <Group gap="xs" wrap="nowrap">
+-            <TruncatedText c="inherit" className={classes.provider}>
+-              {profile.provider}
+-            </TruncatedText>
++            <TruncatedText className={classes.provider}>{profile.provider}</TruncatedText>
+             <Badge size="xs" variant="outline" className={classes.badge} style={{ flexShrink: 0 }}>
+               {t(`authType.${getAuthType(profile)}.label`)}
+             </Badge>
+diff --git a/frontend/src/pages/s3/navbar/ConnectionProfiles.tsx b/frontend/src/pages/s3/navbar/ConnectionProfiles.tsx
+index 73d53392..4a8e1cf6 100644
+--- a/frontend/src/pages/s3/navbar/ConnectionProfiles.tsx
++++ b/frontend/src/pages/s3/navbar/ConnectionProfiles.tsx
+@@ -1,4 +1,4 @@
+-import { Menu, Text } from '@mantine/core';
++import { Menu } from '@mantine/core';
+ import { useVirtualizer } from '@tanstack/react-virtual';
+ import { Disconnect } from '@wails/S3Browser/internal/handlers/buckethandler';
+ import { DeleteProfileById } from '@wails/S3Browser/internal/handlers/profilehandler';
+@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
+ import { useShallow } from 'zustand/react/shallow';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+ import { callIPC } from '@/common/utils/ipcUtils';
++import EmptyState from '@/components/display/EmptyState';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+ import { showConnectModal, showExportProfileModal } from '@/components/modals/lazyModals';
+ import { useConnectProfile } from '@/pages/s3/hooks/useConnectProfile';
+@@ -236,11 +237,7 @@ function ConnectionProfiles() {
+ 
+   return (
+     <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0.5rem' }}>
+-      {loaded && keys.length === 0 ? (
+-        <Text c="dimmed" ta="center" p="md">
+-          {t('profile.empty')}
+-        </Text>
+-      ) : null}
++      {loaded && keys.length === 0 ? <EmptyState text={t('profile.empty')} /> : null}
+       <Menu width="12.5rem" opened={menuOpened} onChange={onChangeMenu}>
+         <Menu.ContextMenu>
+           <div style={{ position: 'relative', height: virtualizer.getTotalSize() }} onContextMenu={onContextMenuRows}>
+@@ -271,11 +268,7 @@ function ConnectionProfiles() {
+             </Menu.Item>
+           )}
+           {menuConnected && (
+-            <Menu.Item
+-              leftSection={<Unplug size="1rem" />}
+-              color="var(--mantine-color-red-6)"
+-              onClick={onClickMenuDisconnect}
+-            >
++            <Menu.Item leftSection={<Unplug size="1rem" />} color="red" onClick={onClickMenuDisconnect}>
+               {t('contextMenu.disconnect')}
+             </Menu.Item>
+           )}
+@@ -288,7 +281,7 @@ function ConnectionProfiles() {
+             {t('contextMenu.export')}
+           </Menu.Item>
+           <Menu.Divider />
+-          <Menu.Item leftSection={<Trash size="1rem" />} color="var(--mantine-color-red-6)" onClick={onClickMenuDelete}>
++          <Menu.Item leftSection={<Trash size="1rem" />} color="red" onClick={onClickMenuDelete}>
+             {t('contextMenu.delete')}
+           </Menu.Item>
+         </Menu.Dropdown>
+diff --git a/frontend/src/pages/s3/object/ObjectItem.tsx b/frontend/src/pages/s3/object/ObjectItem.tsx
+index abe9513c..6fb0d89c 100644
+--- a/frontend/src/pages/s3/object/ObjectItem.tsx
++++ b/frontend/src/pages/s3/object/ObjectItem.tsx
+@@ -113,7 +113,7 @@ const ObjectRow = memo(function ObjectRow(props: ObjectRowProps) {
+                   {labels.download}
+                 </Menu.Item>
+               )}
+-              <Menu.Item leftSection={<Trash size="1rem" />} color="var(--mantine-color-red-6)" onClick={onClickDelete}>
++              <Menu.Item leftSection={<Trash size="1rem" />} color="red" onClick={onClickDelete}>
+                 {labels.delete}
+               </Menu.Item>
+             </Menu.Dropdown>
+diff --git a/frontend/src/pages/s3/object/ObjectListView.tsx b/frontend/src/pages/s3/object/ObjectListView.tsx
+index 4e9a6228..4ef67047 100644
+--- a/frontend/src/pages/s3/object/ObjectListView.tsx
++++ b/frontend/src/pages/s3/object/ObjectListView.tsx
+@@ -1,4 +1,4 @@
+-import { Center, Loader, Text } from '@mantine/core';
++import { Center, Loader } from '@mantine/core';
+ import { useVirtualizer } from '@tanstack/react-virtual';
+ import { DeleteObject, DeletePrefix, DownloadObject } from '@wails/S3Browser/internal/handlers/buckethandler';
+ import { ConnectionProfileOutput } from '@wails/S3Browser/models';
+@@ -19,6 +19,7 @@ import { LIST_ROW_GAP, LIST_ROW_HEIGHT } from '@/common/cnst/commonConst';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+ import { callIPC } from '@/common/utils/ipcUtils';
+ import Button from '@/components/buttons/Button';
++import EmptyState from '@/components/display/EmptyState';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+ import { showDeleteConfirmModal, showDeleteResultModal } from '@/components/modals/lazyModals';
+ import { useFilesDroppedUpload } from '@/pages/s3/hooks/useFilesDroppedUpload';
+@@ -308,7 +309,7 @@ function ObjectListView(props: ObjectListViewProps) {
+       ) : null}
+       {showEmpty ? (
+         <Center style={footerStyle} py="0.5rem">
+-          <Text c="dimmed">{keyword ? t('search.empty') : t('emptyFolder')}</Text>
++          <EmptyState text={keyword ? t('search.empty') : t('emptyFolder')} />
+         </Center>
+       ) : null}
+       {showLoadMore ? (
+diff --git a/frontend/src/pages/s3/object/page.module.css b/frontend/src/pages/s3/object/page.module.css
+index 0b80189a..a97a41b3 100644
+--- a/frontend/src/pages/s3/object/page.module.css
++++ b/frontend/src/pages/s3/object/page.module.css
+@@ -1,28 +1,29 @@
+ .card {
+   cursor: pointer;
+-  border: 1px solid light-dark(var(--mantine-color-black), var(--mantine-color-dark-2));
++  border: 1px solid var(--ds-hairline);
++  background-color: var(--ds-surface);
+   transition:
+-    border-color 150ms ease,
+-    color 150ms ease;
++    background-color 150ms ease,
++    border-color 150ms ease;
+ }
+ 
+ .iconSection {
+-  border-color: light-dark(var(--mantine-color-black), var(--mantine-color-dark-2));
++  border-color: var(--ds-hairline);
+   transition: border-color 150ms ease;
+ }
+ 
+ .card:hover {
+-  border-color: var(--mantine-color-indigo-light-color);
+-  color: var(--mantine-color-indigo-light-color);
++  border-color: var(--ds-accent);
++  background-color: var(--ds-fill);
+ }
+ 
+ .card:hover .iconSection {
+-  border-color: var(--mantine-color-indigo-light-color);
++  border-color: var(--ds-accent);
+ }
+ 
+ /* Runtime Wails thêm file-drop-target-active khi file được kéo qua vùng thả. */
+ .dropZone:global(.file-drop-target-active) {
+-  outline: 2px dashed var(--mantine-color-indigo-light-color);
++  outline: 2px dashed var(--ds-accent);
+   outline-offset: -4px;
+-  background-color: var(--mantine-color-indigo-light);
++  background-color: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+ }
+diff --git a/frontend/src/pages/s3/transfer/TransferPanel.tsx b/frontend/src/pages/s3/transfer/TransferPanel.tsx
+index 8a27e68d..c1d826e2 100644
+--- a/frontend/src/pages/s3/transfer/TransferPanel.tsx
++++ b/frontend/src/pages/s3/transfer/TransferPanel.tsx
+@@ -1,7 +1,6 @@
+ import { Divider, Group, Paper, Text } from '@mantine/core';
+ import { Ban } from 'lucide-react';
+ import { ReactNode } from 'react';
+-import { tintedColor } from '@/common/theme/tintedColor';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import CloseButton from '@/components/buttons/CloseButton';
+ import { ITEM_HEIGHT } from '@/pages/s3/transfer/transferItem';
+@@ -28,7 +27,7 @@ function TransferPanel(props: TransferPanelProps) {
+       <Group p="xs" justify="space-between">
+         <Text>{title}</Text>
+         <Group gap="xs">
+-          <ActionIcon {...tintedColor('red', 'ai')} size="md" onClick={onCancelAll} tooltip={cancelAllTooltip}>
++          <ActionIcon className="ds-quiet" size="md" onClick={onCancelAll} tooltip={cancelAllTooltip}>
+             <Ban />
+           </ActionIcon>
+           <CloseButton onClick={onClose} tooltip={closeLabel} />
+diff --git a/frontend/src/pages/s3/transfer/TransferRow.tsx b/frontend/src/pages/s3/transfer/TransferRow.tsx
+index dfcc72be..cad81e2b 100644
+--- a/frontend/src/pages/s3/transfer/TransferRow.tsx
++++ b/frontend/src/pages/s3/transfer/TransferRow.tsx
+@@ -2,7 +2,6 @@ import { Card, Center, Collapse, RingProgress } from '@mantine/core';
+ import { useDisclosure } from '@mantine/hooks';
+ import { X } from 'lucide-react';
+ import { ReactNode } from 'react';
+-import { tintedColor } from '@/common/theme/tintedColor';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import TruncatedText from '@/components/display/TruncatedText';
+ import { ITEM_HEIGHT } from '@/pages/s3/transfer/transferItem';
+@@ -40,7 +39,7 @@ function TransferRow(props: TransferRowProps) {
+             label={ringLabel}
+             thickness={6}
+             roundCaps
+-            sections={[{ value: percent, color: 'var(--mantine-color-blue-filled)' }]}
++            sections={[{ value: percent, color: 'var(--ds-accent)' }]}
+           />
+         </Center>
+       </Card.Section>
+@@ -57,11 +56,11 @@ function TransferRow(props: TransferRowProps) {
+           flexShrink: 0,
+           marginBlock: 'calc(var(--card-padding) * -1)',
+           marginInlineEnd: 'calc(var(--card-padding) * -1)',
+-          borderInlineStart: '1px solid var(--mantine-color-default-border)',
++          borderInlineStart: '1px solid var(--ds-hairline)',
+         }}
+       >
+         <Center w="3rem" h="100%">
+-          <ActionIcon {...tintedColor('red', 'ai')} onClick={onCancel} tooltip={cancelTooltip}>
++          <ActionIcon className="ds-quiet" onClick={onCancel} tooltip={cancelTooltip}>
+             <X />
+           </ActionIcon>
+         </Center>
+diff --git a/frontend/src/pages/s3/transfer/uploader/UploaderItem.tsx b/frontend/src/pages/s3/transfer/uploader/UploaderItem.tsx
+index c72e6fac..2bdb3319 100644
+--- a/frontend/src/pages/s3/transfer/uploader/UploaderItem.tsx
++++ b/frontend/src/pages/s3/transfer/uploader/UploaderItem.tsx
+@@ -49,7 +49,7 @@ function UploaderItem(props: UploaderItemProps) {
+     >
+       {finalizing ? (
+         <Group gap="xs">
+-          <Text c="var(--mantine-color-blue-filled)">{t('label.finalizingLbl')}</Text>
++          <Text c="var(--ds-accent)">{t('label.finalizingLbl')}</Text>
+           <Text size="xs" c="dimmed">
+             {formatFileSize(item.total)}
+           </Text>
+diff --git a/frontend/src/pages/sql/components/FindReplacePanel.tsx b/frontend/src/pages/sql/components/FindReplacePanel.tsx
+index d57af98a..ad8df7f9 100644
+--- a/frontend/src/pages/sql/components/FindReplacePanel.tsx
++++ b/frontend/src/pages/sql/components/FindReplacePanel.tsx
+@@ -171,12 +171,11 @@ function FindReplacePanel(props: FindReplacePanelProps) {
+ 
+   return (
+     <Paper
+-      withBorder
+-      shadow="md"
++      className="ds-float"
+       p="xs"
+       w="22.5rem"
+       onKeyDown={onKeyDownPanel}
+-      style={{ position: 'absolute', top: '0.5rem', right: '1rem', zIndex: 10 }}
++      style={{ position: 'absolute', top: '0.5rem', right: '1rem', zIndex: 10, borderRadius: 'var(--ds-radius-lg)' }}
+     >
+       <Stack gap="xs">
+         <Group justify="space-between" wrap="nowrap">
+@@ -199,8 +198,7 @@ function FindReplacePanel(props: FindReplacePanelProps) {
+                 <ActionIcon
+                   key={key}
+                   size="sm"
+-                  variant={options[key] ? 'filled' : 'subtle'}
+-                  color={options[key] ? undefined : 'var(--mantine-color-gray-6)'}
++                  className="ds-quiet"
+                   aria-pressed={options[key]}
+                   data-option={key}
+                   tooltip={t(label)}
+@@ -213,13 +211,13 @@ function FindReplacePanel(props: FindReplacePanelProps) {
+           }
+         />
+         {isInvalid && (
+-          <Text size="xs" c="var(--mantine-color-error)">
++          <Text size="xs" c="var(--ds-danger)">
+             {t('find.invalidRegex')}
+           </Text>
+         )}
+         <FieldInput value={replace} onChange={onChangeReplaceText} placeholder={t('find.placeholderReplace')} />
+         {info && !isInvalid && (
+-          <Text size="xs" c="dimmed">
++          <Text size="xs" c="var(--ds-muted)">
+             {info.total === 0 ? t('find.notFound') : t('find.count', { index: info.index, total: info.total })}
+           </Text>
+         )}
+diff --git a/frontend/src/pages/sql/components/SqlTabActionBar.tsx b/frontend/src/pages/sql/components/SqlTabActionBar.tsx
+index 97565565..c0309958 100644
+--- a/frontend/src/pages/sql/components/SqlTabActionBar.tsx
++++ b/frontend/src/pages/sql/components/SqlTabActionBar.tsx
+@@ -142,7 +142,7 @@ function SqlTabActionBar(props: SqlTabActionBarProps) {
+       </ActionIcon>
+ 
+       {running && (
+-        <ActionIcon onClick={onClickCancel} tooltip={t('tooltip.cancel')} color="var(--mantine-color-red-6)">
++        <ActionIcon onClick={onClickCancel} tooltip={t('tooltip.cancel')} color="red">
+           <Square />
+         </ActionIcon>
+       )}
+diff --git a/frontend/src/pages/sql/components/SqlTabDetail.module.css b/frontend/src/pages/sql/components/SqlTabDetail.module.css
+index acd4f214..48a31882 100644
+--- a/frontend/src/pages/sql/components/SqlTabDetail.module.css
++++ b/frontend/src/pages/sql/components/SqlTabDetail.module.css
+@@ -1,6 +1,5 @@
+-/* Kẻ viền trên và dưới dải kéo bằng inset shadow (không đổi kích thước dải hoặc vị trí nút trượt). */
++/* Kẻ viền trên và dưới dải kéo bằng border-box (không đổi kích thước dải hoặc vị trí nút trượt). */
+ .handle {
+-  box-shadow:
+-    inset 0 1px 0 var(--mantine-color-default-border),
+-    inset 0 -1px 0 var(--mantine-color-default-border);
++  box-sizing: border-box;
++  border-block: 1px solid var(--ds-hairline);
+ }
+diff --git a/frontend/src/pages/sql/components/SqlTabLabel.module.css b/frontend/src/pages/sql/components/SqlTabLabel.module.css
+index 6e66740b..209f0d76 100644
+--- a/frontend/src/pages/sql/components/SqlTabLabel.module.css
++++ b/frontend/src/pages/sql/components/SqlTabLabel.module.css
+@@ -4,5 +4,5 @@
+   width: round(nearest, 0.5rem, 2px);
+   height: round(nearest, 0.5rem, 2px);
+   border-radius: 50%;
+-  background-color: var(--mantine-color-orange-6);
++  background-color: var(--ds-warning);
+ }
+diff --git a/frontend/src/pages/sql/components/sqlEditor/sqlEditorTheme.ts b/frontend/src/pages/sql/components/sqlEditor/sqlEditorTheme.ts
+index b03d3291..6bf26af3 100644
+--- a/frontend/src/pages/sql/components/sqlEditor/sqlEditorTheme.ts
++++ b/frontend/src/pages/sql/components/sqlEditor/sqlEditorTheme.ts
+@@ -14,8 +14,8 @@ const editorTheme = EditorView.theme({
+   // và `height: 100%` trên container đó sẽ làm chiều cao trang tăng gấp đôi (xuất hiện thanh cuộn cửa sổ).
+   '&.cm-editor': {
+     height: '100%',
+-    color: 'var(--mantine-color-text)',
+-    backgroundColor: 'var(--mantine-color-body)',
++    color: 'var(--ds-ink)',
++    backgroundColor: 'var(--ds-surface)',
+   },
+   // Vẽ viền focus bên trong editor để khung tab (overflow hidden) không cắt mất.
+   '&.cm-focused': { outline: '2px solid var(--mantine-primary-color-filled)', outlineOffset: '-2px' },
+@@ -23,9 +23,9 @@ const editorTheme = EditorView.theme({
+   '.cm-content': { ...FONT, caretColor: 'var(--mantine-color-text)' },
+   '.cm-gutters': {
+     ...FONT,
+-    color: 'var(--mantine-color-dimmed)',
+-    backgroundColor: 'var(--mantine-color-body)',
+-    borderRight: '1px solid var(--mantine-color-default-border)',
++    color: 'var(--ds-muted)',
++    backgroundColor: 'var(--ds-chrome)',
++    borderRight: '1px solid var(--ds-hairline)',
+   },
+   // Dùng màu bán trong suốt để lớp vùng chọn (vẽ bên dưới nội dung dòng) vẫn nhìn thấy trên dòng đang hoạt động.
+   '.cm-activeLine': {
+@@ -35,19 +35,18 @@ const editorTheme = EditorView.theme({
+   },
+   '.cm-activeLineGutter': { backgroundColor: color('gray-light', 'dark-6'), color: 'var(--mantine-color-text)' },
+   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--mantine-color-text)' },
+-  '.cm-selectionBackground': { backgroundColor: color('blue-1', 'dark-4') },
++  '.cm-selectionBackground': { backgroundColor: 'color-mix(in srgb, var(--ds-accent) 12%, transparent)' },
+   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
+-    backgroundColor: color('blue-2', 'blue-9'),
++    backgroundColor: 'color-mix(in srgb, var(--ds-accent) 24%, transparent)',
+   },
+   '.cm-matchingBracket': { backgroundColor: color('gray-3', 'dark-3') },
+   // Popup gợi ý tự động.
+   '.cm-tooltip': {
+     ...FONT,
+-    color: 'var(--mantine-color-text)',
+-    backgroundColor: 'var(--mantine-color-body)',
+-    border: '1px solid var(--mantine-color-default-border)',
+-    borderRadius: 'var(--mantine-radius-sm)',
+-    boxShadow: 'var(--mantine-shadow-sm)',
++    color: 'var(--ds-ink)',
++    backgroundColor: 'var(--ds-surface)',
++    border: '1px solid var(--ds-hairline)',
++    borderRadius: 'var(--ds-radius-sm)',
+     overflow: 'hidden',
+   },
+   '.cm-tooltip-autocomplete > ul': { ...FONT },
+@@ -57,8 +56,8 @@ const editorTheme = EditorView.theme({
+   },
+   '.cm-completionLabel': { color: 'inherit' },
+   '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '700' },
+-  '.cm-completionDetail': { color: 'var(--mantine-color-dimmed)' },
+-  '.cm-completionIcon': { color: 'var(--mantine-color-dimmed)' },
++  '.cm-completionDetail': { color: 'var(--ds-muted)' },
++  '.cm-completionIcon': { color: 'var(--ds-muted)' },
+ });
+ 
+ const highlightStyle = HighlightStyle.define([
+diff --git a/frontend/src/pages/sql/components/sqlResult/SqlMessageList.tsx b/frontend/src/pages/sql/components/sqlResult/SqlMessageList.tsx
+index 61fc0290..e4550c8b 100644
+--- a/frontend/src/pages/sql/components/sqlResult/SqlMessageList.tsx
++++ b/frontend/src/pages/sql/components/sqlResult/SqlMessageList.tsx
+@@ -55,13 +55,13 @@ function SqlMessageList({ statements, cancelled }: SqlMessageListProps) {
+                 left: 0,
+                 width: '100%',
+                 transform: `translateY(${row.start}px)`,
+-                borderBottom: '1px solid var(--mantine-color-default-border)',
++                borderBottom: '1px solid var(--ds-hairline)',
+               }}
+             >
+               {statement ? (
+                 <>
+                   <Group gap="xs" wrap="nowrap">
+-                    <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>
++                    <Text size="sm" c="var(--ds-muted)" style={{ flexShrink: 0 }}>
+                       {`#${row.index + 1}`}
+                     </Text>
+                     <TruncatedText size="sm" ff="monospace">
+@@ -69,7 +69,7 @@ function SqlMessageList({ statements, cancelled }: SqlMessageListProps) {
+                     </TruncatedText>
+                   </Group>
+                   {statement.error ? (
+-                    <Text size="sm" c="var(--mantine-color-red-light-color)" style={{ overflowWrap: 'anywhere' }}>
++                    <Text size="sm" c="var(--ds-danger)" style={{ overflowWrap: 'anywhere' }}>
+                       {`${t(`ipcMessage:db.${statement.error.code}`)}: ${statement.error.message}`}
+                     </Text>
+                   ) : (
+@@ -85,7 +85,7 @@ function SqlMessageList({ statements, cancelled }: SqlMessageListProps) {
+                   )}
+                 </>
+               ) : (
+-                <Text size="sm" c="dimmed">
++                <Text size="sm" c="var(--ds-muted)">
+                   {t('message.cancelled')}
+                 </Text>
+               )}
+diff --git a/frontend/src/pages/sql/components/tableStructure/TableDataView.tsx b/frontend/src/pages/sql/components/tableStructure/TableDataView.tsx
+index a60c7d4a..7ded653b 100644
+--- a/frontend/src/pages/sql/components/tableStructure/TableDataView.tsx
++++ b/frontend/src/pages/sql/components/tableStructure/TableDataView.tsx
+@@ -169,11 +169,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
+ 
+   return (
+     <Stack gap={0} h="100%">
+-      <Group
+-        gap="0.25rem"
+-        p="0.25rem"
+-        style={{ flexShrink: 0, borderBottom: '1px solid var(--mantine-color-default-border)' }}
+-      >
++      <Group gap="0.25rem" p="0.25rem" style={{ flexShrink: 0, borderBottom: '1px solid var(--ds-hairline)' }}>
+         <Button
+           size="xs"
+           color="gray"
+@@ -229,12 +225,12 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
+             {t('edit.fitColumns')}
+           </Button>
+         )}
+-        <Text size="xs" c="dimmed" ml="0.25rem">
++        <Text size="xs" c="var(--ds-muted)" ml="0.25rem">
+           {t('edit.changedRows', { total: changedCount })}
+         </Text>
+         {/* Rows already loaded stay in the grid; the checkbox is only live while there is more to read or a read runs. */}
+         <Group gap="0.5rem" ml="auto" pr="0.5rem" wrap="nowrap">
+-          <Text size="xs" c="dimmed">
++          <Text size="xs" c="var(--ds-muted)">
+             {t('loadedRows', { total: rows.length.toLocaleString(i18n.language) })}
+           </Text>
+           {fetchAll && loadingMore ? <Loader size="1rem" /> : null}
+@@ -251,7 +247,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
+               component="label"
+               htmlFor={fetchAllId}
+               size="xs"
+-              c="dimmed"
++              c="var(--ds-muted)"
+               style={{ cursor: fetchAllDisabled ? 'not-allowed' : 'pointer' }}
+             >
+               {t('fetchAll')}
+@@ -287,7 +283,7 @@ function TableDataView({ tabId, profileId, database, schema, table }: TableDataV
+         )}
+       </div>
+       {loadingMore ? (
+-        <Text size="xs" c="dimmed" px="0.5rem" py="0.25rem" style={{ flexShrink: 0 }}>
++        <Text size="xs" c="var(--ds-muted)" px="0.5rem" py="0.25rem" style={{ flexShrink: 0 }}>
+           {t('loadingMore')}
+         </Text>
+       ) : null}
+diff --git a/frontend/src/pages/sql/components/tableStructure/TableStructureDetail.tsx b/frontend/src/pages/sql/components/tableStructure/TableStructureDetail.tsx
+index 55dfe3a8..43628098 100644
+--- a/frontend/src/pages/sql/components/tableStructure/TableStructureDetail.tsx
++++ b/frontend/src/pages/sql/components/tableStructure/TableStructureDetail.tsx
+@@ -1,8 +1,9 @@
+-import { Center, Code, Loader, Paper, Tabs, Text } from '@mantine/core';
++import { Center, Code, Loader, Paper, Tabs } from '@mantine/core';
+ import type { TableInfoOutput } from '@wails/S3Browser/models';
+ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import DataGrid from '@/components/display/dataGrid/DataGrid';
++import EmptyState from '@/components/display/EmptyState';
+ import TableDataView from '@/pages/sql/components/tableStructure/TableDataView';
+ import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+ import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
+@@ -29,11 +30,7 @@ function InfoPanel({ loading, loaded, children }: { loading: boolean; loaded: bo
+     );
+   }
+   if (!loaded) {
+-    return (
+-      <Text c="dimmed" ta="center" p="md">
+-        {t('loadError')}
+-      </Text>
+-    );
++    return <EmptyState kind="error" text={t('loadError')} />;
+   }
+   return children;
+ }
+diff --git a/frontend/src/pages/sql/navbar/DbProfileItem.tsx b/frontend/src/pages/sql/navbar/DbProfileItem.tsx
+index cfd90595..5b30726b 100644
+--- a/frontend/src/pages/sql/navbar/DbProfileItem.tsx
++++ b/frontend/src/pages/sql/navbar/DbProfileItem.tsx
+@@ -1,10 +1,11 @@
+-import { Badge, Box, Card, Group, isLightColor, Loader, useComputedColorScheme } from '@mantine/core';
++import { Badge, Box, Card, Group, Loader } from '@mantine/core';
+ import { Cable, ChevronRight, Unplug } from 'lucide-react';
+ import { memo, useCallback } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import ActionIcon from '@/components/buttons/ActionIcon';
+ import classes from '@/components/display/ProfileCard.module.css';
+ import TruncatedText from '@/components/display/TruncatedText';
++import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
+ import treeClasses from '@/pages/sql/navbar/DbTreeRow.module.css';
+ import {
+   type DbProfile,
+@@ -17,23 +18,6 @@ import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
+ /** Chiều cao thẻ cố định, giống thẻ profile S3 để danh sách ảo có thể dùng trực tiếp. */
+ export const CARD_HEIGHT = 68;
+ 
+-/** Tỷ lệ màu profile được giữ lại ở chế độ tối; phần còn lại lấy màu nền để màu sáng không gây chói. */
+-const DARK_COLOR_PERCENT = 35;
+-
+-/** Chữ đen/trắng tương phản với màu profile do người dùng chọn; dùng màu chữ theo giao diện nếu không có màu hoặc ở chế độ tối. */
+-const getProfileTextColor = (color: string | undefined, dark: boolean) =>
+-  color && !dark
+-    ? isLightColor(color)
+-      ? 'var(--mantine-color-black)'
+-      : 'var(--mantine-color-white)'
+-    : 'var(--mantine-color-text)';
+-
+-/** Màu profile theo lựa chọn ở chế độ sáng, được làm dịu về màu nền trong chế độ tối. */
+-const getProfileBackground = (color: string | undefined, dark: boolean) => {
+-  if (!color) return 'var(--mantine-color-body)';
+-  return dark ? `color-mix(in srgb, ${color} ${DARK_COLOR_PERCENT}%, var(--mantine-color-body))` : color;
+-};
+-
+ /** Dòng thứ hai của thẻ: vị trí database. */
+ const getLocation = (profile: DbProfile) =>
+   profile.provider === 'sqlite'
+@@ -55,7 +39,6 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
+   const profile = useDbProfileStore(s => s.dbProfiles[profileKey]);
+   const busy = useDbProfileStore(s => !!s.busy[profileKey]);
+   const treeOpen = useDbTreeStore(s => !!s.opened[profileKey]);
+-  const dark = useComputedColorScheme('light') === 'dark';
+ 
+   const onDoubleClickCard = useCallback(() => {
+     if (!busy) onConnect(profileKey);
+@@ -72,9 +55,11 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
+       h={CARD_HEIGHT}
+       data-profile-key={profileKey}
+       onDoubleClick={onDoubleClickCard}
+-      c={getProfileTextColor(profile.color, dark)}
++      c="var(--ds-ink)"
+       className={classes.card}
++      style={{ '--profile-color': profile.color || DEFAULT_PROFILE_COLOR }}
+     >
++      <span className={classes.stripe} />
+       <Card.Section
+         inheritPadding
+         style={{
+@@ -107,16 +92,13 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
+           minWidth: 0,
+           display: 'flex',
+           alignItems: 'center',
+-          backgroundColor: getProfileBackground(profile.color, dark),
+         }}
+       >
+         {/* miw=0 lets the flex item shrink below its content width so truncate can apply */}
+         <Box flex={1} miw={0}>
+           <TruncatedText c="inherit">{profile.name}</TruncatedText>
+           <Group gap="xs" wrap="nowrap">
+-            <TruncatedText c="inherit" className={classes.provider}>
+-              {getLocation(profile)}
+-            </TruncatedText>
++            <TruncatedText className={classes.provider}>{getLocation(profile)}</TruncatedText>
+             <Badge size="xs" variant="outline" className={classes.badge} style={{ flexShrink: 0 }}>
+               {t(`dbType.${PROVIDER_LABEL_KEY[profile.provider]}`)}
+             </Badge>
+@@ -124,8 +106,7 @@ function DbProfileItem({ profileKey, onConnect, onToggleTree }: DbProfileItemPro
+         </Box>
+         {profile.isConnected && (
+           <ActionIcon
+-            variant="subtle"
+-            c="inherit"
++            className="ds-quiet"
+             ml="xs"
+             tooltip={t(treeOpen ? 'tree.collapse' : 'tree.expand')}
+             onClick={onClickToggleTree}
+diff --git a/frontend/src/pages/sql/navbar/DbProfiles.module.css b/frontend/src/pages/sql/navbar/DbProfiles.module.css
+index 7ccc36d4..9ea28921 100644
+--- a/frontend/src/pages/sql/navbar/DbProfiles.module.css
++++ b/frontend/src/pages/sql/navbar/DbProfiles.module.css
+@@ -1,7 +1,7 @@
+ /* Khung quanh thẻ profile và cây đối tượng đang mở, tạo bằng viền các hàng (chiều cao hàng luôn cố định). */
+ .inGroup {
+   padding-inline: 0.5rem;
+-  border-inline: 1px solid var(--mantine-color-default-border);
++  border-inline: 1px solid var(--ds-hairline);
+ }
+ 
+ .cardOpen > * {
+@@ -10,7 +10,7 @@
+ }
+ 
+ .groupEnd {
+-  border-bottom: 1px solid var(--mantine-color-default-border);
++  border-bottom: 1px solid var(--ds-hairline);
+   border-bottom-left-radius: var(--mantine-radius-default);
+   border-bottom-right-radius: var(--mantine-radius-default);
+ }
+diff --git a/frontend/src/pages/sql/navbar/DbProfiles.tsx b/frontend/src/pages/sql/navbar/DbProfiles.tsx
+index 59d2a2d1..1879ff93 100644
+--- a/frontend/src/pages/sql/navbar/DbProfiles.tsx
++++ b/frontend/src/pages/sql/navbar/DbProfiles.tsx
+@@ -1,4 +1,4 @@
+-import { type FlattenedTreeNodeData, Menu, Text, useComputedColorScheme } from '@mantine/core';
++import { type FlattenedTreeNodeData, Menu, useComputedColorScheme } from '@mantine/core';
+ import { useVirtualizer } from '@tanstack/react-virtual';
+ import { OpenErd } from '@wails/S3Browser/internal/handlers/dbhandler';
+ import { FileDown, Network, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
+@@ -9,6 +9,7 @@ import { toast } from 'sonner';
+ import { useShallow } from 'zustand/react/shallow';
+ import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
+ import { callIPC } from '@/common/utils/ipcUtils';
++import EmptyState from '@/components/display/EmptyState';
+ import ConfirmModal from '@/components/modals/confirm/ConfirmModal';
+ import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
+ import DbProfileItem, { CARD_HEIGHT } from '@/pages/sql/navbar/DbProfileItem';
+@@ -312,11 +313,7 @@ function DbProfiles() {
+ 
+   return (
+     <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0.5rem' }}>
+-      {keys.length === 0 ? (
+-        <Text c="dimmed" ta="center" p="md">
+-          {t('profile.empty')}
+-        </Text>
+-      ) : null}
++      {keys.length === 0 ? <EmptyState text={t('profile.empty')} /> : null}
+       <Menu width="12.5rem" opened={menuOpened} onChange={onChangeMenu}>
+         <Menu.ContextMenu>
+           <div
+@@ -398,11 +395,7 @@ function DbProfiles() {
+             </Menu.Item>
+           )}
+           {menuDbStatus === 'ready' && (
+-            <Menu.Item
+-              leftSection={<Unplug size="1rem" />}
+-              color="var(--mantine-color-red-6)"
+-              onClick={onClickMenuCloseDatabase}
+-            >
++            <Menu.Item leftSection={<Unplug size="1rem" />} color="red" onClick={onClickMenuCloseDatabase}>
+               {t('contextMenu.closeDatabase')}
+             </Menu.Item>
+           )}
+@@ -416,7 +409,7 @@ function DbProfiles() {
+               {menuConnected && (
+                 <Menu.Item
+                   leftSection={<Unplug size="1rem" />}
+-                  color="var(--mantine-color-red-6)"
++                  color="red"
+                   disabled={menuBusy}
+                   onClick={onClickMenuDisconnect}
+                 >
+@@ -439,7 +432,7 @@ function DbProfiles() {
+               <Menu.Divider />
+               <Menu.Item
+                 leftSection={<Trash size="1rem" />}
+-                color="var(--mantine-color-red-6)"
++                color="red"
+                 disabled={menuBusy}
+                 onClick={onClickMenuDelete}
+               >
+diff --git a/frontend/src/pages/sql/navbar/DbTreeRow.module.css b/frontend/src/pages/sql/navbar/DbTreeRow.module.css
+index 7bfd32a7..41bc5b9e 100644
+--- a/frontend/src/pages/sql/navbar/DbTreeRow.module.css
++++ b/frontend/src/pages/sql/navbar/DbTreeRow.module.css
+@@ -4,19 +4,9 @@
+   gap: 0.25rem;
+   height: 100%;
+   padding-right: 0.5rem;
+-  border-radius: var(--mantine-radius-sm);
+-  cursor: pointer;
+   user-select: none;
+ }
+ 
+-.row:hover {
+-  background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+-}
+-
+-.row[data-selected] {
+-  background-color: var(--mantine-primary-color-light);
+-}
+-
+ /* Giữ nguyên chiều rộng dù có chevron hay không để biểu tượng ở cùng cấp thẳng hàng. */
+ .chevron {
+   display: flex;
+@@ -30,6 +20,11 @@
+   flex-shrink: 0;
+ }
+ 
++/* Hàng đang chọn nền nhấn: icon theo màu chữ của hàng thay vì màu phụ. */
++.row[data-selected] .icon {
++  stroke: currentcolor;
++}
++
+ .status {
+   display: flex;
+   align-items: center;
+diff --git a/frontend/src/pages/sql/navbar/DbTreeRow.tsx b/frontend/src/pages/sql/navbar/DbTreeRow.tsx
+index 9a21437a..c36be392 100644
+--- a/frontend/src/pages/sql/navbar/DbTreeRow.tsx
++++ b/frontend/src/pages/sql/navbar/DbTreeRow.tsx
+@@ -14,14 +14,14 @@ export const NODE_HEIGHT = 28;
+ const INDENT = 1;
+ const BASE_INDENT = 0.5;
+ 
+-const KIND_ICON: Record<NodeKind, { Icon: LucideIcon; color: string }> = {
+-  database: { Icon: Database, color: 'var(--mantine-color-violet-6)' },
+-  schema: { Icon: Layers, color: 'var(--mantine-color-grape-6)' },
+-  group: { Icon: Folder, color: 'var(--mantine-color-yellow-6)' },
+-  table: { Icon: Table2, color: 'var(--mantine-color-blue-6)' },
+-  view: { Icon: Eye, color: 'var(--mantine-color-teal-6)' },
+-  index: { Icon: ListTree, color: 'var(--mantine-color-orange-6)' },
+-  trigger: { Icon: Zap, color: 'var(--mantine-color-red-6)' },
++const KIND_ICON: Record<NodeKind, LucideIcon> = {
++  database: Database,
++  schema: Layers,
++  group: Folder,
++  table: Table2,
++  view: Eye,
++  index: ListTree,
++  trigger: Zap,
+ };
+ 
+ type DbTreeRowProps = {
+@@ -45,8 +45,7 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
+   const meta = node.nodeProps as NodeMeta;
+   const isDatabase = meta.kind === 'database';
+   const isSchema = meta.kind === 'schema';
+-  const { Icon, color: kindColor } = KIND_ICON[meta.kind];
+-  const color = isDatabase && meta.state !== 'ready' ? 'var(--mantine-color-dimmed)' : kindColor;
++  const Icon = KIND_ICON[meta.kind];
+ 
+   const onClickRow = useCallback(() => onSelect(node.value), [onSelect, node.value]);
+ 
+@@ -68,7 +67,7 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
+ 
+   return (
+     <div
+-      className={classes.row}
++      className={`ds-row ${classes.row}`}
+       data-selected={selected || undefined}
+       data-profile-key={isSchema || (isDatabase && !meta.leaf) ? profileKey : undefined}
+       data-database={isDatabase && !meta.leaf ? meta.name : undefined}
+@@ -85,7 +84,12 @@ function DbTreeRow({ profileKey, flat, selected, onToggle, onSelect, onOpenTable
+           <ChevronRight size="1rem" className={`${classes.chevronIcon} ${expanded ? classes.chevronOpen : ''}`} />
+         ) : null}
+       </span>
+-      <Icon size="1rem" color={color} className={classes.icon} />
++      <Icon
++        size="1rem"
++        color="var(--ds-muted)"
++        opacity={isDatabase && meta.state !== 'ready' ? 0.5 : undefined}
++        className={classes.icon}
++      />
+       <TruncatedText size="sm">
+         {meta.kind === 'group' ? t(`tree.${meta.name}`) : (meta.label ?? meta.name)}
+       </TruncatedText>
+@@ -107,7 +111,7 @@ export const DbTreeStatusRow = memo(function DbTreeStatusRow({ status }: DbTreeS
+   return (
+     <div className={classes.status} style={{ paddingLeft: `${BASE_INDENT + INDENT}rem` }}>
+       {status === 'loading' ? <Loader size="xs" /> : null}
+-      <Text size="sm" c="dimmed">
++      <Text size="sm" c="var(--ds-muted)">
+         {t(`tree.${STATUS_KEY[status]}`)}
+       </Text>
+     </div>
+diff --git a/frontend/src/test/common/theme/tintedColor.test.ts b/frontend/src/test/common/theme/tintedColor.test.ts
+deleted file mode 100644
+index 264f8d1f..00000000
+--- a/frontend/src/test/common/theme/tintedColor.test.ts
++++ /dev/null
+@@ -1,32 +0,0 @@
+-import { describe, expect, it } from 'vitest';
+-import { tintedColor } from '@/common/theme/tintedColor';
+-
+-describe('tintedColor', () => {
+-  it.each(['red', 'blue', 'teal'])('uses the scheme-aware light shade of %s as the color', name => {
+-    expect(tintedColor(name, 'ai').color).toBe(`var(--mantine-color-${name}-light-color)`);
+-  });
+-
+-  it.each([
+-    ['ai', '--ai-bg', '--ai-hover'],
+-    ['button', '--button-bg', '--button-hover'],
+-  ] as const)('overrides the %s background and hover variables with a denser tint', (kind, bg, hover) => {
+-    const color = 'var(--mantine-color-red-light-color)';
+-
+-    const { root } = tintedColor('red', kind).vars();
+-
+-    expect(root).toEqual({
+-      [bg]: `color-mix(in srgb, ${color} 25%, transparent)`,
+-      [hover]: `color-mix(in srgb, ${color} 38%, transparent)`,
+-    });
+-  });
+-
+-  it('does not set the variables of the other component', () => {
+-    expect(Object.keys(tintedColor('red', 'ai').vars().root)).toEqual(['--ai-bg', '--ai-hover']);
+-    expect(Object.keys(tintedColor('red', 'button').vars().root)).toEqual(['--button-bg', '--button-hover']);
+-  });
+-
+-  it('returns the same values on every call of vars', () => {
+-    const tinted = tintedColor('green', 'button');
+-    expect(tinted.vars()).toEqual(tinted.vars());
+-  });
+-});
+diff --git a/frontend/src/test/pages/s3/modals/connect/fields/FilePathField.test.tsx b/frontend/src/test/pages/s3/modals/connect/fields/FilePathField.test.tsx
+index 29fd40ab..5de78323 100644
+--- a/frontend/src/test/pages/s3/modals/connect/fields/FilePathField.test.tsx
++++ b/frontend/src/test/pages/s3/modals/connect/fields/FilePathField.test.tsx
+@@ -94,6 +94,14 @@ describe('FilePathField', () => {
+     expect(screen.getByRole('button', { name: 'Clear file' })).toBeDisabled();
+   });
+ 
++  it('draws the clear button as a ds-quiet icon marked data-danger', () => {
++    setup({ clearable: true }, { authConfig: { caFile: '/ca.pem' } });
++
++    const clear = screen.getByRole('button', { name: 'Clear file' });
++    expect(clear).toHaveClass('ds-quiet');
++    expect(clear).toHaveAttribute('data-danger');
++  });
++
+   it('empties the path with the clear button', async () => {
+     const { probe, user } = setup({ clearable: true }, { authConfig: { caFile: '/ca.pem' } });
+     const clear = screen.getByRole('button', { name: 'Clear file' });
+diff --git a/frontend/src/test/pages/s3/modals/upload/UploadFileList.test.tsx b/frontend/src/test/pages/s3/modals/upload/UploadFileList.test.tsx
+index 8db5e5e8..4389d996 100644
+--- a/frontend/src/test/pages/s3/modals/upload/UploadFileList.test.tsx
++++ b/frontend/src/test/pages/s3/modals/upload/UploadFileList.test.tsx
+@@ -141,6 +141,14 @@ describe('FileRow', () => {
+ 
+     expect(onRemoveFile).toHaveBeenCalledWith(WIN_PATH);
+   });
++
++  it('draws the remove button as a ds-quiet icon marked data-danger', () => {
++    renderRow({ onRemoveFile, removeLabel: 'Remove' });
++
++    const button = screen.getByRole('button', { name: 'Remove' });
++    expect(button).toHaveClass('ds-quiet');
++    expect(button).toHaveAttribute('data-danger');
++  });
+ });
+ 
+ describe('FileRow positioning', () => {
+diff --git a/frontend/src/test/pages/s3/modals/upload/UploadPickerModal.test.tsx b/frontend/src/test/pages/s3/modals/upload/UploadPickerModal.test.tsx
+index 08ca0e65..bd16c9c2 100644
+--- a/frontend/src/test/pages/s3/modals/upload/UploadPickerModal.test.tsx
++++ b/frontend/src/test/pages/s3/modals/upload/UploadPickerModal.test.tsx
+@@ -627,6 +627,16 @@ describe('UploadPickerModal', () => {
+       expect(removeSelectedBtn(0)).toBeDisabled();
+     });
+ 
++    it('styles "Remove selected" as a light red button using the Mantine variant colors', () => {
++      open();
++      const btn = removeSelectedBtn(0);
++      expect(btn).toHaveAttribute('data-variant', 'light');
++      const style = btn.getAttribute('style') ?? '';
++      expect(style).toContain('var(--mantine-color-red-light)');
++      expect(style).toContain('var(--mantine-color-red-light-color)');
++      expect(style).not.toContain('color-mix');
++    });
++
+     it('removes the ticked files and keeps the unticked ones', async () => {
+       const { user } = open();
+       await flush();
+diff --git a/frontend/src/test/pages/s3/navbar/ConnectionProfileItem.test.tsx b/frontend/src/test/pages/s3/navbar/ConnectionProfileItem.test.tsx
+index 6fec12e9..051c2abf 100644
+--- a/frontend/src/test/pages/s3/navbar/ConnectionProfileItem.test.tsx
++++ b/frontend/src/test/pages/s3/navbar/ConnectionProfileItem.test.tsx
+@@ -1,5 +1,6 @@
+ import { act, fireEvent, screen } from '@testing-library/react';
+ import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
+ import ConnectionProfileItem, { CARD_HEIGHT } from '@/pages/s3/navbar/ConnectionProfileItem';
+ import { type ConnectionProfile, useProfileStore } from '@/pages/s3/stores/profileStore';
+ import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
+@@ -94,23 +95,21 @@ describe('ConnectionProfileItem', () => {
+     });
+ 
+     it.each([
+-      ['light color', '#ffffff', 'var(--mantine-color-black)'],
+-      ['dark color', '#000000', 'var(--mantine-color-white)'],
+-      ['no color', undefined, 'var(--mantine-color-text)'],
+-    ])('uses the matching text color for %s', (_n, color, expected) => {
++      ['light color', '#ffffff', 'var(--ds-ink)'],
++      ['dark color', '#000000', 'var(--ds-ink)'],
++      ['no color', undefined, 'var(--ds-ink)'],
++    ])('uses the design ink text color for %s', (_n, color, expected) => {
+       renderItem({ color });
+ 
+       expect(card().style.color).toBe(expected);
+     });
+ 
+-    it('uses the profile color as background when set, the body color otherwise', () => {
+-      const { unmount } = renderItem({ color: '#ff0000' });
+-      const bg = () => card().querySelectorAll<HTMLElement>('.mantine-Card-section')[1].style.backgroundColor;
+-      expect(bg()).toBe('rgb(255, 0, 0)');
+-      unmount();
+-
+-      renderItem({ color: undefined });
+-      expect(bg()).toBe('var(--mantine-color-body)');
++    it('keeps the card body neutral and only passes the profile color as --profile-color', () => {
++      renderItem({ color: '#ff0000' });
++      const body = card().querySelectorAll<HTMLElement>('.mantine-Card-section')[1];
++      expect(body.style.backgroundColor).toBe('');
++      expect(card().style.backgroundColor).toBe('');
++      expect(card().style.getPropertyValue('--profile-color')).toBe('#ff0000');
+     });
+ 
+     it('draws a default border on the right of the status cell', () => {
+@@ -120,33 +119,26 @@ describe('ConnectionProfileItem', () => {
+       expect(section().getAttribute('style')).toContain('var(--mantine-color-default-border)');
+     });
+ 
+-    describe('dark mode', () => {
+-      const nameSection = () => card().querySelectorAll<HTMLElement>('.mantine-Card-section')[1];
+-
++    describe('profile color', () => {
+       it.each([
+-        ['light color', '#ffffff'],
+-        ['dark color', '#000000'],
+-        ['no color', undefined],
+-      ])('uses the theme text color for %s', (_n, color) => {
+-        scheme.value = 'dark';
++        ['the profile color', '#ff0000', '#ff0000'],
++        ['the default color when empty', '', DEFAULT_PROFILE_COLOR],
++        ['the default color when missing', undefined, DEFAULT_PROFILE_COLOR],
++      ])('exposes %s as --profile-color for the left stripe', (_n, color, expected) => {
+         renderItem({ color });
+ 
+-        expect(card().style.color).toBe('var(--mantine-color-text)');
++        expect(card().style.getPropertyValue('--profile-color')).toBe(expected);
+       });
+ 
+-      it('mixes the profile color into the body color for the name background', () => {
+-        scheme.value = 'dark';
++      it.each(['light', 'dark'] as const)('keeps the card neutral and the text on theme tokens in %s mode', mode => {
++        scheme.value = mode;
+         renderItem({ color: '#ff0000' });
+ 
+-        const style = nameSection().getAttribute('style') ?? '';
+-        expect(style).toContain('color-mix(in srgb, #ff0000 35%, var(--mantine-color-body))');
+-      });
+-
+-      it('keeps the body color for the name background when there is no color', () => {
+-        scheme.value = 'dark';
+-        renderItem({ color: undefined });
+-
+-        expect(nameSection().style.backgroundColor).toBe('var(--mantine-color-body)');
++        expect(card().style.backgroundColor).not.toContain('#ff0000');
++        expect(card().style.backgroundColor).not.toContain('rgb(255, 0, 0)');
++        expect(section().style.backgroundColor).not.toContain('#ff0000');
++        expect(card().style.color).not.toBe('var(--mantine-color-black)');
++        expect(card().style.color).not.toBe('var(--mantine-color-white)');
+       });
+     });
+ 
+diff --git a/frontend/src/test/pages/s3/navbar/ConnectionProfiles.test.tsx b/frontend/src/test/pages/s3/navbar/ConnectionProfiles.test.tsx
+index f7645b71..f22f84e0 100644
+--- a/frontend/src/test/pages/s3/navbar/ConnectionProfiles.test.tsx
++++ b/frontend/src/test/pages/s3/navbar/ConnectionProfiles.test.tsx
+@@ -257,10 +257,10 @@ describe('ConnectionProfiles', () => {
+ 
+   describe('text color', () => {
+     it.each([
+-      ['light', '#ffffff', 'var(--mantine-color-black)'],
+-      ['dark', '#000000', 'var(--mantine-color-white)'],
+-      ['unset', undefined, 'var(--mantine-color-text)'],
+-    ])('uses a contrasting text color for a %s profile color', (_name, color, expected) => {
++      ['light', '#ffffff', 'var(--ds-ink)'],
++      ['dark', '#000000', 'var(--ds-ink)'],
++      ['unset', undefined, 'var(--ds-ink)'],
++    ])('uses the design ink text color for a %s profile color', (_name, color, expected) => {
+       renderProfiles({ p: profile('p', { color }) });
+ 
+       expect(card('p-name').style.color).toBe(expected);
+diff --git a/frontend/src/test/pages/s3/transfer/TransferPanel.test.tsx b/frontend/src/test/pages/s3/transfer/TransferPanel.test.tsx
+index e3a54a55..474e8a58 100644
+--- a/frontend/src/test/pages/s3/transfer/TransferPanel.test.tsx
++++ b/frontend/src/test/pages/s3/transfer/TransferPanel.test.tsx
+@@ -72,6 +72,8 @@ describe('TransferPanel', () => {
+     renderPanel();
+ 
+     const cancelAll = screen.getByRole('button', { name: 'Cancel all' });
++    expect(cancelAll).toHaveClass('ds-quiet');
++    expect(cancelAll).not.toHaveAttribute('data-danger');
+     const close = screen.getByRole('button', { name: 'Close' });
+     expect(cancelAll.querySelector('svg.lucide-ban')).toBeInTheDocument();
+     expect(cancelAll.querySelector('svg.lucide-x')).not.toBeInTheDocument();
+diff --git a/frontend/src/test/pages/s3/transfer/TransferRow.test.tsx b/frontend/src/test/pages/s3/transfer/TransferRow.test.tsx
+index 8066c12d..e0681308 100644
+--- a/frontend/src/test/pages/s3/transfer/TransferRow.test.tsx
++++ b/frontend/src/test/pages/s3/transfer/TransferRow.test.tsx
+@@ -44,6 +44,14 @@ describe('TransferRow', () => {
+     expect(onCancel).toHaveBeenCalledTimes(1);
+   });
+ 
++  it('draws the cancel button as a neutral ds-quiet icon, not danger', () => {
++    renderRow();
++
++    const button = screen.getByRole('button', { name: 'Cancel', hidden: true });
++    expect(button).toHaveClass('ds-quiet');
++    expect(button).not.toHaveAttribute('data-danger');
++  });
++
+   it('collapses the cancel button again when the pointer leaves', async () => {
+     renderRow();
+     const title = screen.getByText('Object: a.bin');
+diff --git a/frontend/src/test/pages/sql/components/sqlEditor/sqlEditorTheme.test.ts b/frontend/src/test/pages/sql/components/sqlEditor/sqlEditorTheme.test.ts
+index bc8f754a..f3cfa10c 100644
+--- a/frontend/src/test/pages/sql/components/sqlEditor/sqlEditorTheme.test.ts
++++ b/frontend/src/test/pages/sql/components/sqlEditor/sqlEditorTheme.test.ts
+@@ -65,7 +65,10 @@ describe('sqlEditorTheme', () => {
+     for (const rule of Object.values(themeSpec())) {
+       for (const prop of colorProps) {
+         // `inherit` là từ khóa CSS (nhãn gợi ý lấy màu của hàng đang chọn), không phải màu được ghi cứng.
+-        if (rule[prop]) expect(rule[prop]).toMatch(/^(var\(|light-dark\(|inherit$)/);
++        if (!rule[prop]) continue;
++        expect(rule[prop]).toMatch(/^(var\(|light-dark\(|color-mix\(|inherit$)/);
++        // Mọi màu hex/rgb ghi cứng đều bị cấm, kể cả bên trong color-mix.
++        expect(rule[prop]).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+       }
+     }
+   });
+diff --git a/frontend/src/test/pages/sql/navbar/DbProfileItem.test.tsx b/frontend/src/test/pages/sql/navbar/DbProfileItem.test.tsx
+index 0914d3db..d7e20816 100644
+--- a/frontend/src/test/pages/sql/navbar/DbProfileItem.test.tsx
++++ b/frontend/src/test/pages/sql/navbar/DbProfileItem.test.tsx
+@@ -1,6 +1,7 @@
+ import { act, fireEvent, screen } from '@testing-library/react';
+ import { Profiler } from 'react';
+ import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { DEFAULT_PROFILE_COLOR } from '@/components/modals/modalColors';
+ import DbProfileItem, { CARD_HEIGHT } from '@/pages/sql/navbar/DbProfileItem';
+ import treeClasses from '@/pages/sql/navbar/DbTreeRow.module.css';
+ import { type DbProfile, useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
+@@ -218,31 +219,23 @@ describe('DbProfileItem', () => {
+   });
+ 
+   describe('colors', () => {
+-    it('uses the profile color as background in light mode', () => {
+-      renderItem({ color: '#d0ebff' });
+-      expect(section().style.backgroundColor).toBe('rgb(208, 235, 255)');
+-    });
+-
+-    it('mixes the profile color with the body color in dark mode', () => {
+-      scheme.value = 'dark';
+-      renderItem({ color: '#d0ebff' });
+-      expect(section().style.backgroundColor).toContain('color-mix(in srgb, #d0ebff 35%');
+-    });
+-
+-    it('falls back to the body color when there is no color', () => {
+-      renderItem({ color: '' });
+-      expect(section().style.backgroundColor).toBe('var(--mantine-color-body)');
++    it.each([
++      ['the profile color', '#ff0000', '#ff0000'],
++      ['the default color when empty', '', DEFAULT_PROFILE_COLOR],
++      ['the default color when missing', undefined, DEFAULT_PROFILE_COLOR],
++    ])('exposes %s as --profile-color for the left stripe', (_n, color, expected) => {
++      renderItem({ color });
++      expect(card().style.getPropertyValue('--profile-color')).toBe(expected);
+     });
+ 
+-    it.each([
+-      ['black on a light color', 'light', '#d0ebff', 'var(--mantine-color-black)'],
+-      ['white on a dark color', 'light', '#1c3d5a', 'var(--mantine-color-white)'],
+-      ['theme text in dark mode', 'dark', '#d0ebff', 'var(--mantine-color-text)'],
+-      ['theme text without a color', 'light', '', 'var(--mantine-color-text)'],
+-    ] as const)('uses %s', (_n, mode, color, expected) => {
++    it.each(['light', 'dark'] as const)('keeps the card neutral and the text on theme tokens in %s mode', mode => {
+       scheme.value = mode;
+-      renderItem({ color });
+-      expect(card().style.color).toBe(expected);
++      renderItem({ color: '#ff0000' });
++      expect(card().style.backgroundColor).not.toContain('#ff0000');
++      expect(card().style.backgroundColor).not.toContain('rgb(255, 0, 0)');
++      expect(section().style.backgroundColor).not.toContain('#ff0000');
++      expect(card().style.color).not.toBe('var(--mantine-color-black)');
++      expect(card().style.color).not.toBe('var(--mantine-color-white)');
+     });
+   });
+ });
+diff --git a/frontend/src/test/pages/sql/navbar/DbTreeRow.test.tsx b/frontend/src/test/pages/sql/navbar/DbTreeRow.test.tsx
+index 7364c714..9881293f 100644
+--- a/frontend/src/test/pages/sql/navbar/DbTreeRow.test.tsx
++++ b/frontend/src/test/pages/sql/navbar/DbTreeRow.test.tsx
+@@ -165,21 +165,26 @@ describe('DbTreeRow database node', () => {
+   it('shows a closed database with the dimmed icon, without a chevron', () => {
+     const { container } = renderRow(dbNode('closed'));
+     const icon = container.querySelector('svg.lucide-database') as SVGElement;
+-    expect(icon).toHaveAttribute('stroke', 'var(--mantine-color-dimmed)');
++    expect(icon).toHaveAttribute('stroke', 'var(--ds-muted)');
++    expect(icon).toHaveAttribute('opacity', '0.5');
+     expect(container.querySelector('.mantine-Loader-root')).not.toBeInTheDocument();
+     expect(container.querySelector('svg.lucide-chevron-right')).not.toBeInTheDocument();
+   });
+ 
+-  it('shows an open database with the violet icon', () => {
++  it('shows an open database with the muted icon at full opacity', () => {
+     const { container } = renderRow(dbNode('ready', { hasChildren: true, expanded: true }));
+-    expect(container.querySelector('svg.lucide-database')).toHaveAttribute('stroke', 'var(--mantine-color-violet-6)');
++    const icon = container.querySelector('svg.lucide-database');
++    expect(icon).toHaveAttribute('stroke', 'var(--ds-muted)');
++    expect(icon).not.toHaveAttribute('opacity');
+     expect(container.querySelector('svg.lucide-chevron-right')).toHaveClass(treeClasses.chevronOpen);
+   });
+ 
+   it('shows a loader instead of the chevron, with the dimmed icon, while the database is opening', () => {
+     const { container } = renderRow(dbNode('loading'));
+     expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+-    expect(container.querySelector('svg.lucide-database')).toHaveAttribute('stroke', 'var(--mantine-color-dimmed)');
++    const icon = container.querySelector('svg.lucide-database');
++    expect(icon).toHaveAttribute('stroke', 'var(--ds-muted)');
++    expect(icon).toHaveAttribute('opacity', '0.5');
+   });
+ 
+   it('marks the row with the profile key and the database for the context menu', () => {
+diff --git a/frontend/src/components/display/EmptyState.tsx b/frontend/src/components/display/EmptyState.tsx
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/components/display/EmptyState.tsx
+@@ -0,0 +1,24 @@
++import { Stack, Text } from '@mantine/core';
++import { TriangleAlert } from 'lucide-react';
++
++type EmptyStateProps = {
++  text: string;
++  /** 'error' dùng màu lỗi và icon cảnh báo. Mặc định 'empty'. */
++  kind?: 'empty' | 'error';
++};
++
++/** Trạng thái rỗng hoặc lỗi dùng chung cho mọi danh sách. */
++function EmptyState({ text, kind = 'empty' }: EmptyStateProps) {
++  const error = kind === 'error';
++  const color = error ? 'var(--mantine-color-error)' : 'var(--ds-muted)';
++  return (
++    <Stack align="center" gap="xs" p="md">
++      {error ? <TriangleAlert color={color} /> : null}
++      <Text size="sm" c={color} ta="center" maw="30rem">
++        {text}
++      </Text>
++    </Stack>
++  );
++}
++
++export default EmptyState;
+diff --git a/frontend/src/test/components/display/EmptyState.test.tsx b/frontend/src/test/components/display/EmptyState.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/frontend/src/test/components/display/EmptyState.test.tsx
+@@ -0,0 +1,28 @@
++import { screen } from '@testing-library/react';
++import { describe, expect, it } from 'vitest';
++import EmptyState from '@/components/display/EmptyState';
++import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
++
++describe('EmptyState', () => {
++  it('shows the text in muted color without an icon by default', () => {
++    const { container } = renderWithProviders(<EmptyState text="Nothing here" />);
++
++    expect(screen.getByText('Nothing here')).toBeInTheDocument();
++    expect(screen.getByText('Nothing here').getAttribute('style')).toContain('var(--ds-muted)');
++    expect(container.querySelector('.lucide-triangle-alert')).not.toBeInTheDocument();
++  });
++
++  it('shows the text with a warning icon in error color for kind="error"', () => {
++    const { container } = renderWithProviders(<EmptyState text="Load failed" kind="error" />);
++
++    expect(screen.getByText('Load failed').getAttribute('style')).toContain('var(--mantine-color-error)');
++    expect(container.querySelector('.lucide-triangle-alert')).toBeInTheDocument();
++  });
++
++  it('treats kind="empty" the same as the default', () => {
++    const { container } = renderWithProviders(<EmptyState text="Empty" kind="empty" />);
++
++    expect(container.querySelector('.lucide-triangle-alert')).not.toBeInTheDocument();
++    expect(screen.getByText('Empty').getAttribute('style')).toContain('var(--ds-muted)');
++  });
++});

@@ -15,5 +15,8 @@
     "emptyProfile": "未找到配置文件",
     "placeholderObject": "按键搜索",
     "placeholderBucket": "按名称搜索"
+  },
+  "toast": {
+    "tabLimit": "最多只能打开 {{max}} 个标签页。请关闭一个标签页后再打开新的。"
   }
 }

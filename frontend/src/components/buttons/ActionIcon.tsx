@@ -15,7 +15,7 @@ interface ActionIconProps extends MActionIconProps, ElementProps<'button', keyof
 
 /**
  * Biểu tượng thao tác của Mantine luôn có tooltip, đồng thời hiện trạng thái tải và tự vô hiệu hóa khi `onClick` bất đồng bộ
- * đang chờ. Prop `loading` tường minh được ưu tiên. Mặc định: size `lg`, variant `light`.
+ * đang chờ. Prop `loading` tường minh được ưu tiên. Mặc định: size `lg`, variant `filled`, màu `gray`.
  * Nút luôn được bọc trong span (đích của tooltip vì trình duyệt không gửi sự kiện rê chuột đến nút bị vô hiệu hóa),
  * nhờ đó đổi disabled/loading không mount lại nút. Các prop lề (`m`, `mx`, `ml`, ...) và `style` áp dụng cho span,
  * phần tử bố cục thực tế; các prop khác (kể cả `ref` và `className`) được chuyển cho nút Mantine.
@@ -49,7 +49,8 @@ function ActionIcon(props: ActionIconProps) {
     <Tooltip label={tooltip} openDelay={300} withinPortal disabled={!!restProps['aria-expanded']}>
       <Box component="span" display="inline-flex" style={style} {...{ m, mx, my, mt, mb, ml, mr, ms, me }}>
         <MActionIcon
-          variant={'light'}
+          variant="filled"
+          color="gray"
           size={size}
           aria-label={tooltip}
           loading={isLoading}

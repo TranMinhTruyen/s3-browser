@@ -6,6 +6,7 @@ import { callIPC } from '@/common/utils/ipcUtils';
 import { showConnectModal, showImportPasswordModal } from '@/components/modals/lazyModals';
 import S3HeaderButtonGroup from '@/pages/s3/navbar/S3HeaderButtonGroup';
 import { useProfileStore } from '@/pages/s3/stores/profileStore';
+import { fillsByName } from '@/test/_helpers/buttonFill';
 import { renderWithProviders } from '@/test/_helpers/renderWithProviders';
 
 vi.mock('@/components/modals/lazyModals', () => ({
@@ -122,7 +123,11 @@ describe('S3HeaderButtonGroup', () => {
       await userEvent.click(importBtn());
 
       await waitFor(() => expect(updateConnectionProfiles).toHaveBeenCalledWith('p9', profile));
-      expect(modalMock).toHaveBeenCalledWith({ path: 'C:/in/e.json', name: 'e.json' });
+      expect(modalMock).toHaveBeenCalledWith({
+        path: 'C:/in/e.json',
+        name: 'e.json',
+        onImport: expect.any(Function),
+      });
       expect(callIPCMock).toHaveBeenCalledTimes(1);
     });
 
@@ -174,4 +179,35 @@ describe('S3HeaderButtonGroup', () => {
       });
     });
   });
+
+  it('SP-22 F8: every header button is filled blue', () => {
+    renderWithProviders(<S3HeaderButtonGroup />);
+
+    expect(
+      fillsByName(
+        'Connect',
+        'Create connection profile',
+        'Import connection profile',
+        'Refresh connection profile list'
+      )
+    ).toEqual({
+      Connect: 'blue',
+      'Create connection profile': 'blue',
+      'Import connection profile': 'blue',
+      'Refresh connection profile list': 'blue',
+    });
+  });
+
+  it.each(['Connect', 'Create connection profile', 'Import connection profile', 'Refresh connection profile list'])(
+    'RG-F8-01: "%s" keeps its tooltip and stays enabled',
+    async name => {
+      renderWithProviders(<S3HeaderButtonGroup />);
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeEnabled();
+
+      fireEvent.mouseEnter(button.parentElement as HTMLElement);
+
+      expect(await screen.findByRole('tooltip', { name })).toBeInTheDocument();
+    }
+  );
 });

@@ -80,6 +80,8 @@
     "arraySummary": "(陣列) {{count}} 項",
     "expand": "展開",
     "collapse": "收合",
+    "expandAll": "全部展開",
+    "collapseAll": "全部收合",
     "invalidValue": "「{{value}}」不是有效的 {{type}} 值。",
     "addField": "新增欄位",
     "deleteField": "刪除欄位",
