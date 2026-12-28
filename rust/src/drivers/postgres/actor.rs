@@ -43,10 +43,10 @@ use crate::drivers::common::{
 use crate::drivers::foreign_key;
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
-    CANCELLED, Column, CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult,
-    DbError, DbResult, ExecuteResult, INTERNAL, ListDatabasesResult, SQL_ERROR,
-    SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
-    TableInfoResult, TableParams, TableRowsParams,
+    CANCELLED, Column, CommitParams, CommitResult, CountRowsResult, CreateForeignKeyParams,
+    CreateForeignKeyResult, DbError, DbResult, ExecuteResult, INTERNAL, ListDatabasesResult,
+    SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult,
+    TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams, TableStatsResult,
 };
 use futures_util::{FutureExt, Stream, StreamExt};
 use std::future::Future;
@@ -499,6 +499,8 @@ impl Driver for PgActor {
         list_databases: true,
         commit: true,
         schema_metadata: true,
+        table_stats: true,
+        count_rows: true,
         create_foreign_key: true,
     };
 
@@ -559,6 +561,22 @@ impl Driver for PgActor {
         cancel: &CancelSignal,
     ) -> DbResult<TableInfoResult> {
         schema::table_info(&self.session.client, cancel, &p.schema, &p.table).await
+    }
+
+    async fn table_stats(
+        &mut self,
+        p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<TableStatsResult> {
+        schema::table_stats(&self.session.client, cancel, p.schema.as_deref()).await
+    }
+
+    async fn count_rows(
+        &mut self,
+        p: &TableParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<CountRowsResult> {
+        schema::count_rows(&self.session.client, cancel, &p.schema, &p.table).await
     }
 
     async fn schema_metadata(

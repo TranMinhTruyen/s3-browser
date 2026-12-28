@@ -42,10 +42,11 @@ use crate::drivers::common::{
 use crate::drivers::foreign_key;
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
-    CANCELLED, CONN_NOT_FOUND, Column, CommitParams, CommitResult, CreateForeignKeyParams,
-    CreateForeignKeyResult, DbError, DbResult, ExecuteResult, ListDatabasesResult, SQL_ERROR,
-    SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
-    TableInfoResult, TableParams, TableRowsParams,
+    CANCELLED, CONN_NOT_FOUND, Column, CommitParams, CommitResult, CountRowsResult,
+    CreateForeignKeyParams, CreateForeignKeyResult, DbError, DbResult, ExecuteResult,
+    ListDatabasesResult, SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
+    StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams,
+    TableStatsResult,
 };
 use futures_util::FutureExt;
 use mysql_async::prelude::Queryable;
@@ -359,6 +360,8 @@ impl Driver for Session {
         list_databases: true,
         commit: true,
         schema_metadata: true,
+        table_stats: true,
+        count_rows: true,
         create_foreign_key: true,
     };
 
@@ -408,6 +411,24 @@ impl Driver for Session {
         cancel: &CancelSignal,
     ) -> DbResult<TableInfoResult> {
         schema::table_info(&mut self.conn, &self.shared, cancel, &p.schema, &p.table).await
+    }
+
+    async fn table_stats(
+        &mut self,
+        p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<TableStatsResult> {
+        self.ensure_connected(cancel).await?;
+        schema::table_stats(&mut self.conn, &self.shared, cancel, p.schema.as_deref()).await
+    }
+
+    async fn count_rows(
+        &mut self,
+        p: &TableParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<CountRowsResult> {
+        self.ensure_connected(cancel).await?;
+        schema::count_rows(&mut self.conn, &self.shared, cancel, &p.schema, &p.table).await
     }
 
     async fn schema_metadata(
@@ -563,7 +584,7 @@ async fn table_rows<'s>(
     match schema::table_kind(
         &mut session.conn,
         &session.shared,
-        cancel,
+        &CancelWait::app(cancel),
         &p.schema,
         &p.table,
     )

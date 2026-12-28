@@ -75,6 +75,8 @@ vi.mock('@dnd-kit/utilities', () => ({ CSS: { Translate: { toString: () => '' } 
 const tabIds = () => Object.keys(useSqlTabStore.getState().tabList);
 const active = () => useSqlTabStore.getState().activeTab;
 const scrollIntoView = () => vi.mocked(window.HTMLElement.prototype.scrollIntoView);
+/** Các tab SQL, không tính tab cố định Objects đứng đầu dải. */
+const sqlTabs = () => screen.getAllByRole('tab', { name: /label-/ });
 const add = () => userEvent.click(screen.getByRole('button', { name: 'Add tab' }));
 
 describe('SqlTabPage', () => {
@@ -116,7 +118,7 @@ describe('SqlTabPage', () => {
     expect(screen.getByTestId(`detail-${first}`)).toHaveAttribute('data-instance', '0');
     expect(screen.getByTestId(`detail-${second}`)).toHaveAttribute('data-instance', '1');
 
-    await userEvent.click(screen.getAllByRole('tab')[0]);
+    await userEvent.click(sqlTabs()[0]);
     expect(active()).toBe(first);
     expect(screen.getByTestId(`detail-${first}`)).toHaveAttribute('data-instance', '0');
     expect(detail.created).toBe(2);
@@ -168,14 +170,15 @@ describe('SqlTabPage', () => {
     it('one tab: not closable, not sortable', () => {
       renderWithProviders(<SqlTabPage />);
       expect(screen.queryByRole('button', { name: 'Close tab' })).not.toBeInTheDocument();
-      expect(screen.getByRole('tab')).not.toHaveAttribute('aria-describedby');
+      expect(screen.getAllByRole('tab')).toHaveLength(2);
+      expect(screen.getByRole('tab', { name: /label-/ })).not.toHaveAttribute('aria-describedby');
     });
 
     it('several tabs: closable and sortable', async () => {
       renderWithProviders(<SqlTabPage />);
       await add();
       expect(screen.getAllByRole('button', { name: 'Close tab' })).toHaveLength(2);
-      for (const tab of screen.getAllByRole('tab')) {
+      for (const tab of sqlTabs()) {
         expect(tab).toHaveAttribute('aria-describedby', 'x');
       }
     });
@@ -289,17 +292,17 @@ describe('SqlTabPage', () => {
         await add();
         const [a, b, c] = tabIds();
 
-        await press(screen.getAllByRole('tab')[1], 'ArrowLeft');
+        await press(sqlTabs()[1], 'ArrowLeft');
         expect(tabIds()).toEqual([b, a, c]);
         expect(active()).toBe(b);
 
-        await press(screen.getAllByRole('tab')[0], 'ArrowLeft');
+        await press(sqlTabs()[0], 'ArrowLeft');
         expect(tabIds()).toEqual([b, a, c]);
 
-        await press(screen.getAllByRole('tab')[2], 'ArrowRight');
+        await press(sqlTabs()[2], 'ArrowRight');
         expect(tabIds()).toEqual([b, a, c]);
 
-        await press(screen.getAllByRole('tab')[0], 'ArrowRight');
+        await press(sqlTabs()[0], 'ArrowRight');
         expect(tabIds()).toEqual([a, b, c]);
       });
     });

@@ -15,9 +15,10 @@ use super::actor::drive;
 use crate::context::CancelSignal;
 use crate::drivers::cancel_wait::CancelWait;
 use crate::protocol::{
-    ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
-    MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn, SchemaMetadataResult, SchemaNode,
-    SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    ColumnInfo, ConstraintInfo, CountRowsResult, DbError, DbResult, ForeignKeyInfo, IndexInfo,
+    ListDatabasesResult, MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn,
+    SchemaMetadataResult, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    TableStat, TableStatsResult,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::AtomicBool;
@@ -466,6 +467,77 @@ pub async fn table_info(
         foreign_keys,
         ddl,
     })
+}
+
+/// Một câu cho mọi bảng người dùng. `rows` chỉ cộng heap/clustered index để không nhân theo số
+/// index; `bytes` cộng mọi allocation unit (dữ liệu, index, LOB).
+pub async fn table_stats(
+    client: &mut Conn,
+    cancel: &CancelSignal,
+    stale: &AtomicBool,
+    schema: Option<&str>,
+) -> DbResult<TableStatsResult> {
+    let sql = format!(
+        "SELECT s.name, o.name, \
+         (SELECT SUM(p.rows) FROM sys.partitions p \
+          WHERE p.object_id = o.object_id AND p.index_id IN (0, 1)), \
+         (SELECT SUM(a.total_pages) * 8192 FROM sys.partitions p \
+          JOIN sys.allocation_units a ON (a.type IN (1, 3) AND a.container_id = p.hobt_id) \
+            OR (a.type = 2 AND a.container_id = p.partition_id) \
+          WHERE p.object_id = o.object_id), \
+         CAST(e.value AS nvarchar(4000)) \
+         FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id \
+         LEFT JOIN sys.extended_properties e ON e.class = 1 AND e.major_id = o.object_id \
+           AND e.minor_id = 0 AND e.name = 'MS_Description' \
+         WHERE o.type = 'U' AND o.is_ms_shipped = 0 AND {USER_SCHEMA} \
+           AND (@P1 IS NULL OR s.name = @P1) \
+         ORDER BY s.name, o.name"
+    );
+    let number = |v: Option<i64>| v.and_then(|n| u64::try_from(n).ok());
+    let tables = rows(client, cancel, stale, &sql, &[&schema])
+        .await?
+        .iter()
+        .map(|r| {
+            Ok(TableStat {
+                schema: text(r, 0)?,
+                name: text(r, 1)?,
+                rows: number(get(r, 2)?),
+                bytes: number(get(r, 3)?),
+                comment: get::<&str>(r, 4)?.map(str::to_owned),
+            })
+        })
+        .collect::<DbResult<_>>()?;
+    Ok(TableStatsResult { tables })
+}
+
+/// `COUNT_BIG(*)` của một table/view đã kiểm tồn tại.
+pub async fn count_rows(
+    client: &mut Conn,
+    cancel: &CancelSignal,
+    stale: &AtomicBool,
+    schema: &str,
+    table: &str,
+) -> DbResult<CountRowsResult> {
+    if find_object(client, cancel, stale, schema, table)
+        .await?
+        .is_none()
+    {
+        return Err(DbError::new(TABLE_NOT_FOUND, "table does not exist"));
+    }
+    let sql = format!(
+        "SELECT COUNT_BIG(*) FROM {}.{}",
+        quote_ident(schema),
+        quote_ident(table)
+    );
+    let found = rows(client, cancel, stale, &sql, &[]).await?;
+    let count: Option<i64> = match found.first() {
+        Some(r) => get(r, 0)?,
+        None => None,
+    };
+    count
+        .and_then(|n| u64::try_from(n).ok())
+        .map(|count| CountRowsResult { count })
+        .ok_or_else(|| DbError::internal("count returned no row"))
 }
 
 #[cfg(test)]

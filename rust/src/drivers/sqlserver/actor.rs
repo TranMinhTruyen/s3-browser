@@ -49,10 +49,10 @@ use crate::drivers::common::{
 use crate::drivers::foreign_key;
 use crate::drivers::split_sql::{Dialect, split};
 use crate::protocol::{
-    CANCELLED, CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbError,
-    DbResult, ExecuteResult, ListDatabasesResult, OPEN_FAILED, SQL_ERROR, SchemaMetadataParams,
-    SchemaMetadataResult, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableInfoResult,
-    TableParams, TableRowsParams,
+    CANCELLED, CommitParams, CommitResult, CountRowsResult, CreateForeignKeyParams,
+    CreateForeignKeyResult, DbError, DbResult, ExecuteResult, ListDatabasesResult, OPEN_FAILED,
+    SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult,
+    TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams, TableStatsResult,
 };
 use futures_util::TryStreamExt;
 use std::borrow::Cow;
@@ -395,6 +395,8 @@ impl Driver for Session {
         list_databases: true,
         commit: true,
         schema_metadata: true,
+        table_stats: true,
+        count_rows: true,
         create_foreign_key: true,
     };
 
@@ -471,6 +473,24 @@ impl Driver for Session {
     ) -> DbResult<TableInfoResult> {
         let (client, stale) = ready(self, cancel).await?;
         schema::table_info(client, cancel, &stale, &p.schema, &p.table).await
+    }
+
+    async fn table_stats(
+        &mut self,
+        p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<TableStatsResult> {
+        let (client, stale) = ready(self, cancel).await?;
+        schema::table_stats(client, cancel, &stale, p.schema.as_deref()).await
+    }
+
+    async fn count_rows(
+        &mut self,
+        p: &TableParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<CountRowsResult> {
+        let (client, stale) = ready(self, cancel).await?;
+        schema::count_rows(client, cancel, &stale, &p.schema, &p.table).await
     }
 
     async fn schema_metadata(

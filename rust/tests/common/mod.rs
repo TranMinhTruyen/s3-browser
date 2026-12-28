@@ -370,3 +370,128 @@ pub fn hold_reply_proxy(target_port: u16, needle: Vec<u8>) -> HoldProxy {
         release,
     }
 }
+
+// ---- `tableStats` / `countRows` (SP-23 N1) ----
+
+/// Chạy `sql`, mọi câu phải không lỗi.
+pub fn run_ok(conn: u64, sql: &str) -> Value {
+    let r = exec(conn, sql);
+    for st in statements(&r) {
+        assert!(st["error"].is_null(), "{sql}: {r}");
+    }
+    r
+}
+
+/// Response thô của `tableStats` (`schema` None = `null`).
+pub fn table_stats(conn: u64, schema: Option<&str>) -> Value {
+    call("tableStats", json!({"connId": conn, "schema": schema}))
+}
+
+/// `result.tables` của một response `tableStats` thành công.
+pub fn tables_of(r: &Value) -> Vec<Value> {
+    ok(r)["tables"]
+        .as_array()
+        .unwrap_or_else(|| panic!("thiếu `tables`: {r}"))
+        .clone()
+}
+
+pub fn table_names(rows: &[Value]) -> Vec<String> {
+    rows.iter()
+        .map(|t| t["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Dòng thống kê của bảng `name`; dòng phải có đủ 5 field của hợp đồng.
+pub fn stat_of<'a>(rows: &'a [Value], name: &str) -> &'a Value {
+    let t = rows
+        .iter()
+        .find(|t| t["name"] == name)
+        .unwrap_or_else(|| panic!("không thấy bảng {name}: {rows:?}"));
+    for field in ["schema", "name", "rows", "bytes", "comment"] {
+        assert!(t.get(field).is_some(), "thiếu field {field}: {t}");
+    }
+    t
+}
+
+pub fn count_rows(conn: u64, schema: &str, table: &str) -> Value {
+    call(
+        "countRows",
+        json!({"connId": conn, "schema": schema, "table": table}),
+    )
+}
+
+/// `result.count` của `countRows` thành công.
+pub fn count_of(r: &Value) -> u64 {
+    ok(r)["count"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("thiếu `count`: {r}"))
+}
+
+/// Gọi `method` ở thread riêng với `id` biết trước.
+pub fn call_in_thread(
+    id: u64,
+    method: &'static str,
+    params: Value,
+) -> std::thread::JoinHandle<Value> {
+    std::thread::spawn(move || call_with_id(id, method, params))
+}
+
+/// Chờ thread gọi lệnh xong tối đa `secs` giây (lệnh bị huỷ không được treo).
+pub fn join_call(t: std::thread::JoinHandle<Value>, secs: u64) -> Value {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while !t.is_finished() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "lệnh treo quá {secs} s"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    t.join().unwrap()
+}
+
+/// Server đã chạy lệnh nhưng trả lời bị proxy giữ: huỷ, server không còn gì để dừng nên driver phải
+/// tự trả sau khi quá hạn chờ huỷ. Trả response của lệnh bị huỷ rồi mới thả proxy.
+pub fn cancel_while_reply_held(proxy: &HoldProxy, method: &'static str, params: Value) -> Value {
+    let id = next_id();
+    let t = call_in_thread(id, method, params);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while proxy
+        .held
+        .recv_timeout(std::time::Duration::from_millis(5))
+        .is_err()
+    {
+        assert!(
+            !t.is_finished(),
+            "{method} trả về trước khi bị giữ: {:?}",
+            t.join()
+        );
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{method} chưa tới server"
+        );
+    }
+    cancel(id);
+    let r = join_call(t, 20);
+    let _ = proxy.release.send(());
+    r
+}
+
+/// Các lệnh đọc cũ của DB SQL trên bảng `table(id, name)` có 2 dòng (RG-N1-01).
+pub fn assert_old_read_commands(conn: u64, schema: &str, table: &str) {
+    let r = call("schemaTree", json!({"connId": conn}));
+    assert!(ok(&r).to_string().contains(table), "schemaTree: {r}");
+    let r = call("schemaMetadata", json!({"connId": conn, "schema": schema}));
+    assert!(ok(&r).to_string().contains(table), "schemaMetadata: {r}");
+    let r = call(
+        "tableInfo",
+        json!({"connId": conn, "schema": schema, "table": table}),
+    );
+    assert!(ok(&r).to_string().contains("name"), "tableInfo: {r}");
+    let r = call(
+        "tableRows",
+        json!({"connId": conn, "schema": schema, "table": table,
+               "pageSize": 10, "maxPageBytes": MAX_BYTES}),
+    );
+    assert_eq!(ok(&r)["rows"].as_array().map(Vec::len), Some(2), "{r}");
+    assert_eq!(ok(&r)["done"], true, "{r}");
+}

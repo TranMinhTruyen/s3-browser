@@ -15,9 +15,10 @@ use super::actor::{broken, drive};
 use crate::context::CancelSignal;
 use crate::drivers::cancel_wait::CancelWait;
 use crate::protocol::{
-    ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
-    MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn, SQL_ERROR, SchemaMetadataResult,
-    SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    ColumnInfo, ConstraintInfo, CountRowsResult, DbError, DbResult, ForeignKeyInfo, IndexInfo,
+    ListDatabasesResult, MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn, SQL_ERROR,
+    SchemaMetadataResult, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    TableStat, TableStatsResult,
 };
 use mysql_async::prelude::{FromRow, Queryable};
 use mysql_async::{Conn, Params, Row};
@@ -51,11 +52,22 @@ async fn exec<T: FromRow + Send + 'static, P: Into<Params> + Send>(
     sql: &str,
     key: P,
 ) -> DbResult<Vec<T>> {
+    exec_wait(conn, shared, &CancelWait::app(cancel), sql, key).await
+}
+
+/// `exec` với chính sách chờ huỷ do người gọi chọn.
+async fn exec_wait<T: FromRow + Send + 'static, P: Into<Params> + Send>(
+    conn: &mut Conn,
+    shared: &Shared,
+    wait: &CancelWait<'_>,
+    sql: &str,
+    key: P,
+) -> DbResult<Vec<T>> {
     if shared.is_broken() {
         return Err(broken());
     }
-    let _op = shared.begin(cancel)?;
-    drive(conn.exec(sql, key), &CancelWait::app(cancel), shared).await
+    let _op = shared.begin(wait.signal())?;
+    drive(conn.exec(sql, key), wait, shared).await
 }
 
 /// Database của server cho người dùng chọn, sắp theo tên.
@@ -271,14 +283,14 @@ pub async fn schema_metadata(
 pub(super) async fn table_kind(
     conn: &mut Conn,
     shared: &Shared,
-    cancel: &CancelSignal,
+    wait: &CancelWait<'_>,
     schema: &str,
     table: &str,
 ) -> DbResult<Option<String>> {
-    let rows: Vec<String> = exec(
+    let rows: Vec<String> = exec_wait(
         conn,
         shared,
-        cancel,
+        wait,
         "SELECT TABLE_TYPE FROM information_schema.TABLES \
          WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
         (schema, table),
@@ -306,7 +318,8 @@ pub async fn table_info(
     schema: &str,
     table: &str,
 ) -> DbResult<TableInfoResult> {
-    let Some(kind) = table_kind(conn, shared, cancel, schema, table).await? else {
+    let Some(kind) = table_kind(conn, shared, &CancelWait::app(cancel), schema, table).await?
+    else {
         return Err(DbError::new(TABLE_NOT_FOUND, "table does not exist"));
     };
     let key = (schema, table);
@@ -505,6 +518,65 @@ pub async fn table_info(
         foreign_keys,
         ddl,
     })
+}
+
+/// Dòng của `table_stats`: (schema, tên, số dòng, dung lượng, ghi chú).
+type StatRow = (String, String, Option<u64>, Option<u64>, Option<String>);
+
+/// Một câu cho mọi bảng của `schema` (mặc định database đang dùng).
+/// Chờ huỷ như câu của người dùng: quá hạn thì lệnh sau nối lại, không báo connection hỏng.
+pub async fn table_stats(
+    conn: &mut Conn,
+    shared: &Shared,
+    cancel: &CancelSignal,
+    schema: Option<&str>,
+) -> DbResult<TableStatsResult> {
+    // `BINARY` để thứ tự tên không phụ thuộc collation của information_schema.
+    let sql = "SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_ROWS, DATA_LENGTH + INDEX_LENGTH, \
+               NULLIF(TABLE_COMMENT, '') FROM information_schema.TABLES \
+               WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) \
+                 AND TABLE_TYPE IN ('BASE TABLE', 'SYSTEM VERSIONED') \
+               ORDER BY BINARY TABLE_NAME";
+    let wait = CancelWait::user(cancel);
+    let rows: Vec<StatRow> = exec_wait(conn, shared, &wait, sql, (schema,)).await?;
+    let tables = rows
+        .into_iter()
+        .map(|(schema, name, rows, bytes, comment)| TableStat {
+            schema,
+            name,
+            rows,
+            bytes,
+            comment,
+        })
+        .collect();
+    Ok(TableStatsResult { tables })
+}
+
+/// `COUNT(*)` của một table/view đã kiểm tồn tại; chờ huỷ như `table_stats`.
+pub async fn count_rows(
+    conn: &mut Conn,
+    shared: &Shared,
+    cancel: &CancelSignal,
+    schema: &str,
+    table: &str,
+) -> DbResult<CountRowsResult> {
+    let wait = CancelWait::user(cancel);
+    if table_kind(conn, shared, &wait, schema, table)
+        .await?
+        .is_none()
+    {
+        return Err(DbError::new(TABLE_NOT_FOUND, "table does not exist"));
+    }
+    let sql = format!(
+        "SELECT COUNT(*) FROM {}.{}",
+        quote_ident(schema),
+        quote_ident(table)
+    );
+    let _op = shared.begin(cancel)?;
+    let count: Option<u64> = drive(conn.query_first(sql), &wait, shared).await?;
+    count
+        .map(|count| CountRowsResult { count })
+        .ok_or_else(|| DbError::internal("count returned no row"))
 }
 
 #[cfg(test)]
