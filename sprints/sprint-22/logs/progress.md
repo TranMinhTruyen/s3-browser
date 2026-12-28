@@ -618,4 +618,6 @@
 | 2026-12-28 | user_docs | 9 | verifier | 005 | KHÔNG ĐẠT: spec VF-DOC-01 sai locator; check-pdf PASS → e2e-writer 007 |
 | 2026-12-28 | user_docs | 11 | e2e-writer | 007 | sửa selector VF-DOC-01; verifier chạy lại (008) |
 | 2026-12-28 | user_docs | 9 | verifier | 008 | ĐẠT (VF-DOC-02 MANUAL) → 5c ship |
+| 2026-12-28 | - | 17 | orchestrator | - | người dùng DONE, đồng ý tạo PR; version 1.1.0-beta.22 → git-flow |
+| 2026-12-28 | sprint_docs | 17 | git-flow | - | tạo SP-22/sprint_docs từ 4fe175df → ship, rồi promote |
 <!-- end -->
