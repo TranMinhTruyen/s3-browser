@@ -8,6 +8,7 @@ import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, to
 import { memo, type RefObject, useEffect, useMemo, useRef } from 'react';
 import { useRemeasureOnScale, useUiScale } from '@/common/hooks/useUiScale';
 import { useSettingStore } from '@/common/stores/settingStore';
+import { keepTopLine, restoreTopLine } from '@/pages/sql/components/sqlEditor/keepTopLine';
 import { sqlEditorTheme } from '@/pages/sql/components/sqlEditor/sqlEditorTheme';
 
 export type EditorMode = 'sql' | 'mongodb' | 'redis';
@@ -79,7 +80,7 @@ function useEditorFontSize(containerRef: RefObject<HTMLDivElement | null>, viewR
     measuredSizeRef.current = fontSize;
     const view = viewRef.current as EditorView;
     const next = remeasure.get(view.state) === REMEASURE_THEME ? [] : REMEASURE_THEME;
-    view.dispatch({ effects: remeasure.reconfigure(next) });
+    view.dispatch({ effects: [remeasure.reconfigure(next), ...restoreTopLine(view)] });
   }, [fontSize, viewRef]);
 
   useEffect(() => {
@@ -169,6 +170,7 @@ function SqlEditor({
             if (update.docChanged) handlersRef.current.onDocChange?.(update.state.doc.toString());
           }),
           sqlEditorTheme,
+          keepTopLine,
           remeasure.of([]),
         ],
       }),
@@ -198,7 +200,19 @@ function SqlEditor({
 
   // CodeMirror lưu đệm chiều cao dòng và độ rộng ký tự: đo lại khi cỡ phông gốc thay đổi.
   const scale = useUiScale();
-  const measurer = useMemo(() => ({ measure: () => viewRef.current?.requestMeasure() }), [viewRef]);
+  const measurer = useMemo(
+    () => ({
+      measure: () => {
+        const view = viewRef.current as EditorView;
+        // Cỡ chữ riêng thì chiều cao dòng không đổi: cuộn lại chỉ kéo dòng đang cuộn dở về sát mép.
+        const effects = useSettingStore.getState().sqlEditorFontSize ? [] : restoreTopLine(view);
+        // Dispatch đích cuộn đã kéo theo một lượt đo.
+        if (effects.length) view.dispatch({ effects });
+        else view.requestMeasure();
+      },
+    }),
+    [viewRef]
+  );
   useRemeasureOnScale(measurer, scale);
   useEditorFontSize(containerRef, viewRef);
 
