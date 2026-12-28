@@ -581,5 +581,45 @@
       "ru": "Свойства выбранной таблицы или внешнего ключа",
       "de": "Eigenschaften der gewählten Tabelle oder des Fremdschlüssels"
     }
+  },
+  "sql-export-profile": {
+    "secret": {
+      "en": "Tick \"{{pages/s3/modals/exportProfileModal:label.includeSecret}}\" to export the saved password too",
+      "vi": "Đánh dấu \"{{pages/s3/modals/exportProfileModal:label.includeSecret}}\" để xuất cả mật khẩu đã lưu",
+      "ja": "保存済みのパスワードも書き出すには「{{pages/s3/modals/exportProfileModal:label.includeSecret}}」をオンにします",
+      "zh-CN": "勾选“{{pages/s3/modals/exportProfileModal:label.includeSecret}}”可一并导出已保存的密码",
+      "zh-TW": "勾選「{{pages/s3/modals/exportProfileModal:label.includeSecret}}」可一併匯出已儲存的密碼",
+      "ru": "Отметьте «{{pages/s3/modals/exportProfileModal:label.includeSecret}}», чтобы экспортировать и сохранённый пароль",
+      "de": "„{{pages/s3/modals/exportProfileModal:label.includeSecret}}“ ankreuzen, um auch das gespeicherte Passwort zu exportieren"
+    },
+    "password": {
+      "en": "Enter a password that protects the file, then confirm it",
+      "vi": "Nhập mật khẩu bảo vệ tệp rồi xác nhận lại",
+      "ja": "ファイルを保護するパスワードを入力し、確認のためもう一度入力します",
+      "zh-CN": "输入保护文件的密码并确认",
+      "zh-TW": "輸入保護檔案的密碼並確認",
+      "ru": "Введите пароль для защиты файла и повторите его",
+      "de": "Passwort zum Schutz der Datei eingeben und bestätigen"
+    }
+  },
+  "sql-mongo-expanded": {
+    "expandAll": {
+      "en": "\"{{pages/sql/tableStructure:mongo.expandAll}}\" opens all documents at once",
+      "vi": "\"{{pages/sql/tableStructure:mongo.expandAll}}\" mở mọi document cùng lúc",
+      "ja": "「{{pages/sql/tableStructure:mongo.expandAll}}」ですべてのドキュメントを一度に展開します",
+      "zh-CN": "“{{pages/sql/tableStructure:mongo.expandAll}}”一次展开所有文档",
+      "zh-TW": "「{{pages/sql/tableStructure:mongo.expandAll}}」可一次展開所有文件",
+      "ru": "«{{pages/sql/tableStructure:mongo.expandAll}}» раскрывает все документы сразу",
+      "de": "„{{pages/sql/tableStructure:mongo.expandAll}}“ klappt alle Dokumente auf einmal auf"
+    },
+    "nested": {
+      "en": "Nested fields and arrays are open",
+      "vi": "Trường lồng nhau và mảng đã mở",
+      "ja": "ネストしたフィールドと配列が開いています",
+      "zh-CN": "嵌套字段和数组已展开",
+      "zh-TW": "巢狀欄位與陣列已展開",
+      "ru": "Вложенные поля и массивы раскрыты",
+      "de": "Verschachtelte Felder und Arrays sind geöffnet"
+    }
   }
 }

@@ -14,6 +14,7 @@ S3Browser là ứng dụng desktop viết bằng **Wails v3** (backend Go, front
 
 - Lưu hồ sơ kết nối (secret được mã hoá khi lưu) và kết nối nhiều tài khoản cùng lúc, mỗi kết nối một tab. Có thể kéo thả để đổi vị trí tab, và các tab được ghi nhớ giữa các lần mở app.
 - Xuất hồ sơ kết nối ra tệp JSON và nhập lại trên máy tính khác. Secret là tuỳ chọn; nếu có kèm theo thì được mã hoá bằng mật khẩu bạn chọn.
+- Mở được tối đa 100 tab kết nối cùng lúc.
 - Hỗ trợ AWS S3 và MinIO (endpoint tuỳ chỉnh, region, path style) với nhiều phương thức xác thực: access key, AWS CLI profile, assume role (kèm MFA), AWS SSO, default credential chain, ẩn danh, MinIO STS, LDAP, OpenID Connect (OIDC) và chứng chỉ client TLS. Có thể đặt thêm file chứng chỉ CA cho máy chủ MinIO dùng chứng chỉ tự ký.
 - Duyệt bucket, thư mục và object với danh sách phân trang và virtualize; tìm kiếm bucket và object.
 - Xem chi tiết bucket (region, ARN, policy, Block Public Access, versioning, mã hoá, Object Lock, tag) và chi tiết object.
@@ -24,6 +25,10 @@ S3Browser là ứng dụng desktop viết bằng **Wails v3** (backend Go, front
 - **Chế độ SQL** (nút chuyển S3 / SQL trên thanh tiêu đề): kết nối SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB và Redis, lưu nhiều profile kết nối. Với database qua mạng, Chế độ SSL có thể là Tắt, Cho phép, Ưu tiên, Bắt buộc, Xác minh CA hoặc Xác minh đầy đủ. Xem database, bảng, view, index và trigger (collection với MongoDB) trong cây đối tượng, xem cấu trúc và dữ liệu của bảng.
 - Chạy truy vấn ở nhiều tab (huỷ câu lệnh đang chạy, xem kết quả lớn theo từng trang). Editor định dạng SQL, có Tìm và thay thế, gợi ý bảng, cột và từ khoá theo database đang kết nối, hỗ trợ lệnh MongoDB kiểu mongosh và lệnh Redis. Mở và lưu file truy vấn (`.sql`, `.js`, `.mongodb`, `.redis`, `.txt`), kể cả bằng cách kéo thả vào cửa sổ.
 - Sửa dữ liệu bảng ngay trên lưới và áp dụng bằng Commit (hoặc Rollback) với database SQL và MongoDB; tuỳ chọn chỉ đọc giữ nguyên file SQLite. Mở sơ đồ cấu trúc bằng Xem ERD trong cửa sổ riêng (chỉ database SQL, không có với MongoDB và Redis) và tạo khoá ngoại ngay từ đó bằng Khoá ngoại mới (không dành cho SQLite).
+- Chế độ SQL: xuất hồ sơ cơ sở dữ liệu ra tệp JSON và nhập lại trên máy tính khác; mật khẩu đã lưu là tuỳ chọn và được mã hoá bằng mật khẩu bạn chọn.
+- Chế độ SQL: kết nối máy chủ không cần mật khẩu; sau lần kết nối thành công đầu tiên bạn không bị hỏi lại.
+- Chế độ SQL: đổi cỡ chữ trình soạn thảo (ô trên thanh công cụ, Ctrl+`+` / Ctrl+`-` / Ctrl+0 hoặc Ctrl+lăn chuột); Ctrl+Space hiện danh sách gợi ý.
+- Chế độ SQL: Mở rộng tất cả và Thu gọn tất cả document MongoDB ở dạng xem Lưới và Cây.
 - Hộp thoại Cài đặt: giao diện (sáng / tối / theo hệ thống), phông chữ, cỡ giao diện (nhỏ / vừa / lớn), ngôn ngữ và khởi động cùng Windows; lưu trong `settings.json` và được nạp trước khi hiện giao diện.
 - Giao diện tiếng Anh, tiếng Việt, tiếng Nhật, tiếng Trung giản thể, tiếng Trung phồn thể, tiếng Nga và tiếng Đức.
 - Tự động cập nhật từ GitHub Releases (bản cài đặt trên Windows), có kênh beta tuỳ chọn.

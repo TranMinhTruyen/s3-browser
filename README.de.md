@@ -16,6 +16,7 @@ S3Browser ist eine Desktop-Anwendung auf Basis von **Wails v3** (Go-Backend, Rea
 
 - Verbindungsprofile speichern (Geheimnisse werden verschlüsselt abgelegt) und sich gleichzeitig mit mehreren Konten verbinden, ein Tab pro Verbindung. Tabs lassen sich per Drag-and-drop umsortieren und werden zwischen den Sitzungen gespeichert.
 - Ein Verbindungsprofil in eine JSON-Datei exportieren und auf einem anderen Computer importieren. Geheimnisse sind optional; wenn sie enthalten sind, werden sie mit einem von Ihnen gewählten Passwort verschlüsselt.
+- Es können bis zu 100 Verbindungs-Tabs gleichzeitig geöffnet sein.
 - AWS S3 und MinIO (eigener Endpunkt, Region, Path style) mit vielen Authentifizierungsmethoden: Zugriffsschlüssel, AWS-CLI-Profil, Rolle übernehmen (mit MFA), AWS SSO, Standardkette für Anmeldedaten, anonym, MinIO STS, LDAP, OpenID Connect (OIDC) und TLS-Clientzertifikat. Für MinIO-Server mit selbstsigniertem Zertifikat kann eine zusätzliche CA-Zertifikatsdatei angegeben werden.
 - Buckets, Ordner und Objekte in seitenweise geladenen, virtualisierten Listen durchsuchen; Buckets und Objekte suchen.
 - Details eines Buckets (Region, ARN, Richtlinie, Öffentlichen Zugriff blockieren, Versionierung, Verschlüsselung, Objektsperre, Tags) und eines Objekts ansehen.
@@ -26,6 +27,10 @@ S3Browser ist eine Desktop-Anwendung auf Basis von **Wails v3** (Go-Backend, Rea
 - **SQL-Modus** (Umschalter S3 / SQL in der Titelleiste): Verbindung zu SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB und Redis, mit mehreren gespeicherten Verbindungsprofilen. Bei Netzwerkdatenbanken kann der SSL-Modus Deaktivieren, Erlauben, Bevorzugen, Erforderlich, CA prüfen oder Vollständig prüfen sein. Datenbanken, Tabellen, Ansichten, Indizes und Trigger (bei MongoDB Collections) im Objektbaum durchsuchen sowie Struktur und Daten einer Tabelle anzeigen.
 - Abfragen in mehreren Tabs ausführen (laufende Abfrage abbrechen, große Ergebnisse seitenweise ansehen). Der Editor formatiert SQL, bietet Suchen und Ersetzen, schlägt Tabellen, Spalten und Schlüsselwörter der verbundenen Datenbank vor und versteht MongoDB-Befehle im mongosh-Stil sowie Redis-Befehle. Abfragedateien (`.sql`, `.js`, `.mongodb`, `.redis`, `.txt`) öffnen und speichern, auch per Drag and Drop ins Fenster.
 - Tabellendaten im Raster bearbeiten und bei SQL-Datenbanken und MongoDB mit Commit (oder Rollback) übernehmen; die Schreibschutz-Option lässt eine SQLite-Datei unverändert. ERD anzeigen öffnet ein Schemadiagramm in einem eigenen Fenster (nur SQL-Datenbanken, nicht MongoDB und Redis), und Neuer Fremdschlüssel legt Fremdschlüssel direkt im Diagramm an (nicht für SQLite).
+- SQL-Modus: Ein Datenbankprofil in eine JSON-Datei exportieren und auf einem anderen Computer importieren; das gespeicherte Passwort ist optional und wird mit einem von Ihnen gewählten Passwort verschlüsselt.
+- SQL-Modus: Verbindung zu Servern ohne Passwort; nach der ersten erfolgreichen Verbindung werden Sie nicht erneut gefragt.
+- SQL-Modus: Schriftgröße im Editor ändern (Feld in der Symbolleiste, Ctrl+`+` / Ctrl+`-` / Ctrl+0 oder Ctrl+Mausrad); Ctrl+Space zeigt die Vorschlagsliste.
+- SQL-Modus: Alle MongoDB-Dokumente in der Raster- und Baumansicht erweitern oder reduzieren.
 - Einstellungsdialog: Design (hell / dunkel / Systemvorgabe), Schriftart, Oberflächengröße (klein / mittel / groß), Sprache und Start mit Windows; gespeichert in `settings.json` und geladen, bevor die Oberfläche erscheint.
 - Oberfläche auf Englisch, Vietnamesisch, Japanisch, Vereinfachtem Chinesisch, Traditionellem Chinesisch, Russisch und Deutsch.
 - Automatische Updates über GitHub Releases (installierte Windows-Version), mit optionalem Beta-Kanal.

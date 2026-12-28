@@ -23,7 +23,7 @@ Die Oberfläche ist auf Englisch, Vietnamesisch, Japanisch, Vereinfachtem Chines
 
 ![Hauptfenster](images/01-main-window.png)
 
-Das Fenster hat drei Bereiche: die **Profilliste** links, die **Tabs** rechts (jeder Tab zeigt die Buckets und Objekte einer Verbindung) und die **Kopfzeile** oben mit dem Schalter **Modus** (**S3** oder **SQL**, siehe [SQL-Modus](#11-sql-modus)), der Schaltfläche **Einstellungen** und der Schaltfläche für den Download-Verlauf.
+Das Fenster hat drei Bereiche: die **Profilliste** links, die **Tabs** rechts (jeder Tab zeigt die Buckets und Objekte einer Verbindung) und die **Kopfzeile** oben mit dem Schalter **Modus** (**S3** oder **SQL**, siehe [SQL-Modus](#11-sql-modus)), der Schaltfläche **Einstellungen** und, im S3-Modus, der Schaltfläche für den Download-Verlauf.
 
 > Dies ist eine Beta-Version (0.0.1-beta.1). Bitte sichern Sie wichtige Daten, bevor Sie Objekte löschen: Ein Löschen kann nicht rückgängig gemacht werden.
 
@@ -173,7 +173,7 @@ Die Windows-Dialoge zum Speichern und Öffnen lassen sich nicht in einem Screens
 
 ## 5. Buckets und Objekte durchsuchen
 
-Jeder Tab arbeitet mit einem Profil. Um ein Profil in einem Tab zu verwenden, wählen Sie es in der Dropdown-Liste oben links im Tab und klicken dann daneben auf **Verbinden** (wenn das Profil noch nicht verbunden ist). Mit der Schaltfläche **+** (**Tab hinzufügen**) öffnen Sie einen weiteren Tab, zum Beispiel für ein zweites Konto. Ziehen Sie einen Tab, um die Reihenfolge zu ändern (oder drücken Sie Strg+Umschalt+Links/Rechts); die geöffneten Tabs werden beim nächsten Start der Anwendung wiederhergestellt.
+Jeder Tab arbeitet mit einem Profil. Um ein Profil in einem Tab zu verwenden, wählen Sie es in der Dropdown-Liste oben links im Tab und klicken dann daneben auf **Verbinden** (wenn das Profil noch nicht verbunden ist). Mit der Schaltfläche **+** (**Tab hinzufügen**) öffnen Sie einen weiteren Tab, zum Beispiel für ein zweites Konto. Es können höchstens 100 Tabs geöffnet sein; schließen Sie einen Tab, um einen neuen zu öffnen. Ziehen Sie einen Tab, um die Reihenfolge zu ändern (oder drücken Sie Strg+Umschalt+Links/Rechts); die geöffneten Tabs werden beim nächsten Start der Anwendung wiederhergestellt.
 
 Die Liste der Buckets wird angezeigt:
 
@@ -341,7 +341,7 @@ Das Löschen eines **Ordners** entfernt den Ordner **und alles darin**. Die Best
 
 ### 10.1 Einstellungen
 
-Klicken Sie oben rechts, links von der Schaltfläche für den Download-Verlauf, auf die Schaltfläche **Einstellungen** (Zahnrad-Symbol).
+Klicken Sie oben rechts auf die Schaltfläche **Einstellungen** (Zahnrad-Symbol; im S3-Modus links von der Schaltfläche für den Download-Verlauf).
 
 ![Einstellungen](images/02-settings.png)
 
@@ -414,7 +414,7 @@ Beginnen Sie mit **Datenbanktyp**; die übrigen Felder richten sich danach. Bei 
 
 - **Datenbank** ist die Datenbank, bei der sich die Anwendung anmeldet und die sie beim Verbinden öffnet. Bei MongoDB erfolgt die Anmeldung immer über die Datenbank `admin`; **Datenbank** ist die Datenbank, die beim Verbinden geöffnet wird. Bei Redis ist es die Datenbanknummer von 0 bis 65535.
 - Wenn Sie den Typ ändern, wechselt der Port auf den Standardport des neuen Typs, es sei denn, Sie haben einen anderen Port eingegeben.
-- **Passwort (optional)**: Ein eingegebenes Passwort wird verschlüsselt mit dem Profil gespeichert. Lassen Sie das Feld leer, um bei jedem Verbinden danach gefragt zu werden. Wenn Sie ein Profil mit gespeichertem Passwort bearbeiten, lassen Sie das Feld leer, um es beizubehalten.
+- **Passwort (optional)**: Ein eingegebenes Passwort wird verschlüsselt mit dem Profil gespeichert. Lassen Sie das Feld leer, öffnet sich beim Verbinden das Fenster **Mit Datenbank verbinden**. Braucht der Server kein Passwort, lassen Sie auch das Feld in diesem Fenster leer: Nach einer erfolgreichen Verbindung merkt sich die Anwendung das und verbindet beim nächsten Mal direkt. Wenn Sie ein Profil mit gespeichertem Passwort bearbeiten, lassen Sie das Feld leer, um es beizubehalten.
 - **SSL-Modus** (nicht bei SQLite) ist standardmäßig **Bevorzugen**:
 
 | SSL-Modus | Bedeutung |
@@ -435,10 +435,10 @@ Klicken Sie auf **Profil erstellen**. Um ein Profil später zu ändern, trennen 
 
 ### 11.3 Verbinden und durchsuchen
 
-- Doppelklicken Sie auf ein Profil oder klicken Sie mit der rechten Maustaste darauf und wählen Sie **Verbinden**. Ein Netzwerkprofil, das ohne Passwort gespeichert wurde, öffnet das Fenster **Mit Datenbank verbinden**, damit Sie das Passwort eingeben können; SQLite-Profile fragen nie danach. Ein verbundenes Profil zeigt ein grünes Steckersymbol, ein getrenntes ein rotes.
-- Kontextmenü eines Profils: **Verbinden** oder **Trennen**, **Neu laden** (lädt den Objektbaum und die Vorschläge neu, nur bei verbundenen Profilen), **Bearbeiten** (nur bei getrennten Profilen) und **Löschen**. Wenn manche Tabellen nicht übernommene Änderungen haben, werden Sie gefragt, bevor das Profil getrennt oder gelöscht wird.
+- Doppelklicken Sie auf ein Profil oder klicken Sie mit der rechten Maustaste darauf und wählen Sie **Verbinden**. Ein Netzwerkprofil, das ohne Passwort gespeichert wurde, öffnet das Fenster **Mit Datenbank verbinden**, damit Sie das Passwort eingeben können (lassen Sie es leer, wenn der Server keines braucht; nach einer erfolgreichen Verbindung werden Sie nicht erneut gefragt); SQLite-Profile fragen nie danach. Ein verbundenes Profil zeigt ein grünes Steckersymbol, ein getrenntes ein rotes.
+- Kontextmenü eines Profils: **Verbinden** oder **Trennen**, **Neu laden** (lädt den Objektbaum und die Vorschläge neu, nur bei verbundenen Profilen), **Bearbeiten** (nur bei getrennten Profilen), **Exportieren** und **Löschen**. Wenn manche Tabellen nicht übernommene Änderungen haben, werden Sie gefragt, bevor das Profil getrennt oder gelöscht wird.
 - Der Pfeil auf der Karte eines verbundenen Profils blendet seinen Objektbaum ein oder aus.
-- Die drei Schaltflächen über der Liste sind **Verbinden**, **Datenbankprofil erstellen** und **Liste der Datenbankprofile neu laden** (die Schaltfläche daneben, **Datenbankprofil importieren**, ist noch nicht verfügbar).
+- Die vier Schaltflächen über der Liste sind **Verbinden**, **Datenbankprofil erstellen**, **Datenbankprofil importieren** und **Liste der Datenbankprofile neu laden**.
 
 Der Objektbaum hängt von der Datenbank ab:
 
@@ -452,17 +452,35 @@ Der Objektbaum hängt von der Datenbank ab:
 
 Bei Servern mit mehreren Datenbanken listet der Baum jede Datenbank des Servers auf. Die Datenbank der Anmeldung öffnet sich von selbst; die anderen sind grau. Doppelklicken Sie auf eine graue Datenbank oder klicken Sie mit der rechten Maustaste darauf und wählen Sie **Datenbank öffnen**, um ihre Objekte zu laden. Klicken Sie mit der rechten Maustaste auf eine geöffnete Datenbank und wählen Sie **Datenbank schließen**, um sie zu schließen (Sie werden vorher gefragt, wenn ihre Tabellen nicht übernommene Änderungen haben). Doppelklicken Sie auf eine Tabelle oder Sammlung, um ihre Daten zu öffnen (siehe [Tabellendaten](#118-tabellendaten)). Redis-Schlüssel lassen sich nicht durchsuchen.
 
+#### Datenbankprofile exportieren und importieren
+
+**Exportieren** kopiert ein Datenbankprofil in eine Datei, zum Beispiel um es auf einem anderen Computer zu verwenden. Klicken Sie mit der rechten Maustaste auf das Profil und wählen Sie **Exportieren**.
+
+![Fenster „Profil exportieren“](images/sql-export-profile.png)
+
+- Lassen Sie **Geheimnisse einschließen** aus, um das Profil ohne gespeichertes Passwort zu exportieren. Hat das Profil ein gespeichertes Passwort, bittet die Anwendung zuerst um Bestätigung.
+- Aktivieren Sie **Geheimnisse einschließen**, um auch das Passwort zu exportieren. Geben Sie ein **Passwort** mit mindestens 8 Zeichen ein und wiederholen Sie es unter **Passwort bestätigen**; damit wird das gespeicherte Passwort verschlüsselt. Die Option ist deaktiviert („Dieses Profil hat keine gespeicherten Geheimnisse.“), wenn es nichts einzuschließen gibt.
+
+Klicken Sie auf **Exportieren** und wählen Sie den Speicherort der `.json`-Datei. Bewahren Sie Datei und Passwort sicher auf: Ohne das Passwort kann die Datei nicht importiert werden.
+
+Zum Importieren klicken Sie über der Liste auf **Datenbankprofil importieren** und wählen die Datei (höchstens 1 MiB). Eine Datei mit Geheimnissen öffnet das Fenster **Profil importieren**: Geben Sie das beim Export verwendete Passwort ein und klicken Sie auf **Importieren**. Das Profil wird als neues, nicht verbundenes Profil hinzugefügt; ist der Name schon vergeben, wird eine Nummer angehängt, wie in **Name (2)**.
+
+- Eine Datei mit einem S3-Profil wird abgelehnt: „Diese Datei enthält ein S3-Profil. Importieren Sie sie im S3-Modus.“
+- Eine andere Art von Datei wird abgelehnt: „Die Datei ist keine gültige S3Browser-Datenbankprofildatei.“
+- Ein falsches Passwort ergibt „Falsches Passwort oder die Datei ist beschädigt.“
+- Existiert die in der Datei genannte SQLite-Datei oder das CA-Zertifikat auf diesem Computer nicht, wird das Profil trotzdem importiert, und eine Warnung nennt den Eintrag. Bearbeiten Sie das Profil und wählen Sie die Datei erneut.
+
 ### 11.4 Abfragen schreiben und ausführen
 
 Klicken Sie auf **+** (**Tab hinzufügen**), um einen SQL-Tab zu öffnen; es können höchstens 100 SQL-Tabs geöffnet sein. Ziehen Sie einen Tab, um die Reihenfolge zu ändern. Die Tabs und ihr Text werden beim nächsten Start der Anwendung wiederhergestellt.
 
 ![SQL-Editor](images/sql-editor.png)
 
-Die Symbolleiste eines Tabs enthält von links: **SQL-Datei öffnen (Ctrl+O)**, **Speichern (Ctrl+S)** und **Weitere Speicheroptionen**; die Profilauswahl; bei Netzwerkdatenbanken die Datenbankauswahl (die Datenbank, mit der der Tab arbeitet; Redis zeigt `db0`, `db1`...); **Verbinden**; **SQL ausführen**; und rechts die Kodierung der Datei (siehe [Abfragedateien](#117-abfragedateien)).
+Die Symbolleiste eines Tabs enthält von links: **SQL-Datei öffnen (Ctrl+O)**, **Speichern (Ctrl+S)** und **Weitere Speicheroptionen**; die Profilauswahl; bei Netzwerkdatenbanken die Datenbankauswahl (die Datenbank, mit der der Tab arbeitet; Redis zeigt `db0`, `db1`...); **Verbinden**; **SQL ausführen** (und **Ausführung abbrechen**, während eine Abfrage läuft); die Kodierung der Datei (siehe [Abfragedateien](#117-abfragedateien)); und das Feld **Schriftgröße im Editor**.
 
 1. Wählen Sie in der ersten Auswahl ein Profil. Wenn Sie vorher auf einen Knoten des Baums klicken, übernimmt der Tab die Datenbank dieses Knotens. Wählen Sie in der zweiten Auswahl die Datenbank, wenn sie nicht stimmt; sie wird auch im Baum geöffnet.
 2. Geben Sie die Abfrage im Editor ein.
-3. Drücken Sie **Ctrl+E** oder klicken Sie auf **SQL ausführen**, um den markierten Text auszuführen; ohne Markierung wird der gesamte Text ausgeführt. Ist das Profil nicht verbunden, wird zuerst verbunden; bei einem Netzwerkprofil, das ohne Passwort gespeichert ist, öffnet sich das Fenster **Mit Datenbank verbinden**, in dem Sie es eingeben können. **Ausführung abbrechen** (die quadratische Schaltfläche) stoppt eine laufende Abfrage; ein Aufruf, der länger als 5 Minuten dauert, wird mit einer Zeitüberschreitungsmeldung beendet.
+3. Klicken Sie auf **Verbinden**, wenn das Profil noch nicht verbunden ist (bei einem ohne Passwort gespeicherten Netzwerkprofil öffnet sich das Fenster **Mit Datenbank verbinden**). Drücken Sie dann **Ctrl+E** oder klicken Sie auf **SQL ausführen**, um den markierten Text auszuführen; ohne Markierung wird der gesamte Text ausgeführt. Solange das Profil nicht verbunden ist, ist **SQL ausführen** deaktiviert, und **Ctrl+E** weist nur darauf hin, zuerst zu verbinden. **Ausführung abbrechen** (die quadratische Schaltfläche) stoppt eine laufende Abfrage; eine Ausführung, die länger als 5 Minuten dauert, wird mit einer Zeitüberschreitungsmeldung beendet.
 
 | Tastenkürzel | Aktion |
 | --- | --- |
@@ -472,6 +490,13 @@ Die Symbolleiste eines Tabs enthält von links: **SQL-Datei öffnen (Ctrl+O)**, 
 | Ctrl+O, Ctrl+S, Ctrl+Shift+S | Öffnen, Speichern, Speichern unter |
 | Tab oder Enter | Den markierten Vorschlag übernehmen |
 | Esc | Die Vorschlagsliste schließen |
+| Ctrl++ (oder Ctrl+=) | Editortext vergrößern |
+| Ctrl+- | Editortext verkleinern |
+| Ctrl+0 | Editortext auf die Standardgröße zurücksetzen |
+| Ctrl+Mausrad | Schriftgröße im Editor ändern |
+| Ctrl+Space | Die Vorschlagsliste anzeigen |
+
+**Schriftgröße im Editor.** Wählen Sie im Feld am rechten Ende der Symbolleiste eine Größe oder geben Sie eine Zahl (8–32 px) ein und drücken Sie **Enter**. Die Größe gilt für alle SQL-Tabs und wird gespeichert. Solange Sie sie nicht ändern, folgt sie der Einstellung **Oberflächengröße**: 12, 14 oder 17 px bei Klein, Mittel und Groß.
 
 - **Mehrere Anweisungen.** Die Anweisungen werden nacheinander ausgeführt und stoppen beim ersten Fehler. Anweisungen bei PostgreSQL, MySQL, MariaDB und SQLite enden mit `;` (MySQL und MariaDB verstehen `DELIMITER`). SQL-Server-Batches werden durch eine Zeile getrennt, die nur `GO` enthält. Eine Anweisung, die Daten ändert, wirkt sofort: Der Abfrage-Tab hat keine Schaltfläche Commit.
 - **Ergebnis.** Jede Anweisung, die Zeilen zurückgibt, hat einen eigenen Tab **Ergebnis 1**, **Ergebnis 2**..., und der Tab **Meldungen** listet jede Anweisung mit den zurückgegebenen oder betroffenen Zeilen, der Zeit oder dem Fehler auf. Die ersten 10.000 Zeilen werden geladen; weitere Zeilen laden beim Scrollen nach, und **Alle Daten abrufen** lädt alle. **Spalten an Daten anpassen** passt die Spaltenbreiten an. Klicken Sie mit der rechten Maustaste auf eine Markierung, um sie mit **Kopieren** oder **Mit Spaltennamen kopieren** zu kopieren.
@@ -514,7 +539,7 @@ Wert-Hilfsfunktionen: `ObjectId(hex?)`, `ISODate(text?)` oder `Date(text?)` (Tex
 
 - **Zahlen.** In einem Aufruf wird eine ganze Zahl, die in 32 Bit passt, wie in mongosh als Int32 gespeichert; jede andere Zahl ist ein Double. Schreiben Sie `NumberLong(...)` für eine 64-Bit-Ganzzahl (in Anführungszeichen jenseits von 9007199254740991). In einem JSON-Befehl ist eine einfache ganze Zahl Int32, wenn sie in 32 Bit passt, sonst Int64, und eine Zahl mit Dezimalpunkt ist ein Double.
 - **JSON-Befehle** verwenden Extended JSON für besondere Werte, zum Beispiel `{"$oid": "..."}`, `{"$date": "..."}` oder `{"$numberLong": "5"}`. Fügen Sie einem Befehl `"$db": "name"` hinzu, um ihn in einer anderen Datenbank als der des Tabs auszuführen.
-- **Ergebnis.** Dokumente werden als **Raster**, **Baum** oder **JSON** angezeigt (der Schalter **Ansicht** unten rechts); in den Ergebnissen einer Abfrage sind sie schreibgeschützt. Ein Schreibbefehl zeigt die Anzahl der betroffenen Dokumente.
+- **Ergebnis.** Dokumente werden als **Raster**, **Baum** oder **JSON** angezeigt (der Schalter **Ansicht** unten rechts); in den Ergebnissen einer Abfrage sind sie schreibgeschützt. Ein Schreibbefehl zeigt die Anzahl der betroffenen Dokumente. In **Raster** und **Baum** öffnen oder schließen die Schaltflächen **Alle erweitern** und **Alle reduzieren** neben dem Schalter alle Dokumente auf einmal.
 
 ### 11.6 Redis-Befehle
 
@@ -537,7 +562,7 @@ Ein Tab kann mit einer Datei verknüpft werden, sodass Sie Ihre Abfragen auf der
 - Ein mit einer Datei verknüpfter Tab zeigt den Dateinamen (zeigen Sie darauf für den vollständigen Pfad), und ein Punkt nach dem Namen bedeutet nicht gespeicherte Änderungen. Beim Schließen eines solchen Tabs fragt ein Fenster, ob Sie **Speichern** oder **Nicht speichern** möchten.
 - Wenn ein anderes Programm die Datei nach dem Öffnen geändert hat, bietet **Speichern** an, sie zu **Überschreiben** oder **Speichern unter**. Wurde die Datei gelöscht oder verschoben, können Sie **Am selben Pfad speichern** oder **Speichern unter** wählen. Beim nächsten Start der Anwendung listet eine Meldung die Dateien auf, die nicht mehr existieren; ihre Tabs behalten den letzten Text.
 
-**Kodierung.** Die Anwendung erkennt die Kodierung einer Datei beim Öffnen; die Schaltfläche rechts in der Symbolleiste zeigt sie an (zum Beispiel `UTF-8` oder `UTF-8 with BOM`). Sieht der Text falsch aus, klicken Sie auf die Schaltfläche und wählen **Mit Kodierung erneut öffnen** (UTF-8, UTF-16LE, UTF-16BE, Shift_JIS, EUC-JP, GBK, Big5, windows-1252 oder windows-1258); Sie werden gefragt, bevor nicht gespeicherte Änderungen verworfen werden. **Mit Kodierung speichern** speichert den Text in der gewählten Kodierung. Lässt sich ein Zeichen in dieser Kodierung nicht speichern, bietet eine Meldung an, eine neue Datei in UTF-8 zu speichern. Zeilenenden und BOM einer vorhandenen Datei bleiben erhalten; eine neue Datei verwendet Windows-Zeilenenden.
+**Kodierung.** Die Anwendung erkennt die Kodierung einer Datei beim Öffnen; die Schaltfläche neben **SQL ausführen** in der Symbolleiste zeigt sie an (zum Beispiel `UTF-8` oder `UTF-8 with BOM`). Sieht der Text falsch aus, klicken Sie auf die Schaltfläche und wählen **Mit Kodierung erneut öffnen** (UTF-8, UTF-16LE, UTF-16BE, Shift_JIS, EUC-JP, GBK, Big5, windows-1252 oder windows-1258); Sie werden gefragt, bevor nicht gespeicherte Änderungen verworfen werden. **Mit Kodierung speichern** speichert den Text in der gewählten Kodierung. Lässt sich ein Zeichen in dieser Kodierung nicht speichern, bietet eine Meldung an, eine neue Datei in UTF-8 zu speichern. Zeilenenden und BOM einer vorhandenen Datei bleiben erhalten; eine neue Datei verwendet Windows-Zeilenenden.
 
 ### 11.8 Tabellendaten
 
@@ -545,7 +570,7 @@ Doppelklicken Sie im Objektbaum auf eine Tabelle oder Sammlung. Ein Tab öffnet 
 
 ![Tabellendaten](images/sql-table-data.png)
 
-Die Symbolleiste des Tabs **Daten** enthält **Neu laden**, **Zeile hinzufügen**, **Zeile löschen**, **Commit**, **Rollback** und **Spalten an Daten anpassen**, dann die Zähler **Geänderte Zeilen** und **Geladene Zeilen** sowie **Alle Daten abrufen**. Die ersten 10.000 Zeilen werden auf einmal geladen; weitere laden beim Scrollen nach.
+Die Symbolleiste des Tabs **Daten** enthält Symbolschaltflächen (zeigen Sie darauf, um den Namen zu sehen): **Neu laden**, **Zeile hinzufügen**, **Zeile löschen**, **Commit**, **Rollback** und **Spalten an Daten anpassen** (nicht bei MongoDB), dann die Zähler **Geänderte Zeilen** und **Geladene Zeilen** sowie **Alle Daten abrufen**. Die ersten 10.000 Zeilen werden auf einmal geladen; weitere laden beim Scrollen nach.
 
 1. **Zelle bearbeiten**: Doppelklicken Sie darauf, drücken Sie **F2** oder beginnen Sie einfach zu tippen. **Enter** übernimmt den Wert, **Esc** bricht ab, **Tab** übernimmt ihn und springt zur nächsten Zelle. **Delete** leert die markierten Zellen; **Ctrl+0** (oder **Auf NULL setzen** im Kontextmenü) setzt sie auf NULL. Bei Spalten mit Datum und Uhrzeit erscheint, solange Sie die Zelle bearbeiten, eine Schaltfläche (**Datum oder Uhrzeit wählen**), die einen Kalender und eine Uhr öffnet.
 2. **Zeile hinzufügen**: Klicken Sie auf **Zeile hinzufügen**; eine neue Zeile erscheint oben. Füllen Sie sie auf dieselbe Weise aus.
@@ -565,7 +590,9 @@ So funktioniert **Commit**:
 - Eine Zeile wird über ihren Primärschlüssel gefunden; bei einer Tabelle ohne Primärschlüssel wird die Zeile über alle ihre Werte gesucht, und die Änderung schlägt fehl, wenn nicht genau eine Zeile passt. Ein MongoDB-Dokument wird über `_id` gefunden.
 - **Commit** ist deaktiviert, solange noch Zeilen geladen werden, und bei einem schreibgeschützt geöffneten SQLite-Profil (zeigen Sie darauf: „Das Profil ist schreibgeschützt.“).
 - **Neu laden** lädt die ersten Zeilen neu; bei nicht übernommenen Änderungen werden Sie gefragt, ob sie verworfen werden sollen. Dasselbe wird beim Schließen des Tabs, beim Trennen eines Profils oder beim Schließen seiner Datenbank gefragt.
-- In MongoDB werden die Dokumente als **Raster**, **Baum** oder **JSON** angezeigt (der Schalter **Ansicht**); in **Baum** können Sie außerdem **Feld hinzufügen** und **Feld löschen**.
+- In MongoDB werden die Dokumente als **Raster**, **Baum** oder **JSON** angezeigt (der Schalter **Ansicht**); in **Baum** können Sie außerdem **Feld hinzufügen** und **Feld löschen**. Die Schaltflächen **Alle erweitern** und **Alle reduzieren** neben dem Schalter öffnen oder schließen alle Dokumente in **Raster** und **Baum**.
+
+![MongoDB-Dokumente nach „Alle erweitern“](images/sql-mongo-expanded.png)
 
 ### 11.9 ERD
 

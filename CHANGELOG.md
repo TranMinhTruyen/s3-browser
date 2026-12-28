@@ -5,6 +5,42 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0-beta.22] - 2026-12-28
+
+### Added
+
+- **Export** in the right-click menu of a database profile and **Import database profile** above the list now work for all 7 database types. A saved password is written only with **Include secrets**, encrypted with a password you choose, and S3 and database profile files cannot be imported into each other.
+- **Editor font size** box at the right end of the SQL tab toolbar (8–32 px), also **Ctrl++**, **Ctrl+-**, **Ctrl+0** and **Ctrl**+mouse wheel. The size applies to all SQL tabs, is remembered, and follows **Interface size** until you change it.
+- **Expand all** and **Collapse all** open or close all MongoDB documents at once in **Grid** and **Tree**, in the **Data** tab and in query results.
+- Tabs of the ERD window can be dragged to reorder them.
+
+### Changed
+
+- The main window now uses the same design as the ERD window: the same colors, corners and title bar, buttons colored by meaning, colored icons for buckets, folders and tree items, and one tab strip for S3, SQL and ERD whose tabs look like browser tabs and slide into place when dragged.
+- **Run SQL** and the database picker are disabled until the profile is connected, and **Ctrl+E** only asks you to connect first; neither connects on its own any more.
+- Canceling now waits for the server (up to 5 seconds) and reports what really happened: the button shows **Canceling...**, and every statement of a script appears as finished, **Canceled** or **Not run**. A script that times out or loses its connection keeps the results of the statements that finished. If a closed tab turns out to have saved its changes, a message says so.
+- The toolbar of the **Data** tab uses icon buttons, and the file encoding button of a SQL tab sits next to **Run SQL**.
+- Clicking the only selected MongoDB document in **Tree** again clears the selection.
+- A database server that needs no password is asked for one only once: leave the field empty, and later connections go straight through.
+- The upload and download history button is hidden in SQL mode.
+- Large `insertMany` commands use less memory while they are read.
+
+### Fixed
+
+- Canceling a PostgreSQL query could be lost, leaving the query running and the next command waiting.
+- No more than 100 S3 tabs can be open now, with a message; beyond that limit the tabs could not be saved.
+- File sizes just below a unit boundary showed `1024.00 KiB` instead of `1.00 MiB`.
+- A failed connection showed two messages when you returned to an ERD tab.
+- An OIDC **Issuer URL** containing `\` was accepted by the form and only failed later.
+- Pressing **Ctrl+Space** in a MongoDB query showed nothing at the start of a command or where a value was expected.
+- `db.runCommand({})` and a `$db` of the wrong type now report the line and column of the error.
+- Modal titles could wrap and overflow the header with some fonts and languages.
+
+### Known issues
+
+- If the server does not answer within 5 seconds, a cancel is reported as done although the statement may still have changed data. When that breaks the session (SQL Server, MySQL, MariaDB) and it held a transaction or settings, the next run is not executed and tells you the connection was reopened.
+- The new translations (Vietnamese, Japanese, Simplified and Traditional Chinese, Russian, German) have not been reviewed by native speakers.
+
 ## [1.1.0-beta.21] - 2026-12-16
 
 ### Added

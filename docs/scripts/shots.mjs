@@ -13,13 +13,19 @@
 //   3. Credentials in the environment only (never written to disk or to the screenshots):
 //        SHOTS_URL=http://localhost:8090 S3_ENDPOINT=http://localhost:10030 \
 //        S3_ACCESS_KEY=... S3_SECRET_KEY=... [SHOTS_LANGS=en,vi] bun run --cwd docs shots
-//   SQL mode needs no MinIO and no network database: SHOTS_ONLY=sql SHOTS_URL=... [SHOTS_LANGS=en,vi] bun run --cwd docs shots
+//   SQL mode needs no MinIO: SHOTS_ONLY=sql SHOTS_URL=... [SHOTS_LANGS=en,vi] bun run --cwd docs shots
+//   It needs one throw-away MongoDB without authentication, seeded by this script through `docker exec`
+//   (SHOTS_MONGO_CONTAINER, default s3b-shots-mongo, published on SHOTS_MONGO_PORT, default 10041):
+//        docker run -d --name s3b-shots-mongo -p 127.0.0.1:10041:27017 mongo:8.0.38
+//        ... run the shots ...
+//        docker rm -f -v s3b-shots-mongo
 //   (SHOTS_ONLY=s3 runs only the S3 part). SHOTS_OUT=<dir> writes <dir>/<lang>/images/ instead of docs/user-guide.
 //
 // SHOTS_LANGS defaults to every app language (same order as LANGUAGES in frontend/src/common/cnst/settingConst.ts).
 // Per language the script creates the "MinIO demo" profile, walks through the app and deletes the profile again.
 // After the S3 shots, the SQL shots (sql-*.png) run per language on a throw-away SQLite file made by sql-demo.mjs
-// (a temp file, deleted afterwards): the "Demo shop" profile is created, used and deleted again.
+// (a temp file, deleted afterwards) and on the MongoDB above: the "Demo shop", "Demo reports" (never connected, only
+// exported) and "Demo store" profiles are created, used and deleted again.
 // The bucket shots create and delete the bucket "demo-new-bucket" for real; the update shots inject the
 // `update:state-changed` event (the portable build has no updater, so nothing is downloaded or installed).
 // Page size and annotations come from frontend/e2e (pageOptions.ts, annotate.ts), so these shots and the verify shots of
@@ -32,6 +38,7 @@
 // dispatching the same Wails events the backend emits (window._wails.dispatchWailsEvent); the upload transfer
 // itself is real. The import password modal opens after the file dialog, so the ChooseImportFile call is answered
 // with a fake file (page.route); nothing is exported or imported.
+import { execFileSync } from 'node:child_process';
 import { createWriteStream, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, parse } from 'node:path';
@@ -52,6 +59,21 @@ const RUN_SQL = ONLY !== 's3';
 const outDir = process.env.SHOTS_OUT ?? join(docsDir, 'user-guide');
 const PROFILE = 'MinIO demo';
 const SQL_PROFILE = 'Demo shop';
+const EXPORT_PROFILE = 'Demo reports';
+const MONGO_PROFILE = 'Demo store';
+const MONGO_CONTAINER = process.env.SHOTS_MONGO_CONTAINER ?? 's3b-shots-mongo';
+const MONGO_PORT = process.env.SHOTS_MONGO_PORT ?? '10041';
+const MONGO_DB = 'demo_store';
+/** Fixed documents with nested values, so "Expand all" has something to open. */
+const MONGO_SEED = `
+const d = db.getSiblingDB('${MONGO_DB}');
+d.dropDatabase();
+d.reviews.insertMany([
+  { _id: 1, product: 'Keyboard', rating: 5, author: { name: 'Ava Adams', city: 'London' }, tags: ['verified', 'gift'] },
+  { _id: 2, product: 'Monitor', rating: 4, author: { name: 'Ben Brown', city: 'Berlin' }, tags: ['verified'] },
+  { _id: 3, product: 'Headset', rating: 3, author: { name: 'Chloe Clark', city: 'Tokyo' }, tags: ['returned'] },
+]);
+`;
 const BIG_FILE = 'backup-full-2026-10-28.zip';
 // Big enough that the upload is still running when shot 15 is taken, small enough that it ends in well under 30 s:
 // the Wails server mode closes the HTTP connection of a request still unanswered after its WriteTimeout (30 s), the
@@ -126,6 +148,8 @@ const IMAGE_NAMES = [
   'sql-editor',
   'sql-table-data',
   'sql-erd',
+  'sql-export-profile',
+  'sql-mongo-expanded',
 ];
 
 /** { image: { noteId: { lang: text } } }; a text may hold {{namespace:key}}, replaced by the app's own label. */
@@ -874,7 +898,7 @@ async function runLang(browser, lang, bigFilePath) {
 /** Removes the SQL demo profile (and the SQL tabs the app keeps) of the language in progress; set by runSqlLang. */
 let cleanupSql = null;
 
-/** SQL mode shots on the demo SQLite file: profile modal, tree, SQL tab, table data and the ERD window. */
+/** SQL mode shots: profile modal, export, tree, SQL tab, table data and ERD (demo SQLite file), MongoDB documents. */
 async function runSqlLang(browser, lang, demoFile) {
   const L = (ns, key) => label(lang, ns, key);
   const NAV = 'pages/sql/sqlNavbar';
@@ -895,7 +919,7 @@ async function runSqlLang(browser, lang, demoFile) {
   const pause = (ms = 700) => page.waitForTimeout(ms);
   const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const button = (scope, namespace, key) => scope.getByRole('button', { name: L(namespace, key), exact: true });
-  const profileCard = () => page.locator('.mantine-Card-root[data-profile-key]', { hasText: SQL_PROFILE });
+  const profileCard = (name = SQL_PROFILE) => page.locator('.mantine-Card-root[data-profile-key]', { hasText: name });
   const menuItem = key => page.getByRole('menuitem', { name: L(NAV, `contextMenu.${key}`), exact: true });
   const treeRow = name => page.locator('div[class*="_row_"]').filter({ hasText: new RegExp(`^${escape(name)}$`) });
   const editor = () => page.locator('.cm-editor').filter({ visible: true }).first();
@@ -914,17 +938,22 @@ async function runSqlLang(browser, lang, demoFile) {
         .click({ timeout: 1000 })
         .catch(() => {});
     }
-    if (!(await profileCard().count())) return;
-    await profileCard().click({ button: 'right' });
+    for (const name of [SQL_PROFILE, EXPORT_PROFILE, MONGO_PROFILE]) await deleteSqlProfile(name);
+  }
+
+  async function deleteSqlProfile(name) {
+    const card = profileCard(name);
+    if (!(await card.count())) return;
+    await card.click({ button: 'right' });
     await menuItem('delete').waitFor();
     if (await menuItem('disconnect').count()) {
       await menuItem('disconnect').click();
       await pause();
-      await profileCard().click({ button: 'right' });
+      await card.click({ button: 'right' });
     }
     await menuItem('delete').click();
     await button(page, 'common', 'button.OK').click();
-    await profileCard().waitFor({ state: 'detached' });
+    await card.waitFor({ state: 'detached' });
   }
   cleanupSql = cleanSql;
 
@@ -957,6 +986,46 @@ async function runSqlLang(browser, lang, demoFile) {
   await dialog.getByRole('textbox', { name: L(MODAL, 'form.label.filePath'), exact: true }).fill(demoFile);
   await button(dialog, MODAL, 'form.button.create').click();
   await dialog.waitFor({ state: 'hidden' });
+
+  // sql-export-profile: a profile with a saved password (never connected, so no server is needed)
+  const EXPORT_MODAL = 'pages/s3/modals/exportProfileModal';
+  const openCreateDbProfile = async (type, name) => {
+    await button(page, NAV, 'tooltip.createProfile').click();
+    await dialog.getByRole('combobox', { name: L(MODAL, 'form.label.dbType'), exact: true }).click();
+    await page.getByRole('option', { name: L(MODAL, `form.dbType.${type}`), exact: true }).click();
+    await dialog.getByRole('textbox', { name: L(MODAL, 'form.label.name'), exact: true }).fill(name);
+  };
+  const createDbProfile = async () => {
+    await button(dialog, MODAL, 'form.button.create').click();
+    await dialog.waitFor({ state: 'hidden' });
+  };
+  await openCreateDbProfile('postgresql', EXPORT_PROFILE);
+  await dialog.getByRole('textbox', { name: L(MODAL, 'form.label.host'), exact: true }).fill('db.example.com');
+  await dialog.getByRole('textbox', { name: L(MODAL, 'form.label.username'), exact: true }).fill('report');
+  await dialog.getByLabel(L(MODAL, 'form.label.password'), { exact: true }).fill('demo-password');
+  await createDbProfile();
+  await profileCard(EXPORT_PROFILE).click({ button: 'right' });
+  await menuItem('export').click();
+  await page.getByLabel(L(EXPORT_MODAL, 'label.includeSecret')).check();
+  const passwords = dialog.locator('input[type="password"]');
+  await passwords.nth(0).fill('demo-password');
+  await passwords.nth(1).fill('demo-password');
+  await shot('sql-export-profile', {
+    notes: [
+      {
+        id: 'secret',
+        target: page.getByLabel(L(EXPORT_MODAL, 'label.includeSecret')),
+        place: 'left',
+        gap: 40,
+        dy: -30,
+        width: 330,
+      },
+      { id: 'password', target: passwords, place: 'right', width: 250 },
+    ],
+  });
+  await button(dialog, 'common', 'button.cancel').click();
+  await dialog.waitFor({ state: 'hidden' });
+  await deleteSqlProfile(EXPORT_PROFILE);
 
   // Connect, open the tree (Tables and Views expanded) and start with an empty SQL tab
   const pid = await profileCard().getAttribute('data-profile-key');
@@ -1070,6 +1139,40 @@ async function runSqlLang(browser, lang, demoFile) {
         gap: 60,
         width: 260,
       },
+    ],
+  });
+
+  // sql-mongo-expanded: the documents of a collection in the Tree view, after "Expand all"
+  await cleanSql(); // only the MongoDB profile in the list and no SQL tab left
+  execFileSync('docker', ['exec', MONGO_CONTAINER, 'mongosh', '--quiet', '--eval', MONGO_SEED]);
+  await openCreateDbProfile('mongodb', MONGO_PROFILE);
+  await dialog.getByRole('textbox', { name: L(MODAL, 'form.label.host'), exact: true }).fill('localhost');
+  await dialog.getByRole('textbox', { name: L(MODAL, 'form.label.port'), exact: true }).fill(MONGO_PORT);
+  await dialog.getByRole('textbox', { name: L(MODAL, 'form.label.database'), exact: true }).fill(MONGO_DB);
+  await createDbProfile();
+  // connect and open the tree; the database of the profile opens by itself
+  await profileCard(MONGO_PROFILE).dblclick();
+  await button(dialog, 'common', 'button.connect').click(); // saved without a password: the window asks, left empty
+  const mongoCard = profileCard(MONGO_PROFILE);
+  const mongoExpand = mongoCard.getByRole('button', { name: L(NAV, 'tree.expand'), exact: true });
+  await mongoExpand
+    .or(mongoCard.getByRole('button', { name: L(NAV, 'tree.collapse'), exact: true }))
+    .waitFor({ timeout: 30000 });
+  if (await mongoExpand.isVisible()) await mongoExpand.click();
+  await treeRow(L(NAV, 'tree.collections'))
+    .locator('[class*="_chevron_"]')
+    .click();
+  await treeRow('reviews').dblclick();
+  await data.locator('[data-mongo-view]').waitFor({ timeout: 30000 });
+  await data.locator('[data-mongo-switch]').getByText(L(TS, 'mongo.view.tree'), { exact: true }).click();
+  const expandAll = button(data, TS, 'mongo.expandAll');
+  await expandAll.click();
+  const nested = data.locator('[role="treeitem"][data-doc="0"][data-path="author.city"]');
+  await nested.waitFor();
+  await shot('sql-mongo-expanded', {
+    notes: [
+      { id: 'expandAll', target: expandAll, place: 'top', gap: 60, width: 330 },
+      { id: 'nested', target: nested, place: 'bottom', gap: 50, width: 420 },
     ],
   });
 
