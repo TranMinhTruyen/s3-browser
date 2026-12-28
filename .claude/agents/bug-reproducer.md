@@ -2,7 +2,7 @@
 name: bug-reproducer
 description: "Tái hiện bug trên code chưa sửa trước khi lập plan: chạy app bằng Playwright, chụp từng bước, ghi hướng dẫn tái hiện và kết luận. Không sửa code."
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Bash, Write, Edit
 maxTurns: 40
 hooks:

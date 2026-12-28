@@ -609,4 +609,8 @@
 | 2026-12-27 | react-tester | 50 | verifier 48 ĐẠT (INFO-1), review 49 CHƯA ĐẠT (B1) → test tái hiện B1, INFO-1 — đang chạy |
 | 2026-12-27 | react-frontend | 51 | react-tester 50 XONG (7 FAIL: B1, INFO-1) → sửa — đang chạy |
 | 2026-12-27 | git-flow | WIP | react-frontend 51 XONG (B1, INFO-1) → người dùng chuyển máy: commit WIP + push, chưa tạo PR; bước tiếp 9 |
+| 2026-12-28 | git-flow | ship | layout_audit: review 59 ĐẠT, verifier 58 PASS (trừ format tsconfig) → commit db3decfc, PR #86; chờ merge |
+| 2026-12-28 | git-flow | ship | layout_audit V3 (format tsconfig, khe cuối dải): review 65 ĐẠT, verifier 64 PASS → commit a40cb53e thêm vào PR #86; chờ merge (mô tả PR cần sửa tay) |
+| 2026-12-28 | git-flow | ship | layout_audit V4-1 (số dòng editor lệch khi đổi cỡ chữ): review 70 ĐẠT, verifier 71 (chỉ editor) → commit 337fb4ed thêm vào PR #86; bỏ 22 ảnh VF-LAY ghi dở (người dùng chọn) |
+| 2026-12-28 | git-flow | ship | layout_audit V5 (nhảy cuộn khi đổi cỡ chữ/giao diện): review 78, 86 ĐẠT, verifier 85 PASS (chỉ phần sửa, chế độ server) → commit 4b652238 thêm vào PR #86; chờ merge (mô tả PR cần sửa tay) |
 <!-- end -->

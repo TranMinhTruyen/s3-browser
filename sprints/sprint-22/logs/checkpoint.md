@@ -1,9 +1,9 @@
 # Checkpoint sprint-22
-- Cập nhật: 2026-12-27 10:53
+- Cập nhật: 2026-12-28
 - Giai đoạn: B4
-- Branch đang làm: SP-22/layout_audit (checkpoint: logs/layout_audit/checkpoint.md)
-- Bước hiện tại (ngoài B4): xem checkpoint branch
-- Bước tiếp theo (ngoài B4): xem checkpoint branch
+- Branch đang làm: chưa có (PR #86 đã merge)
+- Bước hiện tại (ngoài B4): chờ người dùng tự commit và push file còn lại lên SP-22/release
+- Bước tiếp theo (ngoài B4): 5a cho SP-22/user_docs (git-flow `branch`), hỏi version beta trước F3
 - Câu hỏi đang chờ (cấp sprint): không có
 
 ## Quyết định đã chốt (cấp sprint)
@@ -24,13 +24,14 @@
 | SP-22/sql_profile_transfer | ĐÃ SHIP (merged; VF-SPT-04 MANUAL) | - | - | #83 |
 | SP-22/sql_editor_tools | ĐÃ SHIP (merged) | - | - | #84 |
 | SP-22/mongo_documents | ĐÃ SHIP (merged, gồm R16) | - | 230bea5d (squash 325b3f34) | #85 |
-| SP-22/layout_audit | ĐANG LÀM | 325b3f34 | - | - |
+| SP-22/layout_audit | ĐÃ SHIP (merged) | 325b3f34 | 4b652238 | #86 |
 | SP-22/user_docs | CHƯA LÀM | - | - | - |
 
 ## Việc mở (cấp sprint)
 - user_docs/F3: hỏi version beta trước khi viết CHANGELOG
 - B5 ghi memory/pitfalls.md (nếu chưa có): v8 đếm sai nhánh `if` sau `await` (tách hàm đồng bộ); test Go `t.Skip` khi thiếu `-tags portable` làm verify báo ok giả (dùng `keyring.MockInit()`); kéo tab dnd-kit không DragOverlay trong dải cuộn không tính độ cuộn
-- B5: tạo requirement sprint-23 từ R10, R11, R12, R14, R15 và 3 file plan đã viết
+- Đã tạo sprints/sprint-23/requirement.md (2026-12-28: R1 bản thử ERD GPUI có cổng dừng + R10, R11, R12, R14, R15); chưa commit, đưa vào `exclude` khi ship user_docs, đi cùng sprint_docs. Lập plan sau khi sprint-22 xong
+- layout_audit: tài liệu dài trong editor nhảy vị trí cuộn khi giảm cỡ chữ (V5: đã sửa, commit 4b652238)
 - Báo cáo (R16, low): C2, C3, C4, C5, T1; SQL chứa NUL → `empty statement`; document rất lớn thì Ctrl+Space có thể gợi ý db trong chuỗi/regex/comment
 - Báo cáo (low các branch khác): theo log reviewer trong logs/<branch>/
 - Test chập chờn: rust/tests/mysql.rs:1115 (ngưỡng 10 s) và mốc cứng 2–10 s ở postgres_{tls,cancel_race,schema}.rs, mysql.rs, mssql.rs; VF-SET-05; VF-MGD-07

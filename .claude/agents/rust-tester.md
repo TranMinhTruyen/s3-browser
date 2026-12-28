@@ -2,7 +2,7 @@
 name: rust-tester
 description: "Test Rust (được commit) cho rust/: viết trước rust-native (đang fail), bổ sung sau. Chỉ sửa code test."
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Edit, Write, Bash
 maxTurns: 50
 hooks:

@@ -2,7 +2,7 @@
 name: go-backend
 description: Viết/sửa backend Go (handler, module, model, message code, migration, sqlc) theo task B, sinh lại bindings.
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch
 maxTurns: 50
 hooks:

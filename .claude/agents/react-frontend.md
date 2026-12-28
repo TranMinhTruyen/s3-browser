@@ -2,7 +2,7 @@
 name: react-frontend
 description: Viết/sửa frontend React + TS (page, component, store, callIPC, i18n) theo task F hoặc sửa nhỏ.
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Edit, Write, Bash
 maxTurns: 50
 hooks:

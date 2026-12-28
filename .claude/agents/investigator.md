@@ -2,7 +2,7 @@
 name: investigator
 description: Điều tra code cho sprint (B1) hoặc vướng mắc giữa sprint, ghi investigation.md. Không sửa code.
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Write, Bash
 maxTurns: 60
 ---

@@ -2,7 +2,7 @@
 name: go-tester
 description: "Test Go (<file>_test.go, được commit): viết trước go-backend (đang fail), bổ sung sau. Không sửa code production."
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Edit, Write, Bash
 maxTurns: 50
 hooks:

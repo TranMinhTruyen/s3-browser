@@ -40,6 +40,10 @@ Vòng 2 trở đi: `code-reviewer-recheck` chỉ kiểm mã cũ và diff giữa 
 - Sửa xong tính lại: lớp đổi hash thì agent code của lớp đó chạy lại test của lớp (bước làm test pass); tester chỉ được gọi khi vòng sửa cần test mới (`testing.md` §TDD, vòng sửa).
 - Phụ thuộc: "API cho Go" của Rust đổi → chạy lại `go-backend` (làm test pass, gồm test Go của `go-tester`); handler/model/event Go đổi (bindings) → coi `fe` đổi; toàn bộ vitest do `verifier` chạy.
 - `verifier` và reviewer luôn chạy lại, song song.
+- **Phạm vi verifier chạy lại** (lần verify đầu của branch chạy đầy đủ; từ sau đó chỉ phần đã sửa và phần bị ảnh hưởng):
+  - Lớp: lớp đổi hash (hoặc `gotest`, `fetest`, `rusttest` đổi), lớp phụ thuộc theo dòng "Phụ thuộc" ở trên, và lớp của dòng FAIL chưa đạt lại. Trong một lớp vẫn chạy hết test của lớp.
+  - Playwright: case `KHÔNG ĐẠT`/`BLOCKED`, case đi qua phần code vừa sửa, và case chưa từng chạy.
+  - Bên gọi ghi trong prompt `verifier`: "chạy lại", lớp, file đã đổi từ lần verify trước, log verify trước. Phần không chạy lại giữ kết quả cũ.
 - Yêu cầu mới làm đổi hành vi: `planner` sửa mục liên quan của `plan/<slug>.md` trước, rồi tới agent code lớp đó.
 
 ## Cập nhật graph

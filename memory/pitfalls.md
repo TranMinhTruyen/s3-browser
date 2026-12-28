@@ -101,11 +101,17 @@
 - 2026-12-27 [frontend] [sprint-22] chữ bị cắt: tự dùng `Text truncate` + `title` thay component chung — `TruncatedText` chỉ nhận chuỗi và test khoá `getByTitle` — chữ cần tooltip khi cắt phải dùng `TruncatedText`, thiếu khả năng thì mở rộng component, test assert theo component.
 - 2026-12-27 [frontend] [sprint-22] TabScroller: thân component phình thêm 100 dòng sau nhiều vòng sửa nhỏ — mỗi vòng nối thêm hàm và effect vào component — hàm thuần để cấp module, nhóm state/effect cùng việc tách thành hook ngay khi vượt 150 dòng.
 - 2026-12-27 [frontend] [sprint-22] TruncatedText với `children` có `<Text span>`: nhãn trong tooltip ra cỡ md, phần còn lại sm — `Text` lồng trong không kế thừa cỡ chữ — thêm `inherit` cho `Text span` lồng trong nội dung tooltip.
+- 2026-12-28 [frontend] [sprint-22] TabScroller: sửa khe cuối dải thì tab cuối chui dưới nút "<" khi mũi tên phải đã khoá mà còn tab khuất — một cờ `atEnd` dùng cho cả "khoá mũi tên" và "hết nội dung khuất" — tách hai trạng thái, đổi CSS cắt/lề phải kiểm ca vị trí cuộn bị `keepFoot` chặn.
+- 2026-12-28 [frontend] [test] [sprint-22] CSS tab: test chỉ assert thuộc tính tĩnh, bỏ `animation: none` vẫn PASS trong khi trình duyệt thật lỗi lại — animation thắng khai báo thường, jsdom không thấy — assert cả khai báo `animation` khi nó quyết định kết quả hiển thị.
 
 ## Tóm tắt cũ
 
 - 2026-12-26 [rust] [test] [sprint-22] mysql cancel: nhánh đánh dấu kết nối hỏng khi dòng vẫn đổ về sau hạn huỷ không có test riêng — test hạn chờ chỉ phủ ca server im — mỗi lối bỏ kết nối cần một case riêng
 - 2026-12-26 [frontend] [test] [sprint-22] editor/CodeMirror: test gợi ý fail ngẫu nhiên khi chạy cả bộ — cây cú pháp mới phân tích một phần khi quá ngân sách 20 ms — chờ cây đầy đủ bằng `frontend/src/test/_helpers/parsedState.ts` trước khi assert
+- 2026-12-28 [frontend] [sprint-22] editor/CodeMirror: đổi cỡ chữ/cỡ giao diện thì nhảy vị trí cuộn (keepTopLine) — CM bù neo cuộn tương đối sau khi trình duyệt đã kẹp scrollTop — thay đổi làm đổi chiều cao cả tài liệu phải tự neo lại theo dòng trên cùng, gồm editor đang ẩn
+- 2026-12-28 [frontend] [sprint-22] editor/CodeMirror: neo lại dòng trên cùng cả khi chiều cao dòng không đổi (editor có cỡ chữ riêng) làm dòng cuộn dở bị kéo sát mép — không so chiều cao trước khi cuộn — chỉ neo lại khi số đo dòng thật sự đổi
+- 2026-12-28 [test] [sprint-22] editor/CodeMirror: test tên "không xê dịch" chỉ assert dòng trên cùng nên không thấy lệch dưới một dòng — assert quá thô — assert cả scrollTop/độ lệch trong dòng
+- 2026-12-28 [frontend] [sprint-22] editor/CodeMirror: hoãn đặt scrollTop qua queueMicrotask (hết "Measure loop") thì bước nhảy lớn có thể trống một khung hình — CM chỉ dựng lại DOM khi nhận sự kiện scroll ở khung sau — phát sự kiện scroll ngay sau khi đặt, đo trên app thật
 <!-- Khi file vượt 150 dòng: gộp các mục cũ nhất thành dòng ngắn ở đây (giữ ngày, sprint). -->
 
 - (chưa có)

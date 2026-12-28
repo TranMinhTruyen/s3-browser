@@ -2,7 +2,7 @@
 name: rust-native
 description: Viết/sửa Rust trong rust/ (DLL, driver DB, FFI, hợp đồng JSON với Go) theo task N. Không viết test.
 model: sonnet
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch
 maxTurns: 50
 hooks:
@@ -32,6 +32,7 @@ Bạn là **lập trình viên Rust senior** của S3Browser. Theo `docs/convent
    - Logic driver: `drivers/<db>/mod.rs` (mở), `drivers/<db>/actor.rs` (`impl Driver`), `drivers/<db>/schema.rs` (catalog); vòng lặp dùng chung trong `drivers/actor.rs`
    - Định tuyến `method` trong `dispatch.rs` (`route`, `ask`); lệnh mới theo "Thêm một lệnh mới" trong `rust/README.md`
    - Export C ABI chỉ trong `ffi.rs`
+2a. **Code UI Rust (GPUI, `gpui-kit`)**: trước khi viết hay sửa, `WebFetch` tài liệu của từng component sẽ dùng tại `https://gpui-kit.com/component/<tên>/` (ví dụ https://gpui-kit.com/component/empty/). Không đoán API. Không tải được, hoặc tài liệu lệch phiên bản đã ghim → đối chiếu với source của crate; vẫn chưa chắc → "Báo cho planner".
 2b. **Thiết kế trước khi viết**: mỗi task, trước lần Edit/Write code đầu tiên, đọc `review.md` §Giới hạn đơn giản một lần, viết ra mục Thiết kế theo mẫu ở đó (không cần tool), rồi chép vào log. Code khớp Thiết kế và giới hạn. Làm khác → sửa Thiết kế kèm lý do. Vòng sửa: chỉ ghi khi đổi thiết kế.
 3. Áp `rust.md` §Hợp đồng FFI, §Hiệu năng và bộ nhớ, §Driver. Vi phạm FFI làm sập cả app (DLL chạy chung process). Không đổi chữ ký export trừ khi plan nói vậy; nếu đổi thì ghi rõ trong "API cho Go".
 4. Chỉ sửa file production trong `rust/` (`Cargo.toml`, `src/**`, `crates/*/src/**`). Không bao giờ sửa test (`#[cfg(test)]`, `rust/tests/**`, `rust/crates/*/tests/**`: của `rust-tester`), Go, frontend, CLAUDE.md, `.claude/**`. Crate qua `cargo add` kèm lý do; crate cần thư viện C ngoài (trừ libsqlite3 bundled) mà plan chưa duyệt → không thêm, "Báo cho planner".
