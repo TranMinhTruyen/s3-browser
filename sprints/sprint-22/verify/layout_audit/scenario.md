@@ -103,8 +103,8 @@ $E2E --grep "VF-LAY-03"
 
 | ID | Kết quả | Bằng chứng | Ghi chú |
 | --- | --- | --- | --- |
-| VF-LAY-01 | ĐẠT | out/VF-LAY-01-01.png | vòng 17; 135/135 test có kết quả, 0 dòng lỗi; 59 mục chưa kiểm tooltip (danh sách trong log), sf-pro đo bằng Inter |
-| VF-LAY-02 | ĐẠT | out/VF-LAY-02-01.png | vòng 17; 11 PASS, 0 SKIP; sf-pro đo bằng Inter |
-| VF-LAY-03 | ĐẠT | out/VF-LAY-03-01.png | vòng 17; 12/12, quy tắc 1 và 5 |
+| VF-LAY-01 | ĐẠT | out/VF-LAY-01-01.png | vòng 20; 135/135 test có kết quả, 0 dòng lỗi; 49 mục chưa kiểm tooltip (danh sách trong log), sf-pro đo bằng Inter |
+| VF-LAY-02 | ĐẠT | out/VF-LAY-02-01.png | vòng 20; 11 PASS, 0 SKIP; sf-pro đo bằng Inter |
+| VF-LAY-03 | ĐẠT | out/VF-LAY-03-01.png | vòng 20; 12/12, quy tắc 1 và 5 |
 
-Chạy ngày 2026-12-28, log: logs/layout_audit/58-verifier.md
+Chạy ngày 2026-12-28, log: logs/layout_audit/64-verifier.md

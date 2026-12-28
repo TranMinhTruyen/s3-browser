@@ -18,6 +18,14 @@
 }
 
 /*
+ * Dải rộng lẻ px thì khung cuộn cũng lẻ, clientWidth bị làm tròn và ở cuối dải khe tới nút "<" lệch khe tab. Làm tròn
+ * xuống để dải không rộng hơn khung chứa.
+ */
+.strip {
+  width: round(down, 100%, 1px);
+}
+
+/*
  * Khung cuộn (con đầu của dải) nới xuống dưới và sang hai bên để phần nối, chân cong không bị cắt; margin âm bù phần
  * nới. Chưa tràn thì nút "+" đè lên đệm cuối nên cách tab cuối đúng --ds-tab-gap (bằng khe giữa hai tab), chân cong
  * nằm thấp hơn nút. clip-path: hai bên chỉ mở ở dải cao bằng chân cong, phía trên vẫn cắt tab ở mép cũ,
