@@ -1,5 +1,5 @@
 ## Kết quả sprint-22
-- Trạng thái: Chờ test
+- Trạng thái: DONE (2026-12-28), bản beta `1.1.0-beta.22`
 - Tổng thay đổi (`31a8f362..a0887258`): 2507 file, +400320 / -6597 dòng (phần lớn là log và ảnh verify trong `sprints/`). Không tính `sprints/` và `docs/`: 567 file, +40878 / -5976 dòng.
 
 ### Branch
@@ -13,7 +13,7 @@
 | SP-22/sql_editor_tools | R8 (Run, chọn DB, Ctrl+Space), R9 | 3 | 79602faf, a1027378, b1bfa60f | [#84](https://github.com/TranMinhTruyen/s3-browser/pull/84) | Đạt, đã merge |
 | SP-22/mongo_documents | R4, R13, R8, UI-1–UI-16, TAB-1, TAB-2, R16 | 19 | 325b3f34 (squash) | [#85](https://github.com/TranMinhTruyen/s3-browser/pull/85) | Đạt, đã merge |
 | SP-22/layout_audit | R8 (rà soát), R1 (3 cỡ, 7 ngôn ngữ) | 10 | 4b652238 (commit cuối) | [#86](https://github.com/TranMinhTruyen/s3-browser/pull/86) | Đạt, đã merge |
-| SP-22/user_docs | R7 | 1 | a0887258 | [#87](https://github.com/TranMinhTruyen/s3-browser/pull/87) | Đạt, chờ merge |
+| SP-22/user_docs | R7 | 1 | a0887258 | [#87](https://github.com/TranMinhTruyen/s3-browser/pull/87) | Đạt, đã merge |
 
 ### File sửa đổi và thêm mới
 | Vùng | Số file | +/- |
