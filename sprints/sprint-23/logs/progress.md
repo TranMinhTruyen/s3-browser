@@ -71,4 +71,76 @@
 | 2026-12-29 | db_objects | 13 | planner | - | V5-1 đóng (plan bổ sung, không có file log); R10, R11 đủ |
 | 2026-12-29 | db_objects | 5c | git-flow | - | Đã gọi ship |
 | 2026-12-29 | db_objects | 5c | git-flow | - | XONG: f383fe22, PR #90 vào SP-23/release |
+| 2026-12-29 | erd_gpui_trial | 5a | git-flow | - | XONG: tách từ bcf8c200 |
+| 2026-12-29 | erd_gpui_trial | 5a | planner | erd_gpui_trial/01-planner.md | Đã gọi (rust-ui, skill design) |
+| 2026-12-29 | erd_gpui_trial | 5a | planner | erd_gpui_trial/01-planner.md | SẴN SÀNG: U1–U10, thêm D1–D10 |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/02-rust-tester.md | Đã gọi (U1) |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/02-rust-tester.md | XONG U1: 19 test fail; 3 câu hỏi về plan |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/03-planner.md | Đã gọi |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/03-planner.md | SẴN SÀNG: chốt chữ ký U1 |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/04-rust-tester.md | Đã gọi (thêm test U1) |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/04-rust-tester.md | XONG: thêm 14 test, 33 test fail vì chưa có code |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/05-rust-ui.md | Đã gọi (U1) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/05-rust-ui.md | XONG U1: 33/33 test pass, verify ui PASS |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/06-planner.md | Đã gọi (chữ ký U2–U4) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/06-planner.md | SẴN SÀNG: chốt U2–U4; U3 sửa 3 điểm theo React |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/07-rust-tester.md | Đã gọi (U2) |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/07-rust-tester.md | XONG U2: 28 test đỏ |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/08-rust-ui.md | Đã gọi (U2) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/08-rust-ui.md | XONG U2: 61/61 test pass, verify ui ĐẠT |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/09-rust-tester.md | Đã gọi (U3) |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/09-rust-tester.md | XONG U3: 41 test + 2 PERF đỏ |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/10-rust-ui.md | Đã gọi (U3) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/10-rust-ui.md | Dở (chạm maxTurns); gọi tiếp lần 2 |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/10-rust-ui.md | XONG U3: 104 test pass; layout đổi Shoal → Dagre |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/11-rust-tester.md | Đã gọi (U4) |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/11-rust-tester.md | XONG (U4, 11 test đỏ đúng dự kiến) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/12-rust-ui.md | Đã gọi (U4) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/12-rust-ui.md | Một phần: bench, U3-X, đo bản thử; còn U4 bước 3, 4, 6 |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/13-planner.md | Đã gọi |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/13-planner.md | SẴN SÀNG: thêm §Làm nốt U4; sửa U3 bước 7, §Dòng lệnh |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/14-rust-ui.md | Đã gọi (làm nốt U4) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/14-rust-ui.md | Dở lần hai: chưa đo ERD React, chưa ảnh cặp đôi; hỏi người dùng |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/15-rust-ui.md | Đã gọi (thêm một lượt đo, người dùng đồng ý) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/15-rust-ui.md | XONG U4: cổng 1, 5 KHÔNG ĐẠT → cổng dừng Q13; ERD React 1000 bảng mở trống (lỗi có sẵn) |
+| 2026-12-29 | erd_gpui_trial | Q13 | - | - | Người dùng: UI không cần giống 100%; sửa zoom rồi làm U5–U10 |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/16-planner.md | Đã gọi (thêm task sửa zoom) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/16-planner.md | SẴN SÀNG: thêm U11 (sửa zoom) trước U5; cổng 5 không chặn |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/17-rust-tester.md | Đã gọi (U11) |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/17-rust-tester.md | XONG (U11, 8 test đỏ đúng dự kiến) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/18-rust-ui.md | Đã gọi (U11 sửa zoom) |
+| 2026-12-29 | erd_gpui_trial | việc con | - | - | Người dùng thêm: menu mở ERD Rust, schema thật, commit vào branch |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/19-planner.md | Đã gọi (menu ERD Rust) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/18-rust-ui.md | U11 bước 1–3: zoom 1 31,5 → 16,8 ms; cần test b4; 123 test pass |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/20-rust-tester.md | Đã gọi (U11 b4) |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/20-rust-tester.md | XONG (U11 b4, 5 test đỏ đúng dự kiến) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/21-rust-ui.md | Đã gọi (U11 bước 4–5) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/19-planner.md | CHỜ TRẢ LỜI Q21–Q24 (menu ERD Rust) |
+| 2026-12-29 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/22-investigator.md | Đã gọi (menu ERD Rust) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/23-planner.md | Đã gọi (mục tiêu mượt hơn React) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/23-planner.md | CHỜ TRẢ LỜI Q25–Q27 (đo mượt hơn React); Q21–Q24 đã trả lời |
+| 2026-12-29 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/24-investigator.md | Đã gọi (lấy vị trí bảng React, Q27); Q25–Q27 đã trả lời |
+| 2026-12-29 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/22-investigator.md | XONG (investigation/bs-5.md, 6 điểm menu) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/21-rust-ui.md | XONG (U11 b4–5; verify ui PASS; cổng 1 KHÔNG ĐẠT 3 ô) |
+| 2026-12-29 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/24-investigator.md | XONG (investigation/bs-6.md) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/25-planner.md | Đã gọi (task menu + Q25–Q27) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/25-planner.md | XONG (task U11 b6–8, U12, B1, F1) |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester, go-tester, react-tester | erd_gpui_trial/26,27,28 | Đã gọi (viết trước U11 b6a + U12, B1, F1) |
+| 2026-12-29 | erd_gpui_trial | 5b | react-tester | erd_gpui_trial/28-react-tester.md | XONG (F1; 21 test đỏ đúng dự kiến, RG PASS) |
+| 2026-12-29 | erd_gpui_trial | 5b | go-tester | erd_gpui_trial/27-go-tester.md | XONG (B1; test đỏ đúng dự kiến, RG-B1-01 PASS) |
+| 2026-12-29 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/26-rust-tester.md | XONG (U11 b6a, U12; test đỏ đúng lý do); hỏi người dùng thứ tự menu |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/29-rust-ui.md | Đã gọi (U11 b6a–6d + U12) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/30-planner.md | Đã gọi (đổi thứ tự: menu trước, người dùng đồng ý) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/30-planner.md | XONG (thứ tự mới: menu trước vòng đo–sửa) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/29-rust-ui.md | DỞ (hết 50 lượt, chưa ghi log); gọi lại một lần |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/29-rust-ui.md | XONG (U12, U11 6a–6c; 6d BLOCKED thiếu PresentMon; verify ui PASS) |
+| 2026-12-29 | erd_gpui_trial | 7 | go-backend | erd_gpui_trial/31-go-backend.md | Đã gọi (B1) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/32-rust-ui.md | Đã gọi (người dùng yêu cầu tải PresentMon console; thử 6c) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/32-rust-ui.md | PresentMon 2.6.1 đã đặt, chữ ký Intel; ghi khung BLOCKED (thiếu quyền, chờ người dùng) |
+| 2026-12-29 | erd_gpui_trial | 7 | go-backend | erd_gpui_trial/31-go-backend.md | XONG (B1; 13/13 PASS, bindings THÀNH CÔNG) |
+| 2026-12-29 | erd_gpui_trial | 8b | react-frontend | erd_gpui_trial/33-react-frontend.md | Đã gọi (F1) |
+| 2026-12-29 | erd_gpui_trial | 8b | react-frontend | erd_gpui_trial/33-react-frontend.md | XONG (F1; verify fe PASS) |
+| 2026-12-29 | erd_gpui_trial | 8c | e2e-writer | erd_gpui_trial/34-e2e-writer.md | Đã gọi (VF-ERG-01) |
+| 2026-12-29 | erd_gpui_trial | 8c | e2e-writer | erd_gpui_trial/34-e2e-writer.md | XONG (VF-ERG-01 auto-ui, 02/03 manual; chưa chạy) |
+| 2026-12-29 | erd_gpui_trial | - | git-flow | - | Đã gọi: commit WIP + push, không PR (chuyển máy) |
 <!-- end -->

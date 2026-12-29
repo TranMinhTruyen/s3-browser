@@ -1,12 +1,12 @@
 # Checkpoint sprint-23
 - Cập nhật: 2026-12-29
 - Chuyển máy (2026-12-29): người dùng yêu cầu commit WIP trên SP-23/db_objects, gồm cả checkpoint, progress.md, plan.md, investigation và memory (ngoại lệ một lần so với quy tắc chỉ commit phần riêng của branch). Máy mới: fetch, switch sang SP-23/db_objects, chạy doctor, rồi `tiếp tục sprint-23`; branch đã có commit nên hash/snapshot dùng `--base 03088558`
+- Chuyển máy lần 2 (2026-12-29): người dùng yêu cầu commit WIP và push SP-23/erd_gpui_trial (không PR), gồm cả file sprint chung và memory. Máy mới: fetch, switch sang SP-23/erd_gpui_trial, `tiếp tục sprint-23`; hash/snapshot dùng `--base bcf8c200`
 - Giai đoạn: B4
-- Branch đang làm: SP-23/db_objects (checkpoint: logs/db_objects/checkpoint.md)
+- Branch đang làm: SP-23/erd_gpui_trial (checkpoint: logs/erd_gpui_trial/checkpoint.md)
 - Bước hiện tại (ngoài B4): xem checkpoint branch
 - Bước tiếp theo (ngoài B4): xem checkpoint branch
-- Câu hỏi đang chờ (cấp sprint): không có. Người dùng chọn (2026-12-29): merge PR #90 vào SP-23/release rồi mới tách SP-23/erd_gpui_trial từ release (đang chờ người dùng merge; kiểm `gh pr view 90` trước khi gọi git-flow chế độ branch)
-- "rust-ui" trong yêu cầu thêm là agent `.claude/agents/rust-ui.md`; prompt agent này đã đòi giống frontend + skill design (lệch thì theo frontend)
+- Câu hỏi đang chờ (cấp sprint): không có. PR #90 đã merge vào SP-23/release (2026-12-29)
 
 ## Quyết định đã chốt (cấp sprint)
 - Duyệt plan: có (2026-12-28). Thay đổi chưa commit ở frontend/package.json (oxlint 1.100.0) và rust/Cargo.lock (thiserror 2.0.27) đi cùng PR của SP-23/db_objects (không đưa vào exclude)
@@ -23,14 +23,13 @@
 - Yêu cầu thêm (2026-12-29) cho SP-23/erd_gpui_trial: "nếu rust-ui có code thì code lại cho giống frontend và tuân thủ .claude/skills/design/SKILL.md". Hiểu rust-ui = UI Rust của R1 (tools/erd-gpui-trial, chưa có code). Khi vào branch: giao planner thêm vào plan/erd_gpui_trial.md việc theo SKILL.md qua frontend/src/common/theme/design.css (docs/conventions/frontend-ui.md); giống frontend được ưu tiên vì frontend là bản áp dụng của skill
 
 ## Việc mở
-- (2026-12-29) Đã thêm agent `rust-ui` (egui, GPUI Kit; task `U`), sửa `.claude/agents`, `docs/conventions`, mẫu plan-branch: chưa commit, KHÔNG thuộc PR của SP-23 (đưa vào `exclude` khi ship, trừ khi người dùng bảo gộp)
-- Trước khi làm SP-23/erd_gpui_trial: (1) `s3b-check guard` và `hash` chưa biết crate dưới `tools/` → `rust-tester` bị chặn ghi test ở `tools/erd-gpui-trial/`, `rust-ui` không bị chặn sửa test, hash lớp không thấy thay đổi; cần sửa `tools/s3b-check`. (2) plan/erd_gpui_trial.md còn giao UI cho `rust-native` → planner chuyển phần UI sang task `U` (`rust-ui`)
+- không có
 
 ## Branch
 | Branch | Trạng thái | Tách từ | Commit | PR |
 |---|---|---|---|---|
 | SP-23/db_objects | ĐÃ SHIP | 03088558 | f383fe22 | https://github.com/TranMinhTruyen/s3-browser/pull/90 |
-| SP-23/erd_gpui_trial | CHƯA LÀM | - | - | - |
+| SP-23/erd_gpui_trial | ĐANG LÀM | bcf8c200 | - | - |
 | SP-23/data_filter_sort | CHƯA LÀM | - | - | - |
 | SP-23/app_update | CHƯA LÀM | - | - | - |
 | SP-23/user_docs | CHƯA LÀM | - | - | - |
