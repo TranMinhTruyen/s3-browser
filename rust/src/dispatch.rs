@@ -138,6 +138,18 @@ async fn route(req: &Request<'_>) -> DbResult<Vec<u8>> {
             let r = ask(id, conn_id, p, Cmd::SchemaMetadata).await?;
             Ok(ok_response(&r))
         }
+        "tableStats" => {
+            let p: SchemaMetadataParams = parse_params(raw)?;
+            let conn_id = p.conn_id;
+            let r = ask(id, conn_id, p, Cmd::TableStats).await?;
+            Ok(ok_response(&r))
+        }
+        "countRows" => {
+            let p: TableParams = parse_params(raw)?;
+            let conn_id = p.conn_id;
+            let r = ask(id, conn_id, p, Cmd::CountRows).await?;
+            Ok(ok_response(&r))
+        }
         "createForeignKey" => {
             let p: CreateForeignKeyParams = parse_params(raw)?;
             let conn_id = p.conn_id;

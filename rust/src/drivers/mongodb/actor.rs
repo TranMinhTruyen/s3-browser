@@ -41,9 +41,10 @@ use crate::drivers::common::{
     statement_error,
 };
 use crate::protocol::{
-    CANCELLED, Column, CommitParams, CommitResult, DbError, DbResult, ExecuteResult,
-    ListDatabasesResult, SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
-    StatementResult, TABLE_NOT_FOUND, TableRowsParams,
+    CANCELLED, Column, CommitParams, CommitResult, CountRowsResult, DbError, DbResult,
+    ExecuteResult, ListDatabasesResult, SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult,
+    SchemaTreeResult, StatementResult, TABLE_NOT_FOUND, TableParams, TableRowsParams,
+    TableStatsResult,
 };
 use futures_util::StreamExt;
 use mongodb::Client;
@@ -247,6 +248,8 @@ impl Driver for Session {
         list_databases: true,
         commit: true,
         schema_metadata: true,
+        table_stats: true,
+        count_rows: true,
         ..Methods::NONE
     };
 
@@ -287,6 +290,22 @@ impl Driver for Session {
 
     async fn list_databases(&mut self, cancel: &CancelSignal) -> DbResult<ListDatabasesResult> {
         schema::list_databases(self, cancel).await
+    }
+
+    async fn table_stats(
+        &mut self,
+        p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<TableStatsResult> {
+        schema::table_stats(self, cancel, p.schema.as_deref()).await
+    }
+
+    async fn count_rows(
+        &mut self,
+        p: &TableParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<CountRowsResult> {
+        schema::count_rows(&self.client, &p.schema, &p.table, cancel).await
     }
 
     /// `schema` của request bị bỏ qua: MongoDB chỉ có database của connection.

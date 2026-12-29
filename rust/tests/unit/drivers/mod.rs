@@ -262,3 +262,14 @@ fn reject_of_close_completes_the_close_waiter() {
     Cmd::Close(tx).reject(boom());
     assert!(rx.try_recv().is_ok());
 }
+
+// SP-23 N1: `tableStats`/`countRows` chỉ Redis không hỗ trợ.
+#[test]
+fn n1_methods_support_table_stats_and_count_rows_on_every_driver_but_redis() {
+    for d in ALL {
+        let m = methods_of(d);
+        assert_eq!(m.table_stats, d != "redis", "{d} table_stats");
+        assert_eq!(m.count_rows, d != "redis", "{d} count_rows");
+    }
+    const { assert!(!Methods::NONE.table_stats && !Methods::NONE.count_rows) };
+}

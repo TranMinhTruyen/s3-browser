@@ -27,9 +27,10 @@ use crate::drivers::common::{
     statement_error,
 };
 use crate::protocol::{
-    CANCELLED, CommitParams, CommitResult, DbError, DbResult, ExecuteResult, READ_ONLY, SQL_ERROR,
-    SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult, TABLE_NOT_FOUND,
-    TableInfoResult, TableParams, TableRowsParams,
+    CANCELLED, CommitParams, CommitResult, CountRowsResult, DbError, DbResult, ExecuteResult,
+    READ_ONLY, SQL_ERROR, SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult,
+    StatementResult, TABLE_NOT_FOUND, TableInfoResult, TableParams, TableRowsParams,
+    TableStatsResult,
 };
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{AssertSqlSafe, Connection};
@@ -161,6 +162,8 @@ impl Driver for Session {
         table_info: true,
         commit: true,
         schema_metadata: true,
+        table_stats: true,
+        count_rows: true,
         ..Methods::NONE
     };
 
@@ -233,6 +236,26 @@ impl Driver for Session {
         res.map_err(|e| e.into_db(cancel.flag()))
     }
 
+    async fn table_stats(
+        &mut self,
+        p: &SchemaMetadataParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<TableStatsResult> {
+        wait_unlocked(&mut self.conn, cancel).await?;
+        let res = schema::table_stats(&mut self.conn, p.schema.as_deref()).await;
+        res.map_err(|e| e.into_db(cancel.flag()))
+    }
+
+    async fn count_rows(
+        &mut self,
+        p: &TableParams,
+        cancel: &CancelSignal,
+    ) -> DbResult<CountRowsResult> {
+        wait_unlocked(&mut self.conn, cancel).await?;
+        let res = schema::count_rows(&mut self.conn, &p.schema, &p.table).await;
+        res.map_err(|e| e.into_db(cancel.flag()))
+    }
+
     async fn schema_metadata(
         &mut self,
         p: &SchemaMetadataParams,
@@ -265,7 +288,7 @@ impl Driver for Session {
     }
 }
 
-/// Khoảng thử lại `BEGIN IMMEDIATE` khi khoá ghi bận, cũng là độ trễ huỷ tối đa lúc chờ khoá.
+/// Khoảng thử lại khi khoá bận (xem `run_when_unlocked`), cũng là độ trễ huỷ tối đa lúc chờ khoá.
 const BEGIN_RETRY: Duration = Duration::from_millis(20);
 
 /// `true` nếu lỗi là `SQLITE_BUSY` (kể cả mã mở rộng `SQLITE_BUSY_*`, mã chính nằm ở byte thấp).
@@ -276,23 +299,35 @@ fn is_busy(e: &sqlx::Error) -> bool {
         .is_some_and(|c| c & 0xff == libsqlite3_sys::SQLITE_BUSY)
 }
 
-/// `BEGIN IMMEDIATE` huỷ được ngay cả khi đang chờ khoá ghi. Busy handler mặc định của SQLite
+/// `BEGIN IMMEDIATE` huỷ được ngay cả khi đang chờ khoá ghi.
+async fn begin_immediate(conn: &mut SqliteConnection, cancel: &CancelSignal) -> DbResult<()> {
+    run_when_unlocked(conn, "BEGIN IMMEDIATE", Some("ROLLBACK"), cancel).await
+}
+
+/// Chờ tới khi đọc được database, huỷ được trong lúc chờ. Gọi trước câu đọc chạy lâu: sau đó câu
+/// đọc gần như không còn phải chờ khoá trong busy handler (không huỷ được).
+async fn wait_unlocked(conn: &mut SqliteConnection, cancel: &CancelSignal) -> DbResult<()> {
+    run_when_unlocked(conn, "SELECT 1 FROM sqlite_master LIMIT 1", None, cancel).await
+}
+
+/// Chạy `sql` khi khoá cho phép. Busy handler mặc định của SQLite
 /// không xem `sqlite3_interrupt` nên ta tắt nó (`busy_timeout` 0, chỉ tồn tại trong hàm này) và
 /// tự thử lại mỗi `BEGIN_RETRY` trong vòng có kiểm cờ huỷ, tối đa `BUSY_TIMEOUT`.
 /// Khôi phục `busy_timeout` bằng C API chứ không bằng câu SQL để interrupt đến muộn không làm
-/// hỏng việc khôi phục; nếu khôi phục lỗi sau khi BEGIN đã thành công thì ROLLBACK.
-async fn begin_immediate(conn: &mut SqliteConnection, cancel: &CancelSignal) -> DbResult<()> {
+/// hỏng việc khôi phục; nếu khôi phục lỗi sau khi `sql` đã thành công thì chạy `undo`.
+async fn run_when_unlocked(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    undo: Option<&'static str>,
+    cancel: &CancelSignal,
+) -> DbResult<()> {
     super::set_busy(conn, 0).await?;
     let deadline = Instant::now() + super::BUSY_TIMEOUT;
     let result = loop {
         if cancel.is_cancelled() {
             break Err(cancelled());
         }
-        match sqlx::query("BEGIN IMMEDIATE")
-            .persistent(false)
-            .execute(&mut *conn)
-            .await
-        {
+        match sqlx::query(sql).persistent(false).execute(&mut *conn).await {
             Ok(_) => break Ok(()),
             Err(e) if is_busy(&e) && Instant::now() < deadline => {
                 tokio::time::sleep(BEGIN_RETRY).await;
@@ -303,8 +338,8 @@ async fn begin_immediate(conn: &mut SqliteConnection, cancel: &CancelSignal) -> 
     match super::set_busy(conn, super::busy_timeout_ms()).await {
         Ok(()) => result,
         Err(e) => {
-            if result.is_ok() {
-                let _ = control(conn, "ROLLBACK", cancel.flag()).await;
+            if let (Ok(()), Some(undo)) = (&result, undo) {
+                let _ = control(conn, undo, cancel.flag()).await;
             }
             Err(e)
         }

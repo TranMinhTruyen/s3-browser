@@ -12,9 +12,10 @@
 use super::actor::or_cancel_retry;
 use crate::context::CancelSignal;
 use crate::protocol::{
-    ColumnInfo, ConstraintInfo, DbError, DbResult, ForeignKeyInfo, IndexInfo, ListDatabasesResult,
-    MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn, SchemaMetadataResult, SchemaNode,
-    SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    ColumnInfo, ConstraintInfo, CountRowsResult, DbError, DbResult, ForeignKeyInfo, IndexInfo,
+    ListDatabasesResult, MetaColumn, MetaForeignKey, MetaSchema, MetaTable, NamedOn,
+    SchemaMetadataResult, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult,
+    TableStat, TableStatsResult,
 };
 use std::collections::HashMap;
 use tokio_postgres::types::FromSql;
@@ -474,4 +475,69 @@ async fn build_ddl(
         }
         _ => Ok(None),
     }
+}
+
+/// Bảng thường, bảng phân mảnh và foreign table; một câu cho mọi bảng. `bytes` của bảng phân mảnh là
+/// tổng cả cây (bản thân nó không chứa dữ liệu).
+pub async fn table_stats(
+    client: &Client,
+    cancel: &CancelSignal,
+    schema: Option<&str>,
+) -> DbResult<TableStatsResult> {
+    // PostgreSQL < 14 luôn ghi `reltuples` = 0 cho bảng phân mảnh, nên 0 ở 'p' là chưa biết.
+    let sql = format!(
+        "SELECT n.nspname, c.relname, \
+         CASE WHEN c.reltuples > 0 OR (c.relkind <> 'p' AND c.reltuples = 0) THEN c.reltuples::int8 END, \
+         CASE WHEN c.relkind = 'p' \
+              THEN (SELECT sum(pg_total_relation_size(t.relid))::int8 FROM pg_partition_tree(c.oid) t) \
+              ELSE pg_total_relation_size(c.oid) END, \
+         obj_description(c.oid, 'pg_class') \
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE c.relkind IN ('r','p','f') AND {SYSTEM_FILTER} \
+           AND ($1::text IS NULL OR n.nspname = $1) \
+         ORDER BY n.nspname, c.relname"
+    );
+    let rows = or_cancel_retry(cancel, || async { client.query(&sql, &[&schema]).await }).await?;
+    let number = |v: Option<i64>| v.and_then(|n| u64::try_from(n).ok());
+    let tables = rows
+        .iter()
+        .map(|r| {
+            Ok(TableStat {
+                schema: get(r, 0)?,
+                name: get(r, 1)?,
+                rows: number(get(r, 2)?),
+                bytes: number(get(r, 3)?),
+                comment: get(r, 4)?,
+            })
+        })
+        .collect::<DbResult<_>>()?;
+    Ok(TableStatsResult { tables })
+}
+
+/// `count(*)` của một table/view đã kiểm tồn tại.
+pub async fn count_rows(
+    client: &Client,
+    cancel: &CancelSignal,
+    schema: &str,
+    table: &str,
+) -> DbResult<CountRowsResult> {
+    if find_relation(client, cancel, schema, table)
+        .await?
+        .is_none()
+    {
+        return Err(DbError::new(TABLE_NOT_FOUND, "table does not exist"));
+    }
+    let sql = format!(
+        "SELECT count(*) FROM {}.{}",
+        quote_ident(schema),
+        quote_ident(table)
+    );
+    let rows = or_cancel_retry(cancel, || async { client.query(&sql, &[]).await }).await?;
+    let count: i64 = match rows.first() {
+        Some(r) => get(r, 0)?,
+        None => return Err(DbError::internal("count returned no row")),
+    };
+    Ok(CountRowsResult {
+        count: u64::try_from(count).unwrap_or_default(),
+    })
 }

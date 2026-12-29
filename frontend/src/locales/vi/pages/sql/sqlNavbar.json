@@ -29,7 +29,10 @@
     "empty": "Không có đối tượng",
     "loadError": "Không tải được các đối tượng",
     "expand": "Hiện đối tượng",
-    "collapse": "Ẩn đối tượng"
+    "collapse": "Ẩn đối tượng",
+    "filterPlaceholder": "Lọc theo tên",
+    "filterClear": "Xóa bộ lọc",
+    "noMatch": "Không có tên nào khớp"
   },
   "dbType": {
     "postgresql": "PostgreSQL",

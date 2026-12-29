@@ -1122,3 +1122,172 @@ func TestStreamFetchAllRequestId(t *testing.T) {
 		}
 	})
 }
+
+// countReply answers "open" with the connection 9, "countRows" with count and everything else with success.
+func countReply(count string) func(nativeRequest) string {
+	return func(r nativeRequest) string {
+		switch r.Method {
+		case "open":
+			return okRaw(`{"connId":9}`)
+		case "countRows":
+			return count
+		}
+		return okRaw(`{}`)
+	}
+}
+
+// paramsOf returns the parameters of every request of the method, in order.
+func (f *queryFake) paramsOf(method string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	params := []string{}
+	for _, r := range f.requests {
+		if r.Method == method {
+			params = append(params, string(r.Params))
+		}
+	}
+	return params
+}
+
+func countInput(table string) models.CountTableRowsInput {
+	return models.CountTableRowsInput{ProfileId: "p1", TabId: "objects", Schema: "main", Table: table}
+}
+
+// B1 step 3: the count runs on the connection of the tab "objects", never on the tree connection, and the connection
+// is opened only once.
+func TestCountTableRows(t *testing.T) {
+	cases := []struct {
+		name   string
+		driver string
+		raw    string
+		want   int64
+	}{
+		{"sqlite three rows", providerSqlite, `{"count":3}`, 3},
+		{"empty table", providerSqlite, `{"count":0}`, 0},
+		{"postgres count above 32 bits", providerPostgres, `{"count":5000000000}`, 5000000000},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTableHarness(t, tc.driver)
+			h.fake.reply = countReply(okRaw(tc.raw))
+
+			for range 2 {
+				out := h.mod.queryMng.countTableRows(context.Background(), countInput("orders"))
+
+				checkOutput(t, out, true)
+				if out.Body != tc.want {
+					t.Errorf("count = %d, want %d", out.Body, tc.want)
+				}
+			}
+
+			const params = `{"connId":9,"schema":"main","table":"orders"}`
+			if got := h.fake.paramsOf("countRows"); !slices.Equal(got, []string{params, params}) {
+				t.Errorf("countRows params = %q, want twice %s", got, params)
+			}
+			if n := h.fake.count("open"); n != 1 {
+				t.Errorf("open requests = %d, want 1", n)
+			}
+		})
+	}
+}
+
+// B1 step 3: every error branch, with the table as the name of the message.
+func TestCountTableRowsErrors(t *testing.T) {
+	cases := []struct {
+		name    string
+		profile string
+		reply   func(nativeRequest) string
+		counts  int
+		message string
+	}{
+		{"not connected", "nope", countReply(okRaw(`{"count":1}`)), 0,
+			wantMsg(cnst.MessageTypeError, DBE014, "map[name:nope]")},
+		{"connection cannot be opened", "p1", replyWith(errRaw(codeOpenFailed)), 0,
+			wantMsg(cnst.MessageTypeError, DBE016, "map[database:app host: port:0]")},
+		{"missing table", "p1", countReply(errRaw(codeTableNotFound)), 1,
+			wantMsg(cnst.MessageTypeError, DBE007, "map[name:missing]")},
+		{"sql error", "p1", countReply(errRaw(codeSqlError)), 1,
+			wantMsg(cnst.MessageTypeError, DBE006, "map[name:missing]")},
+		{"connection closed while counting", "p1", countReply(errRaw(codeCancelled)), 1,
+			wantMsg(cnst.MessageTypeError, DBE004, "map[]")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTableHarness(t, providerPostgres)
+			h.fake.reply = tc.reply
+			in := countInput("missing")
+			in.ProfileId = tc.profile
+
+			out := h.mod.queryMng.countTableRows(context.Background(), in)
+
+			checkOutput(t, out, false, tc.message)
+			if n := h.fake.count("countRows"); n != tc.counts {
+				t.Errorf("countRows requests = %d, want %d", n, tc.counts)
+			}
+		})
+	}
+}
+
+// B1 step 3-4: a cancelled call is silent and cancels the native request; the time limit is queryTimeout; a tab closed
+// while its connection opens is silent too.
+func TestCountTableRowsInterrupted(t *testing.T) {
+	// interrupt runs stop inside the native request of the given method and then answers like a cancelled request.
+	interrupt := func(h *queryHarness, method string, stop func()) {
+		h.fake.reply = func(r nativeRequest) string {
+			if r.Method == method {
+				stop()
+				h.fake.waitCancel(r.Id)
+				return errRaw(codeCancelled)
+			}
+			return countReply(okRaw(`{"count":1}`))(r)
+		}
+	}
+
+	t.Run("cancelled before", func(t *testing.T) {
+		h := newTableHarness(t, providerPostgres)
+		h.fake.reply = countReply(okRaw(`{"count":1}`))
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		checkOutput(t, h.mod.queryMng.countTableRows(ctx, countInput("orders")), false)
+		if n := h.fake.count("countRows"); n != 0 {
+			t.Errorf("countRows requests = %d, want 0", n)
+		}
+	})
+
+	t.Run("cancelled while counting", func(t *testing.T) {
+		h := newTableHarness(t, providerPostgres)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		interrupt(h, "countRows", cancel)
+
+		checkOutput(t, h.mod.queryMng.countTableRows(ctx, countInput("orders")), false)
+		if n := h.fake.count("countRows"); n != 1 {
+			t.Errorf("countRows requests = %d, want 1", n)
+		}
+	})
+
+	t.Run("timed out while counting", func(t *testing.T) {
+		h := newTableHarness(t, providerPostgres)
+		ctx := newExpiringCtx()
+		interrupt(h, "countRows", ctx.expire)
+
+		checkOutput(t, h.mod.queryMng.countTableRows(ctx, countInput("orders")), false,
+			wantMsg(cnst.MessageTypeError, DBE015, "map[timeout:5m]"))
+	})
+
+	t.Run("tab closed while opening", func(t *testing.T) {
+		h := newTableHarness(t, providerPostgres)
+		h.fake.reply = func(r nativeRequest) string {
+			if r.Method == "open" {
+				h.mod.CloseDbTab(models.CloseDbTabInput{TabId: "objects"})
+			}
+			return countReply(okRaw(`{"count":1}`))(r)
+		}
+
+		checkOutput(t, h.mod.queryMng.countTableRows(context.Background(), countInput("orders")), false)
+		if n := h.fake.count("countRows"); n != 0 {
+			t.Errorf("countRows requests = %d, want 0", n)
+		}
+	})
+}

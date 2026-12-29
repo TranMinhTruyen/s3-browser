@@ -37,6 +37,8 @@ interface DbTreeState {
   expanded: Record<string, boolean>;
   /** Node đang được tô sáng (mỗi lần chỉ có một node trong tất cả profile). */
   selected: string | null;
+  /** Chuỗi lọc của từng nhóm Tables/Collections theo giá trị node nhóm; không lưu xuống đĩa. */
+  filters: Record<string, string>;
 }
 
 interface DbTreeAction {
@@ -48,6 +50,8 @@ interface DbTreeAction {
   toggleProfile: (profileId: string) => void;
   toggleNode: (value: string) => void;
   selectNode: (value: string) => void;
+  /** Đặt chuỗi lọc của một nhóm; chuỗi rỗng thì bỏ mục. */
+  setFilter: (group: string, text: string) => void;
   /**
    * Mở một database của profile nhiều database và tải schema của nó. Trả về true nếu database đã ở trạng thái sẵn sàng.
    * `closeOnError` false: đọc schema lỗi thì không đóng database ở backend, vì cửa sổ khác đang dùng.
@@ -75,6 +79,13 @@ const abortProfileLoads = (profileId: string) => {
       controller.abort();
       loads.delete(key);
     }
+  }
+};
+
+/** Xóa mọi mục của `record` có khóa nằm dưới node `ancestor`. */
+const deleteDescendants = (record: Record<string, unknown>, ancestor: string) => {
+  for (const value of Object.keys(record)) {
+    if (isNodeOf(ancestor, value)) delete record[value];
   }
 };
 
@@ -222,6 +233,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
     trees: {},
     expanded: {},
     selected: null,
+    filters: {},
 
     openProfile: async (profileId, retryOnError) => {
       const profile = useDbProfileStore.getState().getDbProfileById(profileId);
@@ -288,6 +300,17 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
       set({ selected: value }, undefined, `${SCOPE}/selectNode`);
     },
 
+    setFilter: (group, text) => {
+      set(
+        state => {
+          if (text) state.filters[group] = text;
+          else delete state.filters[group];
+        },
+        undefined,
+        `${SCOPE}/setFilter`
+      );
+    },
+
     openDatabase: async (profileId, database, closeOnError) => {
       const profile = useDbProfileStore.getState().getDbProfileById(profileId);
       const tree = get().trees[profileId];
@@ -352,9 +375,8 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
         state => {
           delete state.trees[profileId]?.dbs[database];
           delete state.expanded[key];
-          for (const value of Object.keys(state.expanded)) {
-            if (isNodeOf(key, value)) delete state.expanded[value];
-          }
+          deleteDescendants(state.expanded, key);
+          deleteDescendants(state.filters, key);
           if (state.selected === key || (state.selected && isNodeOf(key, state.selected))) state.selected = null;
           rebuild(state, profileId);
         },
@@ -371,9 +393,8 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
         state => {
           delete state.opened[profileId];
           delete state.trees[profileId];
-          for (const value of Object.keys(state.expanded)) {
-            if (isNodeOf(profileId, value)) delete state.expanded[value];
-          }
+          deleteDescendants(state.expanded, profileId);
+          deleteDescendants(state.filters, profileId);
           if (state.selected && isNodeOf(profileId, state.selected)) state.selected = null;
         },
         undefined,
@@ -386,7 +407,7 @@ export const useDbTreeStore = createAppStore<DbTreeState & DbTreeAction>((set, g
       invalidateLoads(SCOPE);
       for (const controller of loads.values()) controller.abort();
       loads.clear();
-      set({ opened: {}, trees: {}, expanded: {}, selected: null }, undefined, `${SCOPE}/reset`);
+      set({ opened: {}, trees: {}, expanded: {}, selected: null, filters: {} }, undefined, `${SCOPE}/reset`);
       useSqlHintStore.getState().reset();
     },
   };

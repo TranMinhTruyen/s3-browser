@@ -22,10 +22,10 @@ use crate::context::{self, CancelSignal, Interrupt};
 use crate::drivers::common::{Cursor, Limits, RegistryGuard, cursor_not_found, hold};
 use crate::drivers::{Cmd, Job};
 use crate::protocol::{
-    CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbError, DbResult,
-    ExecuteResult, INVALID_REQUEST, ListDatabasesResult, SchemaMetadataParams,
+    CommitParams, CommitResult, CountRowsResult, CreateForeignKeyParams, CreateForeignKeyResult,
+    DbError, DbResult, ExecuteResult, INVALID_REQUEST, ListDatabasesResult, SchemaMetadataParams,
     SchemaMetadataResult, SchemaTreeResult, StatementResult, TableInfoResult, TableParams,
-    TableRowsParams,
+    TableRowsParams, TableStatsResult,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -43,6 +43,8 @@ pub struct Methods {
     pub commit: bool,
     pub schema_metadata: bool,
     pub create_foreign_key: bool,
+    pub table_stats: bool,
+    pub count_rows: bool,
 }
 
 impl Methods {
@@ -55,6 +57,8 @@ impl Methods {
         commit: false,
         schema_metadata: false,
         create_foreign_key: false,
+        table_stats: false,
+        count_rows: false,
     };
 }
 
@@ -199,6 +203,24 @@ pub trait Driver: Send + Sized + 'static {
         async { Err(unsupported()) }
     }
 
+    /// Số ước lượng của mọi bảng/collection, đọc từ catalog (không quét bảng).
+    fn table_stats(
+        &mut self,
+        _p: &SchemaMetadataParams,
+        _cancel: &CancelSignal,
+    ) -> impl Future<Output = DbResult<TableStatsResult>> + Send {
+        async { Err(unsupported()) }
+    }
+
+    /// Đếm chính xác số dòng của một bảng/collection; không có thì `tableNotFound`.
+    fn count_rows(
+        &mut self,
+        _p: &TableParams,
+        _cancel: &CancelSignal,
+    ) -> impl Future<Output = DbResult<CountRowsResult>> + Send {
+        async { Err(unsupported()) }
+    }
+
     /// Sau mỗi lệnh có request (trừ `fetch`) khi không còn cursor nào mượn `self`
     /// (SQL Server bỏ connection đã `stale`). Mặc định không làm gì.
     fn after_command(&mut self) {}
@@ -322,6 +344,18 @@ pub async fn run<D: Driver>(id: u64, mut driver: D, mut rx: mpsc::Receiver<Cmd>)
             }
             Cmd::SchemaMetadata(job) => {
                 let res = driver.schema_metadata(&job.params, &job.cancel).await;
+                running.done();
+                driver.after_command();
+                reply(job, res);
+            }
+            Cmd::TableStats(job) => {
+                let res = driver.table_stats(&job.params, &job.cancel).await;
+                running.done();
+                driver.after_command();
+                reply(job, res);
+            }
+            Cmd::CountRows(job) => {
+                let res = driver.count_rows(&job.params, &job.cancel).await;
                 running.done();
                 driver.after_command();
                 reply(job, res);

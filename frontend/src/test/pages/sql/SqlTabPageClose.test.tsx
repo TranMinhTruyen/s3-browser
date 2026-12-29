@@ -104,7 +104,7 @@ describe('SqlTabPage closing a tab with unsaved SQL', () => {
     renderWithProviders(<SqlTabPage />);
     const running = setupRunningTab();
     await waitFor(() => expect(closeButtons()).toHaveLength(2));
-    await userEvent.click(screen.getAllByRole('tab')[0]);
+    await userEvent.click(screen.getAllByRole('tab', { name: /label-/ })[0]);
     expect(screen.getByTestId(`detail-${running}`)).toBeInTheDocument();
 
     await userEvent.click(closeButtons()[0]);
@@ -120,7 +120,7 @@ describe('SqlTabPage closing a tab with unsaved SQL', () => {
     renderWithProviders(<SqlTabPage />);
     const running = setupRunningTab();
     await waitFor(() => expect(closeButtons()).toHaveLength(2));
-    await userEvent.click(screen.getAllByRole('tab')[0]);
+    await userEvent.click(screen.getAllByRole('tab', { name: /label-/ })[0]);
 
     await userEvent.click(closeButtons()[0]);
 

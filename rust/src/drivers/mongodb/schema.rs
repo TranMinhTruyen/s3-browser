@@ -13,13 +13,14 @@ use crate::context::CancelSignal;
 use crate::drivers::cancel_wait::CancelWait;
 use crate::drivers::common::cancelled;
 use crate::protocol::{
-    DbError, DbResult, ListDatabasesResult, MetaSchema, MetaTable, SQL_ERROR, SchemaMetadataResult,
-    SchemaNode, SchemaTreeResult,
+    CANCELLED, CountRowsResult, DbError, DbResult, ListDatabasesResult, MetaSchema, MetaTable,
+    SQL_ERROR, SchemaMetadataResult, SchemaNode, SchemaTreeResult, TABLE_NOT_FOUND, TableStat,
+    TableStatsResult,
 };
-use futures_util::StreamExt;
-use mongodb::Client;
+use futures_util::{StreamExt, TryStreamExt};
 use mongodb::bson::raw::RawBsonRef;
 use mongodb::bson::{Bson, Document, RawDocumentBuf, doc};
+use mongodb::{Client, Database};
 
 /// Database của server mà người dùng được phép thấy, sắp theo tên.
 pub async fn list_databases(
@@ -49,9 +50,21 @@ pub async fn list_databases(
 /// Cây đối tượng của database của connection: một `SchemaNode` có collection (`tables`) và view
 /// (`views`); không có index/trigger. Bỏ collection hệ thống `system.*`.
 pub async fn schema_tree(session: &Session, cancel: &CancelSignal) -> DbResult<SchemaTreeResult> {
+    let node = database_node(&session.client, &session.db, cancel).await?;
+    Ok(SchemaTreeResult {
+        schemas: vec![node],
+    })
+}
+
+/// Collection và view của `database`, sắp theo tên.
+async fn database_node(
+    client: &Client,
+    database: &str,
+    cancel: &CancelSignal,
+) -> DbResult<SchemaNode> {
     let raw = RawDocumentBuf::try_from(&doc! { "listCollections": 1, "nameOnly": true })
         .map_err(|e| DbError::internal(e.to_string()))?;
-    let db = session.client.database(&session.db);
+    let db = client.database(database);
     let mut cursor = drive(
         db.run_raw_cursor_command(raw).batch(),
         &CancelWait::app(cancel),
@@ -59,7 +72,7 @@ pub async fn schema_tree(session: &Session, cancel: &CancelSignal) -> DbResult<S
     .await?;
 
     let mut node = SchemaNode {
-        name: session.db.clone(),
+        name: database.to_owned(),
         tables: Vec::new(),
         views: Vec::new(),
         indexes: Vec::new(),
@@ -95,9 +108,7 @@ pub async fn schema_tree(session: &Session, cancel: &CancelSignal) -> DbResult<S
     }
     node.tables.sort_unstable();
     node.views.sort_unstable();
-    Ok(SchemaTreeResult {
-        schemas: vec![node],
-    })
+    Ok(node)
 }
 
 /// Metadata của database của connection: một schema tên = database, mỗi collection/view là một
@@ -149,6 +160,82 @@ pub async fn collection_exists(
         .and_then(|c| c.get_array("firstBatch"))
         .is_ok_and(|batch| !batch.is_empty());
     Ok(found)
+}
+
+/// Số `collStats` chạy cùng lúc.
+const STATS_CONCURRENCY: usize = 8;
+
+/// `collStats` của mọi collection (không tính view) trong `schema`, mặc định database của connection.
+pub async fn table_stats(
+    session: &Session,
+    cancel: &CancelSignal,
+    schema: Option<&str>,
+) -> DbResult<TableStatsResult> {
+    let database = schema.unwrap_or(&session.db);
+    let node = database_node(&session.client, database, cancel).await?;
+    let db = session.client.database(database);
+    let tables = futures_util::stream::iter(node.tables)
+        .map(|name| collection_stat(&db, name, cancel))
+        .buffered(STATS_CONCURRENCY)
+        .try_collect()
+        .await?;
+    Ok(TableStatsResult { tables })
+}
+
+/// Một collection không đọc được thống kê (thiếu quyền...) thì để trống số, chỉ huỷ mới là lỗi.
+async fn collection_stat(
+    db: &Database,
+    name: String,
+    cancel: &CancelSignal,
+) -> DbResult<TableStat> {
+    let cmd = doc! { "collStats": &name };
+    let reply = match drive(db.run_command(cmd), &CancelWait::app(cancel)).await {
+        Ok(reply) => reply,
+        Err(e) if e.code == CANCELLED => return Err(e),
+        Err(_) => Document::new(),
+    };
+    Ok(TableStat {
+        schema: db.name().to_owned(),
+        name,
+        rows: number(&reply, "count"),
+        bytes: number(&reply, "size"),
+        comment: None,
+    })
+}
+
+/// Số không âm trong reply; server trả `int32`, `int64` hoặc `double` tuỳ độ lớn.
+fn number(reply: &Document, key: &str) -> Option<u64> {
+    match reply.get(key)? {
+        Bson::Int32(n) => u64::try_from(*n).ok(),
+        Bson::Int64(n) => u64::try_from(*n).ok(),
+        Bson::Double(n) => Some(*n as u64),
+        _ => None,
+    }
+}
+
+/// Đếm bằng aggregate `$count` (chính xác, khác `count` đọc metadata).
+pub async fn count_rows(
+    client: &Client,
+    database: &str,
+    name: &str,
+    cancel: &CancelSignal,
+) -> DbResult<CountRowsResult> {
+    if !collection_exists(client, database, name, cancel).await? {
+        return Err(DbError::new(TABLE_NOT_FOUND, "table does not exist"));
+    }
+    let cmd = doc! { "aggregate": name, "pipeline": [{ "$count": "n" }], "cursor": {} };
+    let wait = CancelWait::app(cancel);
+    let reply = drive(client.database(database).run_command(cmd), &wait).await?;
+    let batch = reply
+        .get_document("cursor")
+        .and_then(|c| c.get_array("firstBatch"))
+        .map_err(|_| bad_reply())?;
+    // `$count` không trả document nào khi collection rỗng.
+    let count = match batch.first() {
+        Some(Bson::Document(d)) => number(d, "n").ok_or_else(bad_reply)?,
+        _ => 0,
+    };
+    Ok(CountRowsResult { count })
 }
 
 #[cfg(test)]

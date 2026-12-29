@@ -14,6 +14,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { fadeScale, TRANSITION_FAST } from '@/common/cnst/motionConst';
 import ActionIcon from '@/components/buttons/ActionIcon';
+import chrome from './chromeTab.module.css';
 
 type TabScrollerProps = {
   /** Trỏ đến vùng cuộn (dùng cho scrollIntoView / phần tử cuộn cha của dnd-kit). */
@@ -358,6 +359,7 @@ function TabScroller({ ref, draggingRef, isDragging, children }: TabScrollerProp
     <>
       <div
         ref={viewportRef}
+        className={chrome.viewport}
         onWheel={onWheelViewport}
         onPointerDownCapture={markTouched}
         onKeyDownCapture={markTouched}

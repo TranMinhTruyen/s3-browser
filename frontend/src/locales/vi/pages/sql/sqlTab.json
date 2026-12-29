@@ -91,5 +91,25 @@
     "overwrite": "Ghi đè",
     "saveHere": "Lưu vào cùng đường dẫn",
     "saveAs": "Lưu thành"
+  },
+  "objects": {
+    "title": "Đối tượng",
+    "search": "Tìm bảng",
+    "refresh": "Làm mới",
+    "schema": "Schema",
+    "name": "Tên",
+    "rows": "Số dòng (ước lượng)",
+    "size": "Kích thước",
+    "comment": "Ghi chú",
+    "count": "Đếm chính xác số dòng",
+    "counting": "Đang đếm. Bấm để huỷ",
+    "exact": "Số đếm chính xác",
+    "noSelection": "Chọn một database hoặc schema trong cây.",
+    "notOpen": "Mở database để xem các bảng.",
+    "unsupported": "Redis không có bảng.",
+    "empty": "Không có bảng",
+    "noMatch": "Không có bảng khớp",
+    "loadError": "Không tải được danh sách bảng.",
+    "total": "Số bảng: {{shown}} / {{total}}"
   }
 }

@@ -26,7 +26,7 @@
 }
 
 /*
- * Khung cuộn (con đầu của dải) nới xuống dưới và sang hai bên để phần nối, chân cong không bị cắt; margin âm bù phần
+ * Khung cuộn (.viewport) nới xuống dưới và sang hai bên để phần nối, chân cong không bị cắt; margin âm bù phần
  * nới. Chưa tràn thì nút "+" đè lên đệm cuối nên cách tab cuối đúng --ds-tab-gap (bằng khe giữa hai tab), chân cong
  * nằm thấp hơn nút. clip-path: hai bên chỉ mở ở dải cao bằng chân cong, phía trên vẫn cắt tab ở mép cũ,
  * chừa thêm 1px để viền tab ở vị trí lẻ px không bị cắt mất nửa. Mép ngoài lùi 1px (chân cong không tới đó); bên trái
@@ -34,7 +34,7 @@
  * Khung còn lấn thêm 1px xuống dưới (padding bù bằng margin và top): ở tỉ lệ màn hình 125-175% đường viền nội dung bị
  * làm tròn lệch và lọt ra dưới tab đang chọn nếu phần nối bị cắt ngay tại đường đó.
  */
-.strip > :first-child {
+.strip > .viewport {
   --chrome-clip: calc(var(--chrome-foot) - 1px);
   --chrome-clip-start: calc(var(--chrome-foot) - var(--chrome-spill-start, var(--chrome-clip)));
 
@@ -65,16 +65,16 @@
  * trái. Nhờ vậy tab khuất bị cắt thẳng một đường, không thò phần đáy ra ngoài. Như nút "+", nút "<" đè lên đệm cuối
  * nên cách tab cuối đúng --ds-tab-gap.
  */
-.strip > :first-child[data-overflow] {
+.strip > .viewport[data-overflow] {
   --chrome-clip-end: 0px;
 }
 
 /* Còn tab khuất bên phải: cắt sớm cả đệm cuối để tab bị cắt cách nút cuộn một khe. */
-.strip > :first-child[data-more] {
+.strip > .viewport[data-more] {
   --chrome-clip-gap: var(--chrome-foot);
 }
 
-.strip > :first-child[data-scrolled] {
+.strip > .viewport[data-scrolled] {
   --chrome-clip-start: var(--chrome-clip);
 }
 
@@ -86,7 +86,8 @@
 }
 
 /* Góc trên trái của khung nội dung bo như các góc kia; vuông khi tab đầu đang chọn để cạnh trái tab nối thẳng xuống. */
-.strip:has(.row > :first-child [data-active]:not([data-exiting])) ~ .panel > * {
+.strip:not(:has(> .fixed)):has(.row > :first-child [data-active]:not([data-exiting])) ~ .panel > *,
+.strip:has(> .fixed [data-active]) ~ .panel > * {
   border-start-start-radius: 0;
 }
 
@@ -111,7 +112,7 @@
    * Chân trái ở mép trái chỉ xét khi đã cuộn: chưa cuộn thì chân được lấn ra ngoài.
    */
   /* Viết rời và khai duration auto: viết gọn bằng `animation` thì bản build ghi duration 0s, chân trái không ẩn. */
-  .strip > :first-child .tab.tab[data-active]::after {
+  .strip > .viewport .tab.tab[data-active]::after {
     animation-name: none, chrome-cut-right, chrome-cut-left, chrome-cut-right;
     animation-duration: auto;
     animation-timing-function: linear;
@@ -124,7 +125,7 @@
       entry calc(100% - 1px) entry 100%;
   }
 
-  .strip > :first-child[data-scrolled] .tab.tab[data-active]::after {
+  .strip > .viewport[data-scrolled] .tab.tab[data-active]::after {
     animation-name: chrome-cut-left, chrome-cut-right, chrome-cut-left, chrome-cut-right;
   }
 
@@ -139,12 +140,31 @@
  * Đang giữ tab kéo ở đầu dải (SortableTabRow đặt thuộc tính): góc vuông ngay, vì thứ tự DOM chỉ đổi khi thả và
  * animation theo cuộn đo ở ô gốc của tab.
  */
-.strip:has(> [data-held-at-start]) ~ .panel > * {
+.strip:not(:has(> .fixed)):has(> [data-held-at-start]) ~ .panel > * {
   animation: none;
   border-start-start-radius: 0;
 }
 
-.strip > :first-child .tab.tab[data-active]::after,
+/*
+ * Tab cố định đứng trước khung cuộn: nó là tab đầu dải. Tab đầu của hàng cuộn có chân trái như tab giữa, và góc khung
+ * nội dung không còn đổi theo vị trí cuộn.
+ */
+.fixed {
+  flex: none;
+  align-self: flex-end;
+  margin-right: var(--ds-tab-gap);
+}
+
+.strip:has(> .fixed) ~ .panel > * {
+  animation: none;
+}
+
+.strip > .fixed ~ .viewport .row > :first-child .tab.tab[data-active]::after {
+  --chrome-cut-left: 0px;
+}
+
+.fixed .tab.tab[data-active]::after,
+.strip > .viewport .tab.tab[data-active]::after,
 .picture.tab.tab[data-active]::after {
   clip-path: inset(0 var(--chrome-cut-right, 0px) 0 var(--chrome-cut-left, 0px));
 }

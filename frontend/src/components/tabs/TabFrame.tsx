@@ -19,6 +19,8 @@ type TabFrameProps = {
   addTab: () => void;
   closeTab: (tabId: string) => void;
   moveTab: (activeId: string, overId: string) => void;
+  /** Phần tử đứng trước hàng tab, không cuộn theo. */
+  leading?: ReactNode;
   /** Nội dung nằm ngay dưới dải tab, mang class `chrome.panel`. */
   children?: ReactNode;
 };
@@ -40,6 +42,7 @@ function TabFrame({
   addTab,
   closeTab,
   moveTab,
+  leading,
   children,
 }: TabFrameProps) {
   const { t } = useTranslation('common');
@@ -61,6 +64,7 @@ function TabFrame({
         pb="var(--ds-tab-gap)"
         style={{ flexWrap: 'nowrap', alignItems: 'center', '--tab-border-color': 'transparent', ...STRIP_STYLE }}
       >
+        {leading}
         <SortableTabRow
           tabIds={tabIds}
           activeTab={activeTab}

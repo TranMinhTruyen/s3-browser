@@ -41,10 +41,10 @@ pub mod tls;
 
 use crate::context::CancelSignal;
 use crate::protocol::{
-    CommitParams, CommitResult, CreateForeignKeyParams, CreateForeignKeyResult, DbError, DbResult,
-    ExecuteParams, ExecuteResult, FetchParams, FetchResult, ListDatabasesResult,
+    CommitParams, CommitResult, CountRowsResult, CreateForeignKeyParams, CreateForeignKeyResult,
+    DbError, DbResult, ExecuteParams, ExecuteResult, FetchParams, FetchResult, ListDatabasesResult,
     SchemaMetadataParams, SchemaMetadataResult, SchemaTreeResult, StatementResult, TableInfoResult,
-    TableParams, TableRowsParams,
+    TableParams, TableRowsParams, TableStatsResult,
 };
 use actor::{Driver, Methods};
 use std::sync::Arc;
@@ -80,6 +80,10 @@ pub enum Cmd {
     SchemaMetadata(Job<SchemaMetadataParams, SchemaMetadataResult>),
     /// Thêm khoá ngoại (PostgreSQL, MySQL/MariaDB, SQL Server); `dryRun` chỉ dựng câu.
     CreateForeignKey(Job<CreateForeignKeyParams, CreateForeignKeyResult>),
+    /// Số dòng ước lượng, dung lượng và ghi chú của mọi bảng/collection (mọi driver trừ Redis).
+    TableStats(Job<SchemaMetadataParams, TableStatsResult>),
+    /// Đếm chính xác số dòng của một bảng/collection (mọi driver trừ Redis).
+    CountRows(Job<TableParams, CountRowsResult>),
     /// Đóng connection; actor báo xong qua kênh này.
     Close(oneshot::Sender<()>),
 }
@@ -97,13 +101,16 @@ impl Cmd {
             Cmd::Commit(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::SchemaMetadata(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::CreateForeignKey(j) => Some((j.id, j.cancel.as_ref())),
+            Cmd::TableStats(j) => Some((j.id, j.cancel.as_ref())),
+            Cmd::CountRows(j) => Some((j.id, j.cancel.as_ref())),
             Cmd::Close(_) => None,
         }
     }
 
     /// Driver có hỗ trợ lệnh này không, theo `Driver::METHODS` của driver đó (xem `methods_of`).
-    /// `None` (connection đã đóng) và tên lạ không hỗ trợ lệnh nào trong 7 lệnh có điều kiện
-    /// (`tableRows`, `schemaTree`, `tableInfo`, `listDatabases`, `commit`, `schemaMetadata`, `createForeignKey`); các lệnh còn lại: mọi driver.
+    /// `None` (connection đã đóng) và tên lạ không hỗ trợ lệnh nào trong 9 lệnh có điều kiện
+    /// (`tableRows`, `schemaTree`, `tableInfo`, `listDatabases`, `commit`, `schemaMetadata`, `createForeignKey`,
+    /// `tableStats`, `countRows`); các lệnh còn lại: mọi driver.
     pub fn supported_by(&self, driver: Option<&str>) -> bool {
         let m = driver.map_or(Methods::NONE, methods_of);
         match self {
@@ -114,6 +121,8 @@ impl Cmd {
             Cmd::Commit(_) => m.commit,
             Cmd::SchemaMetadata(_) => m.schema_metadata,
             Cmd::CreateForeignKey(_) => m.create_foreign_key,
+            Cmd::TableStats(_) => m.table_stats,
+            Cmd::CountRows(_) => m.count_rows,
             _ => true,
         }
     }
@@ -135,6 +144,8 @@ impl Cmd {
             Cmd::Commit(j) => drop(j.reply.send(Err(e))),
             Cmd::SchemaMetadata(j) => drop(j.reply.send(Err(e))),
             Cmd::CreateForeignKey(j) => drop(j.reply.send(Err(e))),
+            Cmd::TableStats(j) => drop(j.reply.send(Err(e))),
+            Cmd::CountRows(j) => drop(j.reply.send(Err(e))),
             Cmd::Close(done) => drop(done.send(())),
         }
     }

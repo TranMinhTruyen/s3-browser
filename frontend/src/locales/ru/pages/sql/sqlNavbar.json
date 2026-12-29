@@ -29,7 +29,10 @@
     "empty": "Нет объектов",
     "loadError": "Не удалось загрузить объекты",
     "expand": "Показать объекты",
-    "collapse": "Скрыть объекты"
+    "collapse": "Скрыть объекты",
+    "filterPlaceholder": "Фильтр по имени",
+    "filterClear": "Очистить фильтр",
+    "noMatch": "Нет подходящих имён"
   },
   "dbType": {
     "postgresql": "PostgreSQL",

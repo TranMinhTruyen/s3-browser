@@ -1,10 +1,10 @@
-import { type FlattenedTreeNodeData, Menu, useComputedColorScheme } from '@mantine/core';
+import { Menu, useComputedColorScheme } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ExportDbProfile, OpenErd } from '@wails/S3Browser/internal/handlers/dbhandler';
 import type { ExportProfileInput } from '@wails/S3Browser/models';
 import { FileDown, Network, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
 import type { MouseEvent } from 'react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
@@ -16,6 +16,7 @@ import { showExportProfileModal } from '@/components/modals/lazyModals';
 import DbProfileModal from '@/pages/sql/modals/dbProfile/DbProfileModal';
 import DbProfileItem, { CARD_HEIGHT } from '@/pages/sql/navbar/DbProfileItem';
 import classes from '@/pages/sql/navbar/DbProfiles.module.css';
+import DbTreeFilterRow, { DbTreeNoMatchRow } from '@/pages/sql/navbar/DbTreeFilterRow';
 import DbTreeRow, { DbTreeStatusRow, NODE_HEIGHT } from '@/pages/sql/navbar/DbTreeRow';
 import { useDbProfileStore } from '@/pages/sql/stores/dbProfileStore';
 import { useDbTreeStore } from '@/pages/sql/stores/dbTreeStore';
@@ -23,6 +24,7 @@ import { useSqlTabStore } from '@/pages/sql/stores/sqlTabStore';
 import { connectProfile } from '@/pages/sql/utils/connectProfile';
 import { isTableDirty } from '@/pages/sql/utils/dirtyTables';
 import { flattenTreeCached } from '@/pages/sql/utils/flattenTree';
+import { applyTreeFilters, type TreeRow } from '@/pages/sql/utils/treeFilter';
 
 const onExportProfile = (input: ExportProfileInput, signal?: AbortSignal) =>
   callIPC(ExportDbProfile, [input], { signal });
@@ -43,8 +45,36 @@ const NO_DELAYS = new Map<string, number>();
 type ListRow =
   | { key: string; type: 'card'; profileKey: string }
   | { key: string; type: 'spacer'; profileKey: string; kind: 'tree-start' | 'tree-end' }
-  | { key: string; type: 'node'; profileKey: string; flat: FlattenedTreeNodeData }
+  | (TreeRow & { key: string; profileKey: string })
   | { key: string; type: 'status'; profileKey: string; status: 'loading' | 'error' | 'empty' };
+
+type DbTreeSnapshot = ReturnType<typeof useDbTreeStore.getState>;
+
+const toListRow = (profileKey: string, row: TreeRow): ListRow => {
+  const key = row.type === 'node' ? row.flat.node.value : `${row.type.toLowerCase()}:${row.group}`;
+  return { ...row, key, profileKey };
+};
+
+/** Danh sách phẳng: thẻ của mọi hồ sơ, kèm cây (đã lọc) của các hồ sơ đang mở Accordion. */
+function buildRows(
+  keys: string[],
+  { opened, trees, expanded }: Pick<DbTreeSnapshot, 'opened' | 'trees' | 'expanded'>,
+  filters: DbTreeSnapshot['filters']
+): ListRow[] {
+  return keys.flatMap((key): ListRow[] => {
+    const card: ListRow = { key, type: 'card', profileKey: key };
+    const tree = opened[key] ? trees[key] : undefined;
+    if (!tree) return [card];
+    const treeStart: ListRow = { key: `tree-start:${key}`, type: 'spacer', profileKey: key, kind: 'tree-start' };
+    const treeEnd: ListRow = { key: `tree-end:${key}`, type: 'spacer', profileKey: key, kind: 'tree-end' };
+    if (tree.status !== 'ready' || tree.nodes.length === 0) {
+      const status = tree.status === 'ready' ? 'empty' : tree.status;
+      return [card, treeStart, { key: `status:${key}`, type: 'status', profileKey: key, status }, treeEnd];
+    }
+    const nodes = applyTreeFilters(flattenTreeCached(tree.nodes, expanded), filters);
+    return [card, treeStart, ...nodes.map(row => toListRow(key, row)), treeEnd];
+  });
+}
 
 /** Chiều cao hàng tính bằng px ở cỡ giao diện trung bình (gồm khoảng đệm của thẻ hoặc cây). */
 const getRowHeight = (row: ListRow, index: number) =>
@@ -227,32 +257,11 @@ function DbProfiles() {
     if (activeProfileId && activeConnected) void openTreeProfile(activeProfileId);
   }, [activeTab, activeProfileId, activeConnected, openTreeProfile]);
 
+  // Ô nhập đọc store ngay; danh sách lọc theo giá trị hoãn để gõ không bị chặn.
+  const filters = useDeferredValue(useDbTreeStore(s => s.filters));
   const rows = useMemo(
-    () =>
-      keys.flatMap((key): ListRow[] => {
-        const card: ListRow = { key, type: 'card', profileKey: key };
-        const tree = openedTrees[key] ? trees[key] : undefined;
-        if (!tree) return [card];
-        const treeStart: ListRow = {
-          key: `tree-start:${key}`,
-          type: 'spacer',
-          profileKey: key,
-          kind: 'tree-start',
-        };
-        const treeEnd: ListRow = { key: `tree-end:${key}`, type: 'spacer', profileKey: key, kind: 'tree-end' };
-        if (tree.status !== 'ready' || tree.nodes.length === 0) {
-          const status = tree.status === 'ready' ? 'empty' : tree.status;
-          return [card, treeStart, { key: `status:${key}`, type: 'status', profileKey: key, status }, treeEnd];
-        }
-        const nodes = flattenTreeCached(tree.nodes, expanded);
-        return [
-          card,
-          treeStart,
-          ...nodes.map((flat): ListRow => ({ key: flat.node.value, type: 'node', profileKey: key, flat })),
-          treeEnd,
-        ];
-      }),
-    [keys, openedTrees, trees, expanded]
+    () => buildRows(keys, { opened: openedTrees, trees, expanded }, filters),
+    [keys, openedTrees, trees, expanded, filters]
   );
 
   const scale = useUiScale();
@@ -275,17 +284,19 @@ function DbProfiles() {
   // Map chỉ có hiệu lực tới khi hoạt ảnh xong (settledRows === rows), để hàng mount lại sau đó không animate lại.
   // Chỉ đọc ref prevKeys (cập nhật ở effect bên dưới) nên kết quả ổn định kể cả khi render lại.
   const prevKeys = useRef<Set<string> | null>(null);
+  // Hàng đổi do gõ ô lọc thì không animate.
+  const prevFilters = useRef(filters);
   const listRef = useRef<HTMLDivElement>(null);
   const [settledRows, setSettledRows] = useState<ListRow[] | null>(null);
   const enterDelays = useMemo(() => {
     const delays = new Map<string, number>();
     const prev = prevKeys.current;
-    if (!prev || prev.size === 0) return delays;
+    if (!prev || prev.size === 0 || prevFilters.current !== filters) return delays;
     let i = 0;
     for (const row of rows)
       if (!prev.has(row.key)) delays.set(row.key, Math.min(i++ * ROW_STAGGER_MS, ROW_STAGGER_MAX_MS));
     return delays;
-  }, [rows]);
+  }, [rows, filters]);
   const activeDelays = settledRows === rows ? NO_DELAYS : enterDelays;
 
   // Danh sách đổi: chỉ khi MỞ (có hàng mới, không có hàng bị bỏ) mới bật trượt mượt cho các hàng còn lại (gỡ thuộc tính,
@@ -294,6 +305,7 @@ function DbProfiles() {
     const prev = prevKeys.current;
     const next = new Set(rows.map(r => r.key));
     prevKeys.current = next;
+    prevFilters.current = filters;
     const list = listRef.current;
     const hasNew = enterDelays.size > 0;
     if (!hasNew || !prev || !list) return;
@@ -307,7 +319,7 @@ function DbProfiles() {
       clearTimeout(timer);
       list.removeAttribute('data-slide');
     };
-  }, [rows, enterDelays]);
+  }, [rows, enterDelays, filters]);
 
   const virtualItems = virtualizer.getVirtualItems();
   const menuOpened = menuKey !== null && menuConnected !== undefined;
@@ -384,6 +396,10 @@ function DbProfiles() {
                       onOpenTable={openTableTab}
                       onOpenDatabase={openTreeDatabase}
                     />
+                  ) : row.type === 'filter' ? (
+                    <DbTreeFilterRow group={row.group} level={row.level} />
+                  ) : row.type === 'noMatch' ? (
+                    <DbTreeNoMatchRow level={row.level} />
                   ) : row.type === 'status' ? (
                     <DbTreeStatusRow status={row.status} />
                   ) : null}

@@ -151,6 +151,19 @@ func (h *DbHandler) GetSchemaMetadata(
 	return h.db.GetSchemaMetadata(ctx, input)
 }
 
+// ListTableStats đọc thống kê mọi bảng của database đã mở cho tab Objects.
+func (h *DbHandler) ListTableStats(
+	ctx context.Context,
+	input models.TableStatsInput,
+) models.Output[models.TableStatsOutput] {
+	return h.db.ListTableStats(ctx, input)
+}
+
+// CountTableRows đếm chính xác số dòng của một bảng.
+func (h *DbHandler) CountTableRows(ctx context.Context, input models.CountTableRowsInput) models.Output[int64] {
+	return h.db.CountTableRows(ctx, input)
+}
+
 // ExecuteSql chạy các câu lệnh SQL trên kết nối của tab.
 func (h *DbHandler) ExecuteSql(
 	ctx context.Context,

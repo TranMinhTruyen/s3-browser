@@ -6,9 +6,9 @@
 
 use super::actor::map_sqlx;
 use crate::protocol::{
-    ColumnInfo, ConstraintInfo, DbError, ForeignKeyInfo, IndexInfo, MetaColumn, MetaForeignKey,
-    MetaSchema, MetaTable, NamedOn, SchemaMetadataResult, SchemaNode, SchemaTreeResult,
-    TABLE_NOT_FOUND, TableInfoResult,
+    ColumnInfo, ConstraintInfo, CountRowsResult, DbError, ForeignKeyInfo, IndexInfo, MetaColumn,
+    MetaForeignKey, MetaSchema, MetaTable, NamedOn, SchemaMetadataResult, SchemaNode,
+    SchemaTreeResult, TABLE_NOT_FOUND, TableInfoResult, TableStat, TableStatsResult,
 };
 use sqlparser::ast::{ColumnOption, Statement, TableConstraint};
 use sqlparser::dialect::SQLiteDialect;
@@ -504,6 +504,68 @@ pub(crate) fn check_constraints(ddl: &str) -> Vec<ConstraintInfo> {
         }
     }
     out
+}
+
+/// Số dòng lấy từ `sqlite_stat1` (chỉ có sau `ANALYZE`); SQLite không cho dung lượng theo bảng.
+pub async fn table_stats(
+    conn: &mut SqliteConnection,
+    schema: Option<&str>,
+) -> Result<TableStatsResult, SchemaError> {
+    let mut tables = Vec::new();
+    if schema.is_some_and(|s| s != "main") {
+        return Ok(TableStatsResult { tables });
+    }
+    let sql = format!(
+        "SELECT m.name FROM sqlite_master m WHERE m.type = 'table' AND {USER_OBJECT} ORDER BY m.name"
+    );
+    let names: Vec<String> = sqlx::query_scalar(AssertSqlSafe(sql))
+        .fetch_all(&mut *conn)
+        .await?;
+    let analyzed: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM sqlite_master WHERE name = 'sqlite_stat1'")
+            .fetch_optional(&mut *conn)
+            .await?;
+    let mut counts: HashMap<String, i64> = HashMap::new();
+    if analyzed.is_some() {
+        // Số đầu của `stat` là số dòng của index; lấy lớn nhất vì partial index ít dòng hơn bảng.
+        counts = sqlx::query_as::<_, (String, i64)>(
+            "SELECT tbl, MAX(CAST(stat AS INTEGER)) FROM sqlite_stat1 GROUP BY tbl",
+        )
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .collect();
+    }
+    tables.extend(names.into_iter().map(|name| TableStat {
+        schema: "main".to_owned(),
+        rows: counts.get(&name).and_then(|&n| u64::try_from(n).ok()),
+        name,
+        bytes: None,
+        comment: None,
+    }));
+    Ok(TableStatsResult { tables })
+}
+
+/// `COUNT(*)` của một table/view; không có thì `NotFound`.
+pub async fn count_rows(
+    conn: &mut SqliteConnection,
+    schema: &str,
+    table: &str,
+) -> Result<CountRowsResult, SchemaError> {
+    if !table_exists(conn, schema, table).await? {
+        return Err(SchemaError::NotFound);
+    }
+    let sql = format!(
+        "SELECT COUNT(*) FROM {}.{}",
+        quote_ident(schema),
+        quote_ident(table)
+    );
+    let count: i64 = sqlx::query_scalar(AssertSqlSafe(sql))
+        .fetch_one(conn)
+        .await?;
+    Ok(CountRowsResult {
+        count: u64::try_from(count).unwrap_or_default(),
+    })
 }
 
 #[cfg(test)]

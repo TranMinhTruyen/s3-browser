@@ -1,0 +1,53 @@
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--objects-columns);
+  align-items: center;
+  width: 100%;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--mantine-color-body);
+  border-bottom: 1px solid var(--ds-hairline);
+}
+
+.body {
+  position: relative;
+}
+
+.item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  cursor: default;
+  user-select: none;
+}
+
+.item:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.item[data-selected] {
+  background: var(--mantine-primary-color-light);
+}
+
+.cell {
+  min-width: 0;
+  padding-inline: 0.5rem;
+}
+
+.sort {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  font-weight: 600;
+}

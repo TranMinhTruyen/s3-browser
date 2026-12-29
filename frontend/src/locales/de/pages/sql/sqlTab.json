@@ -91,5 +91,25 @@
     "overwrite": "Überschreiben",
     "saveHere": "Am selben Pfad speichern",
     "saveAs": "Speichern unter"
+  },
+  "objects": {
+    "title": "Objekte",
+    "search": "Tabellen suchen",
+    "refresh": "Aktualisieren",
+    "schema": "Schema",
+    "name": "Name",
+    "rows": "Zeilen (geschätzt)",
+    "size": "Größe",
+    "comment": "Kommentar",
+    "count": "Zeilen genau zählen",
+    "counting": "Wird gezählt. Klicken zum Abbrechen",
+    "exact": "Genaue Anzahl",
+    "noSelection": "Wählen Sie im Baum eine Datenbank oder ein Schema aus.",
+    "notOpen": "Öffnen Sie die Datenbank, um ihre Tabellen zu sehen.",
+    "unsupported": "Redis hat keine Tabellen.",
+    "empty": "Keine Tabellen",
+    "noMatch": "Keine passenden Tabellen",
+    "loadError": "Die Tabellen konnten nicht geladen werden.",
+    "total": "Tabellen: {{shown}} / {{total}}"
   }
 }

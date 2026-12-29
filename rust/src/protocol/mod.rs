@@ -402,6 +402,28 @@ pub struct SchemaMetadataResult {
     pub commands: Option<Vec<CommandDoc>>,
 }
 
+/// Kết quả `tableStats` (params giống `schemaMetadata`), sắp theo schema rồi tên bảng.
+#[derive(Serialize)]
+pub struct TableStatsResult {
+    pub tables: Vec<TableStat>,
+}
+
+/// Số ước lượng của một bảng/collection, lấy từ catalog; `None` = server không cho biết.
+#[derive(Serialize)]
+pub struct TableStat {
+    pub schema: String,
+    pub name: String,
+    pub rows: Option<u64>,
+    pub bytes: Option<u64>,
+    pub comment: Option<String>,
+}
+
+/// Kết quả `countRows` (params giống `tableInfo`): số dòng đếm chính xác.
+#[derive(Serialize)]
+pub struct CountRowsResult {
+    pub count: u64,
+}
+
 /// Thông tin chi tiết một cột của table (lấy từ `pragma_table_xinfo`).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

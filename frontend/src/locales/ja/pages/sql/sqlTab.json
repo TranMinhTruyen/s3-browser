@@ -91,5 +91,25 @@
     "overwrite": "上書き",
     "saveHere": "同じパスに保存",
     "saveAs": "名前を付けて保存"
+  },
+  "objects": {
+    "title": "オブジェクト",
+    "search": "テーブルを検索",
+    "refresh": "更新",
+    "schema": "スキーマ",
+    "name": "名前",
+    "rows": "行数（推定）",
+    "size": "サイズ",
+    "comment": "コメント",
+    "count": "正確な行数を数える",
+    "counting": "集計中。クリックでキャンセル",
+    "exact": "正確な件数",
+    "noSelection": "ツリーでデータベースまたはスキーマを選択してください。",
+    "notOpen": "テーブルを表示するにはデータベースを開いてください。",
+    "unsupported": "Redis にはテーブルがありません。",
+    "empty": "テーブルがありません",
+    "noMatch": "一致するテーブルがありません",
+    "loadError": "テーブルを読み込めませんでした。",
+    "total": "テーブル: {{shown}} / {{total}}"
   }
 }
