@@ -58,9 +58,10 @@ Câu đã chốt ở sprint-22 (Q8–Q12, Q14, Q15 của `sprints/sprint-22/plan
 | Q22 | App tìm exe ở đâu | A: cạnh exe app<br>B: thêm thư mục build của crate | A | A | erd_gpui_trial |
 | Q23 | Bấm nhiều lần, đóng app | A: cửa sổ mới, độc lập<br>B: mới, đóng theo app<br>C: một cửa sổ | A | A | erd_gpui_trial |
 | Q24 | Theo cài đặt nào của app | A: sáng/tối<br>B: sáng/tối và cỡ | A | A (cỡ medium) | erd_gpui_trial |
-| Q25 | R1, mượt hơn React: đo bằng gì | A: PresentMon cho cả hai<br>B: mốc đầu khung trong từng app | A | A | erd_gpui_trial |
+| Q25 | Đo độ mượt bằng gì | A: PresentMon cho cả hai<br>B: mốc đầu khung trong từng app | A | A | erd_gpui_trial |
 | Q26 | Ngưỡng "mượt hơn" | A: ít khung lỡ nhịp hơn<br>B: A, và vẽ kịp 120 Hz (≤ 8,3 ms) | A | B | erd_gpui_trial |
 | Q27 | Vị trí bảng khi so | A: dùng vị trí của React<br>B: mỗi bên tự xếp | A | A | erd_gpui_trial |
+| Q28 | Tần số màn hình khi đo | A: 120 Hz<br>B: đổi về 60 Hz | – | A | erd_gpui_trial |
 
 ## 3. Quyết định dùng chung
 - R11, R12: huỷ qua AbortSignal → ctx Go → `s3b_cancel` như `tableRows`, không thêm registry requestId — căn cứ: `rust.md` §Hợp đồng FFI, `submodule_query_mng.go:290`.
@@ -88,7 +89,7 @@ Câu đã chốt ở sprint-22 (Q8–Q12, Q14, Q15 của `sprints/sprint-22/plan
 | 7 | Đếm dòng bảng lớn chặn cây hoặc query của người dùng | medium | Kết nối riêng cho đếm, huỷ được (`db_objects` N1, B1) |
 | 8 | `gpui-kit` không chỉnh được một component cho giống React | medium | Tự vẽ, điểm khác ghi vào báo cáo |
 | 9 | U11 không mượt hơn React được: ở zoom 1 React gần như không lỡ khung | high | Báo cáo nêu rõ từng ô; lặp U11 bước 6–8, không tự nới ngưỡng; U5–U10 chờ |
-| 10 | PresentMon phải do người dùng tải, cần quyền xem ETW; chưa chắc thấy khung của WebView2 | high | Thử trước khi đo; không được → BLOCKED, không đổi cách đo |
+| 10 | PresentMon phải do người dùng tải, cần quyền xem ETW | medium | Thiếu → BLOCKED, không đổi cách đo |
 
 ## 7. Tiêu chí hoàn thành sprint
 - [ ] Coverage FE đạt ngưỡng, mọi `RG` pass, test Go và `cargo test` qua ở cả 5 branch

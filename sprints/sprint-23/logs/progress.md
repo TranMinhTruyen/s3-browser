@@ -143,4 +143,32 @@
 | 2026-12-29 | erd_gpui_trial | 8c | e2e-writer | erd_gpui_trial/34-e2e-writer.md | Đã gọi (VF-ERG-01) |
 | 2026-12-29 | erd_gpui_trial | 8c | e2e-writer | erd_gpui_trial/34-e2e-writer.md | XONG (VF-ERG-01 auto-ui, 02/03 manual; chưa chạy) |
 | 2026-12-29 | erd_gpui_trial | - | git-flow | - | Đã gọi: commit WIP + push, không PR (chuyển máy) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/35-rust-ui.md | 6c XONG; 6d BLOCKED (màn hình 120 Hz, plan 60 Hz) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/36-planner.md | Đã gọi (Q28: đo 120 Hz) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/36-planner.md | SẴN SÀNG (Quyết định 13 theo 120 Hz) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/37-rust-ui.md | Đã gọi (sửa script 120 Hz, 6d) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/37-rust-ui.md | XONG (6d; KHÔNG ĐẠT 6/6 ô) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/38-planner.md | Đã gọi (bước 7, loại lượt bị che, giữ màn hình) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/38-planner.md | SẴN SÀNG (bước 7, ngưỡng NA 50%) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/39-rust-ui.md | Đã gọi (sửa script, bước 7) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/39-rust-ui.md | XONG (bước 7: edges, minimap tốn nhất) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/40-planner.md | Đã gọi (bước 8) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/40-planner.md | CẦN ĐIỀU TRA (cách jellyflow vẽ minimap, cạnh) |
+| 2026-12-29 | erd_gpui_trial | 3b | investigator | investigation/bs-7.md | Đã gọi |
+| 2026-12-29 | erd_gpui_trial | 3b | investigator | investigation/bs-7.md | XONG (minimap vẽ lại toàn bộ mỗi khung) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/41-rust-ui.md | Đã gọi (đo tổ hợp tắt) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/41-rust-ui.md | XONG (đo tổ hợp; minimap+node+chrome max 5,6 ms) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/42-planner.md | Đã gọi (bước 8) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/42-planner.md | SẴN SÀNG (bước 8 vòng 1) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/43-rust-tester.md | Đã gọi (U11 b8, RG-U11-02) |
+| 2026-12-29 | erd_gpui_trial | 3b | investigator | investigation/bs-8.md | Đã gọi (chuẩn bị vòng 2) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/43-rust-tester.md | XONG (test đỏ đúng) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/44-rust-ui.md | Đã gọi (bước 8 vòng 1, 8a) |
+| 2026-12-29 | erd_gpui_trial | 3b | investigator | investigation/bs-8.md | XONG (API đổi nhãn cạnh, vẽ chữ gpui) |
+| 2026-12-29 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/44-rust-ui.md | XONG vòng 1 (8a qua 2/6 ô) |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/45-planner.md | Đã gọi (vòng 2) |
+| 2026-12-29 | erd_gpui_trial | 8bb | (người dùng) | — | Q29: ngưỡng 60 Hz, vẫn so React; tạm dừng để chuyển máy |
+| 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/45-planner.md | SẴN SÀNG (vòng 2, ngưỡng cũ 8,3 ms) |
+| 2026-12-29 | erd_gpui_trial | bàn giao | git-flow | — | Đã gọi (2 commit WIP, push, không PR) |
+| 2026-12-29 | erd_gpui_trial | bàn giao | git-flow | — | Commit 1 = 2dd75e48; người dùng đồng ý commit cả file chung và push; gọi lại |
 <!-- end -->
