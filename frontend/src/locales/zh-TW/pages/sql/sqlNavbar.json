@@ -29,7 +29,10 @@
     "empty": "沒有物件",
     "loadError": "無法載入物件",
     "expand": "顯示物件",
-    "collapse": "隱藏物件"
+    "collapse": "隱藏物件",
+    "filterPlaceholder": "依名稱篩選",
+    "filterClear": "清除篩選",
+    "noMatch": "沒有相符的名稱"
   },
   "dbType": {
     "postgresql": "PostgreSQL",

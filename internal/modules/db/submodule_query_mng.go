@@ -38,6 +38,11 @@ type tableRowsParams struct {
 	MaxPageBytes int    `json:"maxPageBytes"`
 }
 
+// countRowsResult là kết quả của phương thức native "countRows".
+type countRowsResult struct {
+	Count int64 `json:"count"`
+}
+
 // commitParams là tham số của phương thức native "commit".
 type commitParams struct {
 	ConnId  uint64                   `json:"connId"`
@@ -311,6 +316,34 @@ func (m *submoduleQueryMng) openTableRows(
 		return failCall(ctx, output, err, queryTimeout, map[string]any{"name": input.Table})
 	}
 	output.Body = output.Body.WithRaw(raw)
+	return output
+}
+
+// countTableRows đếm chính xác số dòng của bảng trên kết nối của tab; huỷ bằng ctx của lời gọi.
+func (m *submoduleQueryMng) countTableRows(
+	ctx context.Context,
+	input models.CountTableRowsInput,
+) models.Output[int64] {
+	output := models.NewOutput[int64]()
+
+	ctx, cancel := withCallContext(ctx, m.app.Context(), queryTimeout)
+	defer cancel()
+
+	connId, err := m.conns.tabConnOf(ctx, input.ProfileId, input.Database, input.TabId)
+	if err != nil {
+		if !errors.Is(err, errTabClosed) { // expected when the tab closes while opening
+			logCallFailure(ctx, m.logger, "open tab connection failed", err, "tabId", input.TabId)
+		}
+		return tabFail(ctx, m, output, input.ProfileId, err, nil)
+	}
+
+	res, err := callNative[countRowsResult](ctx, m.native, "countRows",
+		tableInfoParams{connId, input.Schema, input.Table})
+	if err != nil {
+		logCallFailure(ctx, m.logger, "count table rows failed", err, "tabId", input.TabId)
+		return failCall(ctx, output, err, queryTimeout, map[string]any{"name": input.Table})
+	}
+	output.Body = res.Count
 	return output
 }
 

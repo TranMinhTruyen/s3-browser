@@ -105,6 +105,18 @@ fn table_stats_accepts_the_main_schema_and_a_read_only_connection() {
 }
 
 #[test]
+fn table_stats_of_a_schema_other_than_main_is_empty() {
+    let db = Db::new();
+    run_ok(db.conn, "CREATE TABLE t(a)");
+    run_ok(db.conn, "CREATE TEMP TABLE tmp(a)");
+    for schema in ["temp", "nope", ""] {
+        let got = tables_of(&table_stats(db.conn, Some(schema)));
+        assert_eq!(got, Vec::<Value>::new(), "{schema}");
+    }
+    assert_eq!(table_names(&stats(&db)), ["t"]);
+}
+
+#[test]
 fn count_rows_counts_zero_and_many_rows() {
     let db = Db::new();
     run_ok(db.conn, "CREATE TABLE empty_t(a)");
@@ -159,18 +171,19 @@ fn new_commands_report_unknown_and_closed_connections() {
 }
 
 #[test]
-fn new_commands_reject_missing_or_mistyped_params_naming_the_field() {
+fn new_commands_reject_missing_params_naming_the_field_and_mistyped_params() {
     let db = Db::new();
     let c = db.conn;
     let cases = [
         ("tableStats", json!({}), "connId"),
-        ("tableStats", json!({"connId": c, "schema": 5}), "string"),
+        // Sai kiểu: chỉ nêu loại lỗi, không chép thông báo serde (có thể lộ giá trị).
+        ("tableStats", json!({"connId": c, "schema": 5}), "(Data)"),
         ("countRows", json!({"connId": c, "schema": "main"}), "table"),
         ("countRows", json!({"connId": c, "table": "t"}), "schema"),
         (
             "countRows",
             json!({"connId": c, "schema": "main", "table": 5}),
-            "string",
+            "(Data)",
         ),
     ];
     for (method, params, needle) in cases {
@@ -211,7 +224,11 @@ fn cancel_while_waiting_for_a_lock_returns_cancelled_in_and_outside_a_transactio
     run_ok(db.conn, "PRAGMA journal_mode=DELETE");
     run_ok(db.conn, "CREATE TABLE t(a)");
     run_ok(db.conn, "INSERT INTO t VALUES (1)");
-    let holder = db.open_more();
+    // Mở đọc-ghi theo đường dẫn thường sẽ chuyển file về WAL (khoá EXCLUSIVE không chặn đọc);
+    // đường dẫn `\\?\` được coi như UNC nên giữ nguyên journal mode.
+    let holder = open(&format!(r"\\?\{}", db.path), false);
+    let mode = run_ok(holder, "PRAGMA journal_mode");
+    assert_eq!(statements(&mode)[0]["rows"][0][0], "delete", "{mode}");
     for in_tx in [false, true] {
         for (method, params) in [
             (
@@ -240,4 +257,37 @@ fn cancel_while_waiting_for_a_lock_returns_cancelled_in_and_outside_a_transactio
         }
     }
     call("close", json!({"connId": holder}));
+}
+
+#[test]
+fn a_commit_that_cannot_begin_leaves_the_user_transaction_open() {
+    let db = Db::new();
+    run_ok(db.conn, "CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT)");
+    run_ok(db.conn, "INSERT INTO t VALUES (1,'a')");
+    let busy_timeout = || statements(&run_ok(db.conn, "PRAGMA busy_timeout"))[0]["rows"].clone();
+    let timeout_before = busy_timeout();
+
+    run_ok(db.conn, "BEGIN");
+    run_ok(db.conn, "INSERT INTO t VALUES (2,'b')");
+    assert_eq!(count_of(&count_rows(db.conn, "main", "t")), 2);
+
+    let r = call(
+        "commit",
+        json!({
+            "connId": db.conn, "schema": "main", "table": "t",
+            "columns": ["id", "name"],
+            "updates": [{"original": ["1", "a"], "changes": {"name": "z"}}]
+        }),
+    );
+    assert_eq!(err_code(&r), "sqlError", "{r}");
+    let message = r["error"]["message"].as_str().unwrap();
+    assert!(message.contains("within a transaction"), "{message}");
+    assert_eq!(busy_timeout(), timeout_before);
+
+    // Giao dịch của người dùng không bị rollback hộ: dòng chưa commit còn, `ROLLBACK` chạy được.
+    assert_eq!(count_of(&count_rows(db.conn, "main", "t")), 2);
+    run_ok(db.conn, "ROLLBACK");
+    assert_eq!(count_of(&count_rows(db.conn, "main", "t")), 1);
+    let names = run_ok(db.conn, "SELECT name FROM t");
+    assert_eq!(statements(&names)[0]["rows"], json!([["a"]]));
 }

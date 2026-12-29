@@ -91,5 +91,25 @@
     "overwrite": "覆盖",
     "saveHere": "保存到相同路径",
     "saveAs": "另存为"
+  },
+  "objects": {
+    "title": "对象",
+    "search": "搜索表",
+    "refresh": "刷新",
+    "schema": "架构",
+    "name": "名称",
+    "rows": "行数（估算）",
+    "size": "大小",
+    "comment": "注释",
+    "count": "精确统计行数",
+    "counting": "正在统计，点击取消",
+    "exact": "精确行数",
+    "noSelection": "请在树中选择数据库或架构。",
+    "notOpen": "打开数据库以查看其中的表。",
+    "unsupported": "Redis 没有表。",
+    "empty": "没有表",
+    "noMatch": "没有匹配的表",
+    "loadError": "无法加载表。",
+    "total": "表: {{shown}} / {{total}}"
   }
 }

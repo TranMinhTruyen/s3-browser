@@ -24,6 +24,8 @@ export const defaultFileName = (group: FileGroup): string =>
   group === 'mongodb' ? 'query.js' : group === 'redis' ? 'query.redis' : 'query.sql';
 /** Số tab SQL tối đa, khớp `maxTabs` của Go submodule_tab_mng.go. */
 export const MAX_SQL_TABS = 100;
+/** Id của tab cố định Objects, cũng là `tabId` cho kết nối backend của nó. */
+export const OBJECTS_TAB_ID = 'objects';
 /** Số tên file tối đa liệt kê trong toast file không còn tồn tại. */
 export const MAX_LISTED_FILES = 5;
 /** Số file tối đa được nhớ encoding; khớp `maxFileEncodings` của Go submodule_tab_mng.go. */

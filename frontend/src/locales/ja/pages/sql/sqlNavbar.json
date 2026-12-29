@@ -29,7 +29,10 @@
     "empty": "オブジェクトがありません",
     "loadError": "オブジェクトを読み込めませんでした",
     "expand": "オブジェクトを表示",
-    "collapse": "オブジェクトを隠す"
+    "collapse": "オブジェクトを隠す",
+    "filterPlaceholder": "名前で絞り込み",
+    "filterClear": "フィルターをクリア",
+    "noMatch": "一致する名前がありません"
   },
   "dbType": {
     "postgresql": "PostgreSQL",

@@ -348,6 +348,19 @@ func (m *Module) GetSchemaMetadata(
 	return m.connMng.schemaMetadata(ctx, input)
 }
 
+// ListTableStats đọc số dòng ước lượng, dung lượng và comment của mọi bảng trong database đã mở.
+func (m *Module) ListTableStats(
+	ctx context.Context,
+	input models.TableStatsInput,
+) models.Output[models.TableStatsOutput] {
+	return m.connMng.listTableStats(ctx, input)
+}
+
+// CountTableRows đếm chính xác số dòng của một bảng trên kết nối của tab.
+func (m *Module) CountTableRows(ctx context.Context, input models.CountTableRowsInput) models.Output[int64] {
+	return m.queryMng.countTableRows(ctx, input)
+}
+
 // CreateForeignKey tạo khóa ngoại trên database đã mở; input.DryRun chỉ trả câu lệnh, không chạy.
 func (m *Module) CreateForeignKey(
 	ctx context.Context,

@@ -141,6 +141,24 @@ both! {
         }
     }
 
+    fn losing_the_connection_during_new_commands_is_an_error_and_a_new_one_works(s: &Server) {
+        let mut t = Tables::new(s);
+        let setup = s.conn();
+        let table = t.create(setup.id, &marker("s3b_ts_cut"), "(x int)");
+        for (method, needle) in [("countRows", table.as_str()), ("tableStats", "DATA_LENGTH")] {
+            let port = cut_reply_proxy(s.port, needle.as_bytes().to_vec());
+            let c = s.conn_with("disable", json!({"port": port}));
+            let params = if method == "countRows" {
+                json!({"connId": c.id, "schema": "s3b", "table": table})
+            } else {
+                json!({"connId": c.id, "schema": null})
+            };
+            assert_lost(&call(method, params));
+            assert_dropped_or_reconnected(&count_rows(c.id, "s3b", &table), 0);
+            assert_eq!(count_of(&count_rows(s.conn().id, "s3b", &table)), 0, "{method}");
+        }
+    }
+
     fn cancel_past_the_wait_limit_returns_cancelled_and_the_next_command_runs(s: &Server) {
         let mut t = Tables::new(s);
         let setup = s.conn();
@@ -166,4 +184,21 @@ both! {
             }
         }
     }
+}
+
+/// MariaDB báo bảng versioned là `SYSTEM VERSIONED`, không phải `BASE TABLE`; MySQL không có loại này.
+#[test]
+fn table_stats_lists_mariadb_system_versioned_tables() {
+    let Some(s) = server(Flavor::MariaDb, "table_stats_versioned") else {
+        return;
+    };
+    let mut t = Tables::new(&s);
+    let c = s.conn();
+    let name = t.create(
+        c.id,
+        &marker("s3b_ts_ver"),
+        "(x int) WITH SYSTEM VERSIONING",
+    );
+    let all = tables_of(&table_stats(c.id, None));
+    assert_eq!(stat_of(&all, &name)["schema"], "s3b");
 }

@@ -91,5 +91,25 @@
     "overwrite": "Overwrite",
     "saveHere": "Save to same path",
     "saveAs": "Save as"
+  },
+  "objects": {
+    "title": "Objects",
+    "search": "Search tables",
+    "refresh": "Refresh",
+    "schema": "Schema",
+    "name": "Name",
+    "rows": "Rows (estimated)",
+    "size": "Size",
+    "comment": "Comment",
+    "count": "Count the exact number of rows",
+    "counting": "Counting. Click to cancel",
+    "exact": "Exact count",
+    "noSelection": "Select a database or schema in the tree.",
+    "notOpen": "Open the database to see its tables.",
+    "unsupported": "Redis has no tables.",
+    "empty": "No tables",
+    "noMatch": "No matching tables",
+    "loadError": "Could not load the tables.",
+    "total": "Tables: {{shown}} / {{total}}"
   }
 }

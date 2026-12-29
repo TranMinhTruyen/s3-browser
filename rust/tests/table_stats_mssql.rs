@@ -201,6 +201,26 @@ mssql! {
         }
     }
 
+    fn losing_the_connection_during_new_commands_is_an_error_and_a_new_one_works(s: &Server) {
+        let mut sc = Schema::new(s, marker("s3b_ts_cut"));
+        let table = marker("cut");
+        let setup = s.conn();
+        sc.table(setup.id, &table, "(x int)");
+        for (method, needle) in [("countRows", table.as_str()), ("tableStats", "allocation_units")] {
+            let needle: Vec<u8> = needle.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let port = cut_reply_proxy(s.port, needle);
+            let c = s.conn_with("disable", json!({"port": port}));
+            let params = if method == "countRows" {
+                json!({"connId": c.id, "schema": sc.name, "table": table})
+            } else {
+                json!({"connId": c.id, "schema": sc.name})
+            };
+            assert_lost(&call(method, params));
+            assert_dropped_or_reconnected(&count_rows(c.id, &sc.name, &table), 0);
+            assert_eq!(count_of(&count_rows(s.conn().id, &sc.name, &table)), 0, "{method}");
+        }
+    }
+
     fn cancel_past_the_wait_limit_returns_cancelled_and_the_next_command_runs(s: &Server) {
         let mut sc = Schema::new(s, marker("s3b_ts_held"));
         let table = marker("held");

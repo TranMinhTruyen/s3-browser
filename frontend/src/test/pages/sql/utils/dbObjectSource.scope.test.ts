@@ -138,6 +138,16 @@ describe('F3 step 2: backend requests', () => {
     await expect(listTableStats(pgScope(), signal)).resolves.toBeNull();
   });
 
+  it.each([
+    ['a successful answer whose zero body was omitted', undefined, 0],
+    ['a failed or cancelled call', null, null],
+  ])('countTableRows after %s', async (_name, answer, expected) => {
+    callIPCMock.mockResolvedValue(answer as never);
+    const table = { schema: 'public', name: 'nothing', rows: null, bytes: null, comment: null };
+
+    await expect(countTableRows(pgScope(), table as never, signal)).resolves.toBe(expected);
+  });
+
   it('countTableRows sends the objects tab id and returns the number', async () => {
     callIPCMock.mockResolvedValue(0 as never);
     const table = { schema: 'public', name: 'users', rows: null, bytes: null, comment: null };

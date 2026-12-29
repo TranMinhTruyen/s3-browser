@@ -484,9 +484,10 @@ pub async fn table_stats(
     cancel: &CancelSignal,
     schema: Option<&str>,
 ) -> DbResult<TableStatsResult> {
+    // PostgreSQL < 14 luôn ghi `reltuples` = 0 cho bảng phân mảnh, nên 0 ở 'p' là chưa biết.
     let sql = format!(
         "SELECT n.nspname, c.relname, \
-         CASE WHEN c.relkind <> 'p' AND c.reltuples >= 0 THEN c.reltuples::int8 END, \
+         CASE WHEN c.reltuples > 0 OR (c.relkind <> 'p' AND c.reltuples = 0) THEN c.reltuples::int8 END, \
          CASE WHEN c.relkind = 'p' \
               THEN (SELECT sum(pg_total_relation_size(t.relid))::int8 FROM pg_partition_tree(c.oid) t) \
               ELSE pg_total_relation_size(c.oid) END, \

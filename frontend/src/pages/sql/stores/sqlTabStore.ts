@@ -25,6 +25,7 @@ import {
   MAX_LISTED_FILES,
   MAX_SQL_TABS,
   normalizePath,
+  OBJECTS_TAB_ID,
   resolveEncoding,
   type SqlTabFile,
 } from '@/pages/sql/utils/sqlFile';
@@ -90,6 +91,9 @@ interface SqlTabAction {
 }
 
 const SCOPE = 'sqlTab';
+
+// Tab cố định "Đối tượng" không nằm trong tabList nên không đóng, kéo hay lưu được.
+export { OBJECTS_TAB_ID };
 
 /** Không đóng tab cuối cùng; tab không xác định thì không có gì để đóng. */
 const canClose = (tabList: Record<string, SqlTab>, tabId: string) =>

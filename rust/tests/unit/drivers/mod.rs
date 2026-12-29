@@ -271,5 +271,5 @@ fn n1_methods_support_table_stats_and_count_rows_on_every_driver_but_redis() {
         assert_eq!(m.table_stats, d != "redis", "{d} table_stats");
         assert_eq!(m.count_rows, d != "redis", "{d} count_rows");
     }
-    assert!(!Methods::NONE.table_stats && !Methods::NONE.count_rows);
+    const { assert!(!Methods::NONE.table_stats && !Methods::NONE.count_rows) };
 }

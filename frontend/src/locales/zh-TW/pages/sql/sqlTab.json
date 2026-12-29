@@ -91,5 +91,25 @@
     "overwrite": "覆寫",
     "saveHere": "儲存到相同路徑",
     "saveAs": "另存新檔"
+  },
+  "objects": {
+    "title": "物件",
+    "search": "搜尋資料表",
+    "refresh": "重新整理",
+    "schema": "結構描述",
+    "name": "名稱",
+    "rows": "列數（估計）",
+    "size": "大小",
+    "comment": "註解",
+    "count": "精確計算列數",
+    "counting": "計算中，點擊取消",
+    "exact": "精確列數",
+    "noSelection": "請在樹狀目錄中選取資料庫或結構描述。",
+    "notOpen": "開啟資料庫以檢視其中的資料表。",
+    "unsupported": "Redis 沒有資料表。",
+    "empty": "沒有資料表",
+    "noMatch": "沒有符合的資料表",
+    "loadError": "無法載入資料表。",
+    "total": "資料表: {{shown}} / {{total}}"
   }
 }

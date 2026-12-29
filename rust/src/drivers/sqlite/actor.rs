@@ -301,23 +301,24 @@ fn is_busy(e: &sqlx::Error) -> bool {
 
 /// `BEGIN IMMEDIATE` huỷ được ngay cả khi đang chờ khoá ghi.
 async fn begin_immediate(conn: &mut SqliteConnection, cancel: &CancelSignal) -> DbResult<()> {
-    run_when_unlocked(conn, "BEGIN IMMEDIATE", cancel).await
+    run_when_unlocked(conn, "BEGIN IMMEDIATE", Some("ROLLBACK"), cancel).await
 }
 
 /// Chờ tới khi đọc được database, huỷ được trong lúc chờ. Gọi trước câu đọc chạy lâu: sau đó câu
 /// đọc gần như không còn phải chờ khoá trong busy handler (không huỷ được).
 async fn wait_unlocked(conn: &mut SqliteConnection, cancel: &CancelSignal) -> DbResult<()> {
-    run_when_unlocked(conn, "SELECT 1 FROM sqlite_master LIMIT 1", cancel).await
+    run_when_unlocked(conn, "SELECT 1 FROM sqlite_master LIMIT 1", None, cancel).await
 }
 
 /// Chạy `sql` khi khoá cho phép. Busy handler mặc định của SQLite
 /// không xem `sqlite3_interrupt` nên ta tắt nó (`busy_timeout` 0, chỉ tồn tại trong hàm này) và
 /// tự thử lại mỗi `BEGIN_RETRY` trong vòng có kiểm cờ huỷ, tối đa `BUSY_TIMEOUT`.
 /// Khôi phục `busy_timeout` bằng C API chứ không bằng câu SQL để interrupt đến muộn không làm
-/// hỏng việc khôi phục; nếu khôi phục lỗi sau khi BEGIN đã thành công thì ROLLBACK.
+/// hỏng việc khôi phục; nếu khôi phục lỗi sau khi `sql` đã thành công thì chạy `undo`.
 async fn run_when_unlocked(
     conn: &mut SqliteConnection,
     sql: &'static str,
+    undo: Option<&'static str>,
     cancel: &CancelSignal,
 ) -> DbResult<()> {
     super::set_busy(conn, 0).await?;
@@ -337,8 +338,8 @@ async fn run_when_unlocked(
     match super::set_busy(conn, super::busy_timeout_ms()).await {
         Ok(()) => result,
         Err(e) => {
-            if result.is_ok() && sql.starts_with("BEGIN") {
-                let _ = control(conn, "ROLLBACK", cancel.flag()).await;
+            if let (Ok(()), Some(undo)) = (&result, undo) {
+                let _ = control(conn, undo, cancel.flag()).await;
             }
             Err(e)
         }

@@ -29,7 +29,10 @@
     "empty": "No objects",
     "loadError": "Could not load the objects",
     "expand": "Show objects",
-    "collapse": "Hide objects"
+    "collapse": "Hide objects",
+    "filterPlaceholder": "Filter by name",
+    "filterClear": "Clear filter",
+    "noMatch": "No matching names"
   },
   "dbType": {
     "postgresql": "PostgreSQL",

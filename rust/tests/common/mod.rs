@@ -312,6 +312,10 @@ pub struct HoldProxy {
 /// chứa `needle` vẫn tới server và chạy thật, nhưng trả lời bị giữ tới khi `release`: huỷ được đúng
 /// lúc chờ trả lời mà không phụ thuộc tốc độ máy.
 pub fn hold_reply_proxy(target_port: u16, needle: Vec<u8>) -> HoldProxy {
+    hold_reply_proxy_cutting(target_port, needle, false)
+}
+
+fn hold_reply_proxy_cutting(target_port: u16, needle: Vec<u8>, cut: bool) -> HoldProxy {
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::sync::atomic::AtomicBool;
@@ -353,6 +357,10 @@ pub fn hold_reply_proxy(target_port: u16, needle: Vec<u8>) -> HoldProxy {
                 let mut buf = vec![0u8; 64 * 1024];
                 while let Ok(n @ 1..) = s_read.read(&mut buf) {
                     if armed.swap(false, Ordering::SeqCst) {
+                        if cut {
+                            let _ = s_read.shutdown(std::net::Shutdown::Both);
+                            break;
+                        }
                         let _ = held_tx.send(());
                         let _ = release_rx.lock().map(|rx| rx.recv());
                     }
@@ -494,4 +502,27 @@ pub fn assert_old_read_commands(conn: u64, schema: &str, table: &str) {
     );
     assert_eq!(ok(&r)["rows"].as_array().map(Vec::len), Some(2), "{r}");
     assert_eq!(ok(&r)["done"], true, "{r}");
+}
+
+/// Proxy như `hold_reply_proxy` nhưng khi trả lời của lệnh chứa `needle` về tới thì cắt cả hai
+/// chiều (mất kết nối giữa lệnh). Các connection mở sau đó đi thẳng.
+pub fn cut_reply_proxy(target_port: u16, needle: Vec<u8>) -> u16 {
+    hold_reply_proxy_cutting(target_port, needle, true).port
+}
+
+/// Lệnh mất kết nối giữa chừng: lỗi rõ (không phải `cancelled`/`tableNotFound`).
+pub fn assert_lost(r: &Value) {
+    assert_eq!(r["ok"], false, "{r}");
+    let code = err_code(r);
+    assert!(code != "cancelled" && code != "tableNotFound", "{r}");
+    assert!(!r["error"]["message"].as_str().unwrap().is_empty(), "{r}");
+}
+
+/// Lệnh sau khi mất kết nối: connection chết đã bị bỏ (`connNotFound`) hoặc đã nối lại và đếm đúng.
+pub fn assert_dropped_or_reconnected(r: &Value, count: u64) {
+    if r["ok"] == true {
+        assert_eq!(count_of(r), count, "{r}");
+    } else {
+        assert_eq!(err_code(r), "connNotFound", "{r}");
+    }
 }

@@ -205,6 +205,57 @@ fn table_stats_sums_the_whole_partition_tree_for_a_partitioned_table() {
     assert_eq!(bytes("p"), bytes("p1") + bytes("p2a"));
     assert_eq!(bytes("p2"), bytes("p2a"));
     assert!(stat_of(&rows, "p")["rows"].is_null(), "p chưa ANALYZE");
+
+    run_ok(c.id, &format!("ANALYZE {}", s.at("p")));
+    // ANALYZE bảng cha ghi ước lượng cho cả cây (PostgreSQL 14+).
+    for (name, expected) in [("p", "300"), ("p2", "200")] {
+        let reltuples = c.first(&format!(
+            "SELECT reltuples::int FROM pg_class WHERE oid = '{}'::regclass",
+            s.at(name)
+        ));
+        assert_eq!(reltuples, expected, "{name}");
+    }
+    let rows = stats(c.id, &s.name);
+    for (name, expected) in [("p1", 100), ("p2a", 200), ("p", 300), ("p2", 200)] {
+        assert_eq!(stat_of(&rows, name)["rows"], expected, "{name}");
+    }
+}
+
+/// PostgreSQL trước 14 luôn ghi `reltuples = 0` cho bảng cha, nên 0 ở bảng cha là chưa biết; 0 ở
+/// bảng thường đã ANALYZE vẫn là 0 dòng.
+#[test]
+fn table_stats_of_analyzed_empty_tables_is_null_for_a_partitioned_parent_and_zero_otherwise() {
+    let Some(pg) = server("ts_partition_empty") else {
+        return;
+    };
+    let s = Schema::new(&pg, marker("s3b_ts_part0"));
+    let c = pg.conn();
+    run_ok(
+        c.id,
+        &format!("CREATE TABLE {} (k int) PARTITION BY RANGE (k)", s.at("p")),
+    );
+    run_ok(
+        c.id,
+        &format!(
+            "CREATE TABLE {} PARTITION OF {} FOR VALUES FROM (0) TO (100)",
+            s.at("p1"),
+            s.at("p")
+        ),
+    );
+    run_ok(c.id, &format!("CREATE TABLE {} (k int)", s.at("plain")));
+    run_ok(c.id, &format!("ANALYZE {}", s.at("p")));
+    run_ok(c.id, &format!("ANALYZE {}", s.at("plain")));
+    // Bảo đảm test đi đúng vào ca `p` có ước lượng bằng 0, không phải -1.
+    let reltuples = c.first(&format!(
+        "SELECT reltuples::int FROM pg_class WHERE oid = '{}'::regclass",
+        s.at("p")
+    ));
+    assert_eq!(reltuples, "0");
+
+    let rows = stats(c.id, &s.name);
+    assert!(stat_of(&rows, "p")["rows"].is_null(), "{rows:?}");
+    assert_eq!(stat_of(&rows, "p1")["rows"], 0);
+    assert_eq!(stat_of(&rows, "plain")["rows"], 0);
 }
 
 #[test]
@@ -352,6 +403,39 @@ fn cancel_past_the_wait_limit_returns_cancelled_and_the_next_command_runs() {
             );
             call("close", json!({"connId": conn}));
         }
+    }
+}
+
+#[test]
+fn losing_the_connection_during_new_commands_is_an_error_and_a_new_one_works() {
+    let Some(pg) = server("ts_cut") else { return };
+    let s = Schema::new(&pg, marker("s3b_ts_cut"));
+    let setup = pg.conn();
+    let table = marker("cut");
+    run_ok(setup.id, &format!("CREATE TABLE {} (x int)", s.at(&table)));
+    for (method, needle) in [
+        ("countRows", table.as_str()),
+        ("tableStats", "pg_total_relation_size"),
+    ] {
+        let port = cut_reply_proxy(pg.port, needle.as_bytes().to_vec());
+        let r = call("open", pg.params_with("disable", json!({"port": port})));
+        let conn = ok(&r)["connId"].as_u64().unwrap();
+        let params = if method == "countRows" {
+            json!({"connId": conn, "schema": s.name, "table": table})
+        } else {
+            json!({"connId": conn, "schema": s.name})
+        };
+        assert_lost(&call(method, params));
+        // Driver PostgreSQL không tự gỡ connection đã chết (có từ trước N1): lệnh sau vẫn phải
+        // trả lời ngay, bằng lỗi rõ.
+        assert_lost(&count_rows(conn, &s.name, &table));
+        let fresh = pg.conn();
+        assert_eq!(
+            count_of(&count_rows(fresh.id, &s.name, &table)),
+            0,
+            "{method}"
+        );
+        call("close", json!({"connId": conn}));
     }
 }
 

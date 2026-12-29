@@ -176,7 +176,7 @@ type tableInfoParams struct {
 	Table  string `json:"table"`
 }
 
-// schemaMetadataParams là tham số của phương thức native "schemaMetadata"; Schema nil = cả database.
+// schemaMetadataParams là tham số của phương thức native "schemaMetadata" và "tableStats"; Schema nil = cả database.
 type schemaMetadataParams struct {
 	ConnId uint64  `json:"connId"`
 	Schema *string `json:"schema"`
@@ -648,6 +648,35 @@ func (m *submoduleConnMng) schemaMetadata(
 		return failCall(ctx, output, err, metaTimeout, map[string]any{"name": db})
 	}
 	output.Body = models.SchemaMetadataOutput{}.WithRaw(raw)
+	return output
+}
+
+// listTableStats đọc số dòng ước lượng, dung lượng và comment của mọi bảng trên kết nối của cây.
+// JSON của native được chuyển nguyên, không giải mã.
+func (m *submoduleConnMng) listTableStats(
+	ctx context.Context,
+	input models.TableStatsInput,
+) models.Output[models.TableStatsOutput] {
+	output := models.NewOutput[models.TableStatsOutput]()
+
+	connId, db, err := m.dbConnOf(input.ProfileId, input.Database)
+	if err != nil {
+		return dbConnFail(m, output, input.ProfileId, db, err)
+	}
+
+	ctx, cancel := withCallContext(ctx, m.app.Context(), metaTimeout)
+	defer cancel()
+
+	params := schemaMetadataParams{ConnId: connId}
+	if input.Schema != "" {
+		params.Schema = &input.Schema
+	}
+	raw, err := callNativeRaw(ctx, m.native, "tableStats", params)
+	if err != nil {
+		logCallFailure(ctx, m.logger, "read table stats failed", err, "profileId", input.ProfileId)
+		return failCall(ctx, output, err, metaTimeout, map[string]any{"name": db})
+	}
+	output.Body = models.TableStatsOutput{}.WithRaw(raw)
 	return output
 }
 

@@ -1,13 +1,20 @@
 import NiceModal from '@ebay/nice-modal-react';
-import { createTheme, MantineProvider, Popover } from '@mantine/core';
+import { createTheme, MantineProvider, Popover, Tooltip } from '@mantine/core';
 import { type RenderOptions, render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '@/locales/i18n';
 
-// jsdom không tính layout nên Mantine tưởng ô Select đã cuộn khỏi màn hình và ẩn dropdown; từ 9.9.1 nó ẩn thêm bằng
-// `visibility: hidden`, làm option mất accessible name và `getByRole('option', { name })` không tìm thấy.
-const testTheme = createTheme({ components: { Popover: Popover.extend({ defaultProps: { hideDetached: false } }) } });
+// jsdom không tính layout nên floating-ui coi mọi phần tử tham chiếu là đã cuộn khỏi màn hình và Mantine ẩn lớp nổi:
+// - Popover (dropdown Select): từ 9.9.1 ẩn thêm bằng `visibility: hidden`, làm option mất accessible name.
+// - Tooltip: bị `display: none` ngay khi tính xong vị trí, nên `findByRole('tooltip')` chỉ thấy nếu kịp truy vấn trước
+//   đó; máy tải thì trễ và test hỏng ngẫu nhiên.
+const testTheme = createTheme({
+  components: {
+    Popover: Popover.extend({ defaultProps: { hideDetached: false } }),
+    Tooltip: Tooltip.extend({ defaultProps: { hideDetached: false } }),
+  },
+});
 
 export function renderWithProviders(ui: ReactElement, options?: Omit<RenderOptions, 'wrapper'>) {
   return render(ui, {

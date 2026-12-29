@@ -29,7 +29,10 @@
     "empty": "没有对象",
     "loadError": "无法加载对象",
     "expand": "显示对象",
-    "collapse": "隐藏对象"
+    "collapse": "隐藏对象",
+    "filterPlaceholder": "按名称筛选",
+    "filterClear": "清除筛选",
+    "noMatch": "没有匹配的名称"
   },
   "dbType": {
     "postgresql": "PostgreSQL",

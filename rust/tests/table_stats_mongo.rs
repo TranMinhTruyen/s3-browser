@@ -88,6 +88,46 @@ mongo! {
         }
     }
 
+    fn table_stats_of_another_database_lists_that_database(s: &Server) {
+        let c = s.conn();
+        let own = c.scratch_db("ts_own");
+        let other = c.scratch_db("ts_other");
+        c.seed(&own, "mine", 1, 0);
+        c.seed(&other, "theirs", 2, 0);
+        let c2 = s.conn_with("disable", json!({"database": own}));
+        let got = tables_of(&table_stats(c2.id, Some(&other)));
+        assert_eq!(table_names(&got), ["theirs"]);
+        assert_eq!(got[0]["schema"], json!(other));
+        assert_eq!(got[0]["rows"], 2);
+        // `schema` null: database của connection.
+        assert_eq!(table_names(&tables_of(&table_stats(c2.id, None))), ["mine"]);
+    }
+
+    fn losing_the_connection_during_new_commands_does_not_hang_or_break_later_ones(s: &Server) {
+        let direct = s.conn();
+        let db = direct.scratch_db("ts_cut");
+        direct.seed(&db, "cut", 3, 0);
+        for (method, needle) in [("countRows", "$count"), ("tableStats", "collStats")] {
+            let port = cut_reply_proxy(s.port, needle.as_bytes().to_vec());
+            let c = s.conn_with("disable", json!({"port": port, "database": db}));
+            let params = if method == "countRows" {
+                json!({"connId": c.id, "schema": db, "table": "cut"})
+            } else {
+                json!({"connId": c.id, "schema": db})
+            };
+            // Driver MongoDB được tự thử lại lệnh đọc: lỗi rõ hoặc kết quả đúng.
+            let r = join_call(call_in_thread(next_id(), method, params), 60);
+            if r["ok"] != true {
+                assert_lost(&r);
+            } else if method == "countRows" {
+                assert_eq!(count_of(&r), 3, "{r}");
+            } else {
+                assert_eq!(table_names(&tables_of(&r)), ["cut"], "{r}");
+            }
+            assert_eq!(count_of(&count_rows(c.id, &db, "cut")), 3, "{method}");
+        }
+    }
+
     fn cancelling_new_commands_returns_cancelled_and_the_next_command_runs(s: &Server) {
         let direct = s.conn();
         let db = direct.scratch_db("ts_cancel");

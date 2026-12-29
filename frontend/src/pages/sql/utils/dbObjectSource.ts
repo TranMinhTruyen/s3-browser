@@ -1,19 +1,28 @@
 import type { TreeNodeData } from '@mantine/core';
 import {
+  CountTableRows,
   FetchRows,
   GetSchemaMetadata,
   GetSchemaTree,
   GetTableInfo,
   ListDatabases,
+  ListTableStats,
   OpenTableRows,
 } from '@wails/S3Browser/internal/handlers/dbhandler';
-import type { FetchRowsOutput, SchemaMetadataOutput, SchemaTreeOutput, TableInfoOutput } from '@wails/S3Browser/models';
+import type {
+  FetchRowsOutput,
+  SchemaMetadataOutput,
+  SchemaTreeOutput,
+  TableInfoOutput,
+  TableStatsOutput,
+} from '@wails/S3Browser/models';
 import type { Output } from '@wails/S3Browser/models/common';
 import { JSONStream } from '@wailsio/runtime';
 import { isDraft, original } from 'immer';
 import type { DbRequest } from '@/common/utils/dbRequest';
 import { callIPC, showOutputMessages } from '@/common/utils/ipcUtils';
 import type { Provider } from '@/pages/sql/stores/dbProfileStore';
+import { OBJECTS_TAB_ID } from '@/pages/sql/utils/sqlFile';
 
 /*
  * Nguồn lấy cây đối tượng, cấu trúc bảng và các hàng từ backend.
@@ -238,6 +247,57 @@ export const listDatabases = async (
 ): Promise<string[] | null> => {
   const output = await callIPC(ListDatabases, [{ profileId }], { signal, scope });
   return output ? (output.databases ?? []) : null;
+};
+
+export type TableStat = TableStatsOutput['tables'][number];
+
+/** Phạm vi của tab Đối tượng; `schema` null là cả database, `database` null với SQLite. */
+export type ObjectScope = {
+  profileId: string;
+  provider: Provider;
+  database: string | null;
+  schema: string | null;
+  ready: boolean;
+};
+
+type ScopeTree = { status: string; provider: Provider; dbs: Partial<Record<string, { status: string }>> };
+
+/** Phạm vi theo node đang chọn trong cây; null nếu không phải node của một cây đang có. */
+export const scopeOfNode = (value: string, trees: Partial<Record<string, ScopeTree>>): ObjectScope | null => {
+  const [profileId, databasePart, schemaPart] = value.split(SEP);
+  const tree = trees[profileId];
+  if (!tree || databasePart === undefined) return null;
+  const database = databasePart || null;
+  const { provider } = tree;
+  return {
+    profileId,
+    provider,
+    database,
+    schema: database && !FLAT_PROVIDERS.has(provider) ? (schemaPart ?? null) : null,
+    ready: tree.status === 'ready' && (!database || tree.dbs[database]?.status === 'ready'),
+  };
+};
+
+/** Thống kê các bảng trong phạm vi. */
+export const listTableStats = async (
+  { profileId, database, schema }: ObjectScope,
+  signal: AbortSignal
+): Promise<TableStat[] | null> => {
+  const input = { profileId, ...withDatabase(database), ...(schema === null ? {} : { schema }) };
+  const output = await callIPC(ListTableStats, [input], { signal });
+  return output ? (output.tables ?? []) : null;
+};
+
+/** Đếm chính xác số dòng của một bảng, trên kết nối riêng của tab Đối tượng. */
+export const countTableRows = async (
+  { profileId, database }: ObjectScope,
+  { schema, name }: TableStat,
+  signal: AbortSignal
+): Promise<number | null> => {
+  const input = { profileId, tabId: OBJECTS_TAB_ID, ...withDatabase(database), schema, table: name };
+  const rows = await callIPC(CountTableRows, [input], { signal });
+  // Go bỏ `body` bằng 0 (omitempty): thiếu body là 0 dòng, còn lỗi hoặc huỷ là null.
+  return rows === undefined ? 0 : rows;
 };
 
 export type TableRef = { profileId: string; database: string | null; schema: string; table: string };

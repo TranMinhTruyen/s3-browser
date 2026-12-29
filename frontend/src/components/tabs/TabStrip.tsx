@@ -2,6 +2,7 @@ import { Paper, Tabs } from '@mantine/core';
 import { type ReactNode, useCallback, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import chrome from './chromeTab.module.css';
+import FixedTab from './FixedTab';
 import TabFrame from './TabFrame';
 
 /** Cấu trúc tối thiểu của store tab (workspace S3 và SQL); dải tab không cần biết kiểu giá trị trong `tabList`. */
@@ -23,13 +24,15 @@ type TabStripProps = {
   renderLabel: (tabId: string) => ReactNode;
   /** Nội dung tab từng được kích hoạt; nơi gọi quyết định cách ẩn khi `active` là false. */
   renderDetail: (tabId: string, active: boolean) => ReactNode;
+  /** Tab không đóng, không kéo, đứng trước các tab của store; phải giữ ổn định tham chiếu. */
+  fixedTab?: { id: string; label: ReactNode; render: (active: boolean) => ReactNode };
 };
 
 /**
  * Trang tab dùng chung: dải tab có thể đóng, cuộn và kéo sắp xếp, nằm phía trên nội dung chi tiết của từng tab.
  * Nội dung tab được mount ở lần kích hoạt đầu tiên rồi giữ nguyên để bảo toàn state (renderDetail chịu trách nhiệm ẩn tab).
  */
-function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
+function TabStrip({ useTabStore, renderLabel, renderDetail, fixedTab }: TabStripProps) {
   const activeTab = useTabStore(s => s.activeTab);
   const tabIds = useTabStore(useShallow(s => Object.keys(s.tabList)));
 
@@ -44,7 +47,7 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
   // Cập nhật ngay lúc render (không dùng effect) để khung hình đầu tiên luôn có nội dung; tab đã đóng sẽ bị loại bỏ.
   const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set());
   if (activeTab && !visited.has(activeTab)) {
-    setVisited(new Set([...visited, activeTab].filter(id => tabIds.includes(id))));
+    setVisited(new Set([...visited, activeTab].filter(id => id === fixedTab?.id || tabIds.includes(id))));
   }
 
   return (
@@ -61,7 +64,13 @@ function TabStrip({ useTabStore, renderLabel, renderDetail }: TabStripProps) {
         addTab={addTab}
         closeTab={closeTab}
         moveTab={moveTab}
+        leading={fixedTab && <FixedTab id={fixedTab.id} label={fixedTab.label} />}
       >
+        {fixedTab && (
+          <Tabs.Panel value={fixedTab.id} className={chrome.panel} style={{ flex: 1, minHeight: 0 }}>
+            {visited.has(fixedTab.id) && fixedTab.render(activeTab === fixedTab.id)}
+          </Tabs.Panel>
+        )}
         {tabIds.map(key => (
           <Tabs.Panel key={key} value={key} className={chrome.panel} style={{ flex: 1, minHeight: 0 }}>
             {visited.has(key) && renderDetail(key, key === activeTab)}

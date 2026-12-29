@@ -267,6 +267,14 @@ type (
 	MetaForeignKey = db.MetaForeignKey
 	// RedisCommandDoc tái xuất db.RedisCommandDoc.
 	RedisCommandDoc = db.RedisCommandDoc
+	// TableStatsInput tái xuất db.TableStatsInput.
+	TableStatsInput = db.TableStatsInput
+	// TableStat tái xuất db.TableStat.
+	TableStat = db.TableStat
+	// TableStatsOutput tái xuất db.TableStatsOutput.
+	TableStatsOutput = db.TableStatsOutput
+	// CountTableRowsInput tái xuất db.CountTableRowsInput.
+	CountTableRowsInput = db.CountTableRowsInput
 )
 
 // Các hàm dùng chung.

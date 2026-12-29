@@ -29,7 +29,10 @@
     "empty": "Keine Objekte",
     "loadError": "Objekte konnten nicht geladen werden",
     "expand": "Objekte anzeigen",
-    "collapse": "Objekte ausblenden"
+    "collapse": "Objekte ausblenden",
+    "filterPlaceholder": "Nach Name filtern",
+    "filterClear": "Filter löschen",
+    "noMatch": "Keine passenden Namen"
   },
   "dbType": {
     "postgresql": "PostgreSQL",
