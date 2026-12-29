@@ -76,7 +76,7 @@ Trong sprint: ghi log một lần ở cuối, trả ngắn (`logs.md`). Gọi th
 - sprints/sprint-NN/evidence/<branch-slug>/... và sprints/sprint-NN/evidence/sprint-NN_evidence.xlsx
 
 ### Lỗi cho agent code
-- TC-...: mong đợi, thực tế, evidence, agent nên sửa: go-backend | react-frontend | rust-native
+- TC-...: mong đợi, thực tế, evidence, agent nên sửa: go-backend | react-frontend | rust-native | rust-ui
 
 ### Cần test tay
 - TC-...: bước ngắn gọn, lý do không tự động được

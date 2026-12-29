@@ -6,14 +6,15 @@ Phiên ngoài sprint (`claude --agent <agent>`) đọc. `CLAUDE.md` vẫn áp d�
 | File | Nội dung | Ai đọc |
 |---|---|---|
 | `agents.md` | Bảng này, skill, agent ngoài sprint | phiên chính |
-| `process.md` | Các bước, luồng branch, checkpoint, chạy lại | `orchestrator`; `planner` (B1) |
+| `process.md` | Các bước, luồng branch, checkpoint, chạy lại | `orchestrator`; `planner` (B1: §Các bước, §File plan và điều tra) |
 | `logs.md` | Mẫu log agent, "Báo cho planner" | mọi agent sprint trừ `investigator`, `planner`, `git-flow` |
 | `go.md` | Lớp Go | `go-backend`, `go-tester`; `planner`, reviewer khi chạm Go |
 | `rust.md` | DLL Rust, FFI | `rust-native`, `rust-tester`; `go-backend` khi chạm `modules/db`; `planner`, reviewer khi chạm Rust |
 | `frontend.md` | Luật code React | `react-frontend`; `react-tester` (§Stack, §IPC, §Store); `planner`, reviewer khi chạm FE |
 | `frontend-ui.md` | Kích thước (rem, 3 cỡ UI), design system, modal | `react-frontend`, `rust-ui`; `planner`, reviewer khi chạm UI |
-| `testing.md` | TDD, coverage, hồi quy, lệnh/đọc kết quả, test Go, vitest | tester, `verifier`, reviewer; agent code chỉ §TDD (`go-backend` thêm §Go) |
-| `verify-e2e.md` | Verify Playwright, test case/evidence QA | `e2e-writer`, `verifier` (bước Playwright), `qa-tester` |
+| `testing.md` | TDD, coverage, hồi quy, lệnh/đọc kết quả, test Go, vitest | tester (bỏ §TDD: agent code), `verifier`, reviewer; agent code chỉ §TDD và §TDD: agent code (`go-backend` thêm §Go) |
+| `verify-e2e.md` | Chạy Playwright, khi nào cần Verify Playwright, cách chạy và chấm, test case/evidence QA | `verifier` (bước Playwright), `qa-tester` |
+| `e2e-spec.md` | Cách viết scenario và spec Verify Playwright (nhóm file, mã case, ảnh chụp, desktop, giả lập kéo thả) | `e2e-writer` |
 | `planning.md` | File plan, chuẩn task, branch, nhóm chạy, tự kiểm | `planner` (Pha 2) |
 | `review.md` | Checklist review, mức độ, mẫu kết quả, giới hạn đơn giản | `code-reviewer`, `code-reviewer-recheck`; agent code chỉ §Giới hạn đơn giản |
 | `release.md` | B5–B7, version, luật ghi memory | `orchestrator` |

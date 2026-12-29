@@ -21,6 +21,8 @@ struct Layers {
     rust: bool,
     go: bool,
     fe: bool,
+    /// Crate UI Rust (ngoài `rust/`) sẽ chạy fmt, clippy, test.
+    ui: Vec<String>,
 }
 
 fn exe(dir: &Path, name: &str) -> PathBuf {
@@ -33,8 +35,8 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     let include = flag_values(args, "--include")?;
     let require_db = args.iter().any(|a| a == "--require-db");
     let skip_tests = args.iter().any(|a| a == "--skip-tests");
-    if let Some(bad) = only.iter().find(|l| !["rust", "go", "fe"].contains(&l.as_str())) {
-        return Err(format!("--only không nhận lớp {bad} (rust, go, fe)"));
+    if let Some(bad) = only.iter().find(|l| !["rust", "go", "fe", "ui"].contains(&l.as_str())) {
+        return Err(format!("--only không nhận lớp {bad} (rust, go, fe, ui)"));
     }
 
     let scope = Scope::load()?;
@@ -44,6 +46,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         rust: pick("rust", changed(&|f| f.starts_with("rust/"))),
         go: pick("go", changed(&|f| (f.ends_with(".go") && !f.starts_with("frontend/")) || f == "go.mod")),
         fe: pick("fe", changed(&|f| f.starts_with("frontend/") && !f.starts_with("frontend/dist/"))),
+        ui: ui_crates(&scope, &only)?,
     };
 
     // File FE production cần coverage: đã đổi + --include (nhận cả `frontend/src/..` lẫn `src/..`)
@@ -66,7 +69,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     if skip_tests {
         // Agent code tự kiểm nhanh: chỉ build/lint/type-check, test để tester và verifier chạy
         for lane in fe.iter_mut().chain(native.iter_mut()) {
-            lane.retain(|j| !matches!(j.label, "vitest" | "cargo test" | "go test"));
+            lane.retain(|j| !(matches!(j.label, "vitest" | "go test") || j.label.starts_with("cargo test")));
         }
     }
     let mut outcomes = run_lanes(fe, &log_dir);
@@ -87,6 +90,9 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     } else {
         rows.push(skip("Go (vet, build, test, lint, alias, message code)", "Go"));
     }
+    if layers.ui.is_empty() && scope.files.iter().any(|f| crate::ui::is_ui_rs(f)) {
+        rows.push(skip("UI Rust (crate ngoài rust/)", "crate UI"));
+    }
     if scope.files.iter().any(|f| checks::is_test_file(f)) {
         rows.push(checks::old_tests_changed(&scope));
     }
@@ -106,6 +112,24 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     let ok = !rows.iter().any(|r| matches!(r.status, Status::Fail));
     print_report(&scope, &layers, &cover, &rows, &log_dir, start.elapsed().as_secs_f32(), ok);
     Ok(ok)
+}
+
+/// Crate UI cần chạy: crate có file đổi; `--only ui` mà không crate nào đổi thì chạy mọi crate.
+fn ui_crates(scope: &Scope, only: &[String]) -> Result<Vec<String>, String> {
+    let wanted = only.is_empty() || only.iter().any(|o| o == "ui");
+    if !wanted {
+        return Ok(Vec::new());
+    }
+    let all = crate::ui::crates(&scope.root)?;
+    let mut hit: Vec<String> = all
+        .iter()
+        .filter(|c| scope.files.iter().any(|f| crate::ui::crate_of(f, &all) == Some(c.as_str())))
+        .cloned()
+        .collect();
+    if hit.is_empty() && !only.is_empty() {
+        hit = all;
+    }
+    Ok(hit)
 }
 
 fn build_lanes(
@@ -135,6 +159,25 @@ fn build_lanes(
                 &["clippy", "--target", TARGET, "--all-targets", "--", "-D", "warnings"],
             ),
             Job::new("cargo build (DLL)", &dir, "cargo", &["build", "--release", "--target", TARGET]),
+            test,
+        ]);
+    }
+
+    for c in &layers.ui {
+        let dir = root.join(c);
+        let label = |what: &str| -> &'static str { Box::leak(format!("{what} ({c})").into_boxed_str()) };
+        let mut test = Job::new(label("cargo test"), &dir, "cargo", &["test", "--locked", "--release"]);
+        test.errors = &["test result", "FAILED", "panicked", "error"];
+        let mut fmt = Job::new(label("cargo fmt"), &dir, "cargo", &["fmt", "--", "--check"]);
+        fmt.errors = &["Diff in", "error"];
+        native.push(vec![
+            fmt,
+            Job::new(
+                label("cargo clippy"),
+                &dir,
+                "cargo",
+                &["clippy", "--locked", "--all-targets", "--", "-D", "warnings"],
+            ),
             test,
         ]);
     }
@@ -368,14 +411,16 @@ fn print_report(scope: &Scope, l: &Layers, cover: &[String], rows: &[Row], log_d
     let count = |p: &dyn Fn(&str) -> bool| scope.files.iter().filter(|f| p(f)).count();
     println!("## Kết quả s3b-check verify\n");
     println!(
-        "- Phạm vi: {} file (rust {}, go {}, fe {}); lớp chạy: {}{}{}; coverage: {} file",
+        "- Phạm vi: {} file (rust {}, go {}, fe {}, ui {}); lớp chạy: {}{}{}{}; coverage: {} file",
         scope.files.len(),
         count(&|f| f.starts_with("rust/")),
         count(&|f| f.ends_with(".go")),
         count(&|f| f.starts_with("frontend/")),
+        count(&|f| crate::ui::is_ui_rs(f)),
         if l.rust { "rust " } else { "" },
         if l.go { "go " } else { "" },
-        if l.fe { "fe" } else { "" },
+        if l.fe { "fe " } else { "" },
+        if l.ui.is_empty() { String::new() } else { format!("ui ({})", l.ui.join(", ")) },
         cover.len()
     );
     println!("- Log đầy đủ: {}", log_dir.display());

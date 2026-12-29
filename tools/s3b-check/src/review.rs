@@ -87,6 +87,9 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     if touches(&|f| f.starts_with("frontend/")) {
         conv.push("- docs/conventions/frontend.md".to_string());
     }
+    if touches(&crate::ui::is_ui_rs) {
+        conv.push("- docs/conventions/frontend-ui.md (crate UI Rust)".to_string());
+    }
     conv.push("- docs/conventions/testing.md".to_string());
     doc.section("2. Convention cần đọc", conv);
 

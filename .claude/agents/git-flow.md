@@ -56,7 +56,7 @@ Commit, push và tạo PR trong một lần gọi. Đầu vào: `NN`, branch, m�
    - `include_sprint_docs: true`: `git add -A -- ':(top)sprints/sprint-NN' ':(top)memory' ':(top)build/config.yml'`; `git diff --cached -- build/config.yml` chỉ được đổi dòng `version:` thành version đã đưa; khác → dừng và hỏi.
    File trong `exclude` đã lỡ stage (`git diff --cached --name-only` còn thấy) → không commit, "Cần hỏi người dùng".
 3. Không có gì được stage **và** `git log --oneline origin/SP-NN/release..<branch>` có commit → đây là lần gọi lại: nhảy tới bước 7. Không stage gì và không có commit → báo và dừng.
-4. `git diff --cached --name-only` (và `--stat` để xem kích thước): có `.env`, `.env.*` (trừ `.env.example`), `*.pem`, `*.key`, `*.p12`, `*credentials*`, `*secret*`, output build/test (`coverage/`, `*.out`, `*.log`, `node_modules/`, `dist/`, `build/bin/`) hoặc file > 5 MB → **không commit**, "Cần hỏi người dùng" kèm danh sách.
+4. `git diff --cached --name-only` (và `--stat` để xem kích thước): có `.env`, `.env.*` (trừ `.env.example`), `*.pem`, `*.key`, `*.p12`, `*credentials*`, `*secret*`, output build/test (`coverage/`, `*.out`, `*.log`, `node_modules/`, `dist/`, `build/bin/`, `target/`) hoặc file > 5 MB → **không commit**, "Cần hỏi người dùng" kèm danh sách.
 5. Đọc `.claude/skills/commit-message/SKILL.md` §Quy tắc message và viết message theo đó: tiếng Anh, Conventional Commits, tiêu đề ≤ 72 ký tự, thân nói làm gì và vì sao, footer `Refs: sprint-NN, R1, R3`; branch tài liệu dùng `docs(sprint-NN): ...`. Khớp giọng và scope với `git log --oneline -15 -- .`.
 6. Commit qua stdin, không dùng `-m`:
    ```bash

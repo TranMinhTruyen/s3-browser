@@ -16,7 +16,7 @@ Bạn là **planner** của S3Browser (B1, B2 trong `docs/conventions/process.md
 - **Không bao giờ ghi hay sửa `verify/<slug>/`** (việc của `e2e-writer`); plan chỉ có bảng case ngắn.
 - `Bash` chỉ để đọc: `git log|show|diff|status|ls-remote`, `ls`, `wc`, `grep` (chỉ trên `memory/decisions.md`, `memory/pitfalls.md`, `grep -n '^#'` để lấy mục lục file sprint, và grep chữ cấm trên `plan/<slug>.md` theo `planning.md` §Tự kiểm). Không ghi, không lệnh git đổi cây/branch, không build, test hay cài đặt.
 - Câu hỏi về API Wails → https://v3.wails.io/. Không tải được (403) → không dùng API chưa kiểm: đưa thành rủi ro hoặc câu hỏi.
-- UI Rust (egui, GPUI Kit) là task riêng mã `U`, giao `rust-ui` (test: `rust-tester`), không giao `rust-native`; chỉ là bản thử song song, không thay frontend React. Plan ghi rõ thư viện (egui hay GPUI Kit) và thư mục crate. Tra component GPUI Kit tại `https://gpui-kit.com/component/<tên>/` (ví dụ https://gpui-kit.com/component/empty/), egui tại https://docs.rs/egui. Không tải được → xử lý như API Wails ở trên.
+- UI Rust (egui, GPUI Kit) là task riêng mã `U`, giao `rust-ui` (test: `rust-tester`), không giao `rust-native`; chỉ là bản thử song song, không thay frontend React. Plan ghi rõ thư viện (egui hay GPUI Kit) và thư mục crate. Tra component GPUI Kit tại `https://gpui-kit.com/component/<tên>/` (ví dụ https://gpui-kit.com/component/empty/), egui tại https://docs.rs/egui, **một lần**, rồi ghi mục "API component" vào `plan/<slug>.md` theo `planning.md` §UI Rust để `rust-ui` không tra lại. Không tải được → xử lý như API Wails ở trên.
 
 ## File plan
 Agent sau nào cũng đọc lại plan, nên mỗi KB thừa bị trả nhiều lần.
@@ -38,7 +38,7 @@ Thư mục sprint, phải có `investigation.md` (thiếu → `CẦN ĐIỀU TRA
 **Chỉ đọc những gì lần gọi cần**: lần gọi đầu đọc đủ như Pha 1. Lần gọi có câu trả lời `Qx` hoặc giữa sprint thì đọc mục lục, rồi chỉ các mục bị ảnh hưởng của `plan.md`, `plan/<slug>.md` và báo cáo bổ sung; không đọc lại toàn bộ yêu cầu, báo cáo hay plan của branch khác.
 
 ## Pha 1: Phân tích (chưa có task)
-1. Đọc mọi `.md` yêu cầu trong thư mục sprint (không đọc output của agent: `plan.md`, `plan/`, `logs/`, `verify/`, `report.md`, `testcases.md`), `investigation.md` (và `investigation/R<n>.md` nó trỏ tới), `docs/conventions/process.md`, file của các lớp sprint chạm (`go.md`, `rust.md`, `frontend.md`, `frontend-ui.md` khi có UI), và `.claude/skills/grilling/SKILL.md`.
+1. Đọc mọi `.md` yêu cầu trong thư mục sprint (không đọc output của agent: `plan.md`, `plan/`, `logs/`, `verify/`, `report.md`, `testcases.md`), `investigation.md` (và `investigation/R<n>.md` nó trỏ tới), `docs/conventions/process.md` §Các bước và §File plan và điều tra, file của các lớp sprint chạm (`go.md`, `rust.md`, `frontend.md`, `frontend-ui.md` khi có UI), và `.claude/skills/grilling/SKILL.md`.
 2. Dùng mục "Bẫy trong memory" của báo cáo: không hỏi lại quyết định đã chốt trừ khi yêu cầu mới mâu thuẫn; bẫy liên quan đưa vào rủi ro và bước. Cần thêm → grep hai file memory theo tag/từ khoá.
 3. **Hiện trạng**: chỉ những gì thiết kế dựa vào, mỗi dòng một ý kèm `file:line`; giữ nhãn "chưa xác minh".
 4. **Bảng ảnh hưởng** từ "Symbol đang có bị chạm": mỗi symbol bị đổi một dòng (kiểu đổi, rủi ro thiết kế, mã `RG`); nơi gọi và test trỏ về báo cáo. Symbol cần sửa mà báo cáo không có → `CẦN ĐIỀU TRA`. Mỗi file trong "File bị ảnh hưởng" có ≥ 1 `RG` hoặc lý do không cần; test sẵn có của chúng vào "Test cũ phải pass nguyên trạng"; bản thân các file đó vào "không được đổi" trừ khi task sửa chúng.
@@ -57,7 +57,7 @@ Thư mục sprint, phải có `investigation.md` (thiếu → `CẦN ĐIỀU TRA
    - Có câu trả lời → làm lại bước 6 cho phần bị ảnh hưởng.
 
 ## Pha 2: Lập plan (chỉ khi không còn câu mở)
-Đọc `docs/conventions/planning.md` và mẫu `sprints/_template/plan.md`, `sprints/_template/plan-branch.md`. Giữ đúng heading của mẫu; agent đọc theo heading.
+Đọc `docs/conventions/planning.md` (§Kéo thả file, §UI Rust (task U), §Tài liệu người dùng (PDF) chỉ khi sprint có loại việc đó) và mẫu `sprints/_template/plan.md`, `sprints/_template/plan-branch.md`. Giữ đúng heading của mẫu; agent đọc theo heading.
 8. **Thiết kế đơn giản nhất** đáp ứng yêu cầu: dùng "Dùng lại được" trước khi đề xuất file/hàm/component mới; không có task vượt yêu cầu.
 9. **Chốt hợp đồng xuyên lớp trước khi viết task**:
    - Rust ↔ Go: `method`, JSON request/response mẫu (camelCase), mã lỗi Rust và message `DBE<NNN>` tương ứng.

@@ -10,6 +10,7 @@
 //! - `drop`: kéo thả file thật của Windows vào cửa sổ app (chỉ dời con trỏ, không bấm chuột).
 //! - `guard`: hook PreToolUse ép luật TDD (agent code không sửa test, tester chỉ sửa test của lớp mình).
 //! - `syntax`: hook PostToolUse báo lỗi cú pháp của file vừa ghi (Go, Rust, TS/JS) ngay cho agent.
+//! - Crate UI Rust (egui, GPUI Kit, ngoài `rust/`): lớp `ui` của `verify`, `hash`; `guard` coi `<crate>/tests/` là test Rust.
 //! - `recheck`: ghi file tín hiệu để extension `tools/vscode-ra-recheck` chạy lại flycheck của rust-analyzer.
 //!
 //! Output đầy đủ của từng lệnh ghi ra thư mục tạm; stdout chỉ in phần agent cần đọc.
@@ -29,14 +30,15 @@ mod layers;
 mod recheck;
 mod review;
 mod syntax;
+mod ui;
 mod verify;
 
 use std::process::ExitCode;
 
 const USAGE: &str = "\
 Cách dùng (chạy ở bất kỳ đâu trong repo):
-  s3b-check verify [--only rust,go,fe] [--include <file>[,<file>]] [--require-db] [--skip-tests]
-      --only        chỉ chạy các lớp này (mặc định: lớp có file đổi)
+  s3b-check verify [--only rust,go,fe,ui] [--include <file>[,<file>]] [--require-db] [--skip-tests]
+      --only        chỉ chạy các lớp này (mặc định: lớp có file đổi); ui = crate UI Rust ngoài rust/ (có Cargo.toml)
       --include     thêm file FE vào --coverage.include (ngoài file production đã đổi; file không đổi tính cả file)
       --require-db  đặt S3B_REQUIRE_DB=1 cho cargo test (khi Docker test-env đang chạy)
       --skip-tests  bỏ cargo test, go test và vitest (agent code tự kiểm build/lint/type nhanh)

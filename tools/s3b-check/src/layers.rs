@@ -1,4 +1,4 @@
-//! `hash`: dấu vân tay từng lớp (rust, go, fe) và test từng lớp (gotest, fetest, rusttest) của thay đổi chưa commit, cho checkpoint của orchestrator.
+//! `hash`: dấu vân tay từng lớp (rust, go, fe, ui) và test từng lớp (gotest, fetest, rusttest) của thay đổi chưa commit, cho checkpoint của orchestrator.
 //! `snapshot`: ghi diff hiện tại (kể cả file chưa track, trừ `sprints/`, `graphify-out/`) cho vòng review.
 //! Thay các vòng lặp bash trong `process.md`, để orchestrator chỉ gõ một lệnh ngắn.
 
@@ -25,13 +25,29 @@ fn root() -> Result<std::path::PathBuf, String> {
 
 pub fn run_hash(args: &[String]) -> Result<bool, String> {
     crate::reject_unknown(args, &[], &[])?;
-    let root = root()?;
+    println!("{}", hash_line(&root()?)?);
+    Ok(true)
+}
+
+/// `rust=… go=… fe=… ui=… gotest=… fetest=… rusttest=…`; `ui` và phần crate UI của `rusttest` tính theo `ui::crates`.
+fn hash_line(root: &Path) -> Result<String, String> {
+    let crates = crate::ui::crates(root)?;
+    let ui: Vec<&str> = crates.iter().map(String::as_str).collect();
+    let ui_tests: Vec<String> = crates.iter().map(|c| format!("{c}/tests")).collect();
     let mut out = Vec::new();
     for (name, specs) in LAYERS {
-        out.push(format!("{name}={}", hash(&root, &diff_text(&root, specs)?)?));
+        let mut specs = specs.to_vec();
+        if *name == "rusttest" {
+            specs.extend(ui_tests.iter().map(String::as_str));
+        }
+        out.push(format!("{name}={}", hash(root, &diff_text(root, &specs)?)?));
+        if *name == "fe" {
+            // Lớp ui (crate UI Rust): không có crate thì hash của diff rỗng, không phải của cả repo
+            let text = if ui.is_empty() { String::new() } else { diff_text(root, &ui)? };
+            out.push(format!("ui={}", hash(root, &text)?));
+        }
     }
-    println!("{}", out.join(" "));
-    Ok(true)
+    Ok(out.join(" "))
 }
 
 pub fn run_snapshot(args: &[String]) -> Result<bool, String> {
@@ -67,7 +83,8 @@ fn diff_text_from(root: &Path, base: &str, specs: &[&str]) -> Result<String, Str
     let mut ls = vec!["ls-files", "-o", "--exclude-standard", "-z", "--"];
     ls.extend(specs);
     let listed = git(root, &ls)?;
-    let mut files: Vec<&str> = listed.split('\0').filter(|f| !f.is_empty()).collect();
+    // Thư mục build `target/` chưa gitignore (crate UI mới) không phải thay đổi code
+    let mut files: Vec<&str> = listed.split('\0').filter(|f| !f.is_empty() && !crate::git::in_build_dir(f)).collect();
     files.sort_unstable();
     for f in files {
         let body = std::fs::read(root.join(f)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
@@ -175,5 +192,24 @@ mod tests {
         let base = crate::git::merge_base(&d, "release").unwrap();
         let t = diff_text_from(&d, &base, &specs).unwrap();
         assert!(t.contains("+export const a = 3;"), "so với merge-base vẫn thấy thay đổi đã commit");
+    }
+
+    #[test]
+    fn ui_layer_tracks_ui_crate_only() {
+        let d = repo("hash-ui");
+        let field =
+            |line: &str, k: &str| line.split(' ').find(|p| p.starts_with(&format!("{k}="))).unwrap().to_string();
+        let empty = hash_line(&d).unwrap();
+        std::fs::create_dir_all(d.join("tools/erd-gpui-trial/src")).unwrap();
+        std::fs::write(d.join("tools/erd-gpui-trial/Cargo.toml"), "[package]\nname = \"t\"\n").unwrap();
+        std::fs::write(d.join("tools/erd-gpui-trial/src/main.rs"), "fn main() {}\n").unwrap();
+        let a = hash_line(&d).unwrap();
+        assert_ne!(field(&empty, "ui"), field(&a, "ui"), "crate UI mới làm đổi ui");
+        assert_eq!(field(&empty, "rust"), field(&a, "rust"), "rust giữ nguyên");
+        std::fs::create_dir_all(d.join("tools/erd-gpui-trial/tests")).unwrap();
+        std::fs::write(d.join("tools/erd-gpui-trial/tests/a.rs"), "#[test] fn a() {}\n").unwrap();
+        let b = hash_line(&d).unwrap();
+        assert_ne!(field(&a, "rusttest"), field(&b, "rusttest"), "test crate UI làm đổi rusttest");
+        assert_eq!(field(&a, "fe"), field(&b, "fe"));
     }
 }

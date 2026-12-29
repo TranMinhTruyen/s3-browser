@@ -1,7 +1,7 @@
 //! `guard`: hook `PreToolUse` (Edit|Write) trong frontmatter của agent code và tester, ép luật TDD ngay lúc sửa file:
 //! agent code không sửa file test; tester chỉ sửa file test của lớp mình và log dưới `sprints/`.
 //! Đọc JSON của hook từ stdin. Cho phép: exit 0, không in gì. Chặn: exit 2, lý do ra stderr (Claude Code đưa lại cho agent).
-//! Đường dẫn test giống `testing.md` §TDD. File `.rs` khác dưới `rust/`: chỉ xét các dòng nối test (`#[cfg(test)]`, `#[path`, `mod tests;`).
+//! Đường dẫn test giống `testing.md` §TDD: agent code. File `.rs` khác dưới `rust/`: chỉ xét các dòng nối test (`#[cfg(test)]`, `#[path`, `mod tests;`).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -98,7 +98,7 @@ fn decide(role: Role, layer: Option<Layer>, rel: &str, change: &Change) -> Optio
     let kind = classify(rel);
     match (role, &kind) {
         (Role::Coder, Kind::Test(_)) => Some(format!(
-            "agent code không được sửa file test `{rel}` (testing.md §TDD). Test sai hoặc mâu thuẫn plan → ghi \"Test cần tester xem\" trong log."
+            "agent code không được sửa file test `{rel}` (testing.md §TDD: agent code). Test sai hoặc mâu thuẫn plan → ghi \"Test cần tester xem\" trong log."
         )),
         (Role::Coder, Kind::RustSrc) => {
             let (before, after) = change.split(true);
@@ -115,7 +115,7 @@ fn decide(role: Role, layer: Option<Layer>, rel: &str, change: &Change) -> Optio
         (Role::Tester, Kind::RustSrc) if layer == Some(Layer::Rust) => {
             if let Change::Write { current: None, .. } = change {
                 return Some(format!(
-                    "tester không tạo file nguồn `{rel}`; unit test đặt ở `rust/tests/unit/` (rust.md §Lệnh)."
+                    "tester không tạo file nguồn `{rel}`; unit test đặt ở `rust/tests/unit/` (rust.md §Lệnh), crate UI Rust ở `<crate>/tests/`."
                 ));
             }
             let (before, after) = change.split(false);
@@ -161,6 +161,12 @@ fn classify(rel: &str) -> Kind {
         || (parts.contains(&"testdata") && parts.first() != Some(&"frontend") && parts.first() != Some(&"rust"))
     {
         return Kind::Test(Layer::Go);
+    }
+    if crate::ui::is_ui_test(rel) {
+        return Kind::Test(Layer::Rust);
+    }
+    if crate::ui::is_ui_rs(rel) {
+        return Kind::RustSrc;
     }
     if parts.first() == Some(&"rust") {
         let in_tests =
@@ -238,6 +244,9 @@ mod tests {
         assert_eq!(classify("internal/modules/s3/testdata/a.xml"), Kind::Test(Layer::Go));
         assert_eq!(classify("rust/tests/unit/driver/pg.rs"), Kind::Test(Layer::Rust));
         assert_eq!(classify("rust/crates/core/tests/a.rs"), Kind::Test(Layer::Rust));
+        assert_eq!(classify("tools/erd-gpui-trial/tests/layout.rs"), Kind::Test(Layer::Rust));
+        assert_eq!(classify("tools/erd-gpui-trial/src/view.rs"), Kind::RustSrc);
+        assert_eq!(classify("tools/s3b-check/src/guard.rs"), Kind::Other);
         assert_eq!(classify("rust/src/driver/pg.rs"), Kind::RustSrc);
         assert_eq!(classify("frontend/src/pages/A.tsx"), Kind::Other);
         assert_eq!(classify("frontend/e2e/desktop.fixtures.ts"), Kind::Other);
@@ -317,5 +326,16 @@ mod tests {
             Some("internal/a_test.go")
         );
         assert_eq!(relative("c:/r/repo", "c:/r/repo", "C:\\r\\repo\\a.go").as_deref(), Some("a.go"));
+    }
+
+    #[test]
+    fn ui_crate_tests_belong_to_rust_tester() {
+        let w = Change::Write { current: None, new: "#[test] fn a() {}\n" };
+        assert!(decide(Role::Tester, Some(Layer::Rust), "tools/erd-gpui-trial/tests/layout.rs", &w).is_none());
+        assert!(decide(Role::Coder, None, "tools/erd-gpui-trial/tests/layout.rs", &w).is_some());
+        assert!(decide(Role::Tester, Some(Layer::Fe), "tools/erd-gpui-trial/tests/layout.rs", &w).is_some());
+        let code = Change::Write { current: None, new: "fn view() {}\n" };
+        assert!(decide(Role::Coder, None, "tools/erd-gpui-trial/src/view.rs", &code).is_none());
+        assert!(decide(Role::Tester, Some(Layer::Rust), "tools/erd-gpui-trial/src/view.rs", &code).is_some());
     }
 }

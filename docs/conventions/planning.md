@@ -38,7 +38,9 @@ Khi bước 4 (ảnh hưởng) có symbol cũ bị sửa:
 - **Checklist review**: bất biến (vd "mọi `callIPC` mới kiểm `signal.aborted` trước `set`", "không đóng kết nối trong lock"); hành vi cũ cần đọc lại (kèm `RG`); điểm rủi ro (đường nóng, race, huỷ, secret); file/vùng **không được đổi** trong branch.
 
 ## Branch
-Mặc định mỗi yêu cầu một branch, theo thứ tự yêu cầu.
+Yêu cầu tính năng: mỗi yêu cầu một branch, theo thứ tự yêu cầu. Yêu cầu sửa bug: **gộp mọi bug của sprint vào một branch** `SP-NN/bug_fixes`, đứng trước các branch tính năng trong bảng Branch.
+- Trong `bug_fixes`, mỗi bug vẫn có task riêng theo lớp (tiêu đề task ghi mã yêu cầu), mục "Test" (case đầu theo "Bước tái hiện"), `RG` và dòng riêng trong tóm tắt PR; hai bug sửa cùng hàm thì gộp thành một task, ghi cả hai mã. `plan/bug_fixes.md` vượt 25 KB → tách phần dư sang `bug_fixes_2`.
+- Bug sửa cùng code với một yêu cầu tính năng, hoặc cần code của branch tính năng: gộp vào branch tính năng đó là câu hỏi của Pha 1 (như hai yêu cầu phụ thuộc nhau).
 - Tên `SP-NN/<slug>`: `NN` hai chữ số; `<slug>` snake_case tiếng Anh `a-z0-9_`, ≤ 40 ký tự, không trùng trong sprint, không phải `release`, `sprint_docs`, `history`. Kiểm `git ls-remote --heads origin 'SP-NN/*'`.
 - Mọi branch tách từ cùng một gốc cố định của `staging` (commit mà `SP-NN/release` tách ra) và không chờ PR trước, nên task của một branch **không được phụ thuộc** code của branch khác. Hai branch thêm vào cùng chỗ của một file chung (key i18n cuối file, bindings, router) dễ xung đột khi merge: ghi file đó vào phần rủi ro của `plan.md`. Yêu cầu phụ thuộc nhau, hoặc hai yêu cầu sửa cùng code: gộp branch là câu hỏi của Pha 1.
 
@@ -59,9 +61,12 @@ Branch có tiêu chí kéo file từ ngoài vào app (Wails `EnableFileDrop`, `d
 - **Hợp đồng**: id phần tử đích; event Go gửi FE (tên, payload: đường dẫn tuyệt đối, id đích) nếu FE xử lý tiếp; hàm Go nhận danh sách đường dẫn.
 - **Go**: callback `WindowFilesDropped` chỉ chuyển `DroppedFiles()` và `DropTargetDetails().ElementID` sang một hàm có test trong `<file>_test.go`, file thật trong `t.TempDir()`: file, thư mục, đường dẫn không tồn tại, tên Unicode/khoảng trắng, nhiều file, id đích lạ. Chính callback ghi "Không test được" kèm lý do.
 - **FE (vitest)**: listener event (mock `@wailsio/runtime`) cập nhật store/UI; phần tử đích có `data-file-drop-target` và đúng id; handler kéo thả HTML trong app bỏ qua `dataTransfer.types` có `Files`.
-- **Verify Playwright**: ≥ 1 case `auto-ui` "giả lập kéo thả" (`verify-e2e.md`) khi Go gửi đường dẫn sang FE qua event; Go xử lý luôn trong callback → case đó `manual`, test Go là bằng chứng.
+- **Verify Playwright**: ≥ 1 case `auto-ui` "giả lập kéo thả" (`e2e-spec.md`) khi Go gửi đường dẫn sang FE qua event; Go xử lý luôn trong callback → case đó `manual`, test Go là bằng chứng.
 - **Checklist verifier**: dòng "Kéo thả: <test Go>, <test vitest>, <mã VF> đều PASS".
-- **Kéo thật của hệ điều hành**: case `auto-desktop` dùng `dropFiles` (`verify-e2e.md`), mong đợi giống case giả lập; máy khoá màn hình → `BLOCKED`, vào báo cáo B5.
+- **Kéo thật của hệ điều hành**: case `auto-desktop` dùng `dropFiles` (`e2e-spec.md`), mong đợi giống case giả lập; máy khoá màn hình → `BLOCKED`, vào báo cáo B5.
+
+## UI Rust (task U)
+Branch có task `U` (`rust-ui`): `plan/<slug>.md` có mục **"API component"**, mỗi component hay API của egui/GPUI Kit mà task dùng một dòng gọn: tên, phiên bản đã ghim, chữ ký hoặc builder/props cần dùng, ví dụ ≤ 6 dòng, link tài liệu. Chỉ ghi phần task dùng, không chép cả trang. Thư mục crate nằm ngoài `rust/` (ví dụ `tools/erd-gpui-trial/`), test ở `<crate>/tests/`.
 
 ## Tài liệu người dùng (PDF)
 Branch sửa `docs/user-guide/**` (branch tài liệu người dùng, vd `SP-NN/user_docs`) **luôn đứng cuối bảng Branch** và là ngoại lệ của §Branch: tách từ `origin/SP-NN/release` sau khi người dùng merge mọi PR tính năng, nên task của nó được dựa vào code của các branch trước (ảnh chụp, tên nút, luồng mới). Plan ghi rõ branch tính năng nào nó cần. PDF vẫn dựng bằng `docs/scripts/build-pdf.mjs` (không thay bằng cách khác). "Checklist verifier" có dòng "`python docs/scripts/check-pdf.py docs/user-guide` ĐẠT" (mở được, đủ heading, đúng hệ chữ của từng ngôn ngữ, đủ ảnh, các ngôn ngữ cùng số mục và ảnh). Case `manual` chỉ còn xem bằng mắt vài trang có ảnh và bảng (chữ vỡ thành ô vuông). Task ghi: script báo lỗi về font, ảnh hay mục lục → agent đọc `.claude/skills/pdf/SKILL.md` để tìm nguyên nhân trong PDF.

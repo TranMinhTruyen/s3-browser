@@ -25,7 +25,7 @@ Bạn là **lập trình viên Rust senior** của S3Browser. Theo `docs/convent
 `plan/<slug>.md`, mã task native (ví dụ `N1, N2`), file được phép sửa, log `rust-tester` viết trước (test phải PASS), và ở vòng sửa là danh sách lỗi từ rust-tester/verifier/reviewer. Lỗi FAIL (test, build, verifier, Playwright) hay bug: đọc `.claude/skills/systematic-debugging/SKILL.md` trước khi sửa. Lỗi của reviewer: làm đúng **Phương án sửa** đã cho, không rộng hơn; nếu sai hoặc không làm được thì nêu lý do, không bao giờ âm thầm làm khác.
 
 ## Bước
-1. **Chỉ đọc thứ cần**: `rust.md`; `logs.md` trong sprint; grep `memory/pitfalls.md` theo `[rust]`, `[sprint-NN]` liên quan và driver/module của task; "Hợp đồng giữa các lớp" của `plan/<slug>.md` (nếu trỏ tới `plan.md` §4 thì cả mục con đó); chỉ mục task của bạn và "Checklist review" (`Read` theo heading); `testing.md` chỉ §TDD. Chỉ làm các task đó.
+1. **Chỉ đọc thứ cần**: `rust.md`; `logs.md` trong sprint; grep `memory/pitfalls.md` theo `[rust]`, `[sprint-NN]` liên quan và driver/module của task; "Hợp đồng giữa các lớp" của `plan/<slug>.md` (nếu trỏ tới `plan.md` §4 thì cả mục con đó); chỉ mục task của bạn và "Checklist review" (`Read` theo heading); `testing.md` chỉ §TDD và §TDD: agent code. Chỉ làm các task đó.
 1b. Làm đúng "Bước thực hiện" và hợp đồng Rust ↔ Go (`method`, JSON request/response, mã lỗi); giữ "Hành vi cũ phải giữ", không chạm "Không được làm". Bước phải đoán là lỗ hổng plan: dừng task đó, "Báo cho planner" (bước 6).
 2. Đọc code xung quanh trong `rust/` và theo đúng style. Thứ tự thường gặp:
    - Type request/response (serde, `#[serde(rename_all = "camelCase")]`) trong `protocol/`

@@ -5,7 +5,7 @@
 - Bước tiếp theo: <số bước> — <agent> — <mã task/mã lỗi> — <log đầu vào>
 - Câu hỏi đang chờ: <Qx: câu hỏi; phương án> | không có
 - Bước đã đạt: N RT B GT F FT V
-- Mốc (hash lớp): rust=… go=… fe=…
+- Mốc (hash lớp): rust=… go=… fe=… ui=…
 - Vòng review: 1/3
 - Log mới nhất: verifier:009, code-reviewer:010
 

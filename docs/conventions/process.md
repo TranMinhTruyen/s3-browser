@@ -6,7 +6,7 @@
 | Bước | Việc | Agent |
 |---|---|---|
 | B1 | Điều tra bằng graphify → `investigation.md`; planner phân tích (không tự điều tra), liệt kê câu hỏi mở | `investigator`, `planner` |
-| B2 | Plan tỉ mỉ cho **cả sprint** trước mọi code/test: mọi branch, task N/B/F với chỗ cần sửa (file → symbol → thay đổi) và "Test" cho từng chỗ, rủi ro, hồi quy, case verify cho branch có UI | `planner` |
+| B2 | Plan tỉ mỉ cho **cả sprint** trước mọi code/test: mọi branch, task N/B/F/U với chỗ cần sửa (file → symbol → thay đổi) và "Test" cho từng chỗ, rủi ro, hồi quy, case verify cho branch có UI | `planner` |
 | B3 | Hỏi người dùng duyệt; không duyệt → dừng | `orchestrator` |
 | B3.5 | Tạo `SP-NN/release` từ `origin/staging`, push, và branch đầu. Mọi branch tính năng tách từ cùng một gốc cố định: commit của `staging` mà release tách ra (`git merge-base origin/SP-NN/release origin/staging`). Branch sau tạo ngay khi ship branch trước; không chờ merge PR. Ngoại lệ: branch tài liệu người dùng (cuối cùng) tách từ `origin/SP-NN/release` sau khi người dùng đã merge mọi PR tính năng (`planning.md` §Tài liệu người dùng) | `git-flow` |
 | B4 | Từng branch một, theo thứ tự dưới, tối đa **3 vòng** (quá → dừng, hỏi). Đạt → commit, push, PR vào `SP-NN/release`, không hỏi | agent code, tester, `e2e-writer`, `verifier`, reviewer, `git-flow` |
@@ -41,7 +41,7 @@ Vòng 2 trở đi: `code-reviewer-recheck` chỉ kiểm mã cũ và diff giữa 
 - Phụ thuộc: "API cho Go" của Rust đổi → chạy lại `go-backend` (làm test pass, gồm test Go của `go-tester`); handler/model/event Go đổi (bindings) → coi `fe` đổi; toàn bộ vitest do `verifier` chạy.
 - `verifier` và reviewer luôn chạy lại, song song.
 - **Phạm vi verifier chạy lại** (lần verify đầu của branch chạy đầy đủ; từ sau đó chỉ phần đã sửa và phần bị ảnh hưởng):
-  - Lớp: lớp đổi hash (hoặc `gotest`, `fetest`, `rusttest` đổi), lớp phụ thuộc theo dòng "Phụ thuộc" ở trên, và lớp của dòng FAIL chưa đạt lại. Trong một lớp vẫn chạy hết test của lớp.
+  - Lớp: lớp đổi hash (`rust`, `go`, `fe`, `ui` = crate UI Rust; hoặc `gotest`, `fetest`, `rusttest` đổi), lớp phụ thuộc theo dòng "Phụ thuộc" ở trên, và lớp của dòng FAIL chưa đạt lại. Trong một lớp vẫn chạy hết test của lớp.
   - Playwright: case `KHÔNG ĐẠT`/`BLOCKED`, case đi qua phần code vừa sửa, và case chưa từng chạy.
   - Bên gọi ghi trong prompt `verifier`: "chạy lại", lớp, file đã đổi từ lần verify trước, log verify trước. Phần không chạy lại giữ kết quả cũ.
 - Yêu cầu mới làm đổi hành vi: `planner` sửa mục liên quan của `plan/<slug>.md` trước, rồi tới agent code lớp đó.

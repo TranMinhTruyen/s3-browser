@@ -42,6 +42,11 @@ fn lines(s: &str) -> impl Iterator<Item = String> + '_ {
     s.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from)
 }
 
+/// File nằm trong thư mục build `target/` (crate UI mới có thể chưa gitignore nó).
+pub fn in_build_dir(f: &str) -> bool {
+    f.split('/').any(|s| s == "target")
+}
+
 pub struct Scope {
     pub root: PathBuf,
     /// File đã đổi so với mốc `base()` (staged + unstaged, kể cả file bị xoá) và file untracked, dạng `a/b.ext`.
@@ -55,7 +60,7 @@ impl Scope {
         let root = PathBuf::from(top.trim());
         let mut files: BTreeSet<String> = lines(&git(&root, &["diff", base(), "--name-only"])?).collect();
         let untracked: BTreeSet<String> =
-            lines(&git(&root, &["ls-files", "--others", "--exclude-standard"])?).collect();
+            lines(&git(&root, &["ls-files", "--others", "--exclude-standard"])?).filter(|f| !in_build_dir(f)).collect();
         files.extend(untracked.iter().cloned());
         Ok(Self { root, files, untracked })
     }

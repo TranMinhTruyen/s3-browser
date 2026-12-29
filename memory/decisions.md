@@ -85,6 +85,7 @@
 - 2026-12-28 [quy trình] Branch tài liệu người dùng (sửa `docs/user-guide/**`, vd `SP-NN/user_docs`) đứng cuối, tách từ `origin/SP-NN/release` sau khi người dùng merge mọi PR tính năng (orchestrator dừng chờ merge riêng trước branch này) — người dùng chốt.
 
 - 2026-12-28 [quy trình] [sprint-22] R10, R11, R12, R14, R15 chuyển sang sprint-23 (người dùng chốt 2026-12-17); `sprints/sprint-23/requirement.md` thêm bản thử ERD bằng GPUI có cổng dừng làm R1.
+- 2026-12-29 [quy trình] Mọi bug của một sprint gộp một branch `SP-NN/bug_fixes` (mỗi bug vẫn có task, test, `RG` riêng), đứng trước các branch tính năng; tính năng vẫn mỗi yêu cầu một branch — người dùng chốt (`planning.md` §Branch).
 
 ## Tóm tắt cũ
 

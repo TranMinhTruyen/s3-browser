@@ -149,6 +149,7 @@ pub fn is_test_file(f: &str) -> bool {
         || f.starts_with("rust/tests/")
         || (f.starts_with("rust/crates/") && f.contains("/tests/"))
         || f.ends_with("_test.go")
+        || crate::ui::is_ui_test(f)
 }
 
 /// TDD: agent code không sửa test, tester chỉ sửa test cũ khi plan cho phép.
