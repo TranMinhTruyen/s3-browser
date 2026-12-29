@@ -1,0 +1,184 @@
+# Báo cáo thử ERD bằng gpui-kit (sprint-23, U4, U11)
+
+## 1. Tổng hợp năm cổng
+
+| Cổng | Kết quả | Căn cứ |
+|---|---|---|
+| 1. Khung hình ở 2000 bảng không kém bản hiện tại | KHÔNG ĐẠT | Sau U11: kém ở 3 trên 6 ô. Zoom 0,1 kéo: chậm nhất 22,1 ms (bản hiện tại 19,9). Zoom 1 zoom: trung bình 16,8 (16,7), chậm nhất 30,0 (19,7). Zoom 1 kéo: chậm nhất 29,2 (20,6). Mục 3. |
+| 2. RAM bản thử ≤ 50% phần tăng thêm khi mở ERD hiện tại | ĐẠT | 2000 bảng: bản thử 84,8 MB (cao nhất trong hai mức zoom), ngưỡng 109,2 MB (50% của 218,4 MB). |
+| 3. Chữ, bộ gõ, DPI không có lỗi chặn | chờ người dùng | Mục 9. |
+| 4. Không có chức năng "không làm được" | ĐẠT | Chấm theo tài liệu và source, chưa dựng phần chưa vẽ. Mục 6. |
+| 5. UI/UX giống hoàn toàn | chờ người dùng | Người dùng không đòi giống React 100%: blur nền (D5) và chữ không co khi nhấn (D7) đã được chấp nhận. Xem ảnh cặp đôi ở UAT, danh sách điểm khác ở mục 4. |
+
+## 2. Máy và cách đo
+
+- Windows 11 Pro (build 26300), target `x86_64-pc-windows-msvc`, bản release.
+- Bản thử: `scripts/measure.ps1 -CleanBuild`. Bản hiện tại: `scripts/measure-react.ps1` trên bản build devtools, cùng máy, cùng schema (seed 1) nạp vào Postgres test. 1000 và 2000 bảng, zoom 0,1 và 1, mỗi tổ hợp 3 lần, lấy trung vị. Cửa sổ phóng to.
+- RAM là Private Working Set; bản hiện tại tính cả cây process. GPU là counter `GPU Process Memory` (dedicated, shared).
+- Khung hình: 600 khoảng cho mỗi kịch bản pan, zoom, kéo bảng (`scripts/README.md`). Khung khoá theo vsync nên trung bình quanh 16,7 ms là trần của màn hình 60 Hz.
+- Khác biệt cách đo (cổng 1 so trung vị thô, không dung sai): bản thử lấy thời điểm present xong và kéo bảng bằng lệnh store; bản hiện tại lấy thời điểm callback `requestAnimationFrame` và kéo bằng sự kiện chuột tổng hợp. Cách lấy của bản hiện tại không thấy được thời gian ghép hình và hiển thị sau callback.
+- Số thô: `out/runs.csv`, `out/react-runs.csv`; trung vị: `out/median.csv`, `out/react-median.csv` (không commit).
+
+## 3. Bảng số đo
+
+Số bản thử dưới đây đo lại sau U11 (`out/u11-b4-runs.csv`, `out/u11-b4-median.csv`); số bản hiện tại giữ từ U4. Máy đo lúc này có một bản app `S3Browser-dev.exe` đang chạy, không do phép đo mở.
+
+| Chỉ số (trung vị 3 lần) | 1000 bảng, zoom 0,1 | 1000 bảng, zoom 1 | 2000 bảng, zoom 0,1 | 2000 bảng, zoom 1 |
+|---|---|---|---|---|
+| Từ lúc chạy tới khi thấy sơ đồ (ms) | 319 | 262 | 304 | 302 |
+| Sắp xếp sơ đồ (ms) | 10,3 | 8,9 | 16,5 | 17,3 |
+| RAM Private Working Set (MB) | 72,4 | 70,5 | 84,8 | 81,5 |
+| GPU dedicated / shared (MB) | 0 / 56,2 | 0 / 55,5 | 0 / 58,1 | 0 / 57,0 |
+| Số bảng trong khung nhìn | 14 | 3 | 36 | 8 |
+| Pan: trung bình / p95 / chậm nhất (ms) | 16,8 / 19,0 / 28,1 | 30,2 / 37,4 / 47,6 | 16,7 / 18,3 / 22,2 | 16,7 / 18,1 / 21,0 |
+| Zoom: trung bình / p95 / chậm nhất (ms) | 16,7 / 18,5 / 25,1 | 16,7 / 18,9 / 23,3 | 16,7 / 18,2 / 21,3 | 16,8 / 19,7 / 30,0 |
+| Kéo bảng: trung bình / p95 / chậm nhất (ms) | 17,0 / 20,1 / 30,0 | 17,4 / 21,9 / 34,6 | 16,7 / 18,2 / 22,1 | 16,7 / 18,3 / 29,2 |
+
+Exe release: 33,28 MB. Build sạch: 355 s (đo ở U4, không đo lại).
+
+Trước khi sửa (U4, `out/u4-median.csv`), 2000 bảng, zoom 1, trung bình / chậm nhất (ms): pan 19,0 / 42,8; zoom 31,5 / 54,1; kéo 17,6 / 34,8. Zoom 0,1 kéo bảng chậm nhất 26,0 (bản hiện tại 19,9).
+
+Số giữa các lần chạy không ổn định. Ở 1000 bảng, zoom 1, pan trung bình 30,5 và 30,2 ms ở hai lần đầu, 16,7 ms ở lần thứ ba, cùng một exe; lần đo trước bước làm tròn cỡ chữ là 17,2 / 16,9 / 16,8 (`out/u11-b2-runs.csv`). Chưa tìm nguyên nhân. 1000 bảng chỉ để tham khảo, không chấm cổng.
+
+**Nguyên nhân zoom chậm (U11).** Sơ đồ dựng hàng cho mọi cột của bảng, kể cả hàng ngoài khung nhìn. Đo từng pha trước và sau khi chỉ dựng hàng thấy được (2000 bảng, zoom 1, 600 khung, 1 lần mỗi kịch bản, ms trung bình / chậm nhất; số ghi ở log `18-rust-ui.md`):
+
+| Lần | Kịch bản | request_layout | prepaint | paint | draw | present | Khung | Hàng dựng / hàng thấy mỗi khung |
+|---|---|---|---|---|---|---|---|---|
+| trước sửa | pan | 1,36/2,54 | 2,70/64,73 | 3,75/11,80 | 8,27/73,37 | 0,56/2,17 | 17,08/37,54 | 198,1 / 98,2 |
+| trước sửa | zoom | 1,05/2,78 | 14,78/206,93 | 7,01/20,66 | 23,56/230,24 | 0,83/4,47 | 36,86/245,21 | 262,8 / 105,2 |
+| trước sửa | kéo | 0,26/1,66 | 2,36/10,97 | 3,58/6,81 | 6,55/18,41 | 0,52/1,70 | 16,67/22,46 | 293,0 / 132,0 |
+| chỉ dựng hàng thấy | pan | 1,08/2,33 | 2,29/8,41 | 2,66/6,30 | 6,35/15,80 | 0,44/2,26 | 16,67/24,45 | 98,2 / 98,2 |
+| chỉ dựng hàng thấy | zoom | 1,07/2,74 | 4,96/8,84 | 3,57/7,67 | 9,96/15,41 | 0,52/1,20 | 16,74/31,09 | 105,2 / 105,2 |
+| chỉ dựng hàng thấy | kéo | 0,25/1,22 | 1,74/6,23 | 3,39/6,68 | 5,72/10,71 | 0,53/1,99 | 16,68/26,47 | 132,0 / 132,0 |
+
+Sau đó cỡ chữ trong bảng được làm tròn tới 0,25 px (khoá cache layout chữ của `gpui` có cỡ chữ). So với lần đo khi mới chỉ dựng hàng thấy được (`out/u11-b2-median.csv`), 2000 bảng zoom 1, chậm nhất: zoom 33,9 còn 30,0; kéo 22,1 thành 29,2. Chênh giữa các lần chạy cùng một exe cỡ 10 ms, nên chưa kết luận được tác dụng riêng của bước này.
+
+Bản hiện tại (React), cùng dữ liệu:
+
+| Chỉ số (trung vị 3 lần) | 1000 bảng, zoom 0,1 | 1000 bảng, zoom 1 | 2000 bảng, zoom 0,1 | 2000 bảng, zoom 1 |
+|---|---|---|---|---|
+| Từ lúc bấm View ERD tới khi thấy bảng (ms, gồm đọc schema) | mở ra vùng trống | mở ra vùng trống | 2225 | 2225 |
+| Số bảng trong khung nhìn | 183 | 5 | 120 | 5 |
+| Pan: trung bình / p95 / chậm nhất (ms) | 16,91 / 19,8 / 47,0 | 16,66 / 16,9 / 17,6 | 16,94 / 20,2 / 39,6 | 16,67 / 17,3 / 21,1 |
+| Zoom: trung bình / p95 / chậm nhất (ms) | 16,80 / 17,0 / 60,6 | 16,66 / 16,9 / 20,6 | 16,66 / 17,4 / 30,8 | 16,66 / 17,4 / 19,7 |
+| Kéo bảng: trung bình / p95 / chậm nhất (ms) | 16,66 / 17,1 / 18,8 | 16,66 / 17,1 / 18,7 | 16,66 / 17,2 / 19,9 | 16,66 / 17,2 / 20,6 |
+
+Số bảng trong khung nhìn khác nhau giữa hai bản vì layout khác (bản thử không dùng ELK), nên khối lượng vẽ không bằng nhau.
+
+| RAM bản hiện tại (MB, trung vị 3 lần) | 1000 trước | 1000 sau | 1000 tăng thêm | 2000 trước | 2000 sau | 2000 tăng thêm |
+|---|---|---|---|---|---|---|
+| Cả cây process | 271,5 | 397,8 | 131,2 | 330,8 | 543,5 | 218,4 |
+| Process WebView2 | 213,4 | 336,3 | 123,9 | 236,7 | 448,6 | 212,4 |
+| Process Go và DLL | 55,2 | 61,6 | 7,3 | 94,8 | 95,0 | 5,2 |
+| GPU shared | 67,7 | 98,9 | 39,9 | 67,9 | 98,2 | 30,9 |
+
+"Tăng thêm" là trung vị của hiệu từng lần, không nhất thiết bằng hiệu hai trung vị. GPU dedicated bằng 0 ở cả hai bản.
+
+Ở 1000 bảng, cả 3 lần ERD hiện tại mở ra khung sơ đồ trống (danh sách vẫn ghi "Tables (1000)", không node nào được dựng sau 60 s); script phải bấm một bảng trong danh sách rồi mới đo. RAM "sau" của 1000 bảng đo ở trạng thái đó. Chưa tìm nguyên nhân; 200 và 2000 bảng không bị.
+
+## 4. Ảnh chụp và điểm khác
+
+Ảnh cặp đôi trong `report-images/`: `<tên>.png` là bản thử, `react-<tên>.png` là bản hiện tại (200 bảng): sáng và tối × small, medium, large ở zoom 1; medium sáng ở zoom 0,1, 0,3, 2. Cả hai đưa `users_70` vào vùng giữa nhưng khung hình không trùng khít vì layout khác. Đã xem một phần số ảnh, nên danh sách dưới đây có thể chưa đủ.
+
+| Điểm khác | Sửa được không |
+|---|---|
+| Vị trí bảng và hình minimap khác do layout | Không (loại được chấp nhận) |
+| Không làm mờ nền (blur) như CSS (D5) | Không với `gpui` 0.3.0; người dùng đã chấp nhận |
+| Hiệu ứng nhấn scale 0,95 không thu nhỏ chữ (D7) | Không; người dùng đã chấp nhận |
+| Cỡ chữ trong bảng của sơ đồ làm tròn tới 0,25 px khi zoom | Cố ý, để dùng lại cache layout chữ |
+| Thanh tiêu đề thiếu biểu tượng và chữ "S3Browser ERD" | Được, chưa sửa |
+| Danh sách bảng thiếu biểu tượng bảng, thanh cuộn; thứ tự theo lúc sinh thay vì theo tên | Được, chưa sửa |
+| Góc trái dưới chỉ có nút vừa khung, thiếu nút thu nhỏ, phóng to và nền tròn | Được, chưa sửa |
+| Thiếu hàng tab, ô chọn profile/database/schema, nút công cụ, panel thuộc tính | Phần chưa dựng (mục 6) |
+| Bản thử có thêm nút Small, Medium, Large và đổi theme | Chỉ để thử |
+| Kiểu cột `timestamptz` so với `timestamp with time zone` | Khác ở dữ liệu (bản hiện tại đọc từ Postgres), không phải UI |
+
+Minimap (kéo, cuộn): chưa kiểm.
+
+## 5. Component có và thiếu so với ERD
+
+- Có sẵn, chỉ bọc: nhập chữ (`Input`), `Dialog`, `Select`, `Combobox`, `Tooltip`, `Spinner`, `Empty`, `Notification`, cuộn ảo `v_virtual_list`; canvas, node, đường nối, minimap, zoom của `jellyflow-gpui-kit`; sắp xếp Dagre của `jellyflow-layout`.
+- Phải tự viết: nút và `ActionIcon`, badge, dòng danh sách, chữ cắt một dòng, thanh tiêu đề và nút cửa sổ, hàng tab kéo thả, `ModalHeader`, `SegmentedControl`.
+- Chi tiết từng component kèm `file:line`: `COMPONENTS.md`.
+
+## 6. Bảng chức năng
+
+Viết tắt như `COMPONENTS.md`: `GC/` = `gpui-component-1.2.0/src/`, `JK/` = `jellyflow-gpui-kit-0.21.0/src/shared/` (trong cargo registry).
+
+| Chức năng | Xếp loại | Căn cứ |
+|---|---|---|
+| Sơ đồ, pan, zoom, kéo bảng, minimap | có sẵn, chỉnh giao diện | `JK/canvas/mod.rs:367`, `JK/canvas/settings.rs:108` |
+| Nhiều tab, kéo đổi thứ tự | phải tự viết | `GC/tab/tab_bar.rs:164` không kéo được; `gpui-0.3.0/src/elements/div.rs:638` (`on_drag`), `:591` (`on_drop`) |
+| Chọn profile, database, schema | có sẵn, chỉnh giao diện | `GC/combobox.rs:831`, `GC/select.rs:156` |
+| Bảng ghost | phải tự viết | node tự vẽ trên canvas; chỉ là dữ liệu và kiểu vẽ |
+| Danh sách đối tượng có tìm kiếm | đã làm trong bản thử | `src/erd/screen.rs` |
+| Panel thuộc tính | phải tự viết | phần tử `gpui` và component trong `src/gc/` |
+| Chọn cột để tạo FK | phải tự viết | xử lý bấm trên hàng cột của node tự vẽ |
+| Modal Create FK | bọc khung, tự viết nội dung | `GC/dialog/dialog.rs:370`, `GC/select.rs:156` |
+| Cỡ small, medium, large | phải tự viết, đã làm trong bản thử | theme theo rem 14/16/18 |
+| 7 ngôn ngữ | phải tự viết | chuỗi của app tự quản; chuỗi dựng sẵn của `gpui-component` (`locales/ui.yml`) thiếu vi, de, ru, zh-TW |
+| Thanh tiêu đề tự vẽ | đã làm trong bản thử | `GC/title_bar.rs:48`, `src/gc/layouts/window/` |
+| Trạng thái mất kết nối | phải tự viết | chỉ là trạng thái hiển thị; `GC/empty.rs:14` |
+
+Phần bản thử chưa vẽ (tab, panel thuộc tính, modal, chọn kết nối): theo bảng trên đều làm được bằng `gpui-kit` cộng phần tự viết. Giống hoàn toàn hay không chỉ biết khi dựng và so ảnh.
+
+## 7. Quy ước dự án phải đổi nếu chuyển thật
+
+- E2E: Playwright không lái được cửa sổ `gpui`; cần cách test giao diện khác cho ERD.
+- i18n: chuỗi dịch hiện nằm ở frontend; bản Rust cần nguồn chung hoặc bản chép có kiểm đồng bộ.
+- Theme: giá trị từ `design.css` đang chép tay sang Rust; cần một nguồn chung.
+- App Wails phải mở thêm một process hay cửa sổ riêng và truyền dữ liệu, kết nối giữa hai bên.
+
+## 8. Rủi ro bảo trì và ước lượng
+
+- `jellyflow` mới có từ 2026-05-30, một người bảo trì.
+- `gpui-kit` thiếu bản dịch vi, de, ru, zh-TW.
+- Phiên bản các crate con có thể lệch nhau (`gpui-kit` 1.1.0 đi với `gpui-component` 1.2.0).
+- Các spec E2E đang mở ERD sẽ hỏng và phải viết lại hoặc bỏ.
+- Id ngẫu nhiên của `jellyflow` làm Dagre ra bố cục khác nhau mỗi lần chạy; bản thử phải đặt id theo thứ tự.
+
+Ước lượng thô nếu chuyển thật (công của người, chưa kiểm chứng): phần chưa vẽ và i18n 15–25 ngày, nối với app Go 5–10 ngày, test giao diện và phát hành 5–10 ngày; tổng 25–45 ngày.
+
+## 9. Người dùng kiểm tay
+
+Chạy bản release với `--tables 200`. Ghi kết quả vào ô trống.
+
+| Bước | Kết quả |
+|---|---|
+| Gõ tiếng Việt bằng bộ gõ trong ô tìm kiếm | |
+| Gõ tiếng Nhật bằng bộ gõ trong ô tìm kiếm | |
+| Chữ tiếng Việt hiện đúng (dán vào ô tìm kiếm) | |
+| Chữ tiếng Nhật hiện đúng | |
+| Chữ tiếng Trung hiện đúng | |
+| Chữ tiếng Nga hiện đúng | |
+| Chữ tiếng Đức hiện đúng | |
+| DPI 100% | |
+| DPI 125% | |
+| DPI 150% | |
+| Kéo cửa sổ giữa hai màn hình khác DPI (nếu có) | |
+| Rê chuột và bấm nút xoá trong ô tìm kiếm: hiện tooltip "Clear", ô trống, danh sách hiện lại đủ | |
+| Kéo trên minimap (theo source: `JK/canvas/viewport.rs:409`) | |
+| Lăn chuột trên minimap | |
+
+## Trích dẫn cổng 4
+
+Chấm theo tài liệu và source, chưa dựng phần chưa vẽ. `GC/` = `gpui-component-1.2.0/src/`, `JK/` = `jellyflow-gpui-kit-0.21.0/src/shared/`.
+
+| Mục ma trận | Trích dẫn |
+|---|---|
+| Bảng ghost | `JK/node.rs:638` (node_renderer), `JK/canvas/settings.rs:59` (with_node_renderer) |
+| Panel thuộc tính | `gpui-0.3.0/src/elements/div.rs:1636` (on_click), `GC/input/input.rs:219`, `GC/checkbox.rs:27`, `GC/switch.rs:20` |
+| Chọn cột tạo FK | `gpui-0.3.0/src/elements/div.rs:1636`, `JK/node.rs:638` |
+| Cỡ small/medium/large | `gpui-0.3.0/src/window.rs:3845` (set_rem_size) |
+| 7 ngôn ngữ | `GC/lib.rs:179` (set_locale); chuỗi của app phải tự quản |
+
+Phần chưa dựng, có làm giống hoàn toàn được không (đánh giá trên giấy, chưa kiểm):
+
+| Phần | Giống hoàn toàn | Vướng | Phải tự viết |
+|---|---|---|---|
+| Tab | Chưa chắc | D7 (chữ không co theo zoom) nếu nội dung tab là canvas | Thanh tab, trạng thái từng tab |
+| Panel thuộc tính | Chưa chắc | D5 (blur) nếu panel dùng nền mờ | Form, kiểm dữ liệu, nối với store |
+| Modal tạo FK | Chưa chắc | D5 (lớp phủ mờ) | Modal, chọn cột, kiểm kiểu |
+| Chọn kết nối | Chưa chắc | D5 nếu popup mờ | Danh sách, nạp và báo lỗi |
+| Bảng ghost | Không hoàn toàn | D7 | Renderer node riêng, nét đứt |
+| Trạng thái mất kết nối | Chưa chắc | D5 nếu có lớp phủ mờ | Màn trạng thái, nút thử lại |

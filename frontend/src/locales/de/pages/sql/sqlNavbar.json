@@ -8,7 +8,8 @@
     "delete": "Löschen",
     "openDatabase": "Datenbank öffnen",
     "closeDatabase": "Datenbank schließen",
-    "viewErd": "ERD anzeigen"
+    "viewErd": "ERD anzeigen",
+    "viewErdRust": "View ERD (Rust)"
   },
   "tooltip": {
     "connect": "Verbinden",

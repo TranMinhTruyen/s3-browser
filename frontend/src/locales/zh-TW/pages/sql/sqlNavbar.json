@@ -8,7 +8,8 @@
     "delete": "刪除",
     "openDatabase": "開啟資料庫",
     "closeDatabase": "關閉資料庫",
-    "viewErd": "檢視 ERD"
+    "viewErd": "檢視 ERD",
+    "viewErdRust": "View ERD (Rust)"
   },
   "tooltip": {
     "connect": "連線",

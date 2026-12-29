@@ -127,6 +127,7 @@
     "DBE031": "This file contains an S3 profile. Import it in S3 mode.",
     "DBE032": "Wrong password, or the file is damaged.",
     "DBE033": "Enter a password of at least 8 characters.",
+    "DBE034": "Could not open the Rust ERD window.",
     "DBW001": "{applied} change(s) before it were already saved because this MongoDB server is not a replica set and cannot roll back. The data was reloaded.",
     "DBW002": "Profile [{name}] imported. These file paths do not exist on this computer: {fields}. Edit the profile to choose them again.",
     "DBW003": "The script timed out after {timeout}. Statements that finished are listed in Messages.",

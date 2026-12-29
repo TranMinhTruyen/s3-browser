@@ -68,3 +68,20 @@ tasks:
         msg: "cargo not found. Install Rust via https://rustup.rs"
     cmds:
       - cargo build --release
+
+  tools:erd-gpui-trial:
+    summary: Builds the Rust ERD window and copies it next to the app exe
+    dir: tools/erd-gpui-trial
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - src/**/*.rs
+    generates:
+      - ../../build/bin/erd-gpui-trial.exe
+    preconditions:
+      - sh: cargo --version
+        msg: "cargo not found. Install Rust via https://rustup.rs"
+    cmds:
+      - cargo build --release --locked --target x86_64-pc-windows-msvc --bin erd-gpui-trial
+      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force '../../build/bin' | Out-Null; try { Copy-Item -Force 'target/x86_64-pc-windows-msvc/release/erd-gpui-trial.exe' '../../build/bin/erd-gpui-trial.exe' -ErrorAction Stop } catch { Write-Error 'erd-gpui-trial.exe is in use. Close the Rust ERD window, then build again.'; exit 1 }"
+        platforms: [windows]

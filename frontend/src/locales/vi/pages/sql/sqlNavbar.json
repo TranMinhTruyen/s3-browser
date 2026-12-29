@@ -8,7 +8,8 @@
     "delete": "Xóa",
     "openDatabase": "Mở cơ sở dữ liệu",
     "closeDatabase": "Đóng cơ sở dữ liệu",
-    "viewErd": "Xem ERD"
+    "viewErd": "Xem ERD",
+    "viewErdRust": "View ERD (Rust)"
   },
   "tooltip": {
     "connect": "Kết nối",

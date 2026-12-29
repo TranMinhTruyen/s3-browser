@@ -114,6 +114,9 @@ var (
 	// DBE033 - Nhập mật khẩu từ 8 ký tự trở lên.
 	DBE033 = "DBE033"
 
+	// DBE034 - Không thể mở cửa sổ ERD Rust.
+	DBE034 = "DBE034"
+
 	// DBW001 - {applied} thay đổi trước đó đã được lưu vì MongoDB này không phải replica set nên không thể hoàn tác.
 	DBW001 = "DBW001"
 
@@ -168,6 +171,7 @@ type Module struct {
 	nativeMng      *submoduleNativeMng
 	sqlFileMng     *submoduleSqlFileMng
 	erdMng         *submoduleErdMng
+	erdRustMng     *submoduleErdRustMng
 }
 
 // NewModule tạo module cơ sở dữ liệu. Hai thư viện native (s3b_db, s3b_file) đều chỉ được nạp ở lần gọi đầu tiên.
@@ -190,6 +194,7 @@ func NewModule(app *application.App, logger *slog.Logger, db *sql.DB, km *utils.
 		nativeMng:      native,
 		sqlFileMng:     newSubmoduleSqlFileMng(app, logger, fileNative),
 		erdMng:         newSubmoduleErdMng(app, logger),
+		erdRustMng:     newSubmoduleErdRustMng(logger, conns),
 	}
 }
 
@@ -382,6 +387,16 @@ func (m *Module) TakeErdRequests() models.Output[[]models.ErdRequest] {
 // CloseErd đóng cửa sổ ERD nếu đang mở.
 func (m *Module) CloseErd() {
 	m.erdMng.close()
+}
+
+// HasErdRust cho biết exe ERD viết bằng Rust có nằm cạnh exe của app hay không.
+func (m *Module) HasErdRust() models.Output[bool] {
+	return m.erdRustMng.hasErdRust()
+}
+
+// OpenErdRust mở một cửa sổ ERD Rust mới (process riêng) cho schema trong input.
+func (m *Module) OpenErdRust(ctx context.Context, input models.OpenErdInput) models.Output[bool] {
+	return m.erdRustMng.openErdRust(ctx, input)
 }
 
 // ExecuteSql chạy lần lượt các câu lệnh trong input.Sql trên kết nối của tab và dừng ở câu đầu tiên thất bại.

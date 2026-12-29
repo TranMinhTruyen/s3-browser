@@ -8,7 +8,8 @@
     "delete": "Удалить",
     "openDatabase": "Открыть базу данных",
     "closeDatabase": "Закрыть базу данных",
-    "viewErd": "Показать ERD"
+    "viewErd": "Показать ERD",
+    "viewErdRust": "View ERD (Rust)"
   },
   "tooltip": {
     "connect": "Подключиться",

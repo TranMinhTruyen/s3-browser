@@ -127,6 +127,7 @@
     "DBE031": "File này chứa hồ sơ S3. Hãy nhập ở chế độ S3.",
     "DBE032": "Sai mật khẩu hoặc file bị hỏng.",
     "DBE033": "Nhập mật khẩu từ 8 ký tự trở lên.",
+    "DBE034": "Không thể mở cửa sổ ERD Rust.",
     "DBW001": "{applied} thay đổi trước đó đã được lưu vì máy chủ MongoDB này không phải replica set nên không thể hoàn tác. Dữ liệu đã được tải lại.",
     "DBW002": "Đã nhập hồ sơ [{name}]. Các đường dẫn file sau không tồn tại trên máy này: {fields}. Hãy sửa hồ sơ để chọn lại.",
     "DBW003": "Script đã hết thời gian chờ sau {timeout}. Các câu lệnh đã chạy xong được liệt kê trong tab Thông báo.",

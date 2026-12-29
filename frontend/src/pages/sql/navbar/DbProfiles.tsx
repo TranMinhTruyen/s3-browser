@@ -1,6 +1,6 @@
 import { Menu, useComputedColorScheme } from '@mantine/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ExportDbProfile, OpenErd } from '@wails/S3Browser/internal/handlers/dbhandler';
+import { ExportDbProfile, HasErdRust, OpenErd, OpenErdRust } from '@wails/S3Browser/internal/handlers/dbhandler';
 import type { ExportProfileInput } from '@wails/S3Browser/models';
 import { FileDown, Network, PlugZap, RefreshCw, SquarePen, Trash, Unplug } from 'lucide-react';
 import type { MouseEvent } from 'react';
@@ -91,6 +91,7 @@ function DbProfiles() {
   const [menuDb, setMenuDb] = useState<string | null>(null);
   // Schema được click phải; menu khi đó chỉ có mục View ERD.
   const [menuSchema, setMenuSchema] = useState<{ database: string; schema: string } | null>(null);
+  const [hasErdRust, setHasErdRust] = useState(false);
   const scheme = useComputedColorScheme('light');
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -225,12 +226,35 @@ function DbProfiles() {
     if (menuSchema) return menuSchema;
     return isFlatSql && menuDb !== null && menuDbStatus === 'ready' ? { database: menuDb, schema: menuDb } : null;
   }, [menuSchema, isFlatSql, menuDb, menuDbStatus]);
-  const onClickMenuViewErd = useCallback(async () => {
+  // Tham số chung của hai mục View ERD; null khi hồ sơ đã mất.
+  const getErdInput = useCallback(() => {
     const profile = menuKey ? getDbProfileById(menuKey) : undefined;
-    if (!profile || !menuErd) return;
+    if (!profile || !menuErd) return null;
     const { id: profileId, name: profileName, provider } = profile;
-    await callIPC(OpenErd, [{ request: { profileId, profileName, provider, ...menuErd }, dark: scheme === 'dark' }]);
+    return { request: { profileId, profileName, provider, ...menuErd }, dark: scheme === 'dark' };
   }, [menuKey, menuErd, getDbProfileById, scheme]);
+  const onClickMenuViewErd = useCallback(async () => {
+    const input = getErdInput();
+    if (input) await callIPC(OpenErd, [input]);
+  }, [getErdInput]);
+  const onClickMenuViewErdRust = useCallback(async () => {
+    const input = getErdInput();
+    if (input) await callIPC(OpenErdRust, [input]);
+  }, [getErdInput]);
+
+  // Exe của ERD Rust được hỏi lại mỗi lần mở menu có View ERD; câu trả lời của menu đã đóng bị bỏ.
+  const hasMenuErd = menuErd !== null;
+  useEffect(() => {
+    if (!hasMenuErd) return;
+    let stale = false;
+    void callIPC(HasErdRust, []).then(found => {
+      if (!stale) setHasErdRust(found === true);
+    });
+    return () => {
+      stale = true;
+      setHasErdRust(false);
+    };
+  }, [hasMenuErd]);
 
   const onClickMenuConnect = useCallback(() => menuKey && connectProfile(menuKey), [menuKey]);
   const onClickMenuDisconnect = useCallback(() => menuKey && onClickDisconnect(menuKey), [menuKey, onClickDisconnect]);
@@ -413,6 +437,11 @@ function DbProfiles() {
           {menuErd && (
             <Menu.Item leftSection={<Network size="1rem" />} onClick={onClickMenuViewErd}>
               {t('contextMenu.viewErd')}
+            </Menu.Item>
+          )}
+          {menuErd && hasErdRust && (
+            <Menu.Item leftSection={<Network size="1rem" />} onClick={onClickMenuViewErdRust}>
+              {t('contextMenu.viewErdRust')}
             </Menu.Item>
           )}
           {menuDbStatus !== null && menuDbStatus !== 'ready' && (

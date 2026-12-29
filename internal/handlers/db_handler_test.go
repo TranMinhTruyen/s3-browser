@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -82,4 +83,55 @@ func TestDbHandlerTableStatsNotConnected(t *testing.T) {
 	count := h.CountTableRows(context.Background(),
 		models.CountTableRowsInput{ProfileId: "nope", TabId: "objects", Table: "orders"})
 	wantNotConnected(t, count.Result, count.MessageList)
+}
+
+// RG-B1-01: OpenErd and TakeErdRequests forward to the module as before.
+func TestRGB101DbHandlerErdRequests(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	module := db.NewModule(application.New(application.Options{}), logger, nil, nil)
+	t.Cleanup(module.CloseErd)
+	h := NewDbHandler(module)
+	request := models.ErdRequest{ProfileId: "p1", ProfileName: "pg", Database: "app", Schema: "public"}
+
+	opened := h.OpenErd(models.OpenErdInput{Request: request, Dark: true})
+	taken := h.TakeErdRequests()
+
+	if !opened.Result || !opened.Body || len(opened.MessageList) != 0 {
+		t.Errorf("open = %+v", opened)
+	}
+	if !taken.Result || len(taken.MessageList) != 0 || len(taken.Body) != 1 || taken.Body[0] != request {
+		t.Errorf("take = %+v", taken)
+	}
+}
+
+// B1 step 4: HasErdRust and OpenErdRust forward to the module. The exe is looked for beside the test binary; no
+// process is started because the profile is not connected.
+func TestDbHandlerErdRust(t *testing.T) {
+	h := newUnconnectedDbHandler(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(filepath.Dir(self), "erd-gpui-trial.exe")
+	input := models.OpenErdInput{Request: models.ErdRequest{ProfileId: "nope", Schema: "public"}}
+
+	if has := h.HasErdRust(); !has.Result || has.Body || len(has.MessageList) != 0 {
+		t.Errorf("without the exe: has = %+v", has)
+	}
+	out := h.OpenErdRust(context.Background(), input)
+	if out.Result || out.Body || len(out.MessageList) != 1 || out.MessageList[0].MessageCode != db.DBE034 ||
+		out.MessageList[0].MessageType != cnst.MessageTypeError {
+		t.Errorf("without the exe: open = %+v", out)
+	}
+
+	if err := os.WriteFile(exe, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(exe) })
+
+	if has := h.HasErdRust(); !has.Result || !has.Body || len(has.MessageList) != 0 {
+		t.Errorf("with the exe: has = %+v", has)
+	}
+	out = h.OpenErdRust(context.Background(), input)
+	wantNotConnected(t, out.Result, out.MessageList)
 }

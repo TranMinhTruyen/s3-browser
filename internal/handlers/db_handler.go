@@ -135,6 +135,16 @@ func (h *DbHandler) TakeErdRequests() models.Output[[]models.ErdRequest] {
 	return h.db.TakeErdRequests()
 }
 
+// HasErdRust cho biết exe ERD viết bằng Rust có nằm cạnh exe của app hay không.
+func (h *DbHandler) HasErdRust() models.Output[bool] {
+	return h.db.HasErdRust()
+}
+
+// OpenErdRust mở một cửa sổ ERD Rust mới (process riêng) cho schema trong input.
+func (h *DbHandler) OpenErdRust(ctx context.Context, input models.OpenErdInput) models.Output[bool] {
+	return h.db.OpenErdRust(ctx, input)
+}
+
 // CloseErd là listener WindowClosing của cửa sổ chính, không phải API frontend:
 // wails:ignore ngăn hàm này xuất hiện trong binding được sinh tự động.
 //

@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HasErdRust } from '@wails/S3Browser/internal/handlers/dbhandler';
 import { memo } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callIPC } from '@/common/utils/ipcUtils';
@@ -44,6 +45,8 @@ vi.mock('@wails/S3Browser/internal/handlers/dbhandler', () => ({
   GetAllDbProfile: vi.fn(),
   ExportDbProfile: vi.fn(),
   OpenErd: vi.fn(),
+  HasErdRust: vi.fn(),
+  OpenErdRust: vi.fn(),
 }));
 // Đếm số lần mỗi hàng cây được render (bọc DbTreeRow thật bằng memo, chỉ chạy khi props đổi).
 const rowRenders = vi.hoisted(() => ({ byValue: new Map<string, number>() }));
@@ -124,7 +127,7 @@ const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 beforeEach(() => {
   rowRenders.byValue.clear();
   callIPCMock.mockReset();
-  callIPCMock.mockResolvedValue(true as never);
+  callIPCMock.mockImplementation((async (binding: unknown) => binding !== HasErdRust) as never);
   useDbProfileStore.getState().reset();
   useDbProfileStore.setState({
     dbProfiles: toProfileMap(pgProfile(ID, { name: 'Local PostgreSQL', isConnected: true })),
