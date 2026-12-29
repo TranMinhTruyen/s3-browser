@@ -44,6 +44,11 @@
 ### F1: <tên> (R1)
 - ...
 
+## Task UI Rust (rust-ui)
+### U1: <tên> (R1)
+- Thư viện: egui | GPUI Kit. Crate: <thư mục ngoài rust/>
+- ... (Tester: rust-tester)
+
 ## Test
 ### Case mới
 | Task | Tester | File / hàm cần test | Case cần phủ (input → mong đợi) |

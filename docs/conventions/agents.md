@@ -11,7 +11,7 @@ Phiên ngoài sprint (`claude --agent <agent>`) đọc. `CLAUDE.md` vẫn áp d�
 | `go.md` | Lớp Go | `go-backend`, `go-tester`; `planner`, reviewer khi chạm Go |
 | `rust.md` | DLL Rust, FFI | `rust-native`, `rust-tester`; `go-backend` khi chạm `modules/db`; `planner`, reviewer khi chạm Rust |
 | `frontend.md` | Luật code React | `react-frontend`; `react-tester` (§Stack, §IPC, §Store); `planner`, reviewer khi chạm FE |
-| `frontend-ui.md` | Kích thước (rem, 3 cỡ UI), design system, modal | `react-frontend`; `planner`, reviewer khi chạm UI |
+| `frontend-ui.md` | Kích thước (rem, 3 cỡ UI), design system, modal | `react-frontend`, `rust-ui`; `planner`, reviewer khi chạm UI |
 | `testing.md` | TDD, coverage, hồi quy, lệnh/đọc kết quả, test Go, vitest | tester, `verifier`, reviewer; agent code chỉ §TDD (`go-backend` thêm §Go) |
 | `verify-e2e.md` | Verify Playwright, test case/evidence QA | `e2e-writer`, `verifier` (bước Playwright), `qa-tester` |
 | `planning.md` | File plan, chuẩn task, branch, nhóm chạy, tự kiểm | `planner` (Pha 2) |
@@ -25,7 +25,7 @@ Skill (`.claude/skills/<name>/SKILL.md`): `wails3-bindings` (tài liệu nền; 
 ## Ngoài sprint (`claude --agent <agent>`; `claude` không tham số mở orchestrator)
 Repo: PR #33 trở về trước thuộc monorepo cũ `kanban-board`. `s3b-check`: `verify`, `review-pack`, `desktop` (mở bản desktop portable, chạy Playwright qua CDP, tắt app), `drop` (kéo thả file thật), `hash`, `snapshot` (cho orchestrator), `guard` (hook chặn sửa test sai phía), `syntax` (hook báo lỗi cú pháp sau mỗi lần sửa).
 - Sprint: `claude` (orchestrator là agent mặc định trong `.claude/settings.json`) hoặc `claude --agent orchestrator`. Yêu cầu nằm trong `sprints/sprint-NN/` (xem `sprints/README.md`), tạo bằng `/new-sprint <name>`.
-- Sửa nhỏ: `claude --agent rust-native`, `go-backend` hoặc `react-frontend`. Hồi quy backend sau sửa nhỏ: `go-tester` với file/hàm (test để lại trong repo, commit cùng bản sửa).
+- Sửa nhỏ: `claude --agent rust-native`, `go-backend`, `react-frontend` hoặc `rust-ui` (UI Rust bản thử: egui, GPUI Kit). Hồi quy backend sau sửa nhỏ: `go-tester` với file/hàm (test để lại trong repo, commit cùng bản sửa).
 - Bổ sung test FE: `react-tester` với một thư mục, vd `dùng react-tester viết test cho frontend/src/pages/bucket`.
 - Test case/evidence: **chỉ khi người dùng yêu cầu**, gọi `qa-tester` với tính năng (hoặc sprint/branch) và thư mục kết quả.
 - PR cần `gh` đã cài và đăng nhập (`gh auth login`).

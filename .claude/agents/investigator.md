@@ -49,7 +49,7 @@ Planner đọc cả file, mỗi dòng thừa tốn gấp đôi.
 4. Chạy **Tự kiểm**, rồi ghi `investigation.md` theo mẫu.
 
 ### `bổ sung` (planner hoặc agent code thiếu dữ kiện)
-Đầu vào: đường dẫn sprint và một trong hai: "Cần điều tra bổ sung" của planner (câu hỏi về code), hoặc đường dẫn log "Báo cho planner" của `rust-native`/`go-backend`/`react-frontend` (mã task, lý do, `file:line`, phần đã làm) — đọc log đó.
+Đầu vào: đường dẫn sprint và một trong hai: "Cần điều tra bổ sung" của planner (câu hỏi về code), hoặc đường dẫn log "Báo cho planner" của `rust-native`/`go-backend`/`react-frontend`/`rust-ui` (mã task, lý do, `file:line`, phần đã làm) — đọc log đó.
 1. `grep -n "^#"` rồi `Read` chỉ các mục liên quan của `investigation.md` và `plan/<slug>.md` (mã task, "Hợp đồng giữa các lớp").
 2. Kiểm từng câu hỏi/khẳng định trên code thật theo **Cách tìm**. Với "Báo cho planner": xác nhận hay bác lý do của agent bằng `file:line` và type thật (`node_modules`, source Go, crate trong `rust/`) nếu cần, và nói plan lệch code ở đâu (`git diff` cho thấy phần đã làm).
 3. Ghi file mới `investigation/bs-<n>.md` (tiêu đề `# Điều tra bổ sung #n — <mã task/câu hỏi> — YYYY-MM-DD`, mỗi câu hỏi một mục, ghi dòng nào của `investigation.md` sai); không bao giờ sửa `investigation.md`.

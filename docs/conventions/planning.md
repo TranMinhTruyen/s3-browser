@@ -3,7 +3,7 @@
 Mẫu: `sprints/_template/plan.md`, `sprints/_template/plan-branch.md`. Giữ đúng heading (tiếng Việt) của mẫu: agent đọc theo heading.
 
 ## Chuẩn task
-Mọi task (`N1`, `B1`, `F1`...) **phải** có **Mục tiêu**, **File**, **Bước thực hiện**, **Test**, **Tiêu chí xong**. Các dòng khác chỉ viết khi có nội dung; bỏ dòng chỉ để nói "không có", "không chạm đường nóng", "không phụ thuộc".
+Mọi task (`N1`, `B1`, `F1`, `U1`...) **phải** có **Mục tiêu**, **File**, **Bước thực hiện**, **Test**, **Tiêu chí xong**. Các dòng khác chỉ viết khi có nội dung; bỏ dòng chỉ để nói "không có", "không chạm đường nóng", "không phụ thuộc".
 - **Mục tiêu**: một câu, phần nào của yêu cầu nào.
 - **File**: đường dẫn đầy đủ kèm `(sửa)` hoặc `(tạo)`.
 - **Bước thực hiện**: đánh số, mỗi bước **file → symbol → thay đổi chính xác**:
