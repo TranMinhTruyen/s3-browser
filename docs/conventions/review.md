@@ -26,7 +26,7 @@ Thứ tự: 1 **đúng đắn** (bug, crash, mất dữ liệu, bảo mật, l�
 - **Đã xác minh** = bạn đã đọc đủ code để chỉ ra đường dẫn tới bug, hoặc đã chạy lệnh/script chứng minh. Ngược lại ghi **"chưa xác minh"** ở dòng tiêu đề, nói cần kiểm gì, tối đa `medium`. Không có bằng chứng trong code → không báo.
 
 ## Kết quả
-Agent có thể giao việc (chỉ đúng các tên này): code `rust-native`, `go-backend`, `react-frontend`; test `rust-tester`, `go-tester`, `react-tester`.
+Agent có thể giao việc (chỉ đúng các tên này): code `rust-native`, `go-backend`, `react-frontend`, `rust-ui`; test `rust-tester`, `go-tester`, `react-tester`.
 
 Trong sprint: ghi log một lần khi kết thúc (`logs.md`): phần 0–2 dưới `## Cần xử lý`, phần 3 dưới `## Kết quả`. Chỉ trả về đường dẫn log, mỗi phát hiện một dòng (`B1 [high] <tóm tắt> → agent`), khối **Kế hoạch sửa** và dòng **Kết luận**. Được gọi thẳng ngoài sprint: trả về mọi phần dưới đây.
 

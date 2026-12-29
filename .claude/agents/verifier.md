@@ -34,6 +34,7 @@ Prompt ghi "chạy lại" (kèm lớp, file đã đổi, log verify trước) �
    - "Test cũ không bị sửa" CẢNH BÁO → mỗi file nó nêu phải có trong "Test cũ được phép sửa theo plan"; không có → FAIL (sửa: tester đó).
    - Lỗi chạy tool (exit 2, thiếu exe, sai môi trường) → **BỎ QUA** kèm lý do, không bao giờ PASS.
 4. Thứ tool không kiểm:
+   - Crate UI Rust có đổi (task `U`, ngoài `rust/`): với `--manifest-path <crate>/Cargo.toml` chạy `cargo fmt -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked --release`. FAIL → `rust-ui` (test sai: `rust-tester`).
    - Lớp Go có đổi: `s3b-check bindings --check` (Part B, không sinh, không tsc vì `verify` đã chạy). Bindings cũ hay import hỏng → FAIL, agent nên sửa: `go-backend` (cũ) hoặc `react-frontend` (import).
    - Mỗi dòng "Checklist verifier" bảng tool không phủ.
    - Bảng `RG` của tester so với "Test hồi quy": `RG` của branch thiếu, FAIL hoặc SKIP → FAIL (sửa: tester đó, hoặc agent code nếu test bắt được lỗi).
