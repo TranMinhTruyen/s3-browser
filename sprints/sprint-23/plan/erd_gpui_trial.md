@@ -1,6 +1,6 @@
 # Plan SP-23/erd_gpui_trial (R1)
 
-- Câu trả lời liên quan: Q1 = A, Q2 = B, Q3 = A, Q4 = A, Q5 = A, Q11–Q15, Q16 = B (một branch, đủ mọi task U; file này được phép vượt trần 25 KB), Q17–Q20, Q21–Q25 = A, Q26 = B, Q27 = A.
+- Câu trả lời liên quan: Q1 = A, Q2 = B, Q3 = A, Q4 = A, Q5 = A, Q11–Q15, Q16 = B (một branch, đủ mọi task U; file này được phép vượt trần 25 KB), Q17–Q20, Q21–Q25 = A, Q26 = B, Q27 = A, Q28 = A (đo ở 120 Hz).
 - Thư viện UI: GPUI Kit (không dùng egui). Crate: `tools/erd-gpui-trial/`, ngoài `rust/`, nên task của crate là `U` của `rust-ui`; test do `rust-tester` viết ở `tools/erd-gpui-trial/tests/`. Menu trong app: B1 (`go-backend`), F1 (`react-frontend`).
 - Hợp đồng dùng chung cần đọc thêm: không có. Viết tắt: `gt/` = `tools/erd-gpui-trial/`, `gc/` = `gt/src/components/`, `ERD/` = `frontend/src/pages/erd/`, `FC/` = `frontend/src/components/`, `bs-N` = `investigation/bs-N.md`.
 
@@ -10,7 +10,7 @@
 3. **U11** (mã mới, chạy trước U5): tìm nguyên nhân, sửa, đo lại, chấm lại cổng 1. Orchestrator đọc bảng năm cổng trong `gt/REPORT.md` sau U11:
    - Cổng 1 đạt hay không sau bước 5 đều làm tiếp U11 bước 6–8, không hỏi lại người dùng (mục tiêu "mượt hơn React", Quyết định 13): 6a (`rust-tester` rồi `rust-ui`) → 6b, 6c, 6d (`rust-ui`) cùng lượt với U12 → mục 4 → 7, 8 khi còn ô chưa đạt. Chưa viết test hay code U5–U10 khi mục tiêu này chưa đạt.
    - Cổng khác thành `KHÔNG ĐẠT` → dừng, hỏi người dùng kèm số đo trước và sau.
-4. Menu, làm ngay, không chờ mục tiêu "mượt hơn React" (người dùng chốt 2026-12-29): U12 (cùng lượt `rust-ui` với U11 bước 6a–6d) → B1 → F1, mỗi task test trước, xong rồi mới tới vòng đo–sửa U11 bước 7, 8. Bước 6b–6d bị `BLOCKED` hay còn ô chưa đạt không chặn B1, F1. Không chạy cùng lúc với phép đo.
+4. Menu (đã code xong, log 29, 31, 33; U11 6c "Sửa script lần hai" và bước 7 xong, log 39, 41; U11 bước 8 vòng 1 xong, log 44; việc kế là vòng 2: `rust-tester` viết case b8 v2 và RG-U11-03, rồi `rust-ui`), làm ngay, không chờ mục tiêu "mượt hơn React" (người dùng chốt 2026-12-29): U12 (cùng lượt `rust-ui` với U11 bước 6a–6d) → B1 → F1, mỗi task test trước, xong rồi mới tới vòng đo–sửa U11 bước 7, 8. Bước 6b–6d bị `BLOCKED` hay còn ô chưa đạt không chặn B1, F1. Không chạy cùng lúc với phép đo.
 5. Phần component: U5 → U6 → U7 → U8 → U9 → U10, cùng cách TDD. Test của U5–U9 chỉ viết sau khi U11 đạt mục tiêu "mượt hơn React". Kết quả phần này không đổi kết luận năm cổng.
 
 Branch tách từ `staging`, không phụ thuộc branch nào của sprint.
@@ -23,6 +23,8 @@ Branch tách từ `staging`, không phụ thuộc branch nào của sprint.
 | `DbProfiles` (menu chuột phải) | thêm mục và effect | mục mới hiện sai chỗ, "View ERD" gửi sai tham số | RG-F1-01, RG-F1-02 |
 | `Module`, `NewModule`, `DbHandler` | thêm method, submodule | không đổi method cũ | RG-B1-01 |
 | `cli::Args`, `parse`, `Screen::new` của bản thử | thêm field, tham số | cờ cũ đổi nghĩa | RG-U11-01, RG-U12-01 |
+| `appearance`, `Screen::{toolbar, sidebar, set_rows}` của bản thử (U11 bước 8) | chuyển file, tách thành view riêng có cache | mất thiết lập canvas; thanh bên giữ hình cũ khi chọn, tìm, đổi theme | RG-U11-02, bảng kiểm tay ở bước 8 |
+| `node_renderer`, `select`, `after_first_paint` của `Screen` (U11 bước 8 vòng 2) | card vẽ bằng một `canvas`; nhãn chỉ gắn vào cạnh của FK đang chọn | chữ, chỗ cắt `…`, hàng hay vị trí nhãn lệch so với hiện nay | RG-U11-03, so ảnh ở vòng 2 |
 | `Taskfile.yml` | thêm một task độc lập | không cần RG: không task nào gọi nó | – |
 
 - Hình phải giống: ERD ở "Đặc tả ERD hiện tại" của `investigation/R1.md`; component ở `bs-4` câu 3 (kích thước, trạng thái, phím) và câu 4; danh sách ở `bs-3` câu 1, 2. API crate, đo RAM, cách ly dữ liệu ở `bs-1` §1–3.
@@ -50,13 +52,14 @@ Branch tách từ `staging`, không phụ thuộc branch nào của sprint.
 | `pages/*/components`, `pages/*/modals` (gồm `SqlEditor`) | thuộc một màn hình, không nằm trong thư mục dùng chung |
 
 13. **Mục tiêu "mượt hơn React"** (yêu cầu 2026-12-29), chấm riêng, không thay ngưỡng cổng 1:
-    - Không so bằng trung bình: ở màn hình 60 Hz một khung không ngắn hơn được 16,7 ms, React đã ở mức đó. Trung bình chỉ là điều kiện sàn (bản thử ≤ React, làm tròn 0,1 ms).
-    - Chỉ số chính là **khung lỡ nhịp**: khoảng cách hai khung dài hơn 25 ms (1,5 nhịp) tính là lỡ `round(khoảng / 16,67) - 1` khung. Chỉ số phụ: khung chậm nhất. Thời gian `draw` không so với React (React không có số tương đương), chỉ chấm theo mức 120 Hz và dùng để tìm nguyên nhân.
+    - Đo và chấm ở màn hình **120 Hz** (Q28): một nhịp là `1000 / 120` ≈ 8,33 ms.
+    - Không so chính bằng trung bình: một khung không ngắn hơn được một nhịp, React đã gần mức đó (8,4 ms ở lần thử). Trung bình chỉ là điều kiện sàn (bản thử ≤ React, làm tròn 0,1 ms).
+    - Chỉ số chính là **khung lỡ nhịp**: khoảng cách hai khung dài hơn 12,5 ms (1,5 nhịp) tính là lỡ `round(khoảng / nhịp) - 1` khung (16,7 ms → 1; 25,0 → 2; 33,3 → 3). Chỉ số phụ: khung chậm nhất. Thời gian `draw` không so với React (React không có số tương đương), chỉ chấm theo mức 120 Hz và dùng để tìm nguyên nhân.
     - Sáu ô so: 2000 bảng, zoom 0,1 và 1, `pan`, `zoom`, `drag`.
     - Số React đã có không dùng được cho mục tiêu này: chỉ lưu trung bình, p95, chậm nhất nên không đếm được khung lỡ; mốc lấy ở callback, còn bản thử lấy lúc hiển thị xong. Phải đo lại cả hai bên.
     - Đo bằng PresentMon cho cả hai (Q25): khoảng cách hai lần khung lên màn hình, cùng một luật lọc.
     - Vị trí bảng lấy từ React (Q27). Cùng vị trí chưa đủ (`bs-6` P3), nên bản thử còn dùng đúng cỡ khung sơ đồ và đúng bảng ở giữa của React; số bảng trong khung nhìn phải khớp thì lần đo mới hợp lệ.
-    - **Ngưỡng đạt** (Q26), mỗi ô trong sáu ô phải đủ cả ba: (a) tổng khung lỡ nhịp của bản thử nhỏ hơn React; React là 0 thì bản thử cũng phải là 0; (b) trung bình của bản thử ≤ React; (c) `drawMs` dài nhất của bản thử ≤ 8,3 ms (kịp nhịp 120 Hz).
+    - **Ngưỡng đạt** (Q26), mỗi ô trong sáu ô phải đủ cả ba: (a) tổng khung lỡ nhịp của bản thử nhỏ hơn React; React là 0 thì bản thử cũng phải là 0; (b) trung bình của bản thử ≤ React; (c) `drawMs` dài nhất của bản thử ≤ 8,3 ms (Q26: vẽ xong trong một nhịp 120 Hz, cùng nhịp với (a)).
 14. **Menu "View ERD (Rust)"** (Q19–Q24):
     - Go lấy metadata bằng hàm sẵn có rồi chuyển nguyên JSON qua stdin: không file tạm, không thông tin đăng nhập ra khỏi app. Metadata đã có đủ bảng, cột, khoá.
     - Exe tìm ở thư mục của exe app. `build/bin` là nơi của cả bản dev lẫn bản build, nên lệnh `tools:erd-gpui-trial` chép vào đó. Exe không vào bản cài.
@@ -388,6 +391,47 @@ pub fn frame_trace(times: &[FrameTimes]) -> Vec<TraceFrame>;
 - `frame_trace`: `gap_ms` = `present_end` trừ `present_end` khung trước (khung đầu 0), `draw_ms` = `draw_end - draw_start`, `present_ms` = `present_end - present_start`.
 - JSON của `--frames`, đúng thứ tự khoá: `beginMs`, `endMs`, `viewWidth`, `viewHeight`, `center`, `visibleTables`, `frames` (mỗi phần tử `gapMs`, `drawMs`, `presentMs`). JSON bench và ready không đổi; có `--positions` thì `layoutMs`, `startToReadyMs` không so với số cũ.
 
+Bước 8, vòng 1:
+```rust
+// erd/canvas.rs: chuyển nguyên từ erd/screen.rs, thêm minimap_show_edges = false
+pub fn appearance(mode: UiMode) -> CanvasAppearance;
+
+// erd/chrome.rs (tạo; `pub mod chrome` trong erd/mod.rs)
+pub fn toolbar_height(size: UiSize) -> f32;
+pub struct Toolbar { screen: WeakEntity<Screen> }
+pub struct Sidebar {
+    screen: WeakEntity<Screen>,
+    schema: Rc<Schema>,
+    selection: Rc<Cell<Selection>>, // chung với Screen và các renderer
+    index: SearchIndex,
+    rows: Rc<Vec<SearchRow>>,
+    row_sizes: Rc<Vec<Size<Pixels>>>,
+    list_scroll: VirtualListScrollHandle,
+    query: Entity<InputState>,
+    _query_changes: Subscription,
+}
+```
+- `toolbar_height` = 2 × `rem(size, 0.5)` + `even_px(rem(size, 2.25))` + 1 (hai lề, nút `Button` Sm, viền dưới). `medium` là 53.
+- `Screen` giữ `toolbar: Entity<Toolbar>`, `sidebar: Entity<Sidebar>` thay cho `index`, `rows`, `row_sizes`, `list_scroll`, `query`, `_query_changes`. `set_rows`, `list_row` chuyển sang `Sidebar`.
+
+Bước 8, vòng 2:
+```rust
+// erd/card.rs (tạo; `pub mod card` trong erd/mod.rs). Mọi số là px màn hình, gốc ở góc trên trái card.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RowCells { pub key_x: f32, pub name_x: f32, pub name_width: f32, pub type_x: f32, pub type_width: f32 }
+pub fn header_text(width: f32, zoom: f32, size: UiSize) -> (f32, f32); // (x, bề rộng tối đa của chữ)
+pub fn row_top(row: usize, zoom: f32, size: UiSize) -> f32;
+pub fn row_cells(width: f32, zoom: f32, type_text: f32, size: UiSize) -> RowCells;
+
+// erd/edge.rs
+pub fn labelled_edges(graph: &Graph, selection: Selection) -> Vec<usize>;
+```
+- `width`: bề rộng card trên màn hình (`extent.width * zoom`). `pad = rem(size, 0.5) * zoom`, `gap = rem(size, 0.375) * zoom`, `key = rem(size, 1.5) * zoom`, `content = width - 2 * pad`.
+- `header_text` = `(pad, max(0, content))`. `row_top` = `(rem(size, 2.0) + row * rem(size, 1.5)) * zoom`.
+- `row_cells`: `type_text` là bề rộng chữ kiểu dữ liệu khi chưa cắt, đã làm tròn lên. `type_width = min(type_text, 0.4 * content)`, `key_x = pad`, `name_x = pad + key + gap`, `type_x = width - pad - type_width`, `name_width = max(0, type_x - gap - name_x)`.
+- `labelled_edges`: chỉ số tăng dần trong `graph.edges` của các cạnh có `label` và thuộc đúng FK đang chọn; `Selection::None`, `Selection::Table` → rỗng.
+- `Diagram` thêm `labelled: Vec<usize>`: các cạnh đang có nhãn trong `store`; lúc tạo là mọi cạnh có `label`.
+
 ### Dữ liệu và chữ ký của U12
 ```rust
 // cli.rs, thêm vào Args; mặc định None; đi cùng --emit-sql → Err
@@ -499,7 +543,10 @@ fn render_td(&mut self, row: usize, col: usize, window: &mut Window, cx: &mut Co
 | `FlowCanvas<S>` | `new(id, Entity<S>, NodeRenderer<S>, cx)`, `.with_appearance(..)`, `.with_edge_label_renderer(..)`, `.with_zoom_range(ZoomRange)`; `fit_view(padding_px, transition, window, cx)`, `fit_bounds(rect, padding_px, transition, window, cx) -> bool`, `center_on(point, zoom, transition, window, cx) -> bool`, `set_zoom(zoom, transition, window, cx)`, `viewport()`, `selection()`; phát `FlowCanvasEvent`. Nút phóng to, thu nhỏ gọi `set_zoom` | https://docs.rs/jellyflow-gpui-kit/0.21.0/jellyflow_gpui_kit/struct.FlowCanvas.html |
 | `node_renderer`, `NodeRenderContext` | `node_renderer(\|&Entity<S>, &NodeRenderContext, &mut Window, &mut App\| el)`; `ctx.track_port(PortId, HandlePosition, el)`, `ctx.scale_px(f32)`, `ctx.font_px(base, min, max)`, `ctx.zoom`, `ctx.id()`, `ctx.set_corner_radius(f32)` | cùng crate |
 | `edge_label_renderer` | `edge_label_renderer(\|&Entity<S>, &EdgeLabelRenderContext, &mut Window, &mut App\| el)` | cùng crate |
-| `CanvasAppearance` | `.with_theme(CanvasTheme)`, `.with_background(CanvasBackground)`, `.with_minimap_style(MiniMapStyle)`, `.with_edge_width(f32)`, `.with_default_edge_labels(false)`; cỡ khung minimap: lấy `SceneSettings::default()`, gán `minimap.size` (`ViewSize`) theo `minimap_size`, đưa vào bằng `with_scene_settings(..)` hoặc `set_scene_settings(.., cx)` | cùng crate |
+| `CanvasAppearance` | `.with_theme(CanvasTheme)`, `.with_background(CanvasBackground)`, `.with_minimap_style(MiniMapStyle)`, `.with_edge_width(f32)`, `.with_default_edge_labels(false)`; cỡ khung minimap: lấy `SceneSettings::default()`, gán `minimap.size` (`ViewSize`) theo `minimap_size`, đưa vào bằng `with_scene_settings(..)` hoặc `set_scene_settings(.., cx)`. Field `minimap_show_edges: bool` (mặc định `true`): `false` thì minimap không duyệt và không vẽ cạnh | cùng crate; `bs-7` ý 1 |
+| `Entity<T: Render>::cached` | `entity.cached(StyleRefinement) -> ViewElement<Entity<T>>`: dùng lại hình cũ tới khi chính entity (hay view con của nó) được notify, đổi khung, đổi kiểu chữ thừa kế, hoặc `window.refresh()`. Cỡ lấy từ style truyền vào, không đo từ nội dung | `gpui-0.3.0/src/view.rs:252-258, 540-575`; `bs-7` ý 5 |
+| Đổi nhãn cạnh sau khi tạo | `GraphStore::remote_transaction(\|tx\| ..)`, trong đó `tx.set_edge_label(EdgeId, Option<String>) -> Result<bool, StoreError>`; gọi trong `store.update(cx, ..)` rồi `cx.notify()`. Không ghi undo, không tính lại route | `bs-8` ý 1 |
+| `canvas`, `paint_quad`, `shape_line`, `truncate_line`, `with_content_mask` | chữ ký và lưu ý ở bảng của `bs-8` ý 2; mẫu có sẵn `gt/src/gc/display/truncated_text.rs:49, 87-101` | `bs-8` ý 2 |
 | `EdgeRoute::SmoothStep`, cổng, `ZoomRange` | `bs-1` §2 (có `file:line`); `jellyflow_gpui_kit::jellyflow::ZoomRange::new(0.1, 2.0)` | – |
 | `jellyflow_layout::layout` | ví dụ 5; `LayoutResult { bounds, .. }`, `to_view_positions(&graph) -> BTreeMap<NodeId, CanvasPoint>`. `dagre` cần feature Cargo `dagre`, `DagreOptions` cùng trường. Trái sang phải: `LayoutDirection::LeftToRight` (mặc định) | https://docs.rs/jellyflow-layout/0.21.0/jellyflow_layout/ |
 
@@ -604,7 +651,7 @@ Làm theo thứ tự; xong phần nào ghi CSV, ảnh, `REPORT.md` ngay phần �
 ### U11 — Tìm và sửa nguyên nhân zoom chậm (R1, Q18)
 Chạy sau U4, trước U5.
 - **Mục tiêu**: bước 1–5: cổng 1 đạt ở 2000 bảng; bước 6–8: mượt hơn React theo Quyết định 13. Số U4 ở zoom 1 (trung bình / chậm nhất, ms): zoom 31,5 / 54,1; pan 19,0 / 42,8; kéo 17,6 / 34,8. React: 16,7 / 19,7; 16,7 / 21,1; 16,7 / 20,6.
-- **File (sửa)**: `gt/src/erd/table_node.rs`, `gt/src/erd/screen.rs`, `gt/REPORT.md`, `gt/report-images/*.png` (chỉ ảnh thay đổi). `gt/src/erd/screen/measure.rs` sửa tạm ở bước 1 rồi trả về như cũ, sửa thật ở bước 6a. Bước 6 thêm: `gt/src/{cli.rs,main.rs}`, `gt/src/erd/mod.rs`, `gt/scripts/{measure-react.mjs,measure-react.ps1,README.md}`. **File (tạo)**: `gt/src/erd/{positions.rs,trace.rs}`, `gt/scripts/measure-smooth.ps1`.
+- **File (sửa)**: `gt/src/erd/table_node.rs`, `gt/src/erd/screen.rs`, `gt/REPORT.md`, `gt/report-images/*.png` (chỉ ảnh thay đổi). `gt/src/erd/screen/measure.rs` sửa tạm ở bước 1 rồi trả về như cũ, sửa thật ở bước 6a. Bước 6 thêm: `gt/src/{cli.rs,main.rs}`, `gt/src/erd/mod.rs`, `gt/scripts/{measure-react.mjs,measure-react.ps1,README.md}`. **File (tạo)**: `gt/src/erd/{positions.rs,trace.rs}`, `gt/scripts/measure-smooth.ps1`. Bước 8 sửa `gt/src/erd/{canvas.rs,mod.rs,screen.rs}`, tạo `gt/src/erd/chrome.rs`; vòng 2 sửa `gt/src/erd/{edge.rs,mod.rs,screen.rs}`, tạo `gt/src/erd/card.rs`.
 - **Hiện trạng**: `screen.rs:277-311` dựng hàng cho **mọi** cột của bảng, kể cả hàng ngoài khung nhìn (bảng dài tới 200 cột). Cỡ chữ là `font * zoom` (`:268, 286, 291`), mà khoá cache layout chữ của `gpui` có `font_size` (`gpui-0.3.0/src/text_system/line_layout.rs:996-998`), nên khi zoom mỗi khung phải tính lại chữ. Đây là **giả thuyết**, bước 1 phải chứng minh bằng số.
 - **Bước thực hiện**:
   1. **Tìm nguyên nhân** (rust-ui, trước khi sửa). Trong `measured_frame`, tạm in ra stderr trung bình 600 khung của: `frame.frame.phases.{request_layout, prepaint, paint}`, `draw_end - draw_start`, `present_end - present_start`; trong `node_renderer`, tạm đếm số hàng dựng mỗi khung và số hàng trong khung nhìn. Chạy 2000 bảng, zoom 1, đủ `pan`, `zoom`, `drag`. Ghi bảng số vào log và `REPORT.md` §3, rồi bỏ code tạm.
@@ -633,21 +680,105 @@ Chạy sau U4, trước U5.
      **6c. `gt/scripts/measure-smooth.ps1`** (tạo), tham số `-PresentMon` (mặc định `gt/out/tools/PresentMon.exe`), `-Runs` (mặc định 5), `-Zooms`, `-Scenarios`, `-Tables` (mặc định 2000), `-TrialOnly`, `-Analyze <thư mục>`:
      - Trước khi đo: không có PresentMon → `BLOCKED`, "Cần hỏi người dùng": tải bản console từ trang Releases của `GameTechDev/PresentMon`, đặt vào đường dẫn trên. Bị từ chối quyền → `BLOCKED`: chạy lại từ terminal quyền admin, hay thêm tài khoản vào nhóm "Performance Log Users" rồi đăng nhập lại. Có `S3Browser.exe`, `S3Browser-dev.exe` hay `erd-gpui-trial.exe` không do script mở → `BLOCKED`, không tự tắt.
      - Mỗi lần chạy: mở PresentMon với `--session_name erd-smooth --stop_existing_session --qpc_time_ms --no_console_stats --timed 40 --terminate_after_timed --output_file <csv>`, chờ 2 giây, chạy bench, chờ PresentMon tự thoát. Bench xong sau khi PresentMon đã dừng → lần đó không hợp lệ. Trong từng lần: bản thử (`--positions --frames`) rồi React, cùng ô.
-     - Đổi `CPUStartTime` sang epoch bằng một cặp `Stopwatch.GetTimestamp()`, `DateTime.UtcNow` lấy ngay trước bench. Thiếu cột `CPUStartTime`, `MsBetweenDisplayChange`, `ProcessID`, `SwapChainAddress` → dừng, in tên cột thiếu.
+     - Đổi `CPUStartQPCTimeInMs` (tên cột của PresentMon 2.6.1 khi có `--qpc_time_ms`) sang epoch bằng một cặp `Stopwatch.GetTimestamp()`, `DateTime.UtcNow` lấy ngay trước bench. Thiếu cột `CPUStartQPCTimeInMs`, `MsBetweenDisplayChange`, `ProcessID`, `SwapChainAddress` → dừng, in tên cột thiếu.
      - Phân tích, cùng luật hai bên: chỉ lấy dòng của process (bản thử: PID đã mở; React: cây process của app theo `Get-Tree`), của `SwapChainAddress` nhiều dòng nhất trong `[beginMs, endMs]`; bỏ dòng không hiển thị (`NA`), bỏ dòng đầu; khoảng cách khung = `MsBetweenDisplayChange`.
      - Lần đo hợp lệ khi: `view` hai bên lệch ≤ 1 px, cùng `center`, cùng zoom, `visibleTables` lệch ≤ max(1; 2%). Không hợp lệ → dừng, "Báo cho planner" kèm hai bộ số.
      - Giữ CSV, trace, JSON của mọi lần ở `gt/out/smooth/`; `-Analyze` tính lại toàn bộ bảng từ đó mà không mở gì.
-     - Tự kiểm: CSV viết tay trong `gt/out/` có khoảng 16,7; 33,3; 50,1; 16,7 ms và một dòng `NA` → đúng 3 khung lỡ, chậm nhất 50,1. Rồi **thử một lần** ở zoom 1 `pan`: mỗi bên phải có 550–650 dòng trong khoảng đo. Bên nào không có dòng → dừng, "Báo cho planner" (PresentMon không thấy cửa sổ đó); không đổi cách đo.
+     - Tự kiểm: CSV viết tay trong `gt/out/` có khoảng 8,3; 16,7; 25,0; `NA`; 8,3 ms (sau dòng đầu bị bỏ) → đúng 3 khung lỡ, chậm nhất 25,0. Lần thử zoom 1 `pan` đã xong (log 35: mỗi bên 599 dòng), không chạy lại.
+     - **Sửa script theo 120 Hz (Q28), làm trước 6d.** Tên cột đã sửa ở log 35, giữ nguyên. Trong `measure-smooth.ps1`:
+       1. Cạnh các biến đầu file thêm `$frameMs = 1000.0 / 120`, comment: nhịp màn hình 120 Hz.
+       2. `Measure-Run`: thay `$ms -gt 25` bằng `$ms -gt 1.5 * $frameMs`, `$ms / 16.67` bằng `$ms / $frameMs`. Không còn số 25 hay 16.67 trong file.
+       3. Ngay trước `Assert-Idle` ở phần chạy chính (sau nhánh `-Analyze`, nên `-Analyze` không kiểm): đọc `CurrentRefreshRate` khác rỗng của `Get-CimInstance Win32_VideoController`. Có giá trị ngoài 119–121 → `Stop-Blocked` kèm tần số đọc được. Không có giá trị nào → `Write-Warning` rồi chạy tiếp, agent tự xem tần số và ghi vào log.
+       4. Luật lọc, `Assert-Comparable`, ngưỡng `drawMaxMs -gt 8.3`, so khung lỡ, so trung bình trong `Show-Summary` giữ nguyên.
+     - `gt/scripts/README.md` §So độ mượt: dòng "Khung lỡ" thành khoảng cách `MsBetweenDisplayChange` > 12,5 ms tính `round(khoảng / 8,33) - 1`; thêm: màn hình phải ở 120 Hz (khác → `BLOCKED`), đã chạy với PresentMon 2.6.1, mốc thời gian lấy ở cột `CPUStartQPCTimeInMs`; dòng `BLOCKED` thêm lý do màn hình không ở 120 Hz.
+     - Kiểm bản sửa: tự kiểm CSV ở trên, rồi `-Analyze gt/out/smooth/20261229-212309` → bản thử 43 khung lỡ, React 3 (luật cũ ra 1 và 1). Khác số này → dừng, "Báo cho planner".
+     - **Sửa script lần hai (lần đo bị che, giữ màn hình sáng), làm cùng lượt với bước 7.** Trong `measure-smooth.ps1`:
+       1. `Get-Intervals` trả thêm tỉ lệ `NA`: số dòng `NA` chia tổng số dòng, tính trên mọi dòng của swap chain được chọn trong khoảng đo, trước khi lọc `NA`. `Measure-Run` thêm hai trường `naPct` (phần trăm, làm tròn 0,1) và `valid` (`naPct` ≤ 50). `runs.csv` và bảng in ra có hai cột này. Lần có toàn `NA` (không còn khoảng nào) → `valid` sai, `missed`, `avgMs`, `maxMs` để trống, không `throw`.
+       2. **Luật**: `naPct` > 50 → lần đo không hợp lệ, cùng ngưỡng cho hai bên. `naPct` ≤ 50 thì luôn tính, kể cả khi bản thử cao hơn React: đó là khung bị bỏ thật. Khoảng cách, khung lỡ, trung bình tính như cũ.
+       3. `Show-Summary`: ô có lần không hợp lệ ở một bên → in tên từng lần đó (`side`, `zoom`, `scenario`, `run`, `naPct`), `verdict` của ô là `KHÔNG CHẤM: có lần không hợp lệ`. Các ô khác chấm bình thường.
+       4. Vòng đo chính: xong một cặp (với `-TrialOnly`: một lần bản thử), một bên không hợp lệ → chuyển mọi file của cặp vào thư mục con `invalid/` của lần đo, đo lại cả cặp đúng một lần với cùng tên. Vẫn không hợp lệ → `Stop-App` nếu script đã mở app, rồi `Stop-Blocked` với lý do: cửa sổ đo bị che hay màn hình tắt. `Show-Summary` không đọc `invalid/`.
+       5. Giữ màn hình sáng: `Add-Type` khai `SetThreadExecutionState` của `kernel32.dll` (`uint` → `uint`). Ngay trước vòng đo gọi với `0x80000003` (`ES_CONTINUOUS`, `ES_SYSTEM_REQUIRED`, `ES_DISPLAY_REQUIRED`); trả về 0 → `Write-Warning` rồi chạy tiếp. Bọc vòng đo trong `try/finally`, `finally` gọi với `0x80000000`. Không đổi cài đặt nguồn điện. Hàm này không chặn trình bảo vệ màn hình hay khoá máy do người dùng; luật 2 bắt các trường hợp đó.
+       6. `scripts/README.md` §So độ mượt: thêm luật 2, thư mục `invalid/`, việc giữ màn hình sáng, và lý do `BLOCKED` mới.
+     - Kiểm bản sửa lần hai, không chiếm máy: `-Analyze` ba thư mục trong `gt/out/smooth/`. `20261229-213615`: đúng 6 lần không hợp lệ, đều là React zoom 1, lần 1 và 5, đủ `pan`, `zoom`, `drag`; ba ô zoom 0,1 ra như bảng ở `REPORT.md` §3. `20261229-222128`: không lần nào không hợp lệ, số như `REPORT.md` §3. `20261229-212309`: 43 và 3. Khác → dừng, "Báo cho planner". Điểm 4 và 5 được kiểm ở lần đo hai bên đầu tiên sau đó, không mở phiên đo riêng.
 
      **6d. Đo và chấm**:
-     - Cùng buổi, máy, màn hình 60 Hz, DPI, cửa sổ phóng to không bị che, bản release mới nhất của hai bên. 5 lần mỗi ô × sáu ô.
-     - Khung lỡ nhịp: tổng 5 lần. Trung bình, chậm nhất: trung vị 5 lần. `drawMs` dài nhất: lớn nhất của cả 5 lần. Không bỏ lần nào; một lần khác hẳn → ghi rõ, đo lại đủ 5 lần của cả hai bên ở ô đó và giữ cả hai bộ số.
-     - Bảng "Mượt hơn React" ở `REPORT.md` §3: sáu ô, hai bên, khung lỡ, chậm nhất, trung bình, `drawMs` dài nhất của bản thử, số bảng trong khung nhìn; chấm theo ngưỡng ở Quyết định 13. Số cổng 1 của bước 5 giữ nguyên, ghi rõ hai bảng đo bằng hai cách khác nhau.
-  7. **Tìm nguyên nhân khung chậm còn lại**, khi có ô chưa đạt. Chạy `measure-smooth.ps1 -TrialOnly -Runs 10` cho ô chưa đạt và cho 1000 bảng, zoom 1, `pan` (đang dao động giữa 30 và 16,7 ms, log 21). Lập bảng mọi khung có khoảng cách > 25 ms hay `drawMs` > 8,3: số thứ tự khung, `gapMs`, `drawMs`, `presentMs`.
-     - `drawMs` dài → nguyên nhân trong code. Tạm in `request_layout`, `prepaint`, `paint`, số node, số hàng dựng của các khung đó, bỏ code tạm.
-     - `drawMs` ngắn mà khoảng cách dài, hay cả lần đo khoảng 30 ms → nguyên nhân nằm ngoài phần vẽ (nhịp hiển thị, máy bận). Ghi `PresentMode` và những chương trình đang dùng nhiều CPU, GPU.
-     - Cả hai trường hợp: "Báo cho planner" kèm bảng số; không sửa theo phỏng đoán.
-  8. **Sửa rồi đo lại**: planner viết cách sửa từ số của bước 7, `rust-tester` viết test trước, rust-ui sửa, làm lại 6d. Lặp tới khi đạt; không giới hạn số vòng (yêu cầu người dùng). Không còn cách nào có số chứng minh → dừng, hỏi người dùng.
+     - Cùng buổi, máy, màn hình 120 Hz (không đổi tần số), DPI, cắm điện, cửa sổ phóng to không bị che, bản release mới nhất của hai bên. 5 lần mỗi ô × sáu ô, khoảng 45 phút không ai dùng máy. Không tính lần thử `20261229-212309` vào kết quả.
+     - Log ghi tần số màn hình, `PresentMode` và số dòng `NA` của mỗi bên ở từng ô.
+     - Khung lỡ nhịp: tổng 5 lần. Trung bình, chậm nhất: trung vị 5 lần. `drawMs` dài nhất: lớn nhất của cả 5 lần. Chỉ loại lần có `NA` > 50% (6c, sửa script lần hai, luật 2), script tự đo lại cặp đó. Không bỏ lần nào khác; một lần khác hẳn → ghi rõ, đo lại đủ 5 lần của cả hai bên ở ô đó và giữ cả hai bộ số.
+     - Kết quả lượt đầu (log 37): 6/6 ô `KHÔNG ĐẠT`. Bảng ở `REPORT.md` §3 giữ nguyên hiệu lực (zoom 0,1 từ `20261229-213615`, zoom 1 từ `20261229-222128`); không đo lại trước khi có bản sửa của bước 8.
+     - Bảng "Mượt hơn React" ở `REPORT.md` §3: sáu ô, hai bên, khung lỡ, chậm nhất, trung bình, `drawMs` dài nhất của bản thử, số bảng trong khung nhìn; chấm theo ngưỡng ở Quyết định 13. Số cổng 1 của bước 5 giữ nguyên, không đo lại ở 120 Hz; ghi rõ hai bảng khác cách đo và khác tần số (cổng 1: 60 Hz; bảng này: 120 Hz) nên không so số với nhau.
+  7. **Tìm nguyên nhân khung chậm còn lại**. Phần xem từng khung đã xong từ dữ liệu 6d (planner tính trên CSV và trace, log 38), không đo lại, không chạy 1000 bảng. `drawMs` mỗi khung, gộp 5 lần:
+
+     | Ô | Trung vị | p95 | Dài nhất |
+     |---|---|---|---|
+     | 0,1 pan / zoom / drag | 10,3 / 9,4 / 10,0 | 12,6 / 12,3 / 11,8 | 20,4 / 18,5 / 15,9 |
+     | 1 pan / zoom / drag | 7,4 / 7,7 / 6,7 | 9,3 / 10,8 / 8,7 | 14,1 / 16,1 / 13,0 |
+
+     - Nguyên nhân chính là CPU trong `draw`: mọi khung `gapMs` > 12,5 ở zoom 0,1 và gần như mọi khung ở zoom 1 có `drawMs` > 8,3. Zoom 0,1 là chi phí đều ở mọi khung. Zoom 1 sát ngưỡng, có thêm khung dài; khung dài dồn nhiều ở 50 khung đầu.
+     - `PresentMode` và `NA`: không sửa. GPU chỉ khoảng 2,5 ms mỗi khung, present 0,1–0,4 ms; hai bên cùng `SyncInterval` 0, không tearing; swap chain do crate `gpui` tạo (cấm đổi crate). Khung bị bỏ (`NA`) chiếm khoảng 41–46% khung lỡ ở zoom 1, dưới 7% ở zoom 0,1. Chưa chứng minh `NA` là do `draw` dài. Chỉ xét lại khi mọi `drawMs` ≤ 8,3 mà ô vẫn thua khung lỡ.
+     - **Việc của rust-ui: tách `draw` theo từng phần**, bằng code tạm, không PresentMon, không React, không Docker:
+       1. `measure.rs`: cạnh `--frames`, ghi thêm cho từng khung `request_layout`, `prepaint`, `paint` (lấy từ `frame.frame.phases` như bước 1) và số node, số hàng `node_renderer` dựng trong khung đó.
+       2. Biến môi trường tạm `ERD_OFF` tắt đúng một phần (`screen.rs`), rỗng là chạy như thật:
+          - `edges`: `canvas_graph` không thêm cạnh (nhãn cạnh mất theo).
+          - `minimap`: `scene.minimap.placement = MiniMapPlacement::Hidden` (`JF/profile.rs:508`, `JF/scene/frame.rs:960`).
+          - `grid`: `grid_painter` trả về ngay.
+          - `node`: `node_renderer` trả một `div` trống đúng `extent * zoom`, không chữ, không hàng, không viền.
+          - `chrome`: `Screen::render` bỏ `TitleBar`, toolbar, nút zoom; sidebar thay bằng `div` trống cùng bề rộng. Khung sơ đồ giữ đúng cỡ `view`.
+          - `all`: cả năm phần trên, là chi phí sàn của crate.
+       3. Chạy thẳng exe release: `--tables 2000 --zoom <z> --bench <kịch bản> --out <json> --positions out/smooth/20261229-222128/positions-2000-1.json --frames <json>`, mỗi tổ hợp một lần. Lượt chạy: không tắt gì, đủ sáu ô; từng giá trị `ERD_OFF` với `pan`, `zoom` ở hai mức zoom (24 lần); không tắt gì, sáu ô lần nữa để biết độ dao động. Tổng 36 lần, ước tính dưới 10 phút. Báo người dùng trước: không che cửa sổ, không dùng máy. Kết quả ở `out/split/`.
+       4. Ghi vào log: bảng `draw`, `request_layout`, `prepaint`, `paint` (trung vị, p95, dài nhất; tách 50 khung đầu và 550 khung sau) của mọi lần; số node, số hàng; phần nào tắt đi thì `draw` trung vị giảm bao nhiêu ms ở mỗi ô. Lệch giữa hai lượt không tắt gì lớn hơn mức giảm của một phần → ghi phần đó "không phân biệt được".
+       5. Bỏ hết code tạm: `git diff gt/src` rỗng. Build lại release, chạy test của crate.
+       6. "Báo cho planner" kèm bảng. Không sửa theo phỏng đoán, không đo hai bên.
+  8. **Sửa rồi đo lại**: planner viết cách sửa từ số đo, `rust-tester` viết test trước, rust-ui sửa.
+
+     **Vòng 1** (số ở log 39, 41; dữ kiện crate ở `bs-7`). Hai điểm này không bỏ gì mà React có. Zoom 0,1 được dự đoán chưa qua 8a sau vòng này: tắt hẳn minimap và chrome vẫn còn 12 khung > 8,3 ms.
+       1. **Minimap không vẽ cạnh**. Chuyển `appearance` sang `canvas.rs`, thêm `appearance.minimap_show_edges = false`, mọi dòng khác giữ nguyên. Minimap của React chỉ có node (`gt/report-images/react-light-medium-zoom-0.1.png`). Node, khung nhìn, bấm và kéo trên minimap giữ nguyên.
+       2. **Toolbar và thanh bên không dựng lại khi pan, zoom, kéo**. Chuyển thân `toolbar`, `sidebar`, `list_row`, `set_rows` của `Screen` thành hai view ở `chrome.rs`, theo §Dữ liệu và chữ ký của U11:
+          - `Screen::render` đặt `self.toolbar.clone().cached(..)` với style rộng 100%, cao `px(toolbar_height(size))`, `flex_none`; `self.sidebar.clone().cached(..)` với style rộng `relative(SIDEBAR_WIDTH)`, cao 100%, `flex_none`. Phần tử gốc của mỗi view dùng `size_full()`, bỏ `w`, `h_full`, `flex_none` cũ.
+          - Nút và hàng gọi `Screen` bằng closure thường giữ `WeakEntity<Screen>` (`screen.update(cx, ..)`), **không** dùng `cx.listener` của `Toolbar` hay `Sidebar`: `Screen::select`, `set_theme` cập nhật lại `Sidebar`, nên gọi khi `Sidebar` đang được cập nhật sẽ panic.
+          - `Screen::select`, ngay sau `self.selection.set(..)`: `self.sidebar.update(cx, |_, cx| cx.notify())`. Nhờ vậy chọn trên canvas cũng đổi hàng đang chọn.
+          - `Screen::set_theme`: khi đổi cỡ gọi `set_rows` của `Sidebar` thay cho của `Screen`; giữ `window.refresh()` ở cuối, dòng này làm cả hai view vẽ lại theo theme và cỡ mới.
+          - `on_committed_change` của ô tìm đăng ký trong `Sidebar`.
+          - `TitleBar`, nút zoom, `measure.rs` giữ nguyên.
+       3. **Kiểm cache chạy thật**: bằng code tạm, đếm số lần `Toolbar::render` và `Sidebar::render` trong 600 khung của `pan` zoom 1. Mỗi view ≤ 5 lần → đạt, ghi số vào log rồi bỏ code đếm. Nhiều hơn → "Báo cho planner" kèm số, vẫn làm 8a.
+       4. **Kiểm tay** trên bản release, ghi từng dòng vào log: bấm node → hàng của bảng đó sáng ở thanh bên; bấm hàng bảng, hàng FK → canvas đưa tới đúng chỗ, hàng sáng; gõ và xoá ô tìm → danh sách đổi ngay; cuộn danh sách, rê chuột lên hàng và nút → có phản hồi; đổi theme, đổi đủ ba cỡ → toolbar và thanh bên đổi ngay, không bị cắt; đổi cỡ cửa sổ → thanh bên cao và rộng theo; bấm và kéo minimap → canvas đi theo. Một dòng sai → sửa trước khi đo.
+       5. Chụp `medium` sáng, zoom 1: so với `gt/report-images/light-medium.png`, chỉ minimap khác.
+
+     **Vòng 2** (số ở log 44; dữ kiện crate ở `bs-8`). Còn bốn ô chưa qua: zoom 0,1 đủ ba kịch bản và zoom 1 `zoom`. Bỏ hẳn nhãn và nội dung card mới đưa cả bốn ô về ≤ 8,3 (dài nhất 7,8), nên vòng này làm rẻ đúng hai phần đó, **không đổi hình**. Vẫn chưa đủ thì 8a-tách cho số để hỏi người dùng.
+       1. **Chụp ảnh gốc trước khi sửa code**, bản release hiện tại, 2000 bảng, seed 1, cửa sổ phóng to, lưu ở `gt/out/card/before/`:
+          - sáng, `medium`, zoom 0,1; 0,29; 0,3; 1 (`--zoom`), không chọn gì;
+          - tối, `medium`, zoom 1; sáng `small`, `large`, zoom 1; tối `medium`, zoom 0,1;
+          - sáng, `medium`, zoom 1: đầu, giữa, cuối của bảng dài nhất; một bảng có tên cột hoặc kiểu đang bị cắt `…`;
+          - sáng, `medium`, bấm ở thanh bên: một bảng; một FK đơn; một FK nhiều cột; một trong hai FK cùng cặp bảng, nếu schema có;
+          - sáng, `medium`: kéo một bảng có FK sang phải khoảng 200 px khi chưa chọn FK nào, rồi bấm FK đó ở thanh bên. Ghi tên bảng, tên FK, toạ độ chuột đầu và cuối vào log để làm lại y hệt ở điểm 4.
+       2. **Nhãn chỉ gắn vào cạnh của FK đang chọn**:
+          - `canvas_graph` giữ nguyên: nhãn vẫn có ở lần dựng đầu để crate dàn vị trí nhãn như hiện nay (`bs-8` ý 1, dòng `auto_label_progress`).
+          - `screen.rs`, thêm `Screen::sync_labels(&mut self, cx)`: `next = labelled_edges(&self.graph, self.selection.get())`; bằng `diagram.labelled` → thôi. Khác → một `remote_transaction`: cạnh có trong `labelled` mà không có trong `next` đặt `None`, cạnh mới có trong `next` đặt `edge.label.clone()`; `cx.notify()` trong `store.update`; `Ok` thì gán `labelled = next`, `Err` thì `eprintln!` một dòng, giữ `labelled` cũ.
+          - Gọi ở hai chỗ: trong `after_first_paint`, sau khi khung sơ đồ đã có cỡ và trước `start_measure`; trong `select`, ngay trước `diagram.canvas.update(..)`.
+          - `label_renderer` giữ nguyên.
+       3. **Card là một phần tử `canvas`**. `node_renderer` trả về một `canvas(prepaint, paint)` cỡ `extent * zoom` thay cho cây `div`; `ctx.set_corner_radius(..)`, `node_style`, `visible_rows` (cùng tham số), `column_view`, `quantize_font` dùng như hiện nay. Hình học lấy từ `card.rs`.
+          - Closure `prepaint`: `bounds` không giao `window.content_mask().bounds` → trả `None`, `paint` không vẽ gì (crate dựng cả node ngoài khung nhìn: 184 node, 138 thấy được). Còn lại thì shape chữ của header và các hàng thấy được.
+          - Phông: lấy `window.text_style()`, đổi `font_size` và `font_weight` (header 600, khoá 400, tên theo `view.name_weight`, kiểu 400), màu như cây `div` cũ; chiều cao dòng là `line_height_in_pixels(window.rem_size())` của chính style đó.
+          - Cắt chữ tên bảng, tên cột, kiểu: `shape_line` cả chữ trước; chỉ khi `width` lớn hơn chỗ mới gọi `truncate_line` với `…`, `TruncateFrom::End`, rồi shape lại. Chữ khoá không cắt. Tên bảng hay cột có `\n` → thay bằng dấu cách trước khi shape (`shape_line` không nhận).
+          - Closure `paint`, trong `with_content_mask` bằng `bounds`, đúng thứ tự cũ: nền `style.bg` bo góc; nền header và viền dưới 1 px (`header_border`); chữ header; chữ từng hàng; cuối cùng viền ngoài `style.border_width * zoom` bo góc, nền trong suốt. Chữ căn giữa dọc trong header và hàng, căn trái.
+       4. **So ảnh**: chụp lại đúng danh sách ở điểm 1 vào `gt/out/card/after/`, so từng pixel bằng script tạm trong `gt/out/`. Ghi số pixel khác của từng ảnh vào log.
+          - Chấp nhận: giống hệt, hoặc chỉ khác vì chữ hay viền lệch ≤ 1 px do làm tròn. Phải giống: nội dung chữ, chỗ cắt `…`, màu, độ đậm, thứ tự lớp, bo góc, vị trí hàng và cạnh.
+          - Card khác quá mức đó → sửa cho khớp trước khi đo. Không khớp được → bỏ điểm 3, giữ cây `div` cũ, "Báo cho planner" kèm cặp ảnh.
+          - Nhãn FK lệch > 1 px ở bất kỳ ảnh nào → bỏ điểm 2 (gồm `sync_labels`, field `labelled`; giữ `labelled_edges` và test), ghi rõ ảnh nào lệch bao nhiêu, vẫn làm tiếp 8a.
+       5. **Kiểm tay** trên bản release: bấm FK A, FK B, một bảng, chỗ trống → mỗi lúc chỉ có nhãn của FK đang chọn; đổi theme và cỡ khi đang chọn FK → nhãn còn, đúng chỗ; kéo bảng → card theo chuột, cạnh đúng hàng; bấm nhanh nhiều FK → không khựng.
+
+     Mỗi vòng đo từ nhẹ tới nặng, không nhảy bậc:
+     - **8a. Kiểm nhanh** sau mỗi bản sửa: chạy thẳng exe như bước 7 điểm 3, không tắt gì, sáu ô, mỗi ô 3 lần (dưới 5 phút, ước tính). Báo người dùng trước như bước 7. Ô qua khi `drawMs` dài nhất của cả 3 lần ≤ 8,3. Log ghi trung vị, p95, dài nhất, số khung > 8,3 của từng ô, cạnh số của vòng trước (vòng 2 so với log 44).
+       Có ô chưa qua → không đo hai bên, làm **8a-tách** trong cùng lượt: thêm lại tạm `ERD_OFF`, chạy từng giá trị ở mỗi ô chưa qua, mỗi giá trị 2 lần (tối đa 66 lần, dưới 19 phút, ước tính theo 42 lần dưới 12 phút của vòng 1), không tắt gì thì lấy số 8a. Các giá trị của vòng 2 là những phương án **đổi hình** để người dùng chọn, cộng hai mốc:
+       - `node` (card trống), `minimap` (`Hidden`): mốc xem phần nào còn đắt.
+       - `header-text`: không vẽ chữ tên bảng khi zoom < 0,3. Ở ô zoom 1 bỏ qua giá trị này và các tổ hợp của nó.
+       - `arrows`: `target_marker` là `EdgeMarkerKind::None`.
+       - `lod`: `EdgeLodPolicy::adaptive()` (`bs-7`, dòng `EdgeLodPolicy`). Ở zoom 1 bỏ qua: không đổi gì.
+       - `header-text+lod`, `header-text+minimap`, `header-text+lod+minimap`.
+       Chụp một ảnh zoom 0,1 cho `header-text`, `arrows`, `lod` vào `gt/out/card/options/` để đưa người dùng xem. Bỏ hết code tạm, rồi "Báo cho planner" kèm hai bảng và đường dẫn ảnh. Không tự sửa thêm, không tự chọn phương án đổi hình.
+     - **8b. Đo hai bên, thu hẹp**: chỉ khi 8a có cả sáu ô qua. `measure-smooth.ps1 -Runs 1`, đủ sáu ô (khoảng 9 phút). Ô nào không đạt theo Quyết định 13 → "Báo cho planner"; planner chỉ rõ `-Zooms`, `-Scenarios` cho lần đo sau.
+     - **8c. Chấm cuối**: chỉ khi 8b đạt sáu ô. Làm 6d đủ 5 lần × sáu ô trên bản cuối (45–65 phút, hẹn giờ với người dùng trước), thay bảng ở `REPORT.md` §3. Chỉ số của 8c được dùng để chấm.
+     - Lặp tới khi đạt; không giới hạn số vòng (yêu cầu người dùng). Không còn cách nào có số chứng minh → dừng, hỏi người dùng. Số của `all` ở bước 7 vẫn > 8,3 ở một ô → chi phí sàn của crate đã vượt ngưỡng, planner báo người dùng ngay thay vì sửa từng phần.
 - **Ngưỡng đạt cổng 1** (`requirement.md:39-45`): 2000 bảng, zoom 0,1 **và** 1, cả `pan`, `zoom`, `drag`: trung vị `avgMs` ≤ React và trung vị `maxMs` ≤ React, so ở độ chính xác của báo cáo (làm tròn 0,1 ms), không dung sai khác. Mốc React, trung bình / chậm nhất:
 
   | Zoom | pan | zoom | drag |
@@ -660,9 +791,9 @@ Chạy sau U4, trước U5.
 - **Hiệu năng**: PERF-U11-01: bảng 200 cột, `medium`, zoom 1, khung cao 1000 px, `node_top` từ -5000 tới 1000 → `visible_rows` không bao giờ quá 43 hàng.
 - **Hành vi cũ phải giữ**: hàng cột đúng vị trí, cạnh bám đúng hàng khi pan, zoom, kéo; zoom < 0,3 chỉ hiện header; mọi test U1–U4 pass nguyên trạng.
 - **Phụ thuộc**: U4.
-- **Không được làm**: tải PresentMon, chạy nó bằng `--restart_as_admin`, hay đưa exe của nó vào git; tắt tiến trình không do script mở; bỏ lần đo xấu; đổi kịch bản bench, số khung, điểm bắt đầu, schema, layout hay cỡ cửa sổ để qua cổng (trừ `--positions` dùng ở bước 6–8); giảm chi tiết hiện ở zoom ≥ 0,3; ẩn chữ khi đang zoom; sửa file test; đổi phiên bản crate.
-- **Test**: rust-tester viết trước, bước 2 (`visible_rows`, PERF-U11-01); bước 4 (`quantize_font`) chỉ khi tới bước đó; bước 6a (`parse`, `parse_positions`, `frame_trace`, RG-U11-01). Bước 1, 3, 5, 6d, 7 không unit test được: là số đo và báo cáo. Bước 6b, 6c là script: kiểm bằng phần "Tự kiểm" ghi ở bước đó. Bước 8: case do planner ghi cùng cách sửa. Phần vẽ của bước 2 kiểm bằng ảnh: bảng dài nhất ở zoom 1, đầu, giữa và cuối bảng, trước và sau khi kéo bảng → hàng phủ kín phần thấy được, cạnh đúng hàng.
-- **Tiêu chí xong**: log có bảng số bước 1 và số trước/sau; test của crate pass; `REPORT.md` chấm lại cổng 1 theo ngưỡng trên; `git diff` không còn code đo tạm của bước 1 (`--frames` là code giữ lại). Cả U11 chỉ xong khi bảng "Mượt hơn React" đạt đủ sáu ô theo ngưỡng ở Quyết định 13.
+- **Không được làm**: tải PresentMon, chạy nó bằng `--restart_as_admin`, hay đưa exe của nó vào git; tắt tiến trình không do script mở; bỏ lần đo xấu (chỉ được loại lần có `NA` > 50% theo 6c); đổi kịch bản bench, số khung, điểm bắt đầu, schema, layout hay cỡ cửa sổ để qua cổng (trừ `--positions` dùng ở bước 6–8); giảm chi tiết hiện ở zoom ≥ 0,3; ẩn chữ khi đang zoom; sửa file test; đổi phiên bản crate.
+- **Test**: rust-tester viết trước, bước 2 (`visible_rows`, PERF-U11-01); bước 4 (`quantize_font`) chỉ khi tới bước đó; bước 6a (`parse`, `parse_positions`, `frame_trace`, RG-U11-01). Bước 1, 3, 5, 6d, 7 không unit test được: là số đo và báo cáo. Bước 6b, 6c là script: kiểm bằng phần "Tự kiểm" ghi ở bước đó. Bước 8 vòng 1: rust-tester viết trước case U11 b8 và RG-U11-02 (điểm 1, chiều cao ở điểm 2) trong `gt/tests/erd_canvas.rs`, `gt/tests/erd_chrome.rs` (tạo); chúng không biên dịch được cho tới khi có hàm mới, đó là bước red. Phần view, cache và notify của điểm 2 không unit test được vì cần cửa sổ thật: kiểm bằng điểm 3, 4, 5; điểm 3–5, 8a–8c là số đo và ảnh. Bước 8 vòng 2: rust-tester viết trước case U11 b8 v2 và RG-U11-03 trong `gt/tests/erd_card.rs`, `gt/tests/erd_labels.rs` (tạo cả hai); chưa biên dịch được là bước red. `sync_labels` và closure của `canvas` cần cửa sổ thật nên không unit test: kiểm bằng điểm 4, 5 của vòng 2. Phần vẽ của bước 2 kiểm bằng ảnh: bảng dài nhất ở zoom 1, đầu, giữa và cuối bảng, trước và sau khi kéo bảng → hàng phủ kín phần thấy được, cạnh đúng hàng.
+- **Tiêu chí xong**: log có bảng số bước 1 và số trước/sau; test của crate pass; `REPORT.md` chấm lại cổng 1 theo ngưỡng trên; `git diff` không còn code đo tạm của bước 1, 7 và 8 (`ERD_OFF`, bộ đếm `render`; `--frames` là code giữ lại). Cả U11 chỉ xong khi bảng "Mượt hơn React" đạt đủ sáu ô theo ngưỡng ở Quyết định 13.
 
 ### U12 — Nhận schema thật qua stdin và lệnh build chép exe (R1, Q19, Q22)
 - **Mục tiêu**: `erd-gpui-trial.exe` vẽ được JSON metadata mà app gửi, và có một lệnh đặt exe cạnh app.
@@ -815,6 +946,11 @@ Tester: rust-tester, trừ dòng ghi tên khác.
 | U11 b6a | `cli::parse` | `--positions a.json` → `Some`; `--frames b.json` kèm `--bench pan --out c.json` → `Some`; `--frames` không có `--bench` → lỗi; mỗi cờ thiếu giá trị → lỗi; `USAGE` có cả hai cờ |
 | U11 b6a | `positions::parse_positions` | 3 bảng, thứ tự JSON khác thứ tự schema → `rects` theo thứ tự schema; toạ độ âm (-100, -50) → dời về góc (0, 0), khoảng cách giữa các bảng giữ nguyên; rộng, cao lấy từ `node_size`; `center`, `view` đọc đúng; `Err` khi: JSON hỏng, thiếu một bảng, thừa một bảng, trùng tên, cao lệch 1,5 px (lệch 0,9 px → đạt), `center` không có trong schema, `view.width` 0, `x` là `1e999` |
 | U11 b6a | `trace::frame_trace` + `write_json` | 3 khung dựng tay → `gapMs`, `drawMs`, `presentMs` đúng tới 1e-6, khung đầu `gapMs` 0; JSON đúng khoá, đúng thứ tự ở §Dữ liệu và chữ ký của U11 |
+| U11 b8 | `canvas::appearance` | `Light`, `Dark` → `minimap_show_edges` là `false` |
+| U11 b8 | `chrome::toolbar_height` | `Medium` → 53; mỗi cỡ bằng `2 * rem(size, 0.5) + even_px(rem(size, 2.25)) + 1` |
+| U11 b8 v2 | `card::header_text`, `card::row_top` | `medium`: `header_text(256, 1)` → (8, 240); `header_text(128, 0.5)` → (4, 120); rộng 10, zoom 1 → bề rộng 0. `row_top(0, 1)` → 32, `row_top(3, 1)` → 104, `row_top(3, 0.5)` → 52; ở 3 cỡ, `row_top(n) + rem(size, 1.5) * zoom / 2` bằng `row_center(Some(n), size) * zoom` (cạnh đúng hàng); so tới 1e-3 |
+| U11 b8 v2 | `card::row_cells` | `medium`, (rộng, zoom, chữ kiểu) → (`key_x`, `name_x`, `name_width`, `type_x`, `type_width`): (256, 1, 50) → (8, 38, 154, 198, 50); (256, 1, 200) → (8, 38, 108, 152, 96); (128, 0.5, 25) → (4, 19, 77, 99, 25); chữ kiểu 0 → `type_width` 0, `type_x` 248; (40, 1, 50) → `name_width` 0, `type_width` 9,6; `small`, `large` theo công thức; so tới 1e-3 |
+| U11 b8 v2 | `edge::labelled_edges` | FK 2 cột và FK 1 cột: chọn FK 2 cột → đúng 1 chỉ số, là cặp cột đầu; chọn FK kia → chỉ số của nó; hai FK cùng cặp bảng → chỉ FK được chọn; `None`, `Table(0)`, FK không có cạnh, đồ thị rỗng → rỗng |
 | U12 b1 | `cli::parse` | `--schema-stdin public` → `Some("public")`; tên có dấu cách, Unicode giữ nguyên; thiếu giá trị → lỗi; kèm `--emit-sql` → lỗi; `USAGE` có cờ này |
 | U12 b2 | `from_metadata` | 2 bảng 1 FK → đúng `Table`, `Column`, `ForeignKey`; `view: true` → bỏ; `pk` 0, 1, 2 → `is_pk` false, true, true; `notNull` lấy từ dữ liệu; `is_fk` theo `source_columns`; hai hành động `NoAction`; `refSchema` khác schema → `target_table` = `"other.users"`; `refSchema` rỗng → tên bảng trần; `refColumns` rỗng → `target_columns` rỗng, `build_graph` không panic; schema không có trong JSON, `schemas` rỗng → `Schema::default()`; JSON hỏng, chuỗi rỗng → `Err`; PERF-U12-01 |
 | B1 b1 (go-tester) | `hasErdRust` | có file cạnh exe (thư mục tạm) → true; không có → false; đường dẫn là thư mục → false; `os.Executable` lỗi → false |
@@ -838,6 +974,8 @@ Tester: rust-tester, trừ dòng ghi tên khác.
 | Mã | Tester | Hành vi cũ → assert |
 |---|---|---|
 | RG-U11-01 | rust-tester | `parse(&[])` và mọi tổ hợp cờ cũ: `positions`, `frames` là `None`, field khác như cũ |
+| RG-U11-02 | rust-tester | `appearance(Light)`, `appearance(Dark)` sau khi chuyển file: `default_edge_labels` `false`, `ui_scale` `Some(1.0)`, `lock_simplified_lod_size` `true`, `theme.surface.background` là `palette(mode).page`, `theme.edges.selected` là `palette(mode).accent` |
+| RG-U11-03 | rust-tester | Với `generate(50, 1)` và mỗi lựa chọn (`None`, từng bảng, từng FK): `labelled_edges` trùng đúng tập cạnh có `edge_style(..).show_label` là `true`; `build_graph` vẫn gán `label` cho cặp cột đầu của mọi FK. Test hiện có của `node_style`, `column_view`, `visible_rows`, `quantize_font` pass nguyên trạng |
 | RG-U12-01 | rust-tester | `parse(&[])`: `schema_stdin` là `None`; `--emit-sql` một mình vẫn đọc được |
 | RG-B1-01 | go-tester | `OpenErd`, `TakeErdRequests`: test hiện có của `submoduleErdMng` và handler pass nguyên trạng |
 | RG-F1-01 | react-tester | `HasErdRust` trả false → danh sách mục menu của schema, database, profile y như trước; "View ERD" vẫn gọi `OpenErd` với đúng tham số cũ |
@@ -853,8 +991,9 @@ Tester: rust-tester, trừ dòng ghi tên khác.
 - [ ] `git diff --stat` so với staging chỉ có `tools/erd-gpui-trial/**`, `sprints/sprint-23/`, `memory/`, các file ghi ở mục File của U12, B1, F1, bindings sinh lại và test của chúng; `git status` không hiện `target/`, `out/`, `build/bin/`, exe của PresentMon.
 - [ ] `go tool wails3 task tools:erd-gpui-trial` chép được exe vào `build/bin/`; lệnh ở case "chạy thật" của U12 mở đúng cửa sổ.
 - [ ] `gc/` không có `use crate::erd` hay `use crate::schema`; mã màu (`rgb(`, `rgba(`, `hsla(`, `#rrggbb`) chỉ có trong `gt/src/theme/`; `gt/src/` không gọi `shadow` ngoài `shadow = false`, không gradient, không độ đậm chữ ngoài 400 và 600.
-- [ ] Mọi số trong `REPORT.md` có dòng CSV hoặc JSON tương ứng ghi trong log U4 hay U11; cổng 1 chấm đúng ngưỡng của U11; không còn code đo tạm của U11 bước 1.
-- [ ] Bảng "Mượt hơn React" lấy số hai bên cùng buổi, cùng cách đo, 5 lần; `measure-smooth.ps1 -Analyze gt/out/smooth` ra đúng số trong bảng, không lần nào không hợp lệ.
+- [ ] Mọi số trong `REPORT.md` có dòng CSV hoặc JSON tương ứng ghi trong log U4 hay U11; cổng 1 chấm đúng ngưỡng của U11; không còn code đo tạm của U11 bước 1, 7 và 8 (`grep -rn ERD_OFF gt/src` rỗng).
+- [ ] Log của U11 bước 8 vòng 2 có số pixel khác cho đủ các cặp ảnh ở điểm 1; điểm 2 hoặc 3 bị bỏ thì log ghi lý do kèm cặp ảnh.
+- [ ] Bảng "Mượt hơn React" lấy số hai bên cùng buổi, cùng cách đo, 5 lần, màn hình 120 Hz; `measure-smooth.ps1 -Analyze gt/out/smooth/<thư mục của lần đo>` ra đúng số trong bảng, không lần nào không hợp lệ.
 - [ ] Mở gallery ở 8 mục, 2 theme, 3 cỡ: không lỗi; đủ 30 cặp ảnh (chỉ khi đã qua cổng dừng).
 
 ## Verify Playwright
@@ -870,6 +1009,8 @@ Tester: rust-tester, trừ dòng ghi tên khác.
 - B1: JSON chỉ đi qua stdin; dòng lệnh, log không có password, connection string hay nội dung schema; process con không gắn với ctx của lời gọi.
 - Báo cáo không kết luận quá số đo; U5–U10 không đổi phần năm cổng.
 - U11: kịch bản bench không đổi so với U4; node chỉ dựng hàng trong khung nhìn, cạnh vẫn bám đúng hàng.
+- U11 bước 8: mọi chỗ đổi thứ `Toolbar`, `Sidebar` hiển thị đều notify đúng view đó hoặc `window.refresh()`; không closure nào cập nhật `Screen` khi `Sidebar` đang được cập nhật.
+- U11 bước 8 vòng 2: card vẽ cùng thứ tự lớp, màu, cỡ chữ với cây `div` cũ và không vẽ ra ngoài `bounds`; nhãn trong `store` luôn khớp `Selection` sau `select`, đổi theme, đổi cỡ; log có số pixel khác của từng cặp ảnh.
 - Hàm `render` không tính layout, không tìm kiếm, không cấp phát theo tổng số bảng hay số dòng.
 - Không được đổi: ERD hiện tại (`OpenErd`, `ERD/`), các DLL, `test-env/`, installer. App chỉ đổi đúng các file ghi ở B1, F1 và `Taskfile.yml` của U12.
 

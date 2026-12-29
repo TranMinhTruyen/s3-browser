@@ -9,14 +9,11 @@ use std::{
 };
 
 use gpui_kit::assets::IconName as FullIcon;
-use gpui_kit::component::{
-    IconName, VirtualListScrollHandle, input::InputState, scroll::ScrollableElement as _,
-    v_virtual_list,
-};
+use gpui_kit::component::IconName;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Bounds, Context, Entity, Pixels, Size, Subscription, Task, Window, div, fill,
-    point, px, relative, size,
+    App, Bounds, Context, Entity, StyleRefinement, Subscription, Task, Window, div, fill, point,
+    px, relative, size,
 };
 use jellyflow::{
     CanvasEvent, CanvasPaintLayer, CanvasPoint, CanvasSize, EdgeAnchor, EdgeId, EdgeMarkerKind,
@@ -24,28 +21,24 @@ use jellyflow::{
     ViewSize, ViewportTransition, ZoomRange,
 };
 use jellyflow_gpui_kit::{
-    BackgroundPattern, CanvasAppearance, CanvasBackground, CanvasTheme, EdgeStyle, FlowCanvas,
-    FlowCanvasEvent, canvas_layer_painter, edge_label_renderer, edge_style_resolver, jellyflow,
-    node_renderer,
+    EdgeStyle, FlowCanvas, FlowCanvasEvent, canvas_layer_painter, edge_label_renderer,
+    edge_style_resolver, jellyflow, node_renderer,
 };
 
 use super::{
     Extent, Point, Rect,
-    canvas::{MAX_ZOOM, MIN_ZOOM, minimap_size, shows_minor_grid, zoom_in, zoom_out},
+    canvas::{MAX_ZOOM, MIN_ZOOM, appearance, minimap_size, shows_minor_grid, zoom_in, zoom_out},
+    chrome::{Sidebar, Toolbar, toolbar_height},
     edge::edge_style,
     graph::{Graph, build_graph},
     layout::{LAYOUT_ENGINE, bounds, layout_graph, node_size, row_center},
     positions::Positions,
-    search::{ListRow as SearchRow, SearchIndex},
     selection::{Focus, Selection, fit, focus_foreign_key, focus_table},
     table_node::{column_view, node_style, quantize_font, visible_rows},
 };
 use crate::{
-    gc::ControlSize,
     gc::{
-        buttons::{ButtonVariant, action_icon::ActionIcon, button::Button},
-        display::list_row::ListRow,
-        inputs::field_input::{FieldInput, on_committed_change},
+        buttons::{ButtonVariant, action_icon::ActionIcon},
         layouts::window::{title_bar::TitleBar, window_controls::WindowLabels},
     },
     schema::Schema,
@@ -78,12 +71,9 @@ struct Diagram {
 pub struct Screen {
     schema: Rc<Schema>,
     graph: Arc<Graph>,
-    index: SearchIndex,
-    rows: Rc<Vec<SearchRow>>,
-    row_sizes: Rc<Vec<Size<Pixels>>>,
-    list_scroll: VirtualListScrollHandle,
-    query: Entity<InputState>,
-    /// Shared with the canvas renderers.
+    toolbar: Entity<Toolbar>,
+    sidebar: Entity<Sidebar>,
+    /// Shared with the canvas renderers and the sidebar.
     selection: Rc<Cell<Selection>>,
     diagram: Option<Diagram>,
     error: Option<String>,
@@ -95,7 +85,6 @@ pub struct Screen {
     layout_ms: f64,
     /// Taken when the first diagram is ready.
     measure: Option<measure::Measure>,
-    _query_changes: Subscription,
 }
 
 impl Screen {
@@ -106,23 +95,21 @@ impl Screen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let query =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Search tables and foreign keys"));
-        let query_changes = on_committed_change(&query, cx, |screen: &mut Self, value, cx| {
-            screen.set_rows(screen.index.search(&value), cx);
-        });
         let graph = Arc::new(build_graph(&schema));
-        let index = SearchIndex::new(&schema);
-        let rows = index.search("");
+        let schema = Rc::new(schema);
+        let selection: Rc<Cell<Selection>> = Rc::default();
+        let weak = cx.entity().downgrade();
+        let toolbar = cx.new(|_| Toolbar {
+            screen: weak.clone(),
+        });
+        let sidebar =
+            cx.new(|cx| Sidebar::new(weak, schema.clone(), selection.clone(), window, cx));
         let mut screen = Screen {
-            schema: Rc::new(schema),
+            schema,
             graph,
-            index,
-            rows: Rc::default(),
-            row_sizes: Rc::default(),
-            list_scroll: VirtualListScrollHandle::new(),
-            query,
-            selection: Rc::default(),
+            toolbar,
+            sidebar,
+            selection,
             diagram: None,
             error: None,
             start_zoom,
@@ -130,22 +117,13 @@ impl Screen {
             layout_task: Task::ready(()),
             layout_ms: 0.0,
             measure: None,
-            _query_changes: query_changes,
         };
-        screen.set_rows(rows, cx);
         screen.relayout(window, cx);
         screen
     }
 
     pub fn set_measure(&mut self, measure: measure::Measure) {
         self.measure = Some(measure);
-    }
-
-    fn set_rows(&mut self, rows: Vec<SearchRow>, cx: &mut Context<Self>) {
-        let height = px(rem(cx.global::<AppTheme>().size, 2.0));
-        self.row_sizes = Rc::new(vec![size(px(0.0), height); rows.len()]);
-        self.rows = Rc::new(rows);
-        cx.notify();
     }
 
     fn relayout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -444,7 +422,7 @@ impl Screen {
     }
 
     /// `reveal` also brings the object into view.
-    fn select(
+    pub(super) fn select(
         &mut self,
         selection: Selection,
         reveal: bool,
@@ -452,6 +430,7 @@ impl Screen {
         cx: &mut Context<Self>,
     ) {
         self.selection.set(selection);
+        self.sidebar.update(cx, |_, cx| cx.notify());
         cx.notify();
         let Some(diagram) = &self.diagram else {
             return;
@@ -584,7 +563,7 @@ impl Screen {
         });
     }
 
-    fn set_theme(
+    pub(super) fn set_theme(
         &mut self,
         mode: UiMode,
         ui_size: UiSize,
@@ -597,7 +576,9 @@ impl Screen {
         theme.size = ui_size;
         set_app_theme(theme, cx);
         if resized {
-            self.set_rows(self.rows.to_vec(), cx);
+            self.sidebar.update(cx, |sidebar, cx| {
+                sidebar.set_rows(sidebar.rows.to_vec(), cx)
+            });
             self.relayout(window, cx);
         } else if let Some(diagram) = &self.diagram {
             diagram.canvas.update(cx, |canvas, cx| {
@@ -605,129 +586,6 @@ impl Screen {
             });
         }
         window.refresh();
-    }
-
-    fn toolbar(&self, theme: AppTheme, cx: &mut Context<Self>) -> impl IntoElement {
-        let AppTheme { mode, size, .. } = theme;
-        let p = palette(mode);
-        let (icon, label, other) = match mode {
-            UiMode::Light => (IconName::Moon, "Dark theme", UiMode::Dark),
-            UiMode::Dark => (IconName::Sun, "Light theme", UiMode::Light),
-        };
-        let sizes = [
-            ("Small", UiSize::Small),
-            ("Medium", UiSize::Medium),
-            ("Large", UiSize::Large),
-        ]
-        .map(|(name, value)| {
-            let variant = if value == size {
-                ButtonVariant::Filled
-            } else {
-                ButtonVariant::Quiet
-            };
-            Button::new(name, name, variant)
-                .size(ControlSize::Sm)
-                .on_click(cx.listener(move |screen, _, window, cx| {
-                    screen.set_theme(mode, value, window, cx)
-                }))
-        });
-        div()
-            .flex()
-            .items_center()
-            .justify_end()
-            .gap(px(rem(size, 0.5)))
-            .p(px(rem(size, 0.5)))
-            .bg(p.chrome)
-            .border_b_1()
-            .border_color(p.hairline)
-            .children(sizes)
-            .child(
-                ActionIcon::new("theme", icon, label, ButtonVariant::Quiet).on_click(cx.listener(
-                    move |screen, _, window, cx| screen.set_theme(other, size, window, cx),
-                )),
-            )
-    }
-
-    fn sidebar(&self, theme: AppTheme, cx: &mut Context<Self>) -> impl IntoElement {
-        let size = theme.size;
-        let p = palette(theme.mode);
-        let list = v_virtual_list(
-            cx.entity().clone(),
-            "objects",
-            self.row_sizes.clone(),
-            |screen, range, _, cx| {
-                range
-                    .map(|index| screen.list_row(screen.rows[index], cx))
-                    .collect::<Vec<_>>()
-            },
-        )
-        .track_scroll(&self.list_scroll);
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .w(relative(SIDEBAR_WIDTH))
-            .h_full()
-            .gap(px(rem(size, 0.5)))
-            .pt(px(rem(size, 0.75)))
-            .bg(p.chrome)
-            .border_r_1()
-            .border_color(p.hairline)
-            .child(
-                div().px(px(rem(size, 0.75))).child(
-                    FieldInput::new(&self.query, IconName::Search)
-                        .pill()
-                        .cleanable("Clear"),
-                ),
-            )
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .child(list)
-                    .vertical_scrollbar(&self.list_scroll),
-            )
-    }
-
-    fn list_row(&self, row: SearchRow, cx: &mut Context<Self>) -> AnyElement {
-        let theme = *cx.global::<AppTheme>();
-        let group = |label: &str, count: usize| {
-            div()
-                .flex()
-                .items_center()
-                .h(px(rem(theme.size, 2.0)))
-                .px(px(rem(theme.size, 0.75)))
-                .text_size(px(font_sizes(theme.size).xs))
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .text_color(palette(theme.mode).muted)
-                .child(format!("{label} ({count})"))
-                .into_any_element()
-        };
-        let (id, icon, name, selection): (_, FullIcon, _, _) = match row {
-            SearchRow::TableGroup { count } => return group("Tables", count),
-            SearchRow::ForeignKeyGroup { count } => return group("Foreign keys", count),
-            SearchRow::Table(i) => (
-                ("table", i),
-                FullIcon::Table2,
-                self.schema.tables[i].name.clone(),
-                Selection::Table(i),
-            ),
-            SearchRow::ForeignKey(i) => (
-                ("foreign-key", i),
-                FullIcon::Spline,
-                self.schema.foreign_keys[i].name.clone(),
-                Selection::ForeignKey(i),
-            ),
-        };
-        ListRow::new(id, icon, name)
-            .selected(self.selection.get() == selection)
-            .on_click(
-                cx.listener(move |screen, _, window, cx| {
-                    screen.select(selection, true, window, cx)
-                }),
-            )
-            .into_any_element()
     }
 
     fn zoom_buttons(&self, size: UiSize, cx: &mut Context<Self>) -> impl IntoElement {
@@ -806,13 +664,27 @@ impl Render for Screen {
                 restore: "Restore".into(),
                 close: "Close".into(),
             }))
-            .child(self.toolbar(theme, cx))
+            .child(
+                self.toolbar.clone().cached(
+                    StyleRefinement::default()
+                        .w_full()
+                        .h(px(toolbar_height(theme.size)))
+                        .flex_none(),
+                ),
+            )
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .child(self.sidebar(theme, cx))
+                    .child(
+                        self.sidebar.clone().cached(
+                            StyleRefinement::default()
+                                .w(relative(SIDEBAR_WIDTH))
+                                .h_full()
+                                .flex_none(),
+                        ),
+                    )
                     .child(frame),
             )
     }
@@ -859,27 +731,6 @@ fn canvas_graph(
         })
         .collect();
     (source, nodes, edges)
-}
-
-fn appearance(mode: UiMode) -> CanvasAppearance {
-    let p = palette(mode);
-    let mut theme = match mode {
-        UiMode::Light => CanvasTheme::light(),
-        UiMode::Dark => CanvasTheme::dark(),
-    };
-    theme.surface.background = p.page;
-    theme.edges.structural = p.line;
-    theme.edges.reference = p.line;
-    theme.edges.flow = p.line;
-    theme.edges.selected = p.accent;
-    let mut appearance = CanvasAppearance::default()
-        .with_theme(theme)
-        // The two grids are painted by `grid_painter`: the built-in one respaces on zoom.
-        .with_background(CanvasBackground::new(BackgroundPattern::None))
-        .with_default_edge_labels(false);
-    appearance.ui_scale = Some(1.0);
-    appearance.lock_simplified_lod_size = true;
-    appearance
 }
 
 fn grid_painter() -> jellyflow_gpui_kit::CanvasLayerPainter<Store> {

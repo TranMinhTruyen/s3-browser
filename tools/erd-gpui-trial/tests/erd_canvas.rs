@@ -1,15 +1,18 @@
 //! U3 bước 7–8: zoom, lưới, minimap, lọc theo khung nhìn.
+//! U11 bước 8: giao diện canvas.
 
 mod fixtures;
 mod ui;
 
 use erd_gpui_trial::erd::Point;
 use erd_gpui_trial::erd::canvas::{
-    clamp_zoom, minimap_size, shows_minor_grid, visible_edges, visible_nodes, zoom_in, zoom_out,
+    appearance, clamp_zoom, minimap_size, shows_minor_grid, visible_edges, visible_nodes, zoom_in,
+    zoom_out,
 };
 use erd_gpui_trial::erd::edge::EdgeEnds;
-use erd_gpui_trial::theme::UiSize;
+use erd_gpui_trial::theme::{UiMode, UiSize, tokens::palette};
 use fixtures::{rect, square};
+use jellyflow_gpui_kit::{BackgroundPattern, CanvasAppearance, CanvasBackground, CanvasTheme};
 use ui::assert_px;
 
 #[test]
@@ -118,4 +121,50 @@ fn u3_b8_visible_edges_widens_20_px_horizontally_only() {
         ends((100.0, 600.0), (200.0, 600.0)), // nằm đúng mép dưới
     ];
     assert_eq!(visible_edges(&edges, view), vec![0, 2, 4, 7, 8]);
+}
+
+const MODES: [UiMode; 2] = [UiMode::Light, UiMode::Dark];
+
+#[test]
+fn rg_u11_02_appearance_keeps_the_canvas_settings() {
+    for mode in MODES {
+        let p = palette(mode);
+        let got = appearance(mode);
+        assert!(!got.default_edge_labels, "{mode:?} default_edge_labels");
+        assert_eq!(got.ui_scale, Some(1.0), "{mode:?} ui_scale");
+        assert!(got.lock_simplified_lod_size, "{mode:?} lod size");
+        assert_eq!(got.theme.surface.background, p.page, "{mode:?} page");
+        assert_eq!(got.theme.edges.selected, p.accent, "{mode:?} selected");
+    }
+}
+
+#[test]
+fn u11_b8_minimap_has_no_edges() {
+    for mode in MODES {
+        assert!(!appearance(mode).minimap_show_edges, "{mode:?}");
+    }
+}
+
+/// Bản dựng của `screen.rs` trước U11 bước 8, chỉ khác `minimap_show_edges`.
+#[test]
+fn u11_b8_nothing_else_in_the_appearance_changes() {
+    for (mode, mut theme) in [
+        (UiMode::Light, CanvasTheme::light()),
+        (UiMode::Dark, CanvasTheme::dark()),
+    ] {
+        let p = palette(mode);
+        theme.surface.background = p.page;
+        theme.edges.structural = p.line;
+        theme.edges.reference = p.line;
+        theme.edges.flow = p.line;
+        theme.edges.selected = p.accent;
+        let mut want = CanvasAppearance::default()
+            .with_theme(theme)
+            .with_background(CanvasBackground::new(BackgroundPattern::None))
+            .with_default_edge_labels(false);
+        want.ui_scale = Some(1.0);
+        want.lock_simplified_lod_size = true;
+        want.minimap_show_edges = false;
+        assert_eq!(appearance(mode), want, "{mode:?}");
+    }
 }

@@ -18,6 +18,8 @@ $out = Join-Path $root 'out'
 $Exe = Join-Path $repo 'build\bin\bench\S3Browser.exe'
 $trial = Join-Path $root 'target\x86_64-pc-windows-msvc\release\erd-gpui-trial.exe'
 $mjs = Join-Path $PSScriptRoot 'measure-react.mjs'
+# Nhịp màn hình 120 Hz.
+$frameMs = 1000.0 / 120
 if (-not $PresentMon) { $PresentMon = Join-Path $out 'tools\PresentMon.exe' }
 # `-File` truyền `'0.1','1'` thành một chuỗi.
 $Zooms = @($Zooms -split ',')
@@ -40,32 +42,44 @@ function Get-Intervals($meta, [string]$csv) {
     $rows = @(Import-Csv $csv)
     if (-not $rows) { throw "$csv không có dòng nào: Báo cho planner (PresentMon không thấy cửa sổ)." }
     $columns = $rows[0].PSObject.Properties.Name
-    foreach ($need in 'CPUStartQPCTime', 'MsBetweenDisplayChange', 'ProcessID', 'SwapChainAddress') {
+    foreach ($need in 'CPUStartQPCTimeInMs', 'MsBetweenDisplayChange', 'ProcessID', 'SwapChainAddress') {
         if ($columns -notcontains $need) { throw "CSV thiếu cột $need" }
     }
     $pids = @{}
     foreach ($id in $meta.pids) { $pids["$id"] = $true }
     $inRange = @($rows | Where-Object {
         if (-not $pids[$_.ProcessID]) { return $false }
-        $epoch = [double]$_.CPUStartQPCTime - $meta.qpcMs + $meta.epochMs
+        $epoch = [double]$_.CPUStartQPCTimeInMs - $meta.qpcMs + $meta.epochMs
         $epoch -ge $meta.beginMs -and $epoch -le $meta.endMs
     })
     if (-not $inRange) { throw "$csv không có dòng nào của $($meta.side) trong khoảng đo: Báo cho planner (PresentMon không thấy cửa sổ)." }
     $chain = ($inRange | Group-Object SwapChainAddress | Sort-Object Count -Descending | Select-Object -First 1).Name
-    # `DisplayedTime` = NA là khung không lên màn hình.
-    $shown = @($inRange | Where-Object { $_.SwapChainAddress -eq $chain -and $_.MsBetweenDisplayChange -ne 'NA' -and $_.DisplayedTime -ne 'NA' })
-    @($shown | Select-Object -Skip 1 | ForEach-Object { [double]$_.MsBetweenDisplayChange })
+    # `MsBetweenDisplayChange` = NA là khung không lên màn hình.
+    $ofChain = @($inRange | Where-Object { $_.SwapChainAddress -eq $chain })
+    $shown = @($ofChain | Where-Object { $_.MsBetweenDisplayChange -ne 'NA' })
+    @{
+        ms = @($shown | Select-Object -Skip 1 | ForEach-Object { [double]$_.MsBetweenDisplayChange })
+        # Tỉ lệ tính trên mọi dòng của swap chain, trước khi lọc NA.
+        naPct = [math]::Round(100.0 * ($ofChain.Count - $shown.Count) / $ofChain.Count, 1)
+    }
 }
 
 function Measure-Run($meta, [string]$csv) {
-    $intervals = @(Get-Intervals $meta $csv)
-    if (-not $intervals) { throw "$csv không đủ khung để tính" }
-    $missed = 0
-    foreach ($ms in $intervals) { if ($ms -gt 25) { $missed += [math]::Round($ms / 16.67) - 1 } }
-    $stats = $intervals | Measure-Object -Average -Maximum
+    $read = Get-Intervals $meta $csv
+    $intervals = $read.ms
+    # NA quá nửa: cửa sổ bị che hay màn hình tắt, không phải số của bên đó.
+    $valid = $read.naPct -le 50
+    $missed = $null
+    $stats = $null
+    if ($intervals) {
+        $missed = 0
+        foreach ($ms in $intervals) { if ($ms -gt 1.5 * $frameMs) { $missed += [math]::Round($ms / $frameMs) - 1 } }
+        $stats = $intervals | Measure-Object -Average -Maximum
+    } elseif ($valid) { throw "$csv không đủ khung để tính" }
     [pscustomobject]@{
         zoom = $meta.zoom; scenario = $meta.scenario; side = $meta.side; run = $meta.run; frames = $intervals.Count
         missed = $missed; avgMs = $stats.Average; maxMs = $stats.Maximum; drawMaxMs = $meta.drawMaxMs; visibleTables = $meta.visibleTables
+        naPct = $read.naPct; valid = $valid
     }
 }
 
@@ -110,7 +124,12 @@ function Show-Summary([string]$dir) {
             verdict = ''
         }
     })
+    $invalid = @($runs | Where-Object { -not $_.valid })
     foreach ($cell in $cells | Where-Object { $_.side -eq 'trial' }) {
+        if ($invalid | Where-Object { $_.zoom -eq $cell.zoom -and $_.scenario -eq $cell.scenario }) {
+            $cell.verdict = 'KHÔNG CHẤM: có lần không hợp lệ'
+            continue
+        }
         $react = $cells | Where-Object { $_.side -eq 'react' -and $_.zoom -eq $cell.zoom -and $_.scenario -eq $cell.scenario }
         if (-not $react) { continue }
         $failed = @()
@@ -120,8 +139,12 @@ function Show-Summary([string]$dir) {
         $cell.verdict = if ($failed) { "KHÔNG ĐẠT: $($failed -join ', ')" } else { 'ĐẠT' }
     }
     $cells | Export-Csv (Join-Path $dir 'summary.csv') -NoTypeInformation -Encoding utf8
-    $runs | Format-Table zoom, scenario, side, run, frames, missed, avgMs, maxMs | Out-String -Width 200 | Write-Host
+    $runs | Format-Table zoom, scenario, side, run, frames, missed, avgMs, maxMs, naPct, valid | Out-String -Width 200 | Write-Host
     $cells | Format-Table | Out-String -Width 200 | Write-Host
+    if ($invalid) {
+        Write-Host 'Lần không hợp lệ:'
+        $invalid | Format-Table side, zoom, scenario, run, naPct | Out-String -Width 200 | Write-Host
+    }
 }
 
 if ($Analyze) { Show-Summary (Resolve-Path $Analyze).Path; return }
@@ -134,6 +157,9 @@ $needed = if ($TrialOnly) { @($trial) } else { @($trial, $Exe) }
 foreach ($path in $needed) { if (-not (Test-Path $path)) { throw "Chưa build: $(Split-Path $path -Leaf)" } }
 $positions = Join-Path $out "positions-$Tables.json"
 if ($TrialOnly -and -not (Test-Path $positions)) { throw "Chưa có out/positions-$Tables.json: chạy measure-react.ps1 trước." }
+$rates = @(Get-CimInstance Win32_VideoController | ForEach-Object CurrentRefreshRate | Where-Object { $_ })
+if (-not $rates) { Write-Warning 'Không đọc được tần số màn hình: tự kiểm màn hình đang ở 120 Hz.' }
+elseif ($rates | Where-Object { $_ -lt 119 -or $_ -gt 121 }) { Stop-Blocked "màn hình không ở 120 Hz (đọc được $($rates -join ', ') Hz)" }
 Assert-Idle
 $session = Join-Path $out "smooth\$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 New-Item -ItemType Directory -Force $session | Out-Null
@@ -205,24 +231,46 @@ function Save-Side([string]$side, [string]$zoom, [string]$scenario, [int]$run) {
     Read-Json "$base.run.json"
 }
 
-foreach ($run in 1..$Runs) {
-    Assert-Idle
-    try {
-        if (-not $TrialOnly) {
-            Start-App $Tables
-            Invoke-Step 'open' @() | Out-Null
-            # Vị trí của đúng phiên React này.
-            $positions = Join-Path $session "positions-$Tables-$run.json"
-            Invoke-Step 'positions' @('--tables', "$Tables", '--out', $positions) | Out-Null
-        }
-        foreach ($zoom in $Zooms) {
-            foreach ($scenario in $Scenarios) {
-                $trialMeta = Save-Side 'trial' $zoom $scenario $run
-                if (-not $TrialOnly) { Assert-Comparable $trialMeta (Save-Side 'react' $zoom $scenario $run) }
-            }
-        }
-    } finally { if (-not $TrialOnly) { Stop-App } }
-    Write-Host "xong lần $run"
+# Đo một ô. Một bên không hợp lệ thì đo lại cả cặp đúng một lần.
+function Measure-Pair([string]$zoom, [string]$scenario, [int]$run) {
+    $sides = if ($TrialOnly) { @('trial') } else { @('trial', 'react') }
+    foreach ($attempt in 1, 2) {
+        $metas = @(foreach ($side in $sides) { Save-Side $side $zoom $scenario $run })
+        if (-not $TrialOnly) { Assert-Comparable $metas[0] $metas[1] }
+        $invalid = @($metas | ForEach-Object {
+            Measure-Run $_ (Join-Path $session "$($_.side)-z$zoom-$scenario-$run.csv")
+        } | Where-Object { -not $_.valid })
+        if (-not $invalid) { return }
+        $reason = ($invalid | ForEach-Object { "$($_.side) z$zoom $scenario lần $run NA $($_.naPct)%" }) -join ', '
+        if ($attempt -eq 2) { Stop-Blocked "cửa sổ đo bị che hay màn hình tắt ($reason)." }
+        Write-Warning "Đo lại cặp: $reason"
+        $aside = Join-Path $session 'invalid'
+        New-Item -ItemType Directory -Force $aside | Out-Null
+        Move-Item (Join-Path $session "*-z$zoom-$scenario-$run.*") $aside
+    }
 }
+
+# Giữ màn hình sáng trong lúc đo, không đổi cài đặt nguồn điện.
+$power = Add-Type -Name Power -Namespace Erd -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);'
+# ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
+if (-not $power::SetThreadExecutionState([uint32]'0x80000003')) { Write-Warning 'Không giữ được màn hình sáng.' }
+try {
+    foreach ($run in 1..$Runs) {
+        Assert-Idle
+        try {
+            if (-not $TrialOnly) {
+                Start-App $Tables
+                Invoke-Step 'open' @() | Out-Null
+                # Vị trí của đúng phiên React này.
+                $positions = Join-Path $session "positions-$Tables-$run.json"
+                Invoke-Step 'positions' @('--tables', "$Tables", '--out', $positions) | Out-Null
+            }
+            foreach ($zoom in $Zooms) {
+                foreach ($scenario in $Scenarios) { Measure-Pair $zoom $scenario $run }
+            }
+        } finally { if (-not $TrialOnly) { Stop-App } }
+        Write-Host "xong lần $run"
+    }
+} finally { $null = $power::SetThreadExecutionState([uint32]'0x80000000') }
 Write-Host "Dữ liệu: $session"
 Show-Summary $session

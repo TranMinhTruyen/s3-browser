@@ -1,5 +1,7 @@
+use jellyflow_gpui_kit::{BackgroundPattern, CanvasAppearance, CanvasBackground, CanvasTheme};
+
 use super::{Extent, Rect, edge::EdgeEnds, table_node::DETAIL_MIN_ZOOM};
-use crate::theme::{UiSize, rem};
+use crate::theme::{UiMode, UiSize, rem, tokens::palette};
 
 pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 2.0;
@@ -28,6 +30,29 @@ pub fn minimap_size(size: UiSize) -> Extent {
         width: rem(size, 176.0 / 16.0).round(),
         height: rem(size, 120.0 / 16.0).round(),
     }
+}
+
+pub fn appearance(mode: UiMode) -> CanvasAppearance {
+    let p = palette(mode);
+    let mut theme = match mode {
+        UiMode::Light => CanvasTheme::light(),
+        UiMode::Dark => CanvasTheme::dark(),
+    };
+    theme.surface.background = p.page;
+    theme.edges.structural = p.line;
+    theme.edges.reference = p.line;
+    theme.edges.flow = p.line;
+    theme.edges.selected = p.accent;
+    let mut appearance = CanvasAppearance::default()
+        .with_theme(theme)
+        // The two grids are painted by `grid_painter`: the built-in one respaces on zoom.
+        .with_background(CanvasBackground::new(BackgroundPattern::None))
+        .with_default_edge_labels(false);
+    appearance.ui_scale = Some(1.0);
+    appearance.lock_simplified_lod_size = true;
+    // It redraws every edge each frame, and the React minimap has none.
+    appearance.minimap_show_edges = false;
+    appearance
 }
 
 pub fn visible_nodes(nodes: &[Rect], view: Rect) -> Vec<usize> {

@@ -76,6 +76,27 @@ Số bảng trong khung nhìn khác nhau giữa hai bản vì layout khác (bả
 
 Ở 1000 bảng, cả 3 lần ERD hiện tại mở ra khung sơ đồ trống (danh sách vẫn ghi "Tables (1000)", không node nào được dựng sau 60 s); script phải bấm một bảng trong danh sách rồi mới đo. RAM "sau" của 1000 bảng đo ở trạng thái đó. Chưa tìm nguyên nhân; 200 và 2000 bảng không bị.
 
+### Mượt hơn React (U11, bước 6d)
+
+Đo ở màn hình **120 Hz** bằng PresentMon 2.6.1 (`scripts/measure-smooth.ps1`), cùng vị trí bảng, 2000 bảng, 5 lần mỗi ô. Bảng cổng 1 ở trên đo ở **60 Hz** và khác cách đo, nên không so số giữa hai bảng. Khung lỡ là tổng 5 lần; chậm nhất và trung bình là trung vị 5 lần; `drawMs` là lớn nhất của 5 lần.
+
+| Zoom, kịch bản | Số bảng trong khung nhìn | Khung lỡ: thử / React | Chậm nhất (ms): thử / React | Trung bình (ms): thử / React | `drawMs` dài nhất của bản thử (ms) | Kết quả |
+|---|---|---|---|---|---|---|
+| 0,1 pan | 138 | 1097 / 85 | 25,0 / 33,3 | 11,4 / 8,5 | 20,4 | KHÔNG ĐẠT: khung lỡ, trung bình, `drawMs` |
+| 0,1 zoom | 138 | 818 / 22 | 25,0 / 33,3 | 10,7 / 8,4 | 18,5 | KHÔNG ĐẠT: khung lỡ, trung bình, `drawMs` |
+| 0,1 kéo | 138 | 1309 / 35 | 25,1 / 33,3 | 12,1 / 8,4 | 15,9 | KHÔNG ĐẠT: khung lỡ, trung bình, `drawMs` |
+| 1 pan | 5 | 188 / 15 | 25,0 / 33,3 | 8,9 / 8,4 | 14,1 | KHÔNG ĐẠT: khung lỡ, trung bình, `drawMs` |
+| 1 zoom | 5 | 525 / 20 | 25,0 / 33,3 | 9,9 / 8,4 | 16,1 | KHÔNG ĐẠT: khung lỡ, trung bình, `drawMs` |
+| 1 kéo | 5 | 364 / 16 | 25,0 / 33,3 | 9,4 / 8,4 | 13,0 | KHÔNG ĐẠT: khung lỡ, trung bình, `drawMs` |
+
+Zoom 0,1 lấy từ `out/smooth/20261229-213615/`. Zoom 1 lấy từ lần đo lại đủ 5 lần cả hai bên, `out/smooth/20261229-222128/`, vì ở lần đo đầu React lần 1 và lần 5 của cả ba kịch bản có khoảng 99% khung không lên màn hình (`MsBetweenDisplayChange` = `NA`, `PresentMode` chỉ có `Composed: Flip`). Dấu hiệu này giống cửa sổ bị che; nguyên nhân chưa xác định. Số zoom 1 của lần đo đầu, giữ để đối chiếu, không dùng để chấm:
+
+| Zoom 1 (lần đo đầu) | Khung lỡ: thử / React | Chậm nhất (ms): thử / React | Trung bình (ms): thử / React | `drawMs` dài nhất của bản thử (ms) |
+|---|---|---|---|---|
+| pan | 225 / 628 | 16,8 / 33,4 | 9,0 / 8,4 | 14,7 |
+| zoom | 486 / 630 | 25,0 / 33,4 | 9,9 / 8,4 | 17,9 |
+| kéo | 245 / 628 | 16,8 / 33,4 | 9,0 / 8,4 | 12,1 |
+
 ## 4. Ảnh chụp và điểm khác
 
 Ảnh cặp đôi trong `report-images/`: `<tên>.png` là bản thử, `react-<tên>.png` là bản hiện tại (200 bảng): sáng và tối × small, medium, large ở zoom 1; medium sáng ở zoom 0,1, 0,3, 2. Cả hai đưa `users_70` vào vùng giữa nhưng khung hình không trùng khít vì layout khác. Đã xem một phần số ảnh, nên danh sách dưới đây có thể chưa đủ.

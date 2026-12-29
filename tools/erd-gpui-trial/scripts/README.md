@@ -48,8 +48,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure-smooth.ps1 -
 
 - Tham số: `-PresentMon`, `-Runs 5`, `-Zooms '0.1','1'`, `-Scenarios pan,zoom,drag`, `-Tables 2000`, `-TrialOnly` (dùng `out/positions-<N>.json` đã có), `-Analyze <thư mục>`.
 - Mỗi lần chạy đo bản thử rồi React cùng ô. Dữ liệu thô, `runs.csv`, `summary.csv` ở `out/smooth/<thời điểm>/`.
-- Khung lỡ: khoảng cách `MsBetweenDisplayChange` > 25 ms tính `round(khoảng / 16,67) - 1`. Trung bình, chậm nhất là trung vị các lần; `drawMs` là lớn nhất.
-- `BLOCKED` (mã thoát 2): thiếu PresentMon, bị từ chối quyền, hay có process không do script mở.
+- Màn hình phải ở 120 Hz (khác → `BLOCKED`). Đã chạy với PresentMon 2.6.1; mốc thời gian lấy ở cột `CPUStartQPCTimeInMs`.
+- Khung lỡ: khoảng cách `MsBetweenDisplayChange` > 12,5 ms tính `round(khoảng / 8,33) - 1`. Trung bình, chậm nhất là trung vị các lần; `drawMs` là lớn nhất.
+- Lần có dòng `NA` > 50% (cột `naPct`, cùng ngưỡng hai bên) là không hợp lệ: cửa sổ bị che hay màn hình tắt. Script chuyển file của cặp vào `invalid/` và đo lại cả cặp một lần. `-Analyze` không đọc `invalid/`; ô còn lần không hợp lệ ghi `KHÔNG CHẤM`.
+- Trong lúc đo script giữ màn hình sáng (`SetThreadExecutionState`), không đổi cài đặt nguồn điện. Trình bảo vệ màn hình và khoá máy vẫn có thể che cửa sổ.
+- `BLOCKED` (mã thoát 2): thiếu PresentMon, bị từ chối quyền, màn hình không ở 120 Hz, có process không do script mở, hay đo lại cặp vẫn không hợp lệ.
 
 ## Kịch bản khung hình (600 khoảng cách, mỗi khung một bước)
 

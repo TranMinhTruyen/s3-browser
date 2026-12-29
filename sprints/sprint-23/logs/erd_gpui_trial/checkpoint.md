@@ -2,8 +2,10 @@
 - Cập nhật: 2026-12-29 (chuyển máy)
 - Tách từ: bcf8c200 (branch đã có commit WIP: hash/snapshot dùng `--base bcf8c200`)
 - Bước hiện tại: 8bb — vòng sửa độ mượt U11; menu "View ERD (Rust)" (U12, B1, F1) đã code xong
-- Bước tiếp theo: đo U11 bước 6c (đo thử) rồi 6d; sau đó bước 7–8 (sửa + đo) tới khi đạt Quyết định 13; rồi U5–U10 (TDD) → 8d → 9/10
-- Câu hỏi đang chờ: không có
+- Bước tiếp theo: gọi `planner` sửa ngưỡng theo Q29 (kèm 44, 45) → đo so với React ở màn 60 Hz (8b, rồi 8c hẹn người dùng); chỉ làm vòng sửa 2 nếu không đạt; đạt Quyết định 13 thì U5–U10 (TDD) → 8d → 9/10
+- Q29 (người dùng, thay Q26 và Q28): chỉ cần mượt ở 60 Hz (frame 16,7 ms), bỏ mức 120 Hz; **vẫn so với React**, đặt màn hình 60 Hz khi đo. Plan chưa sửa theo Q29. 8a sau vòng 1 (đo trên màn 120 Hz): drawMs lâu nhất 5,6–12,6 ms ở cả 6 ô
+- Câu hỏi đang chờ: không có. Q28=đo ở 120 Hz. 6c, 6d XONG (37-rust-ui.md): "Mượt hơn React" KHÔNG ĐẠT 6/6 ô . 6c sửa lần hai + bước 7 XONG (39): tốn nhất là edges, minimap; tắt hết max 4,2 ms planner CẦN ĐIỀU TRA (40) → `investigator` XONG (investigation/bs-7.md) → ý 7 XONG (41: minimap+node+chrome tắt thì max 5,6 ms) planner SẴN SÀNG (42, bước 8 vòng 1) `rust-tester` XONG (43; rusttest=f7eb0e21dcce) `rust-ui` vòng 1 XONG (44; test 9/9, rusttest khớp; 8a qua 2/6 ô; chỉ labels+node hoặc labels+minimap+node qua cả 4 ô đo) → `planner` XONG (45: bước 8 vòng 2 SẴN SÀNG, giữ nguyên hình, **viết theo ngưỡng 8,3 ms cũ**; chưa gọi `rust-tester`, chỉ gọi nếu đo theo Q29 không đạt). Tạm dừng, đã bàn giao sang máy khác. Báo người dùng trước mỗi lần đo PresentMon ở `tools/erd-gpui-trial/out/tools/PresentMon-2.6.1-x64.exe` (truyền `-PresentMon`)
+- Tiếp tục trên máy mới: doctor ĐẠT, cây sạch; hash go/fe/ui/test lệch "Mốc sau F1" (chưa rõ nguyên nhân, không có bước đạt nào phải bỏ)
 
 ## Việc đã xong
 - U1–U4 (log 05, 08, 10, 14, 15); cổng 2, 4 ĐẠT; cổng 1, 5 KHÔNG ĐẠT (Q13 đã trả lời); cổng 3 chờ người dùng
@@ -20,6 +22,8 @@
 ## Hash
 - Hash test U1 (sha256, 12 ký tự): cli=6511abfd66ac perf_generate=f42262e46862 schema_sql=50a49138925a common=15573fb329db
 - Mốc sau F1: rust=e69de29bb2d1 go=99faab66d794 fe=2f602f52cf1d ui=cddf2b444308 gotest=8cf9fa7f34fa fetest=8fabcfed4c80 rusttest=f7c2c85137dc
+
+- Mốc khi bàn giao (sau vòng 1, `--base bcf8c200`): rust=e69de29bb2d1 go=9aec05b056ee fe=aebc10daeb34 ui=1b3112cfc4a8 gotest=9c791e95fbc4 fetest=0f490360c5f6 rusttest=f7eb0e21dcce
 
 - Bước đã đạt: (chưa có)
 - Vòng review: 0/3
