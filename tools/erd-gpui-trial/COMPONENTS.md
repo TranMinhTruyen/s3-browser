@@ -58,7 +58,7 @@ Quy tắc (Quyết định 9): bọc thành phần `gpui-kit` khi chỉnh đư�
 | `TabFrame`, `SortableTab`, `SortableTabRow`, `TabDragPreview`, `TabScroller`, `tab_const` (U7) | `TabBar` `GC/tab/tab_bar.rs:164`, `Tab` `GC/tab/tab.rs:505` | không kéo đổi chỗ, không vẽ được hình tab Chrome | tự vẽ; kéo thả bằng `gpui` (`on_drag`), cuộn bằng `gpui` |
 | `DataGrid` (U8) | `DataTable` `GC/table/data_table.rs:121` | không ghim được ô đang sửa, không chọn ô rời, không sửa ô | tự vẽ bằng phần tử `gpui`; `gpui-kit` chỉ dùng cho ô nhập, thanh cuộn, menu `ContextMenuExt` `GC/menu/context_menu.rs:90`, tooltip |
 | `JsonDocumentList` (U9) | `v_virtual_list` `gpui-base-1.2.0/src/virtual_list.rs:156` | không | bọc phần cuộn ảo, dòng tự vẽ |
-| `MongoGrid` (U9) | `DataTable` `GC/table/data_table.rs:121` | như `DataGrid` | dùng lại `DataGrid` |
+| `MongoGrid` (U9) | `DataTable` `GC/table/data_table.rs:121` | như `DataGrid`; `DataGrid` chưa có cột mở con, ô lồng, menu `Delete field` | view riêng tự vẽ; dùng lại phần chọn ô, phím, điều kiện lưu và vùng hiện của `DataGrid` |
 | `MongoTree` (U9) | `Tree` `GC/tree.rs:32`; `v_virtual_list` | trạng thái mở nằm trong `TreeState` của kit, plan giữ ở `expansion` | tự vẽ dòng trên `v_virtual_list` |
 | `MongoDocumentView` (U9) | `v_virtual_list` | – | ghép `MongoGrid`, `MongoTree`, `JsonDocumentList` |
 
@@ -70,6 +70,8 @@ Quy tắc (Quyết định 9): bọc thành phần `gpui-kit` khi chỉnh đư�
 | `modals/setting/*` (3 file) | đọc `settingStore`, `updateStore`, mở URL qua Wails |
 | `layouts/AppUpdateToast`, `providers/MotionProvider`, `modals/lazyModals`, `tabs/TabStrip` | không có hình riêng, chỉ là lớp nối |
 | `pages/*/components`, `pages/*/modals` (gồm `SqlEditor`) | thuộc một màn hình, không nằm trong thư mục dùng chung |
+| `modals/modalColors`, `modals/modalLayout` | chỉ là hằng: màu lấy từ token của `gc/`; `MODAL_CHROME_HEIGHT` chỉ dùng cho modal của `pages/*`, không chuyển |
+| `dataGrid/{useGridSelection,useGridEdit}`, `mongoView/{mongoValue,useMongoDocs,expansion,pinnedRange}` | hook và logic, không có hình; phần cần cho bản thử viết lại trong view tương ứng của `gc/display/` |
 
 ## Điểm khác React của U5
 
@@ -92,9 +94,15 @@ Quy tắc (Quyết định 9): bọc thành phần `gpui-kit` khi chỉnh đư�
 - Chân cong bị khung cuộn cắt một phần thì chỉ bị cắt, React ẩn cả chân.
 - Nút đóng dùng nền hover của nút `Quiet`, React dùng `CloseButton` của Mantine.
 - Mũi tên cuộn hiện ngay, không có hiệu ứng phóng to; con lăn ngang cũng được làm mượt.
+- Chân trái của tab đầu sau tab cố định hiện đủ như tab giữa; React cắt phần tràn, chỉ còn khoảng 1 px (`--chrome-spill-start`).
 
 ## Điểm khác React của U8
 
 - Ô số thứ tự của hàng mới, đã sửa, đã xoá không có tooltip trạng thái (`GridEditLabels` không có nhãn đó).
 - Menu chuột phải đóng khi lăn chuột trên lưới; React đóng ở mọi lần cuộn.
 - Double click mép cột cộng độ rộng từng ký tự như `fit_columns`; React đo nguyên chuỗi.
+
+## Điểm khác React của U9
+
+- Ô kiểu Date chỉ nhận ISO 8601 (`YYYY-MM-DD`, có thể kèm giờ và múi; không ghi múi thì coi là UTC). React dùng `Date.parse`, nhận thêm các dạng khác và coi ngày giờ không ghi múi là giờ máy.
+- `trash-2` không có trong bộ icon của `gpui-kit` nên được nhúng từ `src/icons/trash-2.svg`.

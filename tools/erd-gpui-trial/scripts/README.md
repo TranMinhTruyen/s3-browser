@@ -81,3 +81,15 @@ Trước khi đo, bảng gần giữa sơ đồ nhất được đưa vào giữ
 `visibleTables` là số bảng chạm khung nhìn lúc bắt đầu đo.
 
 `openedBlank=1`: sơ đồ mở ra vùng trống, script bấm một bảng trong danh sách rồi mới đo, không ghi `startToReadyMs`.
+
+## Ảnh cặp đôi component (`gallery.ps1`)
+
+```powershell
+cargo build --release --locked --target x86_64-pc-windows-msvc
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gallery.ps1
+```
+
+- Phần React: chép `react-gallery/` và `gallery-data.json` vào `frontend/gallery-tmp/`, chạy Vite của `frontend/` ở cổng 5199, `shot.mjs` chụp bằng Playwright 1280x800 theo DPI máy; xong thì dừng Vite và xoá thư mục tạm. Thư mục đã có sẵn hay cổng bận thì dừng.
+- Phần GPUI: mở `erd-gpui-gallery.exe` từng mục, chụp vùng vẽ bằng `PrintWindow`. Màn hình không được khoá.
+- Kết quả: `report-images/components/<id>-<theme>-<react|gpui>.png` (cỡ medium, 30 cặp), `out/gallery/` (GPUI cỡ small, large).
+- `-SkipReact`, `-SkipGpui`: chỉ chạy một phía.

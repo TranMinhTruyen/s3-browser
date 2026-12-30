@@ -3,7 +3,7 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use super::sortable_tab::{self, focus_outline, tab_box};
+use super::sortable_tab::{self, TabPlace, focus_outline, has_left_foot, tab_box};
 use super::tab_const::TAB_WIDTH_REM;
 use crate::gc::display::truncated_text::TruncatedText;
 use crate::gc::{ClickHandler, ComponentStyle, VisualState, focus_ring};
@@ -11,6 +11,11 @@ use crate::theme::{AppTheme, rem};
 
 pub fn style(state: VisualState, theme: &AppTheme) -> ComponentStyle {
     sortable_tab::style(state, theme)
+}
+
+/// Khoảng tới tab cuộn đầu tiên: nửa khe của tab cộng khe của `.fixed` bên React.
+pub fn fixed_gap(gap: f32) -> f32 {
+    (gap * 1.5).round()
 }
 
 /// Tab đứng đầu dải: cùng khung với tab kéo được nhưng không đóng, không kéo.
@@ -51,7 +56,8 @@ impl RenderOnce for FixedTab {
         let theme = *cx.global::<AppTheme>();
         let (focus, ring) = focus_ring(&self.id, 0.0, window, cx);
         let label = TruncatedText::new((self.id.clone(), "label"), self.label);
-        let mut tab = tab_box(self.id, self.selected, true, &theme)
+        let left_foot = has_left_foot(TabPlace::Fixed, 0.0, 0.0, 0.0);
+        let mut tab = tab_box(self.id, self.selected, left_foot, &theme)
             .track_focus(&focus)
             .cursor_pointer()
             .child(

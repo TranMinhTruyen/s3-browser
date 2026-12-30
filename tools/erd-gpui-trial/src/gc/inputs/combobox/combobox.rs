@@ -325,6 +325,8 @@ impl Combobox {
             .flex()
             .flex_col()
             .w(px(width))
+            // `deferred` không thừa kế cỡ chữ của ô chọn.
+            .text_size(px(tokens::font_sizes(theme.size).sm))
             .mt(px(rem(theme.size, 0.25)))
             .py(px(rem(theme.size, 0.25)))
             .rounded(px(tokens::radii(theme.size).md))

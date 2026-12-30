@@ -109,6 +109,8 @@ pub fn set_app_theme(theme: AppTheme, cx: &mut App) {
         t.radius_lg = px(kit.radius_lg);
         t.shadow = kit.shadow;
         apply_kit_colors(theme.mode, &mut t.colors);
+        // Độ mờ lớp phủ mặc định của Mantine.
+        t.colors.overlay = tokens::fade(gpui_kit::black(), 0.6);
     });
     cx.refresh_windows();
 }

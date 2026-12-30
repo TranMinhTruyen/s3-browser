@@ -117,7 +117,7 @@ fn set_cell(edit: &mut GridEdit, row: usize, col: usize, value: Option<String>) 
     }
 }
 
-fn toggle_delete(edit: &mut GridEdit, rows: &[usize]) {
+pub(super) fn toggle_delete(edit: &mut GridEdit, rows: &[usize]) {
     let new_count = edit.new_rows.len();
     let restore = rows.iter().all(|row| !edit.can_edit(*row));
     for loaded in rows.iter().filter_map(|row| row.checked_sub(new_count)) {

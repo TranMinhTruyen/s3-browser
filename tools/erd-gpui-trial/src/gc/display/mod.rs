@@ -1,7 +1,9 @@
 pub mod badge;
 pub mod data_grid;
 pub mod empty_state;
+pub mod json_list;
 pub mod list_row;
+pub mod mongo_view;
 pub mod profile_card;
 pub mod status_dot;
 pub mod truncated_text;

@@ -1,6 +1,6 @@
 # Plan SP-23/erd_gpui_trial (R1)
 
-- Câu trả lời liên quan: Q1 = A, Q2 = B, Q3 = A, Q4 = A, Q5 = A, Q11–Q15, Q16 = B (một branch, đủ mọi task U; file này được phép vượt trần 25 KB), Q17–Q20, Q21–Q25 = A, Q27 = A, Q30 = B (đo xong mới ship), Q29 (thay Q26, Q28): chỉ cần mượt ở 60 Hz, vẫn so với React, đo ở màn hình 60 Hz.
+- Câu trả lời liên quan: Q1 = A, Q2 = B, Q3 = A, Q4 = A, Q5 = A, Q11–Q15, Q16 = B (một branch, đủ mọi task U; file này được phép vượt trần 25 KB), Q17–Q20, Q21–Q25 = A, Q27 = A, Q30 = B (đo xong mới ship), Q34 = B, Q29 (thay Q26, Q28): chỉ cần mượt ở 60 Hz, vẫn so với React, đo ở màn hình 60 Hz.
 - Thư viện UI: GPUI Kit (không dùng egui). Crate: `tools/erd-gpui-trial/`, ngoài `rust/`, nên task của crate là `U` của `rust-ui`; test do `rust-tester` viết ở `tools/erd-gpui-trial/tests/`. Menu trong app: B1 (`go-backend`), F1 (`react-frontend`).
 - Hợp đồng dùng chung cần đọc thêm: không có. Viết tắt: `gt/` = `tools/erd-gpui-trial/`, `gc/` = `gt/src/gc/`, `ERD/` = `frontend/src/pages/erd/`, `FC/` = `frontend/src/components/`, `bs-N` = `investigation/bs-N.md`.
 
@@ -10,10 +10,10 @@
 3. **U11**: bước 1–7, bước 8 vòng 1 và sửa script theo 60 Hz đã xong. 8b, 8c làm ở mục 6; trước khi U10 xong không agent nào đo hai bên hay sửa code vì độ mượt. Giữ `MIN_ZOOM` 10%.
 4. Menu và lỗi người dùng báo: U12–U18, B1, F1 đã xong (log 29–33, 53–62), người dùng đã kiểm tay.
 5. Phần component, **làm ngay**, không chờ mục tiêu "mượt hơn React": U5 → U6 → U7 → U8 → U9 → U10, tuần tự, không task nào chạy song song (chung `gt/src/gc/mod.rs`, `gallery/`, `COMPONENTS.md`, `assets.rs`). U5–U9: `rust-tester` viết test rồi `rust-ui` code; test của task sau chỉ viết khi code của task trước đã xong, vì test chưa biên dịch được làm hỏng lượt `cargo test`. U10 chỉ `rust-ui`. Kết quả phần này không đổi kết luận năm cổng.
-   **U8 làm nốt**: test và code bước 1–5 đã xong (log 106, 107), giao tiếp theo đúng thứ tự:
-   a. `rust-ui`: U8 bước 7 (ba nút ở gallery).
-   b. Người dùng kiểm tay U8 bước 6. Không chặn c: U9 chỉ dùng phần logic của U8 đã có test. Điểm nào không đạt → `rust-ui` sửa U8 vào lúc không task nào khác đang chạy, phải xong trước U10.
-   c. Khi a xong: `rust-tester` viết test U9 → `rust-ui` U9 → U10 → mục 6. Không viết test U9 song song với a: `gallery_u9.rs` chưa biên dịch được sẽ làm hỏng `cargo test` cả crate và `s3b-check verify --only ui` của a.
+   U5–U8 đã xong, người dùng kiểm tay U8 đạt hết; test U9 đã viết (log 110). Giao tiếp theo đúng thứ tự:
+   a. `rust-tester`: test của U7 bước 5 ở `gt/tests/gallery_tabs.rs` (mới); cùng lượt, siết `u9_b2_apply_empty_text_is_only_a_value_for_string` (`gt/tests/gallery_u9.rs:741-744`) thành so cả cặp `(DocChanges::new(), None)` và bỏ dòng ghi chú 743.
+   b. `rust-ui`: U7 bước 5 (sửa lỗi tab). `gallery_u9.rs` chưa biên dịch được cho tới khi có code U9, nên a và b chỉ chạy từng file: `cargo test --test gallery_tabs`, `--test gallery_u7`. `cargo test` cả crate và `s3b-check verify --only ui` chạy ở c.
+   c. `rust-ui`: U9, sau khi b xong → U10 → mục 6.
    **Giảm RAM (M3)**: U19–U23 đã xong.
 6. **Đo xong mới ship** (Q30 = B): U10 xong → 8b → 8c của U11 bước 8, theo phần người dùng chuẩn bị ghi ở đó. Không đạt → "Báo cho planner": planner mở vòng 2 khi đúng điều kiện của nó, hoặc tìm nguyên nhân khác; sửa xong đo lại từ 8a. Đủ sáu ô ở 8c → review, ship. Chưa đủ thì không tạo PR cho branch.
 
@@ -657,7 +657,18 @@ pub fn clamp_drag(left: f32, width: f32, min: f32, max: f32) -> f32;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TabAction { Select, MoveLeft, MoveRight }
 pub fn keep_foot(left: f32, tab_left: f32, content: f32, view: f32, inset: f32) -> f32;
+// gc/tabs/sortable_tab.rs
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabPlace { Fixed, Row { after_fixed: bool } }
+pub fn has_left_foot(place: TabPlace, x: f32, pos: f32, foot: f32) -> bool;
+// gc/tabs/fixed_tab.rs
+pub fn fixed_gap(gap: f32) -> f32; // (gap * 1.5).round()
 ```
+- `has_left_foot`: tab đang chọn có chân cong bên trái hay cạnh thẳng. `x` là mép trái tab trong khung cuộn (đã trừ phần cuộn), `pos` là vị trí cuộn, `foot` là `Metrics.foot`; đều là px.
+  - `Fixed` → luôn `false`, không phụ thuộc ba số.
+  - `Row { after_fixed: false }` (dải không có tab cố định) → `x >= foot`, như code cũ.
+  - `Row { after_fixed: true }` → `true` khi `pos <= 0.5` (chưa cuộn, cùng ngưỡng với `clip_left`), kể cả `x` bằng 0; đã cuộn → `x >= foot`.
+- `fixed_gap`: khoảng từ tab cố định tới tab cuộn đầu tiên, 1,5 lần khe giữa hai tab, như React (nửa khe của tab cộng một khe của `.fixed`).
 - `pick_slot`: mọi cặp số là **(mép trái, mép phải)**, không phải (trái, bề rộng), như `left`, `right` của `collisionRect` và `droppableRects` trong `SortableTabRow.tsx`. `drag` là tab đang kéo **sau** `clamp_drag`: `(x, x + bề rộng)`. `drag` và `rects` cùng một hệ toạ độ, đã tính phần cuộn. Bounds của `gpui` là gốc và cỡ → đổi sang hai mép trước khi gọi.
 - `rects[i]` là chỗ thứ `i` theo thứ tự lúc bắt đầu kéo, không cộng phần dịch của các tab đang trượt. `active` là chỉ số chỗ xuất phát, không đổi trong lần kéo. `current` là kết quả lần gọi trước, lần đầu bằng `active`. Tỷ lệ phủ chia cho bề rộng của chỗ; chỗ có bề rộng 0 không bao giờ được chọn. Danh sách tab chỉ đổi khi thả (chuyển `active` tới `current`); trong lúc kéo chỉ dịch hình.
 - `clamp_drag` trả **mép trái** đã kẹp trong `[min, max - width]`; `min`, `max` là hai mép của dải sau khi trừ đệm chân cong. `width > max - min` → trả nguyên `left`.
@@ -723,7 +734,7 @@ pub enum TreeRow { Node { id: String, row: usize, path: Path, depth: usize, has_
 - Mỗi hàng parse một lần. JSON hỏng hay NULL → `doc` là `None`; hàng mới NULL → `{}`. `edit` là `None` → chỉ đọc.
 - `children_of`: theo thứ tự gặp, gồm cả doc đang sửa và hàng mới, `_id` đứng đầu ở gốc; `kind` là kiểu khác Null gặp đầu tiên.
 - `edit_type` là `None` khi: chỉ đọc, hàng xoá, `_id` của hàng đã tải, doc `None`, kiểu ngoài `EDITABLE`. Ô thiếu hay Null → theo kiểu cột, không rõ kiểu → String.
-- `apply`: chữ rỗng chỉ hợp lệ với String; ô lỗi bị bỏ qua, ô khác vẫn ghi, trả lỗi đầu tiên; `None` → Null. Kết quả trùng bản đang hiện → không có trong `DocChanges`; trùng bản gốc → gửi nguyên chuỗi gốc.
+- `apply`: `Some("")` ở ô khác String → bỏ qua ô đó, không ghi, **không lỗi** (phím Delete, như `useMongoDocs.ts:304-305`); ở ô String → ghi chuỗi rỗng. Chữ khác rỗng mà sai kiểu → lỗi: ô đó bị bỏ qua, ô khác vẫn ghi, trả lỗi đầu tiên. `None` → Null. Kết quả trùng bản đang hiện → không có trong `DocChanges`; trùng bản gốc → gửi nguyên chuỗi gốc.
 - `add_field`: tên trắng hay bắt đầu `$` → `Name`; trùng → `Exists`; Null, Document, Array → `null`, `{}`, `[]`. Chỉ thêm vào Document; chỉ xoá field có khoá trong Document, không xoá gốc.
 - `tree_rows`: khoá doc là `N<new_count - 1 - row>` hoặc `L<row - new_count>`; `id` là `<khoá>|<path dạng JSON>`, gốc `<khoá>|[]`, dòng thêm `<khoá>|+<path>`. Doc đóng không đọc field. Dòng thêm đứng sau con của Document đang mở khi `can_add_field`. Hàng mới hiện cả field cột còn thiếu (`has_value` false).
 
@@ -1373,7 +1384,7 @@ Giả thuyết **chưa chứng minh**: mỗi card giữ một `ShapedLine` (kho�
 - Phụ thuộc: U18 và lượt test bổ sung (log 63), đều đã xong; rồi task liền trước. Không chờ 8b, 8c. Mỗi file `gc/` làm đúng hình, trạng thái, phím của file React cùng tên theo `bs-4` câu 3; nền theo `gt/COMPONENTS.md`.
 - `frontend/` đã đổi sau khi điều tra: `bs-3`, `bs-4` lệch đường dẫn, số dòng hay hành vi → file React hiện tại thắng. Chữ ký và luật logic: §Dữ liệu và chữ ký của U5–U9.
 - Icon chưa có trong bộ asset (`AppAssets::load` trả `Err`) → thêm tên vào `icon_assets!` ở `gt/src/assets.rs`, không nhúng cả catalog. U6–U9: trước khi vẽ, đối chiếu icon mà các file React của task import với `default-icons.txt` của crate `gpui-kit-assets` 1.2.0; tên không có ở đó và chưa có trong `icon_assets!` thì thêm ngay trong task, ghi tên vào log.
-- Test của mỗi task ở file mới riêng: `gt/tests/gallery_u5.rs`, `gallery_u6.rs`, `gallery_u7.rs`, `gallery_u8.rs`, `gallery_u9.rs`. Test cũ không sửa, trừ đúng một test: `u16_b1_list_merges_both_sources_sorted_without_duplicates` ở `gt/tests/assets.rs`, vì nó đếm đúng bốn icon thêm nên thêm icon là fail. `rust-tester` viết lại nó **một lần** ở lượt bổ sung của U5, theo dòng U16 b1 ở §Case mới; `rust-ui` không sửa. Từ đó U6–U9 thêm icon không phải đụng test này.
+- Test của mỗi task ở file mới riêng: `gt/tests/gallery_u5.rs`, `gallery_u6.rs`, `gallery_u7.rs`, `gallery_u8.rs`, `gallery_u9.rs`; U7 bước 5 ở `gallery_tabs.rs`. Test cũ không sửa, trừ đúng một test: `u16_b1_list_merges_both_sources_sorted_without_duplicates` ở `gt/tests/assets.rs`, vì nó đếm đúng bốn icon thêm nên thêm icon là fail. `rust-tester` viết lại nó **một lần** ở lượt bổ sung của U5, theo dòng U16 b1 ở §Case mới; `rust-ui` không sửa. Từ đó U6–U9 thêm icon không phải đụng test này.
 - Thiết kế: đọc file React đó trước khi viết; kết quả đúng §Hợp đồng thiết kế, kể cả phần bọc `gpui-kit` (màu, bo góc, focus của kit phải bị token ghi đè). File React khác một dòng D → theo file React, ghi vào `gt/COMPONENTS.md`.
 - Nguồn case: `rust-tester` chuyển mọi case về logic trong test React của component đó (`frontend/src/test/components/**`) thành test Rust, cộng bảng "Case mới" và `style` ở 2 theme, 3 cỡ. Phần vẽ, focus, animation không unit test được: kiểm bằng gallery.
 - Mỗi task thêm mục của mình vào `gt/src/gallery/<section>.rs` và dữ liệu mẫu vào `gt/gallery-data.json` (khoá = `section`): đủ biến thể và trạng thái, chữ dài bị cắt, chữ Việt, Nhật. Mục chạy đúng ở 2 theme, 3 cỡ là tiêu chí xong chung.
@@ -1415,9 +1426,17 @@ Giả thuyết **chưa chứng minh**: mỗi card giữ một `ShapedLine` (kho�
   2. `sortable_tab.rs`: `key_action(key: &str, ctrl: bool, shift: bool) -> Option<TabAction>` với `TabAction { Select, MoveLeft, MoveRight }`.
   3. `tab_scroller.rs`: `scroll_step(current, target, dt_ms, tau_ms: f32) -> f32`, `overflows(content, view: f32) -> bool`, `keep_foot(..)`; giảm chuyển động → tới đích ngay. Đổi cỡ vùng nhìn → đưa tab đang chọn vào khung.
   4. `tab_frame.rs`: nhận `tab_ids`, `active_tab`, `leading` (đứng trước hàng tab, không cuộn theo), nội dung dưới dải và callback chọn, thêm, đóng, chuyển; nút "+" sau hàng tab; chân cong của tab đang chọn vẽ bằng path. `fixed_tab.rs`: như `FC/tabs/FixedTab.tsx`, cùng khung với `SortableTab`, không nút đóng, không kéo, đặt ở `leading`. Escape khi đang kéo trả tab về chỗ cũ.
+  5. Sửa lỗi người dùng báo ở tab cố định "Đối tượng": (a) khi tab này không chọn và tab "Bucket 1" đang chọn, chỗ chân giữa hai tab sai; (b) khi tab này đang chọn, góc dưới bên trái không liền với khung nội dung. Nguyên nhân: `fixed_tab.rs:54` luôn vẽ chân trái; `tab_frame.rs:443` coi tab đầu hàng cuộn là sát mép khung dù đứng sau tab cố định. File: `gc/tabs/{sortable_tab,fixed_tab,tab_frame}.rs`, `gt/COMPONENTS.md`.
+     - Thêm `TabPlace`, `has_left_foot`, `fixed_gap` theo §Dữ liệu và chữ ký của U5–U9, U7.
+     - `fixed_tab.rs:54`: `left_foot` lấy từ `has_left_foot(TabPlace::Fixed, 0.0, 0.0, 0.0)`.
+     - `tab_frame.rs:443`: `left_foot` lấy từ `has_left_foot(TabPlace::Row { after_fixed }, x, pos, metrics.foot)`; `after_fixed` là `leading` có giá trị, đưa vào `Ctx` khi dựng; `pos` là `state.pos`, cùng giá trị `clip_left` đang dùng.
+     - `tab_frame.rs:290`: khoảng sau `leading` là `fixed_gap(gap)` thay cho `gap`.
+     - Giữ nguyên `clip_left`, `corner_is_square`, `tab_drag_preview.rs` (hình tab đang kéo đã đúng luật của React). Chân trái của tab đầu sau tab cố định hiện đủ như tab giữa; React cắt phần tràn còn khoảng 1 px (`--chrome-spill-start`): ghi điểm khác này vào `gt/COMPONENTS.md`.
+     - Build release, mở `--section tabs`, chụp ở 2 theme, 3 cỡ: tab cố định đang chọn → cạnh trái đi thẳng xuống khung; tab cuộn đầu đang chọn → chân trái cong, không đè lên chữ hay viền tab cố định; cuộn 30 tab đi → tab bị mép trái cắt không có chân; hai dải không có tab cố định → như trước khi sửa. Ghi ảnh và kết quả vào log, kèm mục "Người dùng cần thử"; kết quả của người dùng không chặn U9.
 - **Hiệu năng**: PERF-U7-01: kéo qua 100 tab, thứ tự chỉ đổi khi `pick_slot` trả chỗ mới.
-- **Test**: rust-tester, bước 1–3; bước 4 kiểm bằng ảnh.
-- **Tiêu chí xong**: gallery có một `FixedTab` ở đầu và 30 tab: kéo, đóng, cuộn, thêm được; `FixedTab` đứng yên khi cuộn.
+- **Hành vi cũ phải giữ**: RG-U7-01.
+- **Test**: rust-tester, bước 1–3 và phần hàm thuần của bước 5 (`gt/tests/gallery_tabs.rs`); bước 4 và phần vẽ của bước 5 kiểm bằng ảnh.
+- **Tiêu chí xong**: gallery có một `FixedTab` ở đầu và 30 tab: kéo, đóng, cuộn, thêm được; `FixedTab` đứng yên khi cuộn; hai lỗi (a), (b) của bước 5 không còn trong ảnh.
 
 ### U8 — DataGrid (R1)
 - **Mục tiêu**: lưới ảo hoá, chọn vùng, sửa ô như `FC/display/dataGrid/`.
@@ -1461,15 +1480,24 @@ Giả thuyết **chưa chứng minh**: mỗi card giữ một `ShapedLine` (kho�
   2. `expansion.rs`, `mongo_docs.rs`: như `expansion.ts`, `useMongoDocs.ts`, dữ liệu vào qua prop, sửa trả qua callback; luật ở §Dữ liệu và chữ ký của U5–U9.
   3. `mongo_tree.rs`: `tree_rows(&MongoDocs, &Expansion) -> Vec<TreeRow>`; chọn nhiều, sửa tại chỗ, form thêm field. `mongo_grid.rs`: mở cột Document/Array, dùng `GridSelection` và `key_action` của U8.
   4. `json_document_list.rs`: hàng cao động, cỡ chữ truyền qua prop. `mongo_document_view.rs`: đổi ba chế độ, mở/đóng tất cả.
+  5. `gallery/mongo.rs`: một hàng hai nút phía trên bộ xem, `Button` với `ButtonVariant::Gray`, nhãn để trong `gt/gallery-data.json`: `10.000 document` (thay dữ liệu bằng 10.000 document chỉ đọc sinh trong code), `Bỏ hết document` (dữ liệu rỗng). Mỗi document có `_id`, sáu field đơn (String, Int32, Double, Boolean, Date, Null) và một Document hai field, khoảng 400 byte JSON: mở hết ra 11 dòng một document, 110.000 dòng.
+  6. Đo RAM theo mục Ngân sách RAM, bảng số ghi vào log. Vượt trần → tìm phần giữ bộ nhớ trong code U9 và sửa, đo lại; vẫn vượt sau một lần sửa → dừng, "Báo cho planner" kèm bảng số của cả hai lần.
 - **Hiệu năng**: PERF-U9-01: 10.000 document đang đóng → `tree_rows` trả 10.000 dòng, không duyệt field con.
-- **Test**: rust-tester, bước 1–3; bước 4 kiểm bằng gallery.
-- **Tiêu chí xong**: mục `mongo` đổi được Grid, Tree, JSON và sửa được một giá trị.
+- **Ngân sách RAM** (Q34), cỡ lớn nhất 10.000 document. Mỗi trần là phần **tăng thêm** so với mốc: cùng exe, cùng mục `mongo`, đã bấm `Bỏ hết document`.
+  | Trạng thái | Thao tác sau khi bấm `10.000 document` | Trần tăng thêm |
+  |---|---|---|
+  | đóng | đổi lần lượt Grid, Tree, JSON; mỗi chế độ cuộn tới cuối rồi về đầu; lấy số lớn nhất của ba chế độ | 25 MB |
+  | mở hết | Tree, mở tất cả, cuộn tới cuối rồi về đầu | 60 MB |
+  | sau khi đóng lại | tiếp trạng thái trên: đóng tất cả, cuộn tới cuối rồi về đầu | 35 MB |
+  - Cách đo: exe `erd-gpui-gallery` bản release thường, `--section mongo`, theme sáng, cỡ medium; Private Working Set lấy và đổi ra MB như Quyết định 15, đọc theo process id. Thao tác xong đợi 15 giây rồi đọc. Mốc và từng trạng thái đo 3 lần, mỗi lần một process mới, lấy trung vị. Chỉ tắt process do mình mở. Máy khoá, không thao tác được cửa sổ → ghi BLOCKED.
+- **Test**: rust-tester, bước 1–3; bước 4, 5 kiểm bằng gallery; bước 6 kiểm bằng bảng số trong log, không unit test được.
+- **Tiêu chí xong**: mục `mongo` đổi được Grid, Tree, JSON và sửa được một giá trị; ba trạng thái RAM không vượt trần.
 
 ### U10 — Ảnh cặp đôi component và báo cáo (R1)
 - **Mục tiêu**: so component GPUI với React (Q15).
 - **File**: `gt/scripts/gallery.ps1`, `gt/scripts/react-gallery/{index.html,main.tsx,shot.mjs}`, `gt/report-images/components/*.png` (tạo); `gt/REPORT.md`, `gt/COMPONENTS.md`, `gt/scripts/README.md` (sửa).
 - **Bước thực hiện**:
-  1. `main.tsx`: render component React thật với `gt/gallery-data.json`, provider như `frontend/src/main.tsx:24-38`, i18n từ `frontend/src/locales/i18n.ts` (en), phông `getFontFamily('segoe-ui', 'en')`; nhận `?section=&open=&theme=`. Mục `data_grid` có hàng ba nút như U8 bước 7 để hai ảnh cùng bố cục; nút không cần chạy.
+  1. `main.tsx`: render component React thật với `gt/gallery-data.json`, provider như `frontend/src/main.tsx:24-38`, i18n từ `frontend/src/locales/i18n.ts` (en), phông `getFontFamily('segoe-ui', 'en')`; nhận `?section=&open=&theme=`. Mục `data_grid` có hàng ba nút như U8 bước 7, mục `mongo` có hàng hai nút như U9 bước 5, để hai ảnh cùng bố cục; nút không cần chạy.
   2. `gallery.ps1`: chép `react-gallery/` và file dữ liệu vào `frontend/gallery-tmp/`, chạy Vite dev của `frontend/` ở cổng 5199, `shot.mjs` chụp `/gallery-tmp/index.html` bằng Playwright 1280x800, `deviceScaleFactor` bằng DPI máy; khối `finally` dừng đúng process đã mở và xoá `frontend/gallery-tmp/`. `s3b-check e2e` không có việc này nên gọi Playwright trực tiếp, ghi lý do vào log. Trang không nạp được → dừng, "Báo cho planner".
   3. Chụp cỡ medium, sáng và tối, 8 `section` và 7 `open`: 30 cặp, tên `<id>-<theme>-<react|gpui>.png`. Chụp thêm GPUI cỡ small, large vào `gt/out/`, xem từng ảnh: không vỡ, không chồng chữ.
   4. `REPORT.md` thêm mục cuối "Component dùng chung": bảng component, nền, kết quả từng dòng D1–D10 (đạt, hoặc điểm khác và sửa được hay không), ảnh; bảng không chuyển. Điểm khác sửa được bằng token hay kích thước → sửa trong `gc/` rồi chụp lại. Không sửa phần năm cổng.
@@ -1570,13 +1598,14 @@ Tester: rust-tester, trừ dòng ghi tên khác.
 | U7 b1 | `pick_slot`, `drag_started`, `clamp_drag` | phủ 49% → giữ, 50% → đổi; quay lại chênh < 0,2 → giữ; 4 px → false, 5 → true; vượt hai biên; PERF-U7-01 |
 | U7 b2–3 | `key_action`, `scroll_step`, `overflows`, `keep_foot` | Space, Enter; Ctrl+Shift+Left/Right; phím khác → `None`; `dt` 0 → đứng yên, lớn → tới đích; `keep_foot`: `gap` 0 và `2 × inset` → `tab_left - 2 × inset - 1`; `gap` âm hoặc lớn hơn → giữ `left`; `left` vượt `content - view` → kẹp trước khi tính |
 | U7 b4 | `style` của `FixedTab`, `SortableTab` | cùng chiều cao, lề, cỡ chữ; mọi case về logic của `FixedTab.test.tsx` |
+| U7 b5 | `has_left_foot`, `fixed_gap` (`gallery_tabs.rs`) | lỗi (b): `Fixed` với `x` 0, `x` bằng `foot`, `x` lớn, `pos` 0 và 50 → `false`; lỗi (a): `after_fixed` true, `x` 0, `pos` 0 → `true`; `pos` 0,5 → `true`; `pos` 0,6 và `x` nhỏ hơn `foot` → `false`; `pos` 50 với `x` âm → `false`, `x` bằng `foot` → `true`; `fixed_gap`: 4 → 6, 5 → 8, 0 → 0 |
 | U8 b1 | `GridSelection` | click, Shift giữ anchor, Ctrl, kéo, mũi tên ở biên, mũi tên đầu tiên → (0, 0); chọn cột, hàng; click lại hàng duy nhất → bỏ chọn; chuột phải trong và ngoài vùng; số dòng giảm dưới con trỏ → bỏ chọn; TSV có và không header, NULL, giá trị có tab, xuống dòng, dấu `"` |
 | U8 b2 | `key_action`, `should_save`, `GridEdit::can_edit` | F2, Ctrl+0, Delete, gõ chữ, Ctrl+chữ → `None`, `process` → mở ô rỗng; trong ô: Enter, Escape, Tab, Shift+Tab; ô gốc NULL chưa gõ → không lưu, đã gõ rồi xoá hết → lưu rỗng; giá trị không đổi → không lưu; `can_edit`: hàng đã xoá → false, hàng mới và hàng đã tải khác → true, kể cả khi có hàng mới đứng trước. `can_pick` false → không có nút: kiểm bằng gallery |
 | U8 b3 | `visible_range`, `should_load_more`, `fit_width`, `clip` | còn 10 dòng → true, đang tải → false, đã xin ở cùng `loaded` → false; 48 và 600 là biên; cắt chữ Nhật không panic; PERF-U8-01 |
 | U8 b3 bổ sung | `data_grid::style` | 2 theme, 3 cỡ: đủ các field theo Hợp đồng U8 khi không có trạng thái; `selected` → chỉ `bg` đổi; `focused` → chỉ `border`, `border_width` đổi; cả hai → cộng dồn; `hovered`, `disabled`, `loading`, `error` → như không có trạng thái |
 | U8 b4 token | `palette` | 2 theme: `row_new`, `row_edited` đúng bảng Giá trị token |
 | U9 b1 | `mongo_value` | đủ 20 kiểu BSON; biên Int32, Int64; `parse_input` sai → `None`; `set_at`, `remove_at` giữ thứ tự khoá |
-| U9 b2 | `Expansion`, `MongoDocs` | mở tất cả rồi đóng một id; `apply` ghi ô đúng, trả lỗi đầu tiên; chữ rỗng với kiểu khác String → lỗi; sửa về giá trị gốc → `DocChanges` mang nguyên chuỗi gốc; `_id` của hàng đã tải → không sửa được; hàng xoá → không sửa được; `add_field`: tên trắng, tên bắt đầu `$` → `Name`, trùng → `Exists`, giá trị sai → `Value`; `remove_fields` bỏ qua phần tử mảng và gốc; sửa nhiều hàng một lần → một `DocChanges` đủ các hàng; không đổi gì → rỗng |
+| U9 b2 | `Expansion`, `MongoDocs` | mở tất cả rồi đóng một id; `apply` ghi ô đúng, trả lỗi đầu tiên; chữ rỗng với kiểu khác String → không ghi, không lỗi (`None`); sửa về giá trị gốc → `DocChanges` mang nguyên chuỗi gốc; `_id` của hàng đã tải → không sửa được; hàng xoá → không sửa được; `add_field`: tên trắng, tên bắt đầu `$` → `Name`, trùng → `Exists`, giá trị sai → `Value`; `remove_fields` bỏ qua phần tử mảng và gốc; sửa nhiều hàng một lần → một `DocChanges` đủ các hàng; không đổi gì → rỗng |
 | U9 b3 | `tree_rows` | đóng, mở lồng nhau, mảng rỗng, JSON hỏng → một dòng không mở được; hàng mới đứng trước; dòng thêm field đứng sau con của Document; không sửa được → không có dòng thêm; PERF-U9-01 |
 | U19 b2 | `check_measure` | `bench` có, `ready_file` có, cả hai × `can_measure` false → `Err` đúng câu ở §Dòng lệnh; true → `Ok`; không cờ đo × cả hai → `Ok` |
 | U20 b1 | `shows_minor_grid` | 0,29 → false; `MINOR_GRID_MIN_ZOOM` là 0,3 → true; giữa 0,3 và `DETAIL_MIN_ZOOM` → true trong khi `node_style` còn `compact` |
@@ -1610,6 +1639,7 @@ Tester: rust-tester, trừ dòng ghi tên khác.
 | RG-U5-03 | rust-tester | `icons/zoom-in.svg`, `zoom-out.svg`, `table-2.svg`, `spline.svg` vẫn load được sau khi thêm icon; RG-U16-01 pass nguyên trạng |
 | RG-U6-01 | rust-tester | `field_input::style` ở mọi `VisualState`, 2 theme, 3 cỡ trả như trước. Phần chạy thật: nút xoá của ô tìm ERD như U5 bước 6 |
 | RG-U6-02 | rust-tester | Mọi trường `Palette` và token có trước U6 giữ nguyên giá trị ở 2 theme, 3 cỡ: test U2 hiện có pass nguyên trạng |
+| RG-U7-01 | rust-tester | Dải không có tab cố định: `has_left_foot(Row { after_fixed: false }, x, pos, foot)` bằng `x >= foot` với `x` âm, 0, ngay dưới `foot`, bằng `foot`, lớn hơn, ở `pos` 0 và 50; `gallery_u7.rs` pass nguyên trạng |
 | RG-U19-01 | rust-tester | `parse` với từng cờ đo trả `Args` như trước (không tự từ chối); test hiện có của `cli.rs`, `bench.rs`, `trace.rs`, `positions.rs` pass nguyên trạng ở cả `cargo test` và `cargo test --features measure` |
 | RG-U20-01 | rust-tester | `node_style` ở zoom 0,1 và 1, chọn và không chọn, 2 theme: màu nền, header, viền và độ dày 1,5 / 3 / 5 / 14 như cũ |
 | RG-U20-02 | rust-tester | `shows_minor_grid` ở 0,1, 0,29, 0,3, 1, 2 trả false, false, true, true, true như cũ |
@@ -1624,7 +1654,8 @@ Tester: rust-tester, trừ dòng ghi tên khác.
 - Test cũ được phép sửa theo plan:
   - U20: test của `node_style`, `focus_table` trong `gt/tests/` đang ghi số 0,29 / 0,3 làm ngưỡng hiện cột: thay số bằng `DETAIL_MIN_ZOOM` (và giá trị ngay dưới nó), giữ nguyên điều được assert. Test của `shows_minor_grid` không sửa.
   - U22: chỉ đổi kiểu, không đổi điều được assert. `fixtures/mod.rs`, `metadata.rs`, `schema_sql.rs`: `.to_string()` khi dựng schema → `.into()`, hàm phụ `strings`, `names` trả `Vec<SharedString>`, `String::as_str` → `|n| n.as_str()`. File test khác chỉ sửa dòng báo lỗi kiểu.
-  - `gt/tests/gallery_u8.rs`: bỏ dòng tắt và thêm case theo §Thứ tự chạy mục 5a.
+  - `gt/tests/gallery_u8.rs`: bỏ dòng tắt và thêm case (đã xong, log 106).
+  - `gt/tests/gallery_u9.rs`: siết một assert theo §Thứ tự chạy mục 5a.
   - Hai dòng dưới không đổi assert nào.
   - `gt/tests/cli.rs`: hai chỗ dựng `Args` bằng literal thêm field mới với giá trị `None` (U11 thêm `positions`, `frames`; U12 thêm `schema_stdin`).
   - `frontend/src/test/pages/sql/navbar/DbProfilesErd.test.tsx`, `DbProfilesFilter.test.tsx`: factory mock của dbhandler thêm `HasErdRust`, `OpenErdRust`; `callIPC` mock trả `false` khi được gọi với `HasErdRust`.
@@ -1644,6 +1675,8 @@ Tester: rust-tester, trừ dòng ghi tên khác.
 - [ ] Log U5 và U6 có kết quả ba điểm về nút xoá của ô tìm ERD.
 - [ ] M3: ở `gt/`, `cargo test --locked --features measure` pass; exe bản thường với `--ready-file` thoát mã 1 đúng câu; log U19–U23 có bảng PWS `before`, `u19`, `u20`, `u21`, `u22`, `u23`, `u23a` đủ ca `fit`, `zoom`, `pan`, `zoom-through`, khớp số trong `REPORT.md`; dòng cổng 2 ở mục 1 của `REPORT.md` (tên mốc, số chấm, câu về đỉnh `pan` và `zoom-through` so với ngưỡng) lấy từ cột `u23a` của bảng RAM, chấm theo Quyết định 5, ghi rõ đỉnh zoom sát hay vượt ngưỡng và có lần vượt; log U21 có ảnh gốc, ảnh (a)–(f) và số hình gộp; log U23 có cặp ảnh trước/sau, kết quả (a)–(f), `u22-near`, `u23-near` và bench trước/sau; log "Làm nốt U23" có hai bảng của bước 10 khớp `gt/out/u23/zoom-series.csv`, cặp ảnh `after`/`after-a`.
 - [ ] Trước ship: `gallery_u8.rs` không còn `#![cfg(any())]`; mọi điểm của U8 bước 4 và năm phép thử của bước 7 có kết quả trong log hoặc kết quả người dùng kiểm tay.
+- [ ] Log sửa U7 bước 5 có ảnh ở 2 theme, 3 cỡ: tab cố định đang chọn, tab cuộn đầu đang chọn, dải đã cuộn, hai dải không có tab cố định.
+- [ ] Log U9 có bảng RAM: mốc và ba trạng thái ở 10.000 document, 3 lần mỗi dòng; phần tăng thêm không vượt trần ở U9 §Ngân sách RAM.
 
 ## Verify Playwright
 | Case | Yêu cầu | Thao tác chính → kết quả phải thấy | Cách chạy | Docker profile |

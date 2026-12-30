@@ -48,6 +48,22 @@ pub fn key_action(key: &str, ctrl: bool, shift: bool) -> Option<TabAction> {
     }
 }
 
+/// Chỗ đứng của một tab, quyết định chân cong bên trái.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabPlace {
+    Fixed,
+    Row { after_fixed: bool },
+}
+
+/// Không có chân trái thì cạnh tab đi thẳng xuống khung. `x` là mép trái tab trong khung cuộn.
+pub fn has_left_foot(place: TabPlace, x: f32, pos: f32, foot: f32) -> bool {
+    match place {
+        TabPlace::Fixed => false,
+        // Chưa cuộn thì tab đầu còn cách mép khung một tab cố định.
+        TabPlace::Row { after_fixed } => after_fixed && pos <= 0.5 || x >= foot,
+    }
+}
+
 /// Hộp tab; tab đang chọn vẽ nền và viền bằng đường cong liền với nội dung bên dưới.
 pub(super) fn tab_box(
     id: impl Into<ElementId>,

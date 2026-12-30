@@ -15,6 +15,7 @@ fn frame(dialog: Dialog, width_rem: f32, theme: &AppTheme) -> Dialog {
         .p_0()
         .gap_0()
         .close_button(false)
+        .shadow(Vec::new())
         .centered()
         .w(px(rem(theme.size, width_rem)))
 }

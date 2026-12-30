@@ -6,6 +6,7 @@ pub mod data_grid;
 pub mod display;
 pub mod inputs;
 pub mod modals;
+pub mod mongo;
 pub mod tabs;
 
 use std::path::{Path, PathBuf};
@@ -17,12 +18,11 @@ use gpui_kit::{
 use serde_json::Value;
 
 use crate::cli::{OpenId, Section, UiMode, UiSize};
-use crate::gc::display::empty_state::EmptyState;
 use crate::gc::inputs::segmented_control::SegmentedControl;
 use crate::gc::inputs::switch_input::SwitchInput;
 use crate::theme::{AppTheme, rem, set_app_theme, tokens};
 
-const SECTIONS: [Section; 7] = [
+const SECTIONS: [Section; 8] = [
     Section::Buttons,
     Section::Display,
     Section::Inputs,
@@ -30,6 +30,7 @@ const SECTIONS: [Section; 7] = [
     Section::Modals,
     Section::Tabs,
     Section::DataGrid,
+    Section::Mongo,
 ];
 const MODES: [UiMode; 2] = [UiMode::Light, UiMode::Dark];
 const SIZES: [UiSize; 3] = [UiSize::Small, UiSize::Medium, UiSize::Large];
@@ -188,16 +189,9 @@ fn section_view(section: Section, window: &mut Window, cx: &mut App) -> AnyView 
         Section::DataGrid => cx
             .new(|cx| data_grid::DataGridSection::new(data, window, cx))
             .into(),
-        _ => cx.new(|_| Missing(section)).into(),
-    }
-}
-
-/// Mục của các task sau.
-struct Missing(Section);
-
-impl Render for Missing {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        EmptyState::new(format!("Chưa có mục {}", self.0.id()))
+        Section::Mongo => cx
+            .new(|cx| mongo::MongoSection::new(data, window, cx))
+            .into(),
     }
 }
 

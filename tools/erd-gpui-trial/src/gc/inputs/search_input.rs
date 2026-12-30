@@ -131,6 +131,7 @@ impl SearchInput {
                 ButtonVariant::Quiet,
             )
             .size(ControlSize::Sm)
+            .icon_rem(1.5)
             .pill()
             .on_click(move |_, window, cx| submit.clear(window, cx));
             input = input.suffix(clear);
@@ -162,6 +163,7 @@ impl RenderOnce for SearchInput {
             self.search_label,
             ButtonVariant::Gray,
         )
+        .icon_rem(1.5)
         .disabled(self.disabled)
         .on_click(move |_, window, cx| submit.search(window, cx));
         let (submit, disabled) = (self.submit, self.disabled);

@@ -221,3 +221,71 @@ Phần chưa dựng, có làm giống hoàn toàn được không (đánh giá t
 | Chọn kết nối | Chưa chắc | D5 nếu popup mờ | Danh sách, nạp và báo lỗi |
 | Bảng ghost | Không hoàn toàn | D7 | Renderer node riêng, nét đứt |
 | Trạng thái mất kết nối | Chưa chắc | D5 nếu có lớp phủ mờ | Màn trạng thái, nút thử lại |
+
+## Component dùng chung
+
+Ảnh cặp đôi ở `report-images/components/<id>-<theme>-<react|gpui>.png`: cỡ medium, theme `light` và `dark`, cùng dữ liệu `gallery-data.json`, chụp bằng `scripts/gallery.ps1` (xem `scripts/README.md`). Ảnh GPUI cỡ small, large nằm ở `out/gallery/` (không commit), đã xem: không vỡ, không chồng chữ.
+
+### Component đã chuyển
+
+Nền của từng component, điểm kit không chỉnh được và `file:line`: bảng (b) của `COMPONENTS.md`.
+
+| `<id>` ảnh | Component | Nền |
+|---|---|---|
+| `buttons` | `Button`, `ActionIcon`, `CloseButton`, `Group`, `GroupSection` | tự vẽ (`Spinner`, `Tooltip` của kit) |
+| `display` | `EmptyState`, `UpdateProgress`, `WarningIcon` | bọc kit |
+| `display` | `StatusDot`, `ProfileCard`, `Badge`, `ListRow`, `TruncatedText` | tự vẽ |
+| `inputs` | `SelectInput`, `SearchInput`, `FieldInput` | bọc kit |
+| `inputs` | `CheckBoxInput`, `SwitchInput`, `TagsInput`, `SegmentedControl`, `SliderInput` | tự vẽ |
+| `combobox`, `open_combobox` | `Combobox`, `clear_button`, `options`, `FieldInput` | `Combobox` tự vẽ; `FieldInput` bọc kit |
+| `modals`, `open_confirm`, `open_export_profile`, `open_import_password` | `ConfirmModal`, `ExportProfileModal`, `ImportPasswordModal` | bọc `Dialog` |
+| `open_date_time` | `DateTimePickerModal`, `ModalHeader` | khung bọc `Dialog`; lưới ngày, đầu modal tự vẽ |
+| `open_toast` | `AppToaster` | bọc `Notification` |
+| `tabs` | `TabFrame`, `SortableTab`, `SortableTabRow`, `TabDragPreview`, `TabScroller` | tự vẽ |
+| `data_grid`, `open_grid_menu` | `DataGrid` | tự vẽ (menu, ô nhập của kit) |
+| `mongo` | `MongoDocumentView`, `MongoGrid`, `MongoTree`, `JsonDocumentList` | tự vẽ trên danh sách ảo |
+| – | `title_bar`, `window_controls` (không có ảnh cặp đôi) | `title_bar` bọc `TitleBar`; nút cửa sổ tự vẽ |
+
+### D1–D10
+
+"Đạt" ở đây là theo ảnh tĩnh. Hover, focus bằng phím, nhấn và tooltip không hiện trên ảnh: chưa xem tay.
+
+| Mục | Kết quả | Điểm khác và khả năng sửa |
+|---|---|---|
+| D1 màu | Đạt, trừ một điểm | Rãnh của thanh tiến trình là màu nhấn mờ 20%, React màu xám. Không sửa được khi còn bọc `Progress` (`GC/progress/progress.rs:151`) |
+| D2 bo góc | Đạt, trừ một điểm | Ô mẫu màu của `FieldInput` vuông, React tròn. Ô này của `ColorPicker` trong kit; chưa kiểm cách chỉnh |
+| D3 chữ | Đạt, trừ vài điểm | `ProfileCard`: tiêu đề, dòng phụ nhỏ hơn React, badge không viết hoa: sửa được, chưa sửa. Menu chuột phải của lưới dùng `text_sm` cố định của kit (`GC/menu/popup_menu.rs:1612`): không sửa được khi còn dùng menu của kit. Chữ trong danh sách `Combobox` và thân modal xác nhận nhỏ hơn React: sửa được, chưa sửa |
+| D4 cỡ | Đạt, trừ icon | Icon của `ActionIcon` mặc định 1 rem, React 1,5 rem (đã chỉnh cho `SearchInput`, `TabFrame`): sửa được, chưa đổi mặc định vì `src/erd/` của bản thử năm cổng dùng nó. Icon tìm của `FieldInput`, icon mắt của ô mật khẩu nhỏ hơn: sửa được, chưa sửa |
+| D5 chiều sâu | Đạt (đã bỏ bóng của modal) | Không làm mờ nền: không sửa được, người dùng đã chấp nhận (Q17) |
+| D6 trạng thái | Trạng thái khoá, đang tải, chọn: đạt trừ một điểm; hover, focus: chưa xem tay | Theme sáng: nút `Quiet`, `QuietDanger` đang tải vẫn hiện spinner, React không thấy gì; sửa được nhưng nên giữ. Nút gạt của switch khoá, switch theme tối khác hình: sửa được, chưa sửa |
+| D7 nhấn | Không kiểm được trên ảnh | Chữ không co khi nhấn: không sửa được, người dùng đã chấp nhận (Q17) |
+| D8 thanh tiêu đề | Đạt với màu nền `Nav` trên ảnh `buttons`; `title_bar` chưa có ảnh | – |
+| D9 modal | Đạt | – |
+| D10 chữ dài | Đạt phần cắt ba chấm; tooltip chưa xem tay | Nhãn dài của checkbox, switch bị cắt, React xuống dòng: GPUI đúng D10 |
+
+### Điểm khác khác
+
+Điểm khác của U5–U9 nằm ở cuối `COMPONENTS.md`. Thêm từ ảnh cặp đôi:
+
+| Ảnh | Điểm khác | Sửa được |
+|---|---|---|
+| `buttons`, `display` | Spinner nan quạt của kit, React vòng cung | Được (tự vẽ), chưa sửa |
+| `display` | Thanh chưa biết tổng dung lượng chạy qua lại, React sọc | Không, khi còn bọc `Progress` |
+| `inputs` | Mũi tên của `SelectInput` chỉ xuống, React hai chiều; khoảng dòng của textarea khác | Được, chưa sửa |
+| `tabs` | GPUI vẽ viền khung nội dung; chữ trong khung là id tab (dữ liệu của gallery) | Được, chưa sửa |
+| `mongo` | Hàng đã xoá có gạch ngang; nút mở, thu cột không có nền; `SegmentedControl` lớn hơn | Được, chưa sửa |
+| `open_date_time` | Nhãn lịch tiếng Việt từ props (React locale `en`), luôn đủ 6 tuần; giờ, phút, giây là ba ô chọn | Không phải lỗi (dữ liệu gallery, thiết kế U6) |
+| `open_confirm` | Nút đóng không có viền focus khi mở, React có | Chưa kiểm |
+| `open_toast` | Icon viền (React tô đặc), nút đóng chỉ hiện khi rê chuột, theme tối nền tối (React giữ nền sáng) | Chưa kiểm |
+| `open_grid_menu` | Menu mở ở góc dưới trái vì `--open` không có toạ độ chuột | Không phải lỗi (cách chụp) |
+
+### Component không chuyển
+
+| Component | Lý do |
+|---|---|
+| `layouts/MainLayout` | khung app: event Wails, workspace, cửa sổ tải của S3 |
+| `modals/setting/*` | đọc `settingStore`, `updateStore`, mở URL qua Wails |
+| `layouts/AppUpdateToast`, `providers/MotionProvider`, `modals/lazyModals`, `tabs/TabStrip` | không có hình riêng, chỉ là lớp nối |
+| `pages/*/components`, `pages/*/modals` (gồm `SqlEditor`) | thuộc một màn hình, không nằm trong thư mục dùng chung |
+| `modals/modalColors`, `modals/modalLayout` | chỉ là hằng |
+| `dataGrid/{useGridSelection,useGridEdit}`, `mongoView/{mongoValue,useMongoDocs,expansion,pinnedRange}` | hook và logic, không có hình |

@@ -12,7 +12,8 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 
-use super::sortable_tab::{TabAction, focus_outline, key_action, tab_box};
+use super::fixed_tab::fixed_gap;
+use super::sortable_tab::{TabAction, TabPlace, focus_outline, has_left_foot, key_action, tab_box};
 use super::tab_const::Metrics;
 use super::tab_drag_preview::tab_drag_preview;
 use super::tab_scroller::{Strip, overflows};
@@ -59,6 +60,8 @@ struct Ctx {
     metrics: Metrics,
     strip: Strip,
     state: Entity<TabState>,
+    /// Chỗ đứng của các tab trong hàng cuộn.
+    place: TabPlace,
     /// Tab đang kéo: ô gốc chỉ giữ chỗ.
     hidden: Option<usize>,
     labels: TabLabels,
@@ -161,7 +164,8 @@ impl RenderOnce for TabFrame {
         if animating {
             window.request_animation_frame();
         }
-        let square = corner_is_square(state.read(cx), &strip, &ids, self.leading.is_some());
+        let after_fixed = self.leading.is_some();
+        let square = corner_is_square(state.read(cx), &strip, &ids, after_fixed);
         let hidden = state
             .read(cx)
             .drag
@@ -174,6 +178,7 @@ impl RenderOnce for TabFrame {
             metrics,
             strip,
             state,
+            place: TabPlace::Row { after_fixed },
             hidden,
             labels: self.labels,
             handlers: self.handlers,
@@ -287,7 +292,7 @@ fn strip_row(
         .items_start()
         .h(px(height + gap))
         .when_some(leading, |this, leading| {
-            this.child(div().flex_none().mr(px(gap)).child(leading))
+            this.child(div().flex_none().mr(px(fixed_gap(gap))).child(leading))
         })
         .child(rest)
 }
@@ -324,6 +329,7 @@ fn add_button(ctx: &Ctx, add: AddHandler) -> ActionIcon {
         ctx.labels.add.clone(),
         ButtonVariant::Filled,
     )
+    .icon_rem(1.5)
     .on_click(move |_, window, cx| add(window, cx))
 }
 
@@ -334,6 +340,7 @@ fn arrows(ctx: &Ctx, cx: &App) -> [ActionIcon; 2] {
     let arrow = |key: &'static str, icon, label, disabled, forward: bool| {
         let state = ctx.state.clone();
         ActionIcon::new((ctx.frame.clone(), key), icon, label, ButtonVariant::Gray)
+            .icon_rem(1.5)
             .disabled(disabled)
             .on_click(move |_, _, cx| {
                 state.update(cx, |state, cx| {
@@ -401,8 +408,7 @@ fn region(ctx: &Ctx, tabs: &[TabItem], focus: Vec<(FocusHandle, bool)>, cx: &App
 fn tab_row(ctx: &Ctx, tabs: &[TabItem], focus: Vec<(FocusHandle, bool)>, state: &TabState) -> Div {
     let mut row = div().absolute().top_0();
     for ((index, item), (handle, ring)) in tabs.iter().enumerate().zip(focus) {
-        let x = state.shown.get(&item.id).map_or(0.0, |x| x - state.pos);
-        let tab = tab(ctx, index, item, x)
+        let tab = tab(ctx, index, item, state)
             .track_focus(&handle)
             .when(ring, |this| this.child(focus_outline(&ctx.theme)));
         row = row.child(tab);
@@ -435,12 +441,12 @@ fn wheel_handler(ctx: &Ctx) -> impl Fn(&ScrollEvent, &mut Window, &mut App) + 's
     }
 }
 
-fn tab(ctx: &Ctx, index: usize, item: &TabItem, x: f32) -> Stateful<Div> {
+fn tab(ctx: &Ctx, index: usize, item: &TabItem, state: &TabState) -> Stateful<Div> {
     let Ctx { metrics, strip, .. } = ctx;
     let id = tab_id(&ctx.frame, &item.id);
     let selected = strip.selected == Some(index);
-    // Sát đầu khung cuộn thì không có chân trái, cạnh tab đi thẳng xuống.
-    let left_foot = x >= metrics.foot;
+    let x = state.shown.get(&item.id).map_or(0.0, |x| x - state.pos);
+    let left_foot = has_left_foot(ctx.place, x, state.pos, metrics.foot);
     let sortable = strip.count > 1;
     let hidden = ctx.hidden == Some(index);
     let (item_id, select) = (item.id.clone(), ctx.handlers.select.clone());

@@ -1,6 +1,7 @@
 //! U9: logic của mongoView (mongoValue.ts, expansion.ts, useMongoDocs.ts, danh sách node của MongoTree.tsx).
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
@@ -86,7 +87,11 @@ fn rows_of(docs: &[Value]) -> Vec<Option<String>> {
     docs.iter().map(|doc| Some(doc.to_string())).collect()
 }
 
-fn grid_edit(new: &[Option<&str>], edited: &[(usize, Option<&str>)], deleted: &[usize]) -> GridEdit {
+fn grid_edit(
+    new: &[Option<&str>],
+    edited: &[(usize, Option<&str>)],
+    deleted: &[usize],
+) -> GridEdit {
     GridEdit {
         new_rows: new.iter().map(|t| vec![t.map(String::from)]).collect(),
         edited: edited
@@ -182,9 +187,15 @@ fn u9_b1_bson_type_of_every_kind_and_number_bounds() {
         (json!({ "$numberDecimal": "1.5" }), T::Decimal128),
         (json!({ "$oid": OID }), T::ObjectId),
         (json!({ "$date": "2020-01-01T00:00:00Z" }), T::Date),
-        (json!({ "$binary": { "base64": "AA==", "subType": "00" } }), T::Binary),
+        (
+            json!({ "$binary": { "base64": "AA==", "subType": "00" } }),
+            T::Binary,
+        ),
         (json!({ "$timestamp": { "t": 1, "i": 1 } }), T::Timestamp),
-        (json!({ "$regularExpression": { "pattern": "a", "options": "" } }), T::Regex),
+        (
+            json!({ "$regularExpression": { "pattern": "a", "options": "" } }),
+            T::Regex,
+        ),
         (json!({ "$code": "f()" }), T::Code),
         (json!({ "$code": "f()", "$scope": {} }), T::Code),
         (json!({ "$code": "f()", "other": 1 }), T::Document),
@@ -223,14 +234,23 @@ fn u9_b1_display_value() {
         (json!(true), some("true")),
         (json!(null), None),
         (json!({ "$numberInt": "42" }), some("42")),
-        (json!({ "$numberLong": "9007199254740993" }), some("9007199254740993")),
+        (
+            json!({ "$numberLong": "9007199254740993" }),
+            some("9007199254740993"),
+        ),
         (json!({ "$numberDouble": "1.5" }), some("1.5")),
         (json!({ "$numberDecimal": "1.50" }), some("1.50")),
         (json!(7), some("7")),
         (json!({ "$oid": OID }), some(OID)),
         (long("0"), some("1970-01-01T00:00:00.000Z")),
-        (json!({ "$date": "2020-01-01T00:00:00Z" }), some("2020-01-01T00:00:00.000Z")),
-        (json!({ "$date": 86_400_000 }), some("1970-01-02T00:00:00.000Z")),
+        (
+            json!({ "$date": "2020-01-01T00:00:00Z" }),
+            some("2020-01-01T00:00:00.000Z"),
+        ),
+        (
+            json!({ "$date": 86_400_000 }),
+            some("1970-01-02T00:00:00.000Z"),
+        ),
         (long("-1"), some("-1")),
         (long("253402300799999"), some("9999-12-31T23:59:59.999Z")),
         (long("253402300800000"), some("253402300800000")),
@@ -325,9 +345,17 @@ fn u9_b1_parse_input() {
         ("1e3", T::Int32, None),
         ("abc", T::Int32, None),
         ("1.5", T::Int32, None),
-        ("9223372036854775807", T::Int64, int64("9223372036854775807")),
+        (
+            "9223372036854775807",
+            T::Int64,
+            int64("9223372036854775807"),
+        ),
         ("9223372036854775808", T::Int64, None),
-        ("-9223372036854775808", T::Int64, int64("-9223372036854775808")),
+        (
+            "-9223372036854775808",
+            T::Int64,
+            int64("-9223372036854775808"),
+        ),
         ("-9223372036854775809", T::Int64, None),
         ("1", T::Double, double("1.0")),
         ("1.5", T::Double, double("1.5")),
@@ -343,7 +371,11 @@ fn u9_b1_parse_input() {
         ("infinity", T::Double, None),
         ("abc", T::Double, None),
         ("1e999", T::Double, None),
-        ("1.50", T::Decimal128, Some(json!({ "$numberDecimal": "1.50" }))),
+        (
+            "1.50",
+            T::Decimal128,
+            Some(json!({ "$numberDecimal": "1.50" })),
+        ),
         ("x", T::Decimal128, None),
         ("TRUE", T::Boolean, Some(json!(true))),
         (" false ", T::Boolean, Some(json!(false))),
@@ -390,15 +422,27 @@ fn u9_b1_set_at_keeps_key_order_and_the_source() {
     let doc = json!({ "a": 1, "b": 2 });
     assert_eq!(set_at(&json!({ "a": 1 }), &[], json!(5)), json!(5));
     assert_json(&set_at(&doc, &path("a"), json!(9)), r#"{"a":9,"b":2}"#);
-    assert_json(&set_at(&doc, &path("c"), json!(3)), r#"{"a":1,"b":2,"c":3}"#);
+    assert_json(
+        &set_at(&doc, &path("c"), json!(3)),
+        r#"{"a":1,"b":2,"c":3}"#,
+    );
     assert_json(&doc, r#"{"a":1,"b":2}"#);
 
-    assert_json(&set_at(&json!({}), &path("a.b"), json!(1)), r#"{"a":{"b":1}}"#);
-    assert_json(&set_at(&json!({ "a": 5 }), &path("a.b"), json!(1)), r#"{"a":{"b":1}}"#);
+    assert_json(
+        &set_at(&json!({}), &path("a.b"), json!(1)),
+        r#"{"a":{"b":1}}"#,
+    );
+    assert_json(
+        &set_at(&json!({ "a": 5 }), &path("a.b"), json!(1)),
+        r#"{"a":{"b":1}}"#,
+    );
     assert_json(&set_at(&Value::Null, &path("a"), json!(1)), r#"{"a":1}"#);
 
     let list = json!({ "l": [1, { "x": 1 }] });
-    assert_json(&set_at(&list, &path("l.1.x"), json!(2)), r#"{"l":[1,{"x":2}]}"#);
+    assert_json(
+        &set_at(&list, &path("l.1.x"), json!(2)),
+        r#"{"l":[1,{"x":2}]}"#,
+    );
     assert_json(&list, r#"{"l":[1,{"x":1}]}"#);
 }
 
@@ -694,7 +738,10 @@ fn u9_b2_apply_on_several_rows_and_unchanged_values() {
     let docs = editable(&[doc0(), doc1(), doc0()]);
     let targets = cells(&[(0, "name"), (1, "name"), (2, "name")]);
     let only_b = with(doc1(), "name", json!("a"));
-    assert_eq!(docs.apply(&targets, Some("a")), (changes(&[(1, &only_b)]), None));
+    assert_eq!(
+        docs.apply(&targets, Some("a")),
+        (changes(&[(1, &only_b)]), None)
+    );
 
     let (changed, error) = docs.apply(&targets, Some("q"));
     assert_eq!(error, None);
@@ -702,7 +749,10 @@ fn u9_b2_apply_on_several_rows_and_unchanged_values() {
     let q1 = with(doc1(), "name", json!("q"));
     assert_eq!(changed, changes(&[(0, &q0), (1, &q1), (2, &q0)]));
 
-    assert_eq!(docs.apply(&cells(&[(0, "name")]), Some("a")).0, DocChanges::new());
+    assert_eq!(
+        docs.apply(&cells(&[(0, "name")]), Some("a")).0,
+        DocChanges::new()
+    );
     assert_eq!(docs.apply(&[], Some("a")), (DocChanges::new(), None));
 }
 
@@ -740,8 +790,10 @@ fn u9_b2_apply_none_sets_null_and_skips_cells_that_cannot_be_edited() {
 #[test]
 fn u9_b2_apply_empty_text_is_only_a_value_for_string() {
     let docs = editable(&[doc0()]);
-    // Chỉ khẳng định không ghi gì; lỗi trả về đang chờ người dùng chốt (xem log 110).
-    assert_eq!(docs.apply(&cells(&[(0, "qty")]), Some("")).0, DocChanges::new());
+    assert_eq!(
+        docs.apply(&cells(&[(0, "qty")]), Some("")),
+        (DocChanges::new(), None)
+    );
     let expected = with(doc0(), "name", json!(""));
     assert_eq!(
         docs.apply(&cells(&[(0, "name")]), Some("")),
@@ -762,7 +814,10 @@ fn u9_b2_apply_returns_the_first_error_and_still_writes_the_rest() {
     let targets = cells(&[(1, "extra"), (0, "qty")]);
     assert_eq!(
         docs.apply(&targets, Some("abc")),
-        (DocChanges::new(), Some(value_error("abc", BsonType::Boolean)))
+        (
+            DocChanges::new(),
+            Some(value_error("abc", BsonType::Boolean))
+        )
     );
 }
 
@@ -773,11 +828,20 @@ fn u9_b2_read_only_and_deleted_rows_never_change() {
         docs.apply(&cells(&[(0, "name")]), Some("x")),
         (DocChanges::new(), None)
     );
-    assert_eq!(docs.remove_fields(&cells(&[(0, "name")])), DocChanges::new());
+    assert_eq!(
+        docs.remove_fields(&cells(&[(0, "name")])),
+        DocChanges::new()
+    );
 
     let docs = MongoDocs::new(rows_of(&[doc0()]), Some(grid_edit(&[], &[], &[0])));
-    assert_eq!(docs.apply(&cells(&[(0, "name")]), Some("x")).0, DocChanges::new());
-    assert_eq!(docs.remove_fields(&cells(&[(0, "name")])), DocChanges::new());
+    assert_eq!(
+        docs.apply(&cells(&[(0, "name")]), Some("x")).0,
+        DocChanges::new()
+    );
+    assert_eq!(
+        docs.remove_fields(&cells(&[(0, "name")])),
+        DocChanges::new()
+    );
 }
 
 #[test]
@@ -816,7 +880,12 @@ fn u9_b2_add_field_rejects_bad_names_and_values() {
         ("  ", BsonType::String, "x", MongoEditError::Name),
         ("$x", BsonType::String, "x", MongoEditError::Name),
         ("name", BsonType::String, "x", exists),
-        ("f", BsonType::Int32, "abc", value_error("abc", BsonType::Int32)),
+        (
+            "f",
+            BsonType::Int32,
+            "abc",
+            value_error("abc", BsonType::Int32),
+        ),
     ];
     for (name, kind, text, expected) in cases {
         let got = docs.add_field(0, &Path::new(), name, kind, text);
@@ -882,7 +951,11 @@ fn u9_b2_can_remove_field() {
         (2, "s", false),
     ];
     for (row, at, expected) in cases {
-        assert_eq!(docs.can_remove_field(row, &path(at)), expected, "{row} {at}");
+        assert_eq!(
+            docs.can_remove_field(row, &path(at)),
+            expected,
+            "{row} {at}"
+        );
     }
     assert!(!view(&[nested()]).can_remove_field(0, &path("s")));
 }
@@ -1047,19 +1120,12 @@ fn u9_b3_expand_all_and_close_one_node() {
 
     let rows = tree_rows(&docs, &expansion(true, &[r#"L0|["s"]"#]));
     assert_eq!(rows.len(), 8);
-    assert_eq!(
-        ids(&rows)[..3],
-        ["L0|[]", r#"L0|["s"]"#, "L0|+[]"]
-    );
+    assert_eq!(ids(&rows)[..3], ["L0|[]", r#"L0|["s"]"#, "L0|+[]"]);
 }
 
 #[test]
 fn u9_b3_broken_null_and_scalar_documents_are_one_row_even_when_open() {
-    let rows = vec![
-        Some("not json".to_string()),
-        None,
-        Some("5".to_string()),
-    ];
+    let rows = vec![Some("not json".to_string()), None, Some("5".to_string())];
     let docs = MongoDocs::new(rows, Some(no_edit()));
     let got = tree_rows(&docs, &expansion(true, &[]));
     assert_eq!(ids(&got), ["L0|[]", "L1|[]", "L2|[]"]);
@@ -1166,7 +1232,10 @@ fn u9_b3_perf_u9_01_closed_documents_are_not_read() {
 
     assert_eq!(rows.len(), DOCS + 201);
     // Chỉ document đang mở được đọc (200 field, mỗi field một object).
-    assert!(allocations < 20 * DOCS, "{allocations} lần cấp phát khi mở một document");
+    assert!(
+        allocations < 20 * DOCS,
+        "{allocations} lần cấp phát khi mở một document"
+    );
 }
 
 // Icon mới của U9
@@ -1194,4 +1263,170 @@ fn u9_assets_have_every_icon_of_the_mongo_view() {
         .filter(|name| !matches!(AppAssets.load(&format!("icons/{name}.svg")), Ok(Some(_))))
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
+}
+
+// Bổ sung sau code: bộ đệm parse và ô Date
+
+/// `read` trả `Borrowed` khi hàng còn trong bộ đệm, `Owned` khi phải parse lại.
+fn is_cached(docs: &MongoDocs, row: usize) -> bool {
+    matches!(docs.read(row), Some(Cow::Borrowed(_)))
+}
+
+#[test]
+fn u9_b2_keep_parsed_drops_only_rows_outside_the_range() {
+    let rows: Vec<Value> = (0..5).map(|n| json!({ "n": n })).collect();
+    let mut docs = view(&rows);
+    for row in 0..5 {
+        assert!(!is_cached(&docs, row), "read không được giữ hàng {row}");
+        assert!(!is_cached(&docs, row), "read không được giữ hàng {row}");
+    }
+    for row in 0..4 {
+        docs.doc(row);
+    }
+
+    docs.keep_parsed(1..3);
+    let cached: Vec<bool> = (0..5).map(|row| is_cached(&docs, row)).collect();
+    assert_eq!(cached, [false, true, true, false, false]);
+    for (row, doc) in rows.iter().enumerate() {
+        assert_eq!(docs.read(row).as_deref(), Some(doc), "hàng {row}");
+    }
+
+    // Hàng đọc lại sau khi bỏ vẫn được bỏ ở lần sau.
+    docs.doc(0);
+    assert!(is_cached(&docs, 0));
+    docs.keep_parsed(2..3);
+    let cached: Vec<bool> = (0..5).map(|row| is_cached(&docs, row)).collect();
+    assert_eq!(cached, [false, false, true, false, false]);
+}
+
+#[test]
+fn u9_b2_keep_parsed_keeps_edits_and_the_original_string() {
+    let original = r#"{ "a" : "x" }"#;
+    let edit = grid_edit(&[Some(r#"{"a":"n"}"#)], &[(0, Some(r#"{"a":"z"}"#))], &[]);
+    let rows = vec![Some(original.to_string()), Some(r#"{"a":"y"}"#.to_string())];
+    let mut docs = MongoDocs::new(rows, Some(edit));
+    for row in 0..3 {
+        docs.doc(row);
+    }
+    assert_eq!(docs.original(1), Some(&json!({ "a": "x" })));
+
+    docs.keep_parsed(0..0);
+
+    assert_eq!(docs.doc(0), Some(&json!({ "a": "n" })));
+    assert_eq!(docs.doc(1), Some(&json!({ "a": "z" })));
+    assert_eq!(docs.doc(2), Some(&json!({ "a": "y" })));
+    assert_eq!(docs.original(1), Some(&json!({ "a": "x" })));
+    assert_eq!(docs.original(2), Some(&json!({ "a": "y" })));
+    assert_eq!(docs.state(1), DocState::Edited);
+    let (changed, error) = docs.apply(&cells(&[(1, "a")]), Some("x"));
+    assert_eq!(error, None);
+    assert_eq!(changed, DocChanges::from([(1, Some(original.to_string()))]));
+}
+
+fn date_value(ms: &str) -> Value {
+    json!({ "$date": { "$numberLong": ms } })
+}
+
+#[test]
+fn u9_b2_apply_on_a_date_cell() {
+    let doc = json!({ "d": date_value("0"), "s": "k" });
+    let docs = editable(std::slice::from_ref(&doc));
+    let cell = cells(&[(0, "d")]);
+
+    // Cùng thời điểm, viết kiểu khác: không có thay đổi.
+    for same in [
+        "1970-01-01T00:00:00.000Z",
+        "1970-01-01T00:00:00Z",
+        "1970-01-01T07:00:00+07:00",
+        "1970-01-01",
+    ] {
+        assert_eq!(
+            docs.apply(&cell, Some(same)),
+            (DocChanges::new(), None),
+            "{same}"
+        );
+    }
+
+    let next = with(doc.clone(), "d", date_value("1000"));
+    assert_eq!(
+        docs.apply(&cell, Some("1970-01-01T00:00:01Z")),
+        (changes(&[(0, &next)]), None)
+    );
+    assert_eq!(
+        docs.apply(&cell, Some("01/01/1970")),
+        (
+            DocChanges::new(),
+            Some(value_error("01/01/1970", BsonType::Date))
+        )
+    );
+}
+
+#[test]
+fn u9_b1_parse_input_date_forms() {
+    const Y2020: i64 = 1_577_836_800_000;
+    let accepted = [
+        ("2020-01-01T00:00:00", Y2020),
+        ("2020-01-01 00:00:00", Y2020),
+        ("2020-01-01t00:00:00z", Y2020),
+        ("2020-01-01T00:01Z", Y2020 + 60_000),
+        ("2020-01-01T00:00:00.5Z", Y2020 + 500),
+        ("2020-01-01T00:00:00.1239Z", Y2020 + 123),
+        ("2020-01-01T00:00:00-05:30", Y2020 + 19_800_000),
+        ("2000-02-29", 951_782_400_000),
+    ];
+    for (text, ms) in accepted {
+        assert_eq!(
+            parse_input(text, BsonType::Date),
+            Some(date_value(&ms.to_string())),
+            "{text:?}"
+        );
+    }
+    let rejected = [
+        "",
+        "2023-02-29",
+        "1900-02-29",
+        "2024-02-30",
+        "2024-04-31",
+        "2024-13-01",
+        "2024-00-10",
+        "2024-01-00",
+        "2024-1-01",
+        "2020-01-01-01",
+        "2020-01-01T",
+        "2020-01-01T00",
+        "2020-01-01T00:60",
+        "2020-01-01T00:00:60",
+        "2020-01-01T25:00",
+        "2020-01-01T00:00:00.",
+        "2020-01-01T00:00:00.xZ",
+        "2020-01-01T00:00:00:00",
+        "2020-01-01T00:00:00+0700",
+        "2020-01-01T00:00:00+7:00",
+        "2020-01-01Z",
+    ];
+    for text in rejected {
+        assert_eq!(parse_input(text, BsonType::Date), None, "{text:?}");
+    }
+}
+
+/// Múi ngoài khoảng ISO 8601 (React: `Date.parse` cho NaN) không được đổi thầm ra thời điểm khác.
+#[test]
+fn u9_b1_parse_input_date_rejects_impossible_zone() {
+    for text in [
+        "2020-01-01T00:00:00+99:00",
+        "2020-01-01T00:00:00+24:00",
+        "2020-01-01T00:00:00+07:60",
+        "2020-01-01T00:00:00-07:99",
+    ] {
+        assert_eq!(parse_input(text, BsonType::Date), None, "{text:?}");
+    }
+}
+
+#[test]
+fn u9_b1_date_text_in_a_cell_round_trips() {
+    for ms in ["0", "951782400000", "1709164800123", "253402300799999"] {
+        let value = date_value(ms);
+        let text = display_value(&value, &summary_document, &summary_array).expect("chữ trong ô");
+        assert_eq!(parse_input(&text, BsonType::Date), Some(value), "{text}");
+    }
 }

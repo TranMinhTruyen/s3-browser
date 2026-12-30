@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::component::{Theme, WindowExt};
-use gpui_kit::{Anchor, App, SharedString, Styled, Window, px};
+use gpui_kit::{Anchor, App, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
 
 use crate::theme::{AppTheme, rem, tokens};
 
@@ -26,8 +26,10 @@ pub fn show_toast(
     };
     let width = px(rem(theme.size, 22.25));
     Theme::update(cx, |t| t.notification.width = width);
+    let message: SharedString = message.into();
+    // `content` thay `message`: kit ép `text_sm` theo rem của cửa sổ cho `message`.
     let note = Notification::new()
-        .message(message)
+        .content(move |_, _, _| div().child(message.clone()).into_any_element())
         .with_type(kind)
         .placement(Anchor::TopCenter)
         .timeout(Some(DURATION))
