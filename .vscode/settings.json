@@ -78,7 +78,6 @@
       "source.organizeImports": "explicit"
     }
   },
-  "go.useLanguageServer": true,
   "go.formatTool": "custom",
   "go.alternateTools": {
     "customFormatter": "golangci-lint-v2"
@@ -116,7 +115,9 @@
   },
   // Cargo workspace is not at the repo root
   "rust-analyzer.linkedProjects": [
-    "rust/Cargo.toml"
+    "rust/Cargo.toml",
+    "tools/s3b-check/Cargo.toml",
+    "tools/erd-gpui-trial/Cargo.toml"
   ],
   "rust-analyzer.cargo.target": "x86_64-pc-windows-msvc",
   "rust-analyzer.check.command": "clippy",

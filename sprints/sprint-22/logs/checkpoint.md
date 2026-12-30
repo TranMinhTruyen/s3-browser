@@ -1,9 +1,9 @@
 # Checkpoint sprint-22
 - Cập nhật: 2026-12-28
-- Giai đoạn: B6
+- Giai đoạn: XONG
 - Branch đang làm: không
-- Bước hiện tại (ngoài B4): B6 bước 17 — người dùng DONE và đồng ý tạo PR (2026-12-28); report, memory, version đã ghi
-- Bước tiếp theo (ngoài B4): git-flow branch SP-22/sprint_docs → ship → promote → bước 18
+- Bước hiện tại (ngoài B4): sprint đã đóng; PR #88, #89 đã merge 2026-12-28, beta v1.1.0-beta.22 đã phát hành
+- Bước tiếp theo (ngoài B4): không có
 - Quyết định 2026-12-28: user_docs tách từ origin/SP-22/release (ngoại lệ); version beta 1.1.0-beta.22, ngày 2026-12-28
 - Câu hỏi đang chờ (cấp sprint): không có (2026-12-28: người dùng trả lời chưa DONE, chờ test)
 
