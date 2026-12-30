@@ -86,6 +86,7 @@
 
 - 2026-12-28 [quy trình] [sprint-22] R10, R11, R12, R14, R15 chuyển sang sprint-23 (người dùng chốt 2026-12-17); `sprints/sprint-23/requirement.md` thêm bản thử ERD bằng GPUI có cổng dừng làm R1.
 - 2026-12-29 [quy trình] Mọi bug của một sprint gộp một branch `SP-NN/bug_fixes` (mỗi bug vẫn có task, test, `RG` riêng), đứng trước các branch tính năng; tính năng vẫn mỗi yêu cầu một branch — người dùng chốt (`planning.md` §Branch).
+- 2026-12-30 [rust] [sprint-23] Bản thử ERD GPUI: chỉ ship sau khi đã đo độ mượt (Q30); ngưỡng RAM 50% chấm lúc đứng yên, chấp nhận đỉnh khi zoom sát/vượt ngưỡng (~108–110 MB so 109,2), giữ card vẽ bằng quad (Q33) — người dùng chốt.
 
 ## Tóm tắt cũ
 

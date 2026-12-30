@@ -1,10 +1,10 @@
 # Plan sprint-23
 
 - Trạng thái: SẴN SÀNG
-- Cập nhật: 2026-12-29 (lịch sử: `plan/history.md`)
+- Cập nhật: 2026-12-30 (lịch sử: `plan/history.md`)
 
 ## 0. Tóm tắt yêu cầu
-- R1: bản thử ERD bằng Rust + GPUI, chạy thành process riêng với dữ liệu giả; đo, chụp ảnh, so với ERD hiện tại và kết luận ĐẠT/KHÔNG ĐẠT theo 5 cổng. ERD GPUI phải **mượt hơn** ERD React. Đạt → viết lại bằng GPUI các component dùng chung của `frontend/src/components/`, kèm cửa sổ mẫu và ảnh cặp đôi. Giao diện giống frontend, theo `design.css` và SKILL design (lệch thì theo frontend). App chỉ thêm menu "View ERD (Rust)" mở bản thử với schema thật.
+- R1: bản thử ERD bằng Rust + GPUI, chạy thành process riêng với dữ liệu giả; đo, chụp ảnh, so với ERD hiện tại và kết luận ĐẠT/KHÔNG ĐẠT theo 5 cổng. ERD GPUI phải **mượt hơn** ERD React. Đạt → viết lại bằng GPUI các component dùng chung của `frontend/src/components/`, kèm cửa sổ mẫu và ảnh cặp đôi. Giao diện giống frontend, theo `design.css` và SKILL design. App chỉ thêm menu "View ERD (Rust)" mở bản thử với schema thật.
 - R10: ô lọc theo tên trong nhóm Tables/Collections của cây database.
 - R11: tab Objects liệt kê mọi bảng của database/schema đang chọn, kèm số dòng ước lượng, dung lượng, comment.
 - R12: Filter & Sort ở tab Data, chạy ở DB, cho 5 DB SQL và MongoDB.
@@ -30,7 +30,7 @@
 | R10, R15 | chỉ Frontend | dữ liệu đã có ở FE |
 
 ## 2. Câu hỏi
-Câu đã chốt ở sprint-22 (Q8–Q12, Q14, Q15 của `sprints/sprint-22/plan/history.md`) không hỏi lại. Các mã Q dưới đây là của sprint-23.
+Câu đã chốt ở sprint-22 (Q8–Q12, Q14, Q15 của `sprints/sprint-22/plan/history.md`) không hỏi lại.
 
 | # | Câu hỏi | Phương án | Đề xuất | Trả lời | Branch |
 |---|---|---|---|---|---|
@@ -51,28 +51,32 @@ Câu đã chốt ở sprint-22 (Q8–Q12, Q14, Q15 của `sprints/sprint-22/plan
 | Q15 | Xem và so component bằng cách nào | cửa sổ mẫu (sáng/tối, 3 cỡ) và ảnh cặp đôi với React ở cỡ medium | – | như phương án | erd_gpui_trial |
 | Q16 | File plan của R1 vượt trần 25 KB: tách branch hay không | A: tách U5–U10<br>B: giữ, chấp nhận vượt trần<br>C: giữ, bỏ DataGrid và Mongo | A | B (đủ U1–U10) | erd_gpui_trial |
 | Q17 | R1, cổng 5: GPUI không làm được blur nền và chữ co khi nhấn | – | – | giao diện không cần giống React 100%; cổng 5 không chặn | erd_gpui_trial |
-| Q18 | R1, cổng 1: zoom chậm hơn React | sửa zoom rồi viết component | như phương án | như phương án; sửa tới khi mượt hơn React mới làm U5 | erd_gpui_trial |
+| Q18 | R1, cổng 1: zoom chậm hơn React | sửa zoom rồi viết component | như phương án | như phương án; đo, làm mượt sau U10 | erd_gpui_trial |
 | Q19 | Menu mở ERD Rust: dữ liệu nào | – | – | schema thật của kết nối | erd_gpui_trial |
 | Q20 | Menu có vào code app không | – | – | có; chỉ hiện khi thấy exe | erd_gpui_trial |
 | Q21 | Nhãn menu | A: "View ERD (Rust)"<br>B: "View ERD (GPUI trial)" | A | A | erd_gpui_trial |
 | Q22 | App tìm exe ở đâu | A: cạnh exe app<br>B: thêm thư mục build của crate | A | A | erd_gpui_trial |
-| Q23 | Bấm nhiều lần, đóng app | A: cửa sổ mới, độc lập<br>B: mới, đóng theo app<br>C: một cửa sổ | A | A | erd_gpui_trial |
+| Q23 | Bấm nhiều lần, đóng app | A: cửa sổ mới, độc lập | A | A | erd_gpui_trial |
 | Q24 | Theo cài đặt nào của app | A: sáng/tối<br>B: sáng/tối và cỡ | A | A (cỡ medium) | erd_gpui_trial |
-| Q25 | Đo độ mượt bằng gì | A: PresentMon cho cả hai<br>B: mốc đầu khung trong từng app | A | A | erd_gpui_trial |
-| Q26 | Ngưỡng "mượt hơn" | A: ít khung lỡ nhịp hơn<br>B: A, và vẽ kịp 120 Hz (≤ 8,3 ms) | A | B | erd_gpui_trial |
-| Q27 | Vị trí bảng khi so | A: dùng vị trí của React<br>B: mỗi bên tự xếp | A | A | erd_gpui_trial |
-| Q28 | Tần số màn hình khi đo | A: 120 Hz<br>B: đổi về 60 Hz | – | A | erd_gpui_trial |
+| Q25 | Đo độ mượt bằng gì | A: PresentMon cho cả hai | A | A | erd_gpui_trial |
+| Q26 | Ngưỡng "mượt hơn" | – | – | thay bằng Q29 | erd_gpui_trial |
+| Q27 | Vị trí bảng khi so | A: dùng vị trí của React | A | A | erd_gpui_trial |
+| Q28 | Tần số màn hình khi đo | – | – | thay bằng Q29 | erd_gpui_trial |
+| Q29 | Mức mượt cần đạt | – | – | 60 Hz (16,7 ms), vẫn so với React | erd_gpui_trial |
+| Q30 | Ship khi chưa đo | A: có<br>B: đo xong | A | B | ship R1 |
+| Q31 | Giảm RAM ERD GPUI (M3) | – | – | làm cả gói; minimap giữ, vẽ gộp; cột hiện muộn hơn; node bằng quad | erd_gpui_trial |
+| Q32 | U23 tăng đỉnh RAM khi zoom | A: chấp nhận<br>B: tìm nguyên nhân<br>C: vẽ như cũ | A | B | erd_gpui_trial |
+| Q33 | Chưa rõ nguyên nhân đỉnh ở Q32 | A: chấp nhận<br>B: tìm tiếp<br>C: vẽ như cũ | A | A | erd_gpui_trial |
 
 ## 3. Quyết định dùng chung
 - R11, R12: huỷ qua AbortSignal → ctx Go → `s3b_cancel` như `tableRows`, không thêm registry requestId — căn cứ: `rust.md` §Hợp đồng FFI, `submodule_query_mng.go:290`.
-- Bốn branch đầu tách độc lập từ `staging` theo quy trình `git-flow`; `user_docs` tách từ `SP-23/release` sau khi PR của ba branch tính năng đã merge, vì ảnh cần đủ tính năng — căn cứ: Q9 = B.
-- Không branch nào phụ thuộc code của branch khác, trừ `user_docs`.
+- Bốn branch đầu tách độc lập từ `staging`; `user_docs` tách từ `SP-23/release` sau khi PR của ba branch tính năng đã merge, vì ảnh cần đủ tính năng — căn cứ: Q9 = B.
 
 ## 5. Branch (làm lần lượt theo thứ tự này)
 | Branch | Yêu cầu | Task | RG | File plan |
 |---|---|---|---|---|
 | SP-23/db_objects | R10, R11 | N1, B1, F1, F2, F3 | RG-N1-01, RG-B1-01, RG-F1-01, RG-F1-02, RG-F2-01, RG-F2-02 | [plan/db_objects.md](plan/db_objects.md) |
-| SP-23/erd_gpui_trial | R1 | U1–U4, U11, U12, B1, F1, U5–U10 | RG-U11-01, RG-U12-01, RG-B1-01, RG-F1-01, RG-F1-02 | [plan/erd_gpui_trial.md](plan/erd_gpui_trial.md) |
+| SP-23/erd_gpui_trial | R1 | U1–U4, U11–U23, B1, F1, U5–U10 | RG-U19-01, RG-U20-01..02, RG-U21-01, RG-U22-01, RG-U23-01, RG-U11-01..03, RG-U12-01, RG-U13-01..02, RG-U15-01..02, RG-U16-01, RG-U17-01, RG-U18-01, RG-B1-01, RG-F1-01..02, RG-U5-01..03, RG-U6-01..02 | [plan/erd_gpui_trial.md](plan/erd_gpui_trial.md) |
 | SP-23/data_filter_sort | R12 | N1, N2, B1, F1, F2 | RG-N1-01, RG-N2-01, RG-N2-02, RG-B1-01, RG-F1-01, RG-F2-01 | [plan/data_filter_sort.md](plan/data_filter_sort.md) |
 | SP-23/app_update | R14, R15 | B1, F1, F2, F3 | RG-B1-01, RG-F1-01, RG-F2-01, RG-F3-01, RG-F3-02 | [plan/app_update.md](plan/app_update.md) |
 | SP-23/user_docs | Q9 | F1, F2, F3 | không có (chỉ tài liệu) | [plan/user_docs.md](plan/user_docs.md) |
@@ -81,14 +85,14 @@ Câu đã chốt ở sprint-22 (Q8–Q12, Q14, Q15 của `sprints/sprint-22/plan
 | # | Rủi ro | Mức độ (low/medium/high/critical) | Cách giảm thiểu |
 |---|---|---|---|
 | 1 | Điều kiện lọc gõ tay hoặc literal sai theo dialect làm chạy câu ngoài ý muốn | critical | Kiểm token và quote ở một chỗ trong Rust, test tấn công trên cả 5 DB (`data_filter_sort` N1, N2) |
-| 2 | 31 task, vượt mức khoảng 10 task một sprint; R12, R14, R15 phải đợi R1 | high | Sprint kéo dài → hỏi người dùng tách U5–U10 sang sprint sau |
-| 3 | `erd_gpui_trial` và `data_filter_sort` xung đột khi merge: `module.go`, `db_handler.go`, bindings | medium | Xung đột thì giữ cả hai phần, bindings sinh lại |
-| 4 | GPUI hoặc `jellyflow-gpui-kit` (non trẻ, một người bảo trì) không làm được một phần ERD; crate con tự lên 1.2.0 | high | Ghim phiên bản, commit `Cargo.lock`; phần không làm được ghi KHÔNG ĐẠT vào báo cáo |
-| 5 | Bố cục sơ đồ khác ELK làm cổng 5 không so được | medium | Theo cách dựng bố cục ở `plan/erd_gpui_trial.md` |
-| 6 | Đo và chụp cần máy mở khoá, không có S3Browser khác đang chạy | medium | Agent không tự tắt tiến trình của người dùng: báo BLOCKED |
-| 7 | Đếm dòng bảng lớn chặn cây hoặc query của người dùng | medium | Kết nối riêng cho đếm, huỷ được (`db_objects` N1, B1) |
-| 8 | `gpui-kit` không chỉnh được một component cho giống React | medium | Tự vẽ, điểm khác ghi vào báo cáo |
-| 9 | U11 không mượt hơn React được: ở zoom 1 React gần như không lỡ khung | high | Báo cáo nêu rõ từng ô; lặp U11 bước 6–8, không tự nới ngưỡng; U5–U10 chờ |
+| 2 | 42 task, vượt mức khoảng 10 task; R12, R14, R15 phải đợi R1 | high | Người dùng chọn làm U5–U10 |
+| 3 | `erd_gpui_trial` và `data_filter_sort` xung đột khi merge: `module.go`, `db_handler.go`, bindings | medium | Giữ cả hai phần, bindings sinh lại |
+| 4 | GPUI hoặc `jellyflow-gpui-kit` không làm được một phần ERD; crate con tự lên 1.2.0 | high | Ghim phiên bản, commit `Cargo.lock`; phần không làm được ghi KHÔNG ĐẠT vào báo cáo |
+| 5 | Bố cục sơ đồ khác ELK làm cổng 5 không so được | medium | `plan/erd_gpui_trial.md` |
+| 6 | Đo và chụp cần máy mở khoá, không có S3Browser khác đang chạy | medium | Không tắt tiến trình của người dùng: BLOCKED |
+| 7 | Đếm dòng bảng lớn chặn cây hoặc query của người dùng | medium | Kết nối riêng, huỷ được (`db_objects` N1, B1) |
+| 8 | `gpui-kit` không chỉnh được một component cho giống React | medium | Tự vẽ, ghi điểm khác |
+| 9 | U11 không mượt hơn React: ở zoom 1 React ít lỡ khung | high | Sửa sau U10 |
 | 10 | PresentMon phải do người dùng tải, cần quyền xem ETW | medium | Thiếu → BLOCKED, không đổi cách đo |
 
 ## 7. Tiêu chí hoàn thành sprint
@@ -99,11 +103,11 @@ Câu đã chốt ở sprint-22 (Q8–Q12, Q14, Q15 của `sprints/sprint-22/plan
 - [ ] R14: bấm Detail → modal hiện ghi chú của bản mới
 - [ ] R15: đang tải → nút tiến độ trên thanh tiêu đề; tải xong → cài được từ nút đó
 - [ ] R1: `tools/erd-gpui-trial/REPORT.md` có số đo, ảnh và kết luận đủ 5 cổng; DLL không đổi vì R1
-- [ ] R1: ERD GPUI mượt hơn ERD React ở 2000 bảng, đo hai bên như nhau (Q25–Q27)
+- [ ] R1: ERD GPUI mượt hơn ERD React ở 2000 bảng, đo hai bên như nhau ở 60 Hz (Q25, Q27, Q29)
 - [ ] R1: có exe cạnh app → "View ERD (Rust)" mở cửa sổ với schema thật; không có exe → menu như cũ
-- [ ] R1, khi qua cổng dừng: mọi component dùng chung đã chuyển hoặc có lý do không chuyển trong `COMPONENTS.md`; có cửa sổ mẫu và ảnh cặp đôi
+- [ ] R1: mọi component dùng chung đã chuyển hoặc có lý do không chuyển trong `COMPONENTS.md`; có cửa sổ mẫu và ảnh cặp đôi
 - [ ] R1: giao diện đúng D1–D10 của `plan/erd_gpui_trial.md` ở 2 theme, 3 cỡ; điểm khác frontend có ghi trong báo cáo
 - [ ] Mọi case VF `auto-ui` pass; người dùng đã nhận danh sách kiểm tay: VF-APU-05, VF-DOC-02, VF-ERG-02, VF-ERG-03, bộ gõ Việt/Nhật, DPI 100/125/150% và ảnh cặp đôi của R1
 
 ## 8. Lệch `CLAUDE.md` / `docs/conventions/` cần người dùng cập nhật
-- `CLAUDE.md` §3: Wails `v3.1.0` → `v3.2.0` (Q10 = A). Người dùng tự làm ở phiên chính, ngoài các branch của sprint; không agent nào của sprint sửa file này.
+- `CLAUDE.md` §3: Wails `v3.1.0` → `v3.2.0` (Q10 = A). Người dùng tự làm; không agent nào của sprint sửa.

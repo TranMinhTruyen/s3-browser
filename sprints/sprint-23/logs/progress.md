@@ -171,4 +171,77 @@
 | 2026-12-29 | erd_gpui_trial | 3b | planner | erd_gpui_trial/45-planner.md | SẴN SÀNG (vòng 2, ngưỡng cũ 8,3 ms) |
 | 2026-12-29 | erd_gpui_trial | bàn giao | git-flow | — | Đã gọi (2 commit WIP, push, không PR) |
 | 2026-12-29 | erd_gpui_trial | bàn giao | git-flow | — | Commit 1 = 2dd75e48; người dùng đồng ý commit cả file chung và push; gọi lại |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/46-planner.md | Gọi: sửa ngưỡng theo Q29 (60 Hz) |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/46-planner.md | XONG, SẴN SÀNG (ngưỡng 60 Hz) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/47-rust-ui.md | Gọi: U11 6c sửa script theo 60 Hz |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/47-rust-ui.md | XONG (script 60 Hz, tự kiểm đạt); hỏi người dùng chuẩn bị máy cho 8b |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/48-rust-ui.md | Gọi: U11 8b đo so với React ở 60 Hz |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/48-rust-ui.md | BLOCKED: PresentMon access denied; chờ người dùng cấp quyền |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/49-planner.md | Gọi: kéo nền để pan (yêu cầu thêm) |
+| 2026-12-30 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/50-investigator.md | planner CẦN ĐIỀU TRA (49); gọi investigator 5 câu về pan bằng kéo nền |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/51-planner.md | investigator XONG (50); gọi planner viết task U13 |
+| 2026-12-30 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/52-rust-tester.md | planner XONG (51, task U13); gọi viết test trước |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/53-rust-ui.md | rust-tester XONG (52, 10 test đang fail); gọi code U13 |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/54-rust-tester.md | rust-ui U13 XONG (53); gọi test bổ sung, hỏi người dùng kiểm tay |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/54-rust-tester.md | XONG (12/12); người dùng kiểm tay U13 đạt, đủ 3 nút zoom |
+| 2026-12-30 | erd_gpui_trial | 8bb | investigator | erd_gpui_trial/55-investigator.md | XONG (góc header, bố cục một cột; bs-10.md); chờ người dùng chọn cách xếp |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/56-planner.md | U14, U15 đủ bước; U16–U18 cần điều tra |
+| 2026-12-30 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/58-investigator.md | XONG (U16–U18, bs-11.md); hỏi người dùng kiểu con trỏ |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/57-rust-tester.md | XONG (U15 viết trước; 7 test FAIL, mốc RG-U15-01 đã ghi) |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/60-planner.md | SẴN SÀNG U16–U18 |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/59-rust-ui.md | XONG (U15, U14; 33/33, verify ui ĐẠT, exe đã build) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/61-rust-tester.md | XONG (U16–U18 viết trước, đang đỏ E0432) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/62-rust-ui.md | XONG (U16–U18; 228/228, verify ui ĐẠT); chờ kiểm tay con trỏ |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/63-rust-tester.md | XONG (228 PASS, verify ui ĐẠT); người dùng kiểm tay: không còn lỗi |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/64-planner.md | SẴN SÀNG U5–U10; hoãn đo; hỏi Q30 |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/65-rust-tester.md | XONG (U5 viết trước, 37 test đỏ); Q30=đo xong mới ship; 3 câu hỏi → planner |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/66-planner.md | SẴN SÀNG (3 câu hỏi U5 giải theo React) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/67-rust-tester.md | XONG (bổ sung U5; assets 6/6, gallery_u5 đỏ đúng kiểu viết trước) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/68-rust-ui.md | XONG U5 (271 PASS, verify ui ĐẠT; thêm icon Cable/Unplug) |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/69-planner.md | SẴN SÀNG (sửa dòng assets.rs, thêm quy tắc icon U6–U9) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/70-rust-tester.md | XONG (U5 bổ sung; U6 27 test đỏ); 1 câu về accepts Number → planner |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/71-planner.md | SẴN SÀNG (ô số nhận chuỗi dở; thêm settle_number) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/72-rust-tester.md | XONG (U6 b1 bổ sung 7 ca, đỏ đúng kiểu viết trước) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/73-rust-ui.md | XONG U6 (lần 2; 307 PASS, verify ui ĐẠT); còn xem tay; 2 điểm cho planner |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/74-planner.md | SẴN SÀNG (Combobox giữ nguyên; ô Color sửa để gõ được) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/75-rust-tester.md | XONG (U6 bổ sung 36/36; màu 6 test đỏ) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/76-rust-ui.md | XONG (U6 ô màu; 315 PASS, verify ui ĐẠT); còn xem tay M1 |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/77-rust-tester.md | XONG (U7 27 test đỏ); 1 câu về pick_slot → planner |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/78-planner.md | SẴN SÀNG (pick_slot: cặp số = mép trái/phải) |
+| 2026-12-30 | erd_gpui_trial | 3b | orchestrator | - | Người dùng thêm M2 (animation Switch), M3 (giảm RAM ERD); gọi investigator cho M3 |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/79-rust-ui.md | XONG (U7; 342 PASS, verify ui ĐẠT; còn thử tay) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/81-rust-ui.md | XONG (M2 chuyển tiếp Switch/CheckBox/Segmented; verify ui ĐẠT; còn xem tay) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/82-rust-tester.md | XONG (M2 đạt; U8 39 test đỏ); U8 tạm dừng theo người dùng |
+| 2026-12-30 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/80-investigator.md | XONG (bs-12: RAM màn ERD và cách giảm) → hỏi người dùng |
+| 2026-12-30 | erd_gpui_trial | 3b | orchestrator | - | Người dùng chốt 4 câu M3; gọi investigator (khả thi quad) và planner |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/84-planner.md | CẦN ĐIỀU TRA; U19, U20 giao được; minimap, gộp chuỗi chờ bs-14 |
+| 2026-12-30 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/86-rust-tester.md | XONG (viết trước U19, U20; tắt tạm test U8) |
+| 2026-12-30 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/85-investigator.md | XONG (bs-14: minimap, chuỗi schema, gallery) → planner U21, U22 |
+| 2026-12-30 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/83-investigator.md | XONG (bs-13: vẽ quad khả thi, -10 đến -13 MB) → thêm task sau planner 88 |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/88-planner.md | SẴN SÀNG (U21 minimap, U22 chuỗi schema) |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/89-planner.md | SẴN SÀNG (U23 vẽ quad) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/87-rust-ui.md | XONG U19 (fit -4,4 MB) → U20 |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/90-rust-ui.md | XONG U20 (fit 97,2 MB; verify ui ĐẠT) → test U21 |
+| 2026-12-30 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/91-rust-tester.md | XONG (viết trước U21) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/92-rust-ui.md | XONG U21 (fit 92,3 MB; hụt tiêu chí 0,1) → planner, test U22 |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/93-planner.md | SẴN SÀNG (chấp nhận mốc U21 hụt 0,1 MB) |
+| 2026-12-30 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/94-rust-tester.md | XONG (viết trước U22) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/95-rust-ui.md | XONG U22 (fit 89,3 MB; verify ui ĐẠT) → test U23 |
+| 2026-12-30 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/96-rust-tester.md | XONG (viết trước U23) |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/97-rust-ui.md | XONG U23 (verify ui ĐẠT; 2 số đo không đạt → planner) |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/98-planner.md | CHỜ TRẢ LỜI Q32 (RAM khi zoom) |
+| 2026-12-30 | erd_gpui_trial | 3b | investigator | erd_gpui_trial/99-investigator.md | XONG (bs-15; Q32=tìm nguyên nhân) → planner |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/100-planner.md | SẴN SÀNG (U23 bước 7–13) → rust-ui |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/101-rust-ui.md | U23 bản A không đạt bước 11 → planner |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/102-planner.md | CHỜ TRẢ LỜI Q33 (đỉnh RAM khi zoom) |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/103-planner.md | SẴN SÀNG (Q33=chấp nhận) → rust-ui đo số cuối |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/104-rust-ui.md | XONG U23 bước 14–15 (cổng 2 ĐẠT) → người dùng thử chuột |
+| 2026-12-30 | erd_gpui_trial | 8bb | người dùng | - | U23/M3 XONG (chuột đạt); mở lại U8 → planner |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/105-planner.md | SẴN SÀNG (mở lại U8) → rust-tester |
+| 2026-12-30 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/106-rust-tester.md | XONG test U8 (red đúng) → rust-ui U8 |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/107-rust-ui.md | ĐANG DỞ (chạm maxTurns 2 lần) → hỏi người dùng |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/107-rust-ui.md | XONG U8 (verify ui ĐẠT) → người dùng thử tay; planner |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/108-planner.md | SẴN SÀNG (U8 bước 7: 3 nút gallery) → rust-ui |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/109-rust-ui.md | XONG U8 bước 7 → người dùng thử tay; rust-tester U9 |
+| 2026-12-30 | erd_gpui_trial | - | orchestrator | erd_gpui_trial/checkpoint.md | Bàn giao chuyển máy: rust-tester U9 (chưa có log 110) → sửa tab → U9 |
 <!-- end -->

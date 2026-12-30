@@ -2,6 +2,7 @@
 - Cập nhật: 2026-12-29
 - Chuyển máy (2026-12-29): người dùng yêu cầu commit WIP trên SP-23/db_objects, gồm cả checkpoint, progress.md, plan.md, investigation và memory (ngoại lệ một lần so với quy tắc chỉ commit phần riêng của branch). Máy mới: fetch, switch sang SP-23/db_objects, chạy doctor, rồi `tiếp tục sprint-23`; branch đã có commit nên hash/snapshot dùng `--base 03088558`
 - Chuyển máy lần 2 (2026-12-29): người dùng yêu cầu commit WIP và push SP-23/erd_gpui_trial (không PR), gồm cả file sprint chung và memory. Máy mới: fetch, switch sang SP-23/erd_gpui_trial, `tiếp tục sprint-23`; hash/snapshot dùng `--base bcf8c200`
+- Chuyển máy lần 3 (2026-12-30): người dùng chọn commit WIP và push SP-23/erd_gpui_trial (không PR), gồm file sprint chung và memory. Máy mới: fetch, switch sang SP-23/erd_gpui_trial, `tiếp tục sprint-23`; hash/snapshot dùng `--base bcf8c200`; đọc mục BÀN GIAO trong logs/erd_gpui_trial/checkpoint.md
 - Giai đoạn: B4
 - Branch đang làm: SP-23/erd_gpui_trial (checkpoint: logs/erd_gpui_trial/checkpoint.md)
 - Bước hiện tại (ngoài B4): xem checkpoint branch

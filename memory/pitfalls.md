@@ -126,6 +126,7 @@
 - 2026-12-29 [rust] [sprint-23] sqlite actor: nhận biết giao dịch bằng `sql.starts_with("BEGIN")` — đoán trạng thái từ chữ SQL — bên gọi truyền rõ lệnh hoàn tác; không xét autocommit vì connection có thể đang trong transaction của người dùng
 - 2026-12-29 [frontend] [sprint-23] db objects: util import hằng từ store làm store bị kéo vào bundle ERD — hằng dùng chung đặt trong store — đặt hằng ở module không phụ thuộc store
 - 2026-12-29 [go] [frontend] [wails] [sprint-23] output handler: giá trị zero hợp lệ (0, false, "") biến mất khỏi kết quả IPC — `Output.Body` có `json:"body,omitempty"` (models/common/output.go), FE nhận `undefined` và `?? null` biến thành "chưa có dữ liệu" — handler trả body vô hướng thì FE coi thiếu body khi thành công là zero, hoặc trả body dạng struct
+- 2026-12-30 [rust] [sprint-23] gpui ERD/RAM: màn nhiều node tốn RAM (2000 bảng ~113 MB, zoom 0,3 đỉnh ~153 MB) — không đặt trần RAM theo trạng thái khi làm; mỗi node dựng element/quad mỗi khung (kể cả minimap), gpui giữ mức đỉnh arena, feature `profiler` bật ở bản thường (~5 MB) — đo Private Working Set ở fit, ngưỡng hiện chi tiết và sau pan/zoom; tắt feature đo đạc ở bản thường; giảm element theo mức zoom
 <!-- Khi file vượt 150 dòng: gộp các mục cũ nhất thành dòng ngắn ở đây (giữ ngày, sprint). -->
 
 - (chưa có)
