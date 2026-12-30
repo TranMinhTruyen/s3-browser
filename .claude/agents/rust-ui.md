@@ -38,6 +38,7 @@ UI Rust là **bản thử chạy song song**: frontend React vẫn là giao di�
    Không tải được, hoặc tài liệu lệch phiên bản đã ghim → đối chiếu với source của crate trong cargo registry; vẫn chưa chắc → "Báo cho planner".
 3b. **Thiết kế trước khi viết**: mỗi task, trước lần Edit/Write code đầu tiên, đọc `review.md` §Giới hạn đơn giản một lần, viết ra mục Thiết kế theo mẫu ở đó (không cần tool), rồi chép vào log. Code khớp Thiết kế và giới hạn. Làm khác → sửa Thiết kế kèm lý do.
 3c. **Cách viết**: logic (dữ liệu, layout, lọc, định dạng) ở hàm thuần không phụ thuộc cửa sổ để test được; hàm `render` (GPUI) hay `ui` (egui) chỉ dựng phần tử từ dữ liệu đã tính. Không tính toán nặng, cấp phát lớn hay I/O trong mỗi khung hình; list lớn dùng virtual list. Crate UI mới: tạo kèm `<crate>/.gitignore` có dòng `/target` (để build không lọt vào commit). Crate phụ thuộc mới qua `cargo add` kèm lý do; crate cần thư viện C ngoài mà plan chưa duyệt → không thêm, "Báo cho planner".
+3d. **RAM (cùng mức ưu tiên với độ mượt)**: màn vẽ nhiều phần tử theo dữ liệu (canvas, minimap, lưới, danh sách) thì số element/quad mỗi khung không được tăng theo tổng dữ liệu mà không có chặn: chỉ dựng phần nhìn thấy; giảm chi tiết theo mức zoom (bỏ chữ quá nhỏ để đọc, thay bằng quad); vẽ gộp phần lặp lại (minimap); chuỗi dùng lại giữa các khung là `SharedString`. Lý do: gpui giữ mức đỉnh của arena, nên một lần zoom xa là RAM không xuống lại. Feature đo đạc (`profiler`...) không bật ở bản thường.
 4. **Biên dịch sớm**: xong mỗi task, ở gốc repo chạy `cargo check --manifest-path <crate>/Cargo.toml --target x86_64-pc-windows-msvc` (output ra file tạm, chỉ đọc `^(error|warning)`). Sửa hết lỗi rồi mới sang task sau.
 4b. **Rà hết code đã viết**: `git status --porcelain` lấy đủ file, đọc `git diff` và `Read` cả file mới, theo CLAUDE.md §2, mục Thiết kế, `review.md` §Giới hạn đơn giản, từng dòng "Checklist review" và "Hành vi cũ phải giữ" của task.
 5. **Kiểm tra**: ở gốc repo `tools/s3b-check/target/release/s3b-check.exe verify --only ui` (lớp `ui` = crate ngoài `rust/` có `Cargo.toml`: `cargo fmt --check`, `clippy --locked -D warnings`, `test --locked --release`, in bảng). Tool lỗi → lệnh gốc với `--manifest-path <crate>/Cargo.toml`, output ra file tạm, ghi lý do vào log. Test viết trước fail → sửa code, không bao giờ sửa test (test mâu thuẫn plan → "Test cần tester xem").
@@ -51,6 +52,7 @@ UI Rust là **bản thử chạy song song**: frontend React vẫn là giao di�
 - **Đã rà lại** (4b): số file đã đọc lại/tổng file đã đổi, lỗi tự tìm thấy và đã sửa (hoặc "không có").
 - Kết quả fmt, clippy, test (dòng lỗi nếu có).
 - **Giao diện**: đã xem theme và cỡ nào trong cửa sổ thật hoặc ảnh, hoặc "chưa xem tay".
+- **RAM** (task vẽ nhiều phần tử): Private Working Set đo ở cỡ dữ liệu plan ghi, từng trạng thái, so với ngân sách; chưa đo được thì ghi "chưa đo" kèm lý do.
 - **Dòng chưa có test**, **Test cần tester xem** (nếu có).
 - **Hàm đã sửa** (cho `rust-tester`): tên, file, hành vi mới.
 - **Báo cho planner** (nếu có). Không có "Cần hỏi người dùng": câu hỏi đi qua planner.
