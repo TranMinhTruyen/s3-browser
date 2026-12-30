@@ -1,12 +1,19 @@
 pub mod action_icon;
 pub mod button;
+pub mod close_button;
+pub mod loading;
+
+use std::rc::Rc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, Div, ElementId, Hsla, InteractiveElement, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, Window, div, px, relative, transparent_black,
+    AnyElement, App, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, SharedString, Stateful, StatefulInteractiveElement, Styled, Task, Window, div, px,
+    relative, transparent_black,
 };
 
+use self::loading::LoadingState;
+use crate::gc::display::truncated_text::TruncatedText;
 use crate::gc::{ClickHandler, ComponentStyle, ControlSize, VisualState, clickable, focus_ring};
 use crate::theme::{AppTheme, tokens};
 
@@ -23,6 +30,123 @@ pub enum ButtonVariant {
     QuietDanger,
     Nav,
     NavClose,
+}
+
+/// Việc chạy sau cú bấm; nút quay vòng và khoá tới khi việc xong.
+pub type AsyncHandler = Rc<dyn Fn(&mut Window, &mut App) -> Task<()>>;
+
+enum OnClick {
+    Now(ClickHandler),
+    Async(AsyncHandler),
+}
+
+/// (đang chạy việc bất đồng bộ, cú bấm để gắn vào nút).
+fn bind_click(
+    id: &ElementId,
+    on_click: Option<OnClick>,
+    window: &mut Window,
+    cx: &mut App,
+) -> (bool, Option<ClickHandler>) {
+    let run = match on_click {
+        None => return (false, None),
+        Some(OnClick::Now(handler)) => return (false, Some(handler)),
+        Some(OnClick::Async(run)) => run,
+    };
+    let state = window.use_keyed_state((id.clone(), "loading"), cx, |_, _| LoadingState::new());
+    let busy = state.read(cx).is_loading();
+    let handler: ClickHandler = Rc::new(move |_, window, cx| {
+        let started = state.update(cx, |state, cx| {
+            cx.notify();
+            state.start()
+        });
+        if !started {
+            return;
+        }
+        let task = run(window, cx);
+        let state = state.clone();
+        window
+            .spawn(cx, async move |cx| {
+                task.await;
+                cx.update(|_, cx| {
+                    state.update(cx, |state, cx| {
+                        state.finish();
+                        cx.notify();
+                    });
+                })
+            })
+            .detach();
+    });
+    (busy, Some(handler))
+}
+
+/// Hàng nút của `ActionIcon.Group` và `Button.Group`.
+#[derive(IntoElement, Default)]
+pub struct Group {
+    children: Vec<AnyElement>,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl ParentElement for Group {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for Group {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .min_w_0()
+            .gap(px(1.0))
+            .children(self.children)
+    }
+}
+
+/// Ô chữ không bấm được đứng trong `Group`.
+#[derive(IntoElement)]
+pub struct GroupSection {
+    id: ElementId,
+    label: SharedString,
+}
+
+impl GroupSection {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+        }
+    }
+}
+
+impl RenderOnce for GroupSection {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.global::<AppTheme>();
+        let p = tokens::palette(theme.mode);
+        let style = button::style(
+            ButtonVariant::Gray,
+            ControlSize::Sm,
+            false,
+            VisualState::default(),
+            &theme,
+        );
+        div()
+            .flex()
+            .items_center()
+            .min_w_0()
+            .h(px(style.height))
+            .px(px(style.padding_x))
+            .rounded(px(style.radius))
+            .bg(p.fill)
+            .text_color(p.ink)
+            .text_size(px(style.font_size))
+            .child(TruncatedText::new(self.id, self.label))
+    }
 }
 
 pub fn press_scale(pressed: bool, state: VisualState, reduced_motion: bool) -> f32 {

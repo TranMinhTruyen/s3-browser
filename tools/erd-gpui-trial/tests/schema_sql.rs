@@ -11,6 +11,7 @@ use erd_gpui_trial::schema::sql::to_sql;
 use erd_gpui_trial::schema::{
     Column as SchemaColumn, FkAction, ForeignKey, Schema, Table as SchemaTable,
 };
+use gpui_kit::SharedString;
 
 #[derive(Debug, PartialEq, Clone)]
 enum Tok {
@@ -601,8 +602,8 @@ fn table(name: &str, columns: Vec<SchemaColumn>) -> SchemaTable {
     }
 }
 
-fn names(list: &[&str]) -> Vec<String> {
-    list.iter().map(|n| n.to_string()).collect()
+fn names(list: &[&str]) -> Vec<SharedString> {
+    list.iter().map(|&n| n.into()).collect()
 }
 
 fn foreign_key(name: &str, source: (&str, &[&str]), target: (&str, &[&str])) -> ForeignKey {
@@ -654,7 +655,7 @@ fn quotes_inside_names_are_doubled() {
     assert_eq!(ddl.tables.len(), 2);
     assert_eq!(ddl.tables[0].name, parent);
     assert_eq!(ddl.tables[0].columns[0].0, id);
-    assert_eq!(ddl.tables[0].keys, vec![(None, names(&[id]))]);
+    assert_eq!(ddl.tables[0].keys, vec![(None, vec![id.to_string()])]);
     assert_eq!(ddl.tables[1].name, child);
     assert_eq!(ddl.tables[1].columns[0].0, link);
     let fk = &ddl.fks[0];
@@ -713,8 +714,8 @@ fn composite_key_and_every_fk_action() {
     let (key_name, key) = &parent.keys[0];
     assert_eq!(*key_name, None, "PK không đặt tên");
     assert_eq!(
-        key.iter().collect::<HashSet<_>>(),
-        names(&["a", "b"]).iter().collect()
+        key.iter().map(String::as_str).collect::<HashSet<_>>(),
+        HashSet::from(["a", "b"])
     );
     let not_null: Vec<bool> = ddl.tables[1].columns.iter().map(|c| c.2).collect();
     assert_eq!(not_null, [false, true]);
@@ -791,7 +792,7 @@ fn generated_flags_match_the_foreign_keys() {
             .filter(|c| c.is_pk)
             .map(|c| c.name.as_str())
             .collect();
-        let mut target: Vec<&str> = fk.target_columns.iter().map(String::as_str).collect();
+        let mut target: Vec<&str> = fk.target_columns.iter().map(|n| n.as_str()).collect();
         primary.sort_unstable();
         target.sort_unstable();
         assert_eq!(target, primary, "{}: cột đích phải là toàn bộ PK", fk.name);

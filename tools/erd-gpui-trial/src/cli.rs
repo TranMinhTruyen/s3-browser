@@ -21,6 +21,104 @@ const SCENARIOS: [(&str, Scenario); 3] = [
     ("drag", Scenario::Drag),
 ];
 
+pub const GALLERY_USAGE: &str = "\
+Usage:
+  erd-gpui-gallery [--section buttons|display|inputs|combobox|modals|tabs|data_grid|mongo]
+                   [--open combobox|confirm|date_time|export_profile|import_password|toast|grid_menu]
+                   [--theme light|dark] [--size small|medium|large] [--ready-file <file.json>]";
+
+const SECTIONS: [(&str, Section); 8] = [
+    ("buttons", Section::Buttons),
+    ("display", Section::Display),
+    ("inputs", Section::Inputs),
+    ("combobox", Section::Combobox),
+    ("modals", Section::Modals),
+    ("tabs", Section::Tabs),
+    ("data_grid", Section::DataGrid),
+    ("mongo", Section::Mongo),
+];
+const OPEN_IDS: [(&str, OpenId); 7] = [
+    ("combobox", OpenId::Combobox),
+    ("confirm", OpenId::Confirm),
+    ("date_time", OpenId::DateTime),
+    ("export_profile", OpenId::ExportProfile),
+    ("import_password", OpenId::ImportPassword),
+    ("toast", OpenId::Toast),
+    ("grid_menu", OpenId::GridMenu),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Section {
+    Buttons,
+    Display,
+    Inputs,
+    Combobox,
+    Modals,
+    Tabs,
+    DataGrid,
+    Mongo,
+}
+
+impl Section {
+    pub fn id(self) -> &'static str {
+        SECTIONS
+            .iter()
+            .find(|(_, section)| *section == self)
+            .map_or("", |(id, _)| id)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OpenId {
+    Combobox,
+    Confirm,
+    DateTime,
+    ExportProfile,
+    ImportPassword,
+    Toast,
+    GridMenu,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GalleryArgs {
+    pub section: Section,
+    pub open: Option<OpenId>,
+    pub theme: UiMode,
+    pub size: UiSize,
+    pub ready_file: Option<PathBuf>,
+}
+
+/// `args` không gồm tên exe; `Err` là một dòng lý do.
+pub fn parse_gallery(args: &[String]) -> Result<GalleryArgs, String> {
+    let mut parsed = GalleryArgs {
+        section: Section::Buttons,
+        open: None,
+        theme: UiMode::Light,
+        size: UiSize::Medium,
+        ready_file: None,
+    };
+    let mut section = None;
+    let mut rest = args.iter();
+    while let Some(flag) = rest.next() {
+        let mut value = || rest.next().ok_or_else(|| format!("{flag}: missing value"));
+        match flag.as_str() {
+            "--section" => section = Some(choice(flag, value()?, &SECTIONS)?),
+            "--open" => parsed.open = Some(choice(flag, value()?, &OPEN_IDS)?),
+            "--theme" => parsed.theme = choice(flag, value()?, &THEMES)?,
+            "--size" => parsed.size = choice(flag, value()?, &SIZES)?,
+            "--ready-file" => parsed.ready_file = Some(PathBuf::from(value()?)),
+            _ => return Err(format!("unknown flag: {flag:?}")),
+        }
+    }
+    parsed.section = section.unwrap_or(match parsed.open {
+        None => Section::Buttons,
+        Some(OpenId::Combobox) => Section::Combobox,
+        Some(OpenId::GridMenu) => Section::DataGrid,
+        Some(_) => Section::Modals,
+    });
+    Ok(parsed)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiMode {
     Light,
@@ -114,6 +212,14 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
     };
     check_flag_pairs(&parsed)?;
     Ok(parsed)
+}
+
+/// `--bench` and `--ready-file` are timed by the profiler of the `measure` build.
+pub fn check_measure(args: &Args, can_measure: bool) -> Result<(), String> {
+    if !can_measure && (args.bench.is_some() || args.ready_file.is_some()) {
+        return Err("This build cannot measure. Rebuild with --features measure.".into());
+    }
+    Ok(())
 }
 
 fn check_flag_pairs(args: &Args) -> Result<(), String> {

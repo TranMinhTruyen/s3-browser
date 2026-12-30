@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use erd_gpui_trial::erd::graph::build_graph;
 use erd_gpui_trial::schema::metadata::from_metadata;
 use erd_gpui_trial::schema::{Column, FkAction, ForeignKey, Schema, Table};
+use gpui_kit::SharedString;
 use serde_json::{Value, json};
 
 fn parsed(document: &Value, schema: &str) -> Schema {
@@ -36,16 +37,16 @@ fn public(tables: Value) -> Value {
 
 fn wanted_column(name: &str, not_null: bool, is_pk: bool, is_fk: bool) -> Column {
     Column {
-        name: name.to_string(),
-        data_type: "int4".to_string(),
+        name: name.into(),
+        data_type: "int4".into(),
         not_null,
         is_pk,
         is_fk,
     }
 }
 
-fn strings(values: &[&str]) -> Vec<String> {
-    values.iter().map(|value| value.to_string()).collect()
+fn strings(values: &[&str]) -> Vec<SharedString> {
+    values.iter().map(|&value| value.into()).collect()
 }
 
 /// Bảng và cột giữ thứ tự của JSON, không sắp theo tên.
@@ -62,22 +63,22 @@ fn u12_b2_two_tables_and_one_foreign_key() {
     let wanted = Schema {
         tables: vec![
             Table {
-                name: "orders".to_string(),
+                name: "orders".into(),
                 columns: vec![
                     wanted_column("user_id", false, false, true),
                     wanted_column("id", true, true, false),
                 ],
             },
             Table {
-                name: "users".to_string(),
+                name: "users".into(),
                 columns: vec![wanted_column("id", true, true, false)],
             },
         ],
         foreign_keys: vec![ForeignKey {
-            name: "fk_user".to_string(),
-            source_table: "orders".to_string(),
+            name: "fk_user".into(),
+            source_table: "orders".into(),
             source_columns: strings(&["user_id"]),
-            target_table: "users".to_string(),
+            target_table: "users".into(),
             target_columns: strings(&["id"]),
             on_delete: FkAction::NoAction,
             on_update: FkAction::NoAction,
@@ -217,7 +218,7 @@ fn u12_b2_missing_optional_keys_and_unknown_keys() {
     });
     let wanted = Schema {
         tables: vec![Table {
-            name: "t".to_string(),
+            name: "t".into(),
             columns: vec![wanted_column("id", true, false, false)],
         }],
         foreign_keys: vec![],

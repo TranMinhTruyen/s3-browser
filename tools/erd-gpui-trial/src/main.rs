@@ -1,6 +1,7 @@
 use std::process::ExitCode;
 use std::time::Instant;
 
+use erd_gpui_trial::assets::AppAssets;
 use erd_gpui_trial::cli::{self, Args, USAGE};
 use erd_gpui_trial::erd::positions::{Positions, parse_positions};
 use erd_gpui_trial::erd::screen::{Screen, measure::Measure};
@@ -20,6 +21,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Err(reason) = cli::check_measure(&args, cfg!(feature = "measure")) {
+        eprintln!("{reason}");
+        return ExitCode::FAILURE;
+    }
     let Some(path) = &args.emit_sql else {
         // Read before the window exists, so bad input only prints its reason.
         return match load(&args) {
@@ -64,7 +69,7 @@ fn load(args: &Args) -> Result<(Schema, Option<Positions>), String> {
 
 fn open(args: Args, schema: Schema, positions: Option<Positions>, started: Instant) {
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(AppAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
             let theme = AppTheme {

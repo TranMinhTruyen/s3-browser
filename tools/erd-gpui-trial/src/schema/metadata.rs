@@ -1,5 +1,6 @@
 //! `--schema-stdin`: the native `schemaMetadata` output of the app.
 
+use gpui_kit::SharedString;
 use serde::Deserialize;
 
 use super::{Column, FkAction, ForeignKey, Schema, Table};
@@ -70,10 +71,11 @@ pub fn from_metadata(json: &str, schema: &str) -> Result<Schema, String> {
                     .any(|fk| fk.columns.contains(&column.name)),
                 is_pk: column.pk > 0,
                 not_null: column.not_null,
-                name: column.name,
-                data_type: column.data_type,
+                name: column.name.into(),
+                data_type: column.data_type.into(),
             })
             .collect();
+        let name = SharedString::from(table.name);
         for fk in table.foreign_keys {
             // A table of another schema is not drawn; the prefix keeps the edge off
             // a local table with the same name.
@@ -83,19 +85,16 @@ pub fn from_metadata(json: &str, schema: &str) -> Result<Schema, String> {
                 format!("{}.{}", fk.ref_schema, fk.ref_table)
             };
             result.foreign_keys.push(ForeignKey {
-                name: fk.name,
-                source_table: table.name.clone(),
-                source_columns: fk.columns,
-                target_table,
-                target_columns: fk.ref_columns,
+                name: fk.name.into(),
+                source_table: name.clone(),
+                source_columns: fk.columns.into_iter().map(Into::into).collect(),
+                target_table: target_table.into(),
+                target_columns: fk.ref_columns.into_iter().map(Into::into).collect(),
                 on_delete: FkAction::NoAction,
                 on_update: FkAction::NoAction,
             });
         }
-        result.tables.push(Table {
-            name: table.name,
-            columns,
-        });
+        result.tables.push(Table { name, columns });
     }
     Ok(result)
 }

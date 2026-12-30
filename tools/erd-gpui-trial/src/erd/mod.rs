@@ -1,8 +1,10 @@
+pub mod arrange;
 pub mod canvas;
 pub mod chrome;
 pub mod edge;
 pub mod graph;
 pub mod layout;
+pub mod pointer;
 pub mod positions;
 pub mod screen;
 pub mod search;

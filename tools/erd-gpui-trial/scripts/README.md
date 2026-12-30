@@ -1,9 +1,9 @@
 # Script đo bản thử ERD
 
-Chạy từ thư mục `tools/erd-gpui-trial/`.
+Chạy từ thư mục `tools/erd-gpui-trial/`. `--bench`, `--ready-file`, `--frames` chỉ có ở bản đo (`--features measure`); bản thường từ chối các cờ này.
 
 ```powershell
-cargo build --release --locked --target x86_64-pc-windows-msvc
+cargo build --release --locked --features measure --target x86_64-pc-windows-msvc
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure.ps1 -CleanBuild
 ```
 
@@ -39,7 +39,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure-react.ps1 -S
 
 ## So độ mượt (`measure-smooth.ps1`)
 
-Cần thêm bản console của [PresentMon](https://github.com/GameTechDev/PresentMon/releases) ở `out/tools/PresentMon.exe` (không commit). Chuẩn bị như `measure-react.ps1` (Docker, app bản devtools, bản thử release). Đóng mọi `S3Browser.exe`, `S3Browser-dev.exe`, `erd-gpui-trial.exe`; không che cửa sổ đang đo.
+Cần thêm bản console của [PresentMon](https://github.com/GameTechDev/PresentMon/releases) ở `out/tools/PresentMon.exe` (không commit). Chuẩn bị như `measure-react.ps1` (Docker, app bản devtools), và bản thử bản đo (`cargo build --release --locked --features measure --target x86_64-pc-windows-msvc`). Đóng mọi `S3Browser.exe`, `S3Browser-dev.exe`, `erd-gpui-trial.exe`; không che cửa sổ đang đo.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure-smooth.ps1
@@ -48,11 +48,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure-smooth.ps1 -
 
 - Tham số: `-PresentMon`, `-Runs 5`, `-Zooms '0.1','1'`, `-Scenarios pan,zoom,drag`, `-Tables 2000`, `-TrialOnly` (dùng `out/positions-<N>.json` đã có), `-Analyze <thư mục>`.
 - Mỗi lần chạy đo bản thử rồi React cùng ô. Dữ liệu thô, `runs.csv`, `summary.csv` ở `out/smooth/<thời điểm>/`.
-- Màn hình phải ở 120 Hz (khác → `BLOCKED`). Đã chạy với PresentMon 2.6.1; mốc thời gian lấy ở cột `CPUStartQPCTimeInMs`.
-- Khung lỡ: khoảng cách `MsBetweenDisplayChange` > 12,5 ms tính `round(khoảng / 8,33) - 1`. Trung bình, chậm nhất là trung vị các lần; `drawMs` là lớn nhất.
+- Màn hình phải ở 60 Hz (khác → `BLOCKED`). Đã chạy với PresentMon 2.6.1; mốc thời gian lấy ở cột `CPUStartQPCTimeInMs`.
+- Khung lỡ: khoảng cách `MsBetweenDisplayChange` > 25 ms tính `round(khoảng / 16,67) - 1`. Trung bình, chậm nhất là trung vị các lần; `drawMs` là lớn nhất.
 - Lần có dòng `NA` > 50% (cột `naPct`, cùng ngưỡng hai bên) là không hợp lệ: cửa sổ bị che hay màn hình tắt. Script chuyển file của cặp vào `invalid/` và đo lại cả cặp một lần. `-Analyze` không đọc `invalid/`; ô còn lần không hợp lệ ghi `KHÔNG CHẤM`.
 - Trong lúc đo script giữ màn hình sáng (`SetThreadExecutionState`), không đổi cài đặt nguồn điện. Trình bảo vệ màn hình và khoá máy vẫn có thể che cửa sổ.
-- `BLOCKED` (mã thoát 2): thiếu PresentMon, bị từ chối quyền, màn hình không ở 120 Hz, có process không do script mở, hay đo lại cặp vẫn không hợp lệ.
+- `BLOCKED` (mã thoát 2): thiếu PresentMon, bị từ chối quyền, màn hình không ở 60 Hz, có process không do script mở, hay đo lại cặp vẫn không hợp lệ.
+
+## Đo RAM (`measure-ram.ps1`)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure-ram.ps1 -Label u19
+# Bản đo, làm mốc so sánh
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure-ram.ps1 -Label before -Features measure
+```
+
+- Script tự build release (thêm `-Features` nếu có) rồi mở exe vừa build với `--seed 1`; chỉ đo và dừng process do nó mở. Đặt `CARGO_TARGET_DIR` nếu exe ở `target/` đang bị giữ.
+- Số đo là Private Working Set (MB). Ca `fit`, `zoom <z>`: đọc sau 15 s. `pan`: kéo nền 10 lượt 300 px trong 5 s. `zoom-through`: lăn `-Notches` nấc phóng to rồi gấp đôi thu nhỏ. Hai ca sau ghi thêm đỉnh (mẫu mỗi 200 ms) và PWS 5 s sau khi xong.
+- Tham số: `-Label` (bắt buộc), `-Zooms '0.3','1'`, `-Tables 2000`, `-Runs 3`, `-Features`, `-Notches 20`.
+- Kết quả: `out/ram-<Label>.csv` (từng lần), bảng trung vị in ra màn hình, ảnh `out/ram-<Label>-pan.png` (giữa lúc kéo) và `-zoom-through.png` (nấc phóng to cuối). So trước/sau dùng cùng `-Notches`.
+- Màn hình khoá hay cửa sổ không mở được thì thoát mã 1 kèm lý do. Không thu nhỏ cửa sổ đang đo.
 
 ## Kịch bản khung hình (600 khoảng cách, mỗi khung một bước)
 

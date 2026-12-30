@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use gpui_kit::SharedString;
+
 use crate::schema::{ForeignKey, Schema, Table};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -16,7 +18,7 @@ pub struct Edge {
     pub source_column: Option<usize>,
     pub target_column: Option<usize>,
     /// Set on the first column pair only.
-    pub label: Option<String>,
+    pub label: Option<SharedString>,
 }
 
 pub fn build_graph(schema: &Schema) -> Graph {

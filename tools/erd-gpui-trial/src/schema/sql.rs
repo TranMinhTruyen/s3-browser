@@ -1,5 +1,7 @@
 //! DDL PostgreSQL của một `Schema`.
 
+use gpui_kit::SharedString;
+
 use super::{FkAction, ForeignKey, Schema, Table};
 
 const NAMESPACE: &str = "erd_trial";
@@ -54,7 +56,7 @@ fn qualified(table: &str) -> String {
     format!("{}.{}", quote(NAMESPACE), quote(table))
 }
 
-fn list<'a>(names: impl IntoIterator<Item = &'a String>) -> String {
+fn list<'a>(names: impl IntoIterator<Item = &'a SharedString>) -> String {
     let quoted: Vec<String> = names.into_iter().map(|name| quote(name)).collect();
     quoted.join(", ")
 }

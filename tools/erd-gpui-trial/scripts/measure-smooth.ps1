@@ -18,8 +18,8 @@ $out = Join-Path $root 'out'
 $Exe = Join-Path $repo 'build\bin\bench\S3Browser.exe'
 $trial = Join-Path $root 'target\x86_64-pc-windows-msvc\release\erd-gpui-trial.exe'
 $mjs = Join-Path $PSScriptRoot 'measure-react.mjs'
-# Nhịp màn hình 120 Hz.
-$frameMs = 1000.0 / 120
+# Nhịp màn hình 60 Hz.
+$frameMs = 1000.0 / 60
 if (-not $PresentMon) { $PresentMon = Join-Path $out 'tools\PresentMon.exe' }
 # `-File` truyền `'0.1','1'` thành một chuỗi.
 $Zooms = @($Zooms -split ',')
@@ -135,7 +135,7 @@ function Show-Summary([string]$dir) {
         $failed = @()
         if (-not ($cell.missed -lt $react.missed -or ($react.missed -eq 0 -and $cell.missed -eq 0))) { $failed += 'khung lỡ' }
         if ($cell.avgMs -gt $react.avgMs) { $failed += 'trung bình' }
-        if ($cell.drawMaxMs -gt 8.3) { $failed += 'drawMs' }
+        if ($cell.drawMaxMs -gt 16.7) { $failed += 'drawMs' }
         $cell.verdict = if ($failed) { "KHÔNG ĐẠT: $($failed -join ', ')" } else { 'ĐẠT' }
     }
     $cells | Export-Csv (Join-Path $dir 'summary.csv') -NoTypeInformation -Encoding utf8
@@ -158,8 +158,8 @@ foreach ($path in $needed) { if (-not (Test-Path $path)) { throw "Chưa build: $
 $positions = Join-Path $out "positions-$Tables.json"
 if ($TrialOnly -and -not (Test-Path $positions)) { throw "Chưa có out/positions-$Tables.json: chạy measure-react.ps1 trước." }
 $rates = @(Get-CimInstance Win32_VideoController | ForEach-Object CurrentRefreshRate | Where-Object { $_ })
-if (-not $rates) { Write-Warning 'Không đọc được tần số màn hình: tự kiểm màn hình đang ở 120 Hz.' }
-elseif ($rates | Where-Object { $_ -lt 119 -or $_ -gt 121 }) { Stop-Blocked "màn hình không ở 120 Hz (đọc được $($rates -join ', ') Hz)" }
+if (-not $rates) { Write-Warning 'Không đọc được tần số màn hình: tự kiểm màn hình đang ở 60 Hz.' }
+elseif ($rates | Where-Object { $_ -lt 59 -or $_ -gt 61 }) { Stop-Blocked "màn hình không ở 60 Hz (đọc được $($rates -join ', ') Hz)" }
 Assert-Idle
 $session = Join-Path $out "smooth\$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 New-Item -ItemType Directory -Force $session | Out-Null

@@ -3,17 +3,26 @@ name = "erd-gpui-trial"
 version = "0.1.0"
 edition = "2024"
 publish = false
+default-run = "erd-gpui-trial"
 description = "Bản thử ERD bằng GPUI Kit, chạy song song frontend React"
 
 # Crate độc lập, không thuộc workspace rust/
 [workspace]
 
 [dependencies]
-gpui-kit = { version = "=1.1.0", features = ["profiler"] }
+gpui-kit = "=1.1.0"
 jellyflow-gpui-kit = "=0.21.0"
 jellyflow-layout = { version = "=0.21.0", features = ["dagre"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
+
+[features]
+# Số đo của `--bench`, `--ready-file`; bộ ghi của profiler tốn khoảng 4 MiB RAM
+measure = ["gpui-kit/profiler"]
+
+[[bin]]
+name = "erd-gpui-gallery"
+path = "src/bin/erd-gpui-gallery.rs"
 
 [profile.release]
 strip = true

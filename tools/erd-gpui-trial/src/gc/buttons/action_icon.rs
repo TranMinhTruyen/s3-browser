@@ -6,12 +6,14 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window,
+    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Task, Window,
     WindowControlArea, div, px, svg, transparent_black,
 };
 
-use super::{Built, ButtonShell, ButtonVariant, GROUP, colors, font_size, press_scale};
-use crate::gc::{ClickHandler, ComponentStyle, ControlSize, TOOLTIP_DELAY, VisualState};
+use super::{
+    Built, ButtonShell, ButtonVariant, GROUP, OnClick, bind_click, colors, font_size, press_scale,
+};
+use crate::gc::{ComponentStyle, ControlSize, TOOLTIP_DELAY, VisualState};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
 pub fn style(
@@ -61,7 +63,7 @@ pub struct ActionIcon {
     disabled: bool,
     loading: bool,
     window_area: Option<WindowControlArea>,
-    on_click: Option<ClickHandler>,
+    on_click: Option<OnClick>,
 }
 
 impl ActionIcon {
@@ -121,7 +123,15 @@ impl ActionIcon {
         mut self,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_click = Some(Rc::new(on_click));
+        self.on_click = Some(OnClick::Now(Rc::new(on_click)));
+        self
+    }
+
+    pub fn on_click_async(
+        mut self,
+        run: impl Fn(&mut Window, &mut App) -> Task<()> + 'static,
+    ) -> Self {
+        self.on_click = Some(OnClick::Async(Rc::new(run)));
         self
     }
 }
@@ -159,6 +169,8 @@ impl ActionIcon {
 impl RenderOnce for ActionIcon {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<AppTheme>();
+        let (busy, on_click) = bind_click(&self.id, self.on_click.take(), window, cx);
+        self.loading |= busy;
         let state = VisualState {
             disabled: self.disabled,
             loading: self.loading,
@@ -167,7 +179,7 @@ impl RenderOnce for ActionIcon {
         let shell = ButtonShell {
             id: self.id.clone(),
             state,
-            on_click: self.on_click.take(),
+            on_click,
         };
         let style_of = |state| style(self.variant, self.size, self.pill, state, &theme);
         let built = shell.build(style_of, window, cx);

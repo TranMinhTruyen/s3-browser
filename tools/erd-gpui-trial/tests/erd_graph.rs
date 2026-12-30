@@ -18,7 +18,7 @@ fn built(
         target,
         source_column,
         target_column,
-        label: label.map(str::to_string),
+        label: label.map(Into::into),
     }
 }
 

@@ -4,6 +4,8 @@ pub mod generate;
 pub mod metadata;
 pub mod sql;
 
+use gpui_kit::SharedString;
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Schema {
     pub tables: Vec<Table>,
@@ -12,14 +14,14 @@ pub struct Schema {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Table {
-    pub name: String,
+    pub name: SharedString,
     pub columns: Vec<Column>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Column {
-    pub name: String,
-    pub data_type: String,
+    pub name: SharedString,
+    pub data_type: SharedString,
     pub not_null: bool,
     pub is_pk: bool,
     pub is_fk: bool,
@@ -27,11 +29,11 @@ pub struct Column {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ForeignKey {
-    pub name: String,
-    pub source_table: String,
-    pub source_columns: Vec<String>,
-    pub target_table: String,
-    pub target_columns: Vec<String>,
+    pub name: SharedString,
+    pub source_table: SharedString,
+    pub source_columns: Vec<SharedString>,
+    pub target_table: SharedString,
+    pub target_columns: Vec<SharedString>,
     pub on_delete: FkAction,
     pub on_update: FkAction,
 }

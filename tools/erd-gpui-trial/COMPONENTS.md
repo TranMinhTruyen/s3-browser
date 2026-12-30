@@ -50,13 +50,13 @@ Quy tắc (Quyết định 9): bọc thành phần `gpui-kit` khi chỉnh đư�
 | `SearchInput` (U5) | `Input` `GC/input/input.rs:219` (`prefix` `:418`, `suffix` `:423`) | khung mặc định | bọc `.appearance(false)`, tự vẽ khung và nút |
 | `SegmentedControl` (U5) | `TabBar` kiểu segmented `GC/tab/tab_bar.rs:164`, `GC/tab/tab.rs:65` | cỡ cao cố định theo `Size`, màu chung với tab | tự vẽ |
 | `SliderInput` (U5) | `Slider` `GC/slider.rs:109` | không có vạch mốc | tự vẽ |
-| `Combobox`, `clear_button`, `options` (U6) | `Combobox` `GC/combobox.rs:831` (`render_trigger` `:947`, `check_icon` `:886`, `menu_width` `:862`, `menu_max_h` `:868`) | rộng tự động bằng đúng trigger, không theo nội dung | bọc: trigger tự vẽ, `menu_width` tính từ nội dung (không nhỏ hơn trigger) |
+| `Combobox`, `clear_button`, `options` (U6) | `Combobox` `GC/combobox.rs:831` | có `menu_width`, nhưng nền và bo góc của dòng lấy từ theme chung (`GC/searchable_list/item.rs:107`) nên không có nền chọn 12%, 18%; `clear_button` không nhận tooltip | tự vẽ: danh sách `uniform_list` trong `deferred` + `anchored`, ô tìm bọc `Input`, phím dùng action `Combobox` của kit |
 | `AppToaster` (U6) | `Notification` `GC/notification.rs:115` (`impl Styled` `:433`), `NotificationSettings` `:602` (`placement`, `width`) | bo góc mặc định `radius_lg`; bóng mặc định, ghi đè bằng `shadow_none` | bọc |
 | `ConfirmModal`, `ExportProfileModal`, `ImportPasswordModal` (U6) | `Dialog` `GC/dialog/dialog.rs:370` (`w` `:599`, `close_button` `:576`, `overlay_closable` `:627`, `impl Styled` `:698`) | không | bọc khung và lớp phủ; nút, ô chọn, tiêu đề dùng component của `gc/` |
 | `ModalHeader` (U6) | `Dialog::title` `GC/dialog/dialog.rs:495` | không có lưới 3 cột | tự vẽ, `close_button(false)` |
-| `DateTimePickerModal` (U6) | `DatePicker` `GC/time/date_picker.rs:603`, `Calendar` `GC/time/calendar.rs:42` | lưới ngày không bản địa hoá | tự vẽ lưới ngày; giờ, phút, giây bọc `Select`; khung bọc `Dialog` |
+| `DateTimePickerModal` (U6) | `DatePicker` `GC/time/date_picker.rs:603`, `Calendar` `GC/time/calendar.rs:42` | lưới ngày không bản địa hoá | tự vẽ lưới ngày; giờ, phút, giây dùng `Combobox` của `gc/`; khung bọc `Dialog` |
 | `TabFrame`, `SortableTab`, `SortableTabRow`, `TabDragPreview`, `TabScroller`, `tab_const` (U7) | `TabBar` `GC/tab/tab_bar.rs:164`, `Tab` `GC/tab/tab.rs:505` | không kéo đổi chỗ, không vẽ được hình tab Chrome | tự vẽ; kéo thả bằng `gpui` (`on_drag`), cuộn bằng `gpui` |
-| `DataGrid` (U8) | `DataTable` `GC/table/data_table.rs:121`, `TableDelegate` `GC/table/delegate.rs:16`, `Column` `GC/table/column.rs:10` (`width` `:159`, `min_width` `:218`, `max_width` `:235`, `fixed_left` `:171`) | không chọn ô rời bằng Ctrl, không sửa ô; hàng cao đặt qua `with_size(Size::Size(px))` (`GC/sizing.rs:57`) | bọc; chọn và sửa ô tự viết (`selection`, `edit`); menu chuột phải dùng `ContextMenuExt` `GC/menu/context_menu.rs:90` |
+| `DataGrid` (U8) | `DataTable` `GC/table/data_table.rs:121` | không ghim được ô đang sửa, không chọn ô rời, không sửa ô | tự vẽ bằng phần tử `gpui`; `gpui-kit` chỉ dùng cho ô nhập, thanh cuộn, menu `ContextMenuExt` `GC/menu/context_menu.rs:90`, tooltip |
 | `JsonDocumentList` (U9) | `v_virtual_list` `gpui-base-1.2.0/src/virtual_list.rs:156` | không | bọc phần cuộn ảo, dòng tự vẽ |
 | `MongoGrid` (U9) | `DataTable` `GC/table/data_table.rs:121` | như `DataGrid` | dùng lại `DataGrid` |
 | `MongoTree` (U9) | `Tree` `GC/tree.rs:32`; `v_virtual_list` | trạng thái mở nằm trong `TreeState` của kit, plan giữ ở `expansion` | tự vẽ dòng trên `v_virtual_list` |
@@ -70,3 +70,31 @@ Quy tắc (Quyết định 9): bọc thành phần `gpui-kit` khi chỉnh đư�
 | `modals/setting/*` (3 file) | đọc `settingStore`, `updateStore`, mở URL qua Wails |
 | `layouts/AppUpdateToast`, `providers/MotionProvider`, `modals/lazyModals`, `tabs/TabStrip` | không có hình riêng, chỉ là lớp nối |
 | `pages/*/components`, `pages/*/modals` (gồm `SqlEditor`) | thuộc một màn hình, không nằm trong thư mục dùng chung |
+
+## Điểm khác React của U5
+
+- `TagsInput`: gõ dấu phẩy ở giữa chữ thì tách tại chỗ đó, React lấy cả chữ làm một tag. Chữ dán được nối vào cuối chữ đang gõ rồi mới tách.
+- `TagsInput`: tooltip của nút xoá thẻ là tên thẻ, vì `gc/` không giữ chữ cố định.
+- `Group`, `GroupSection`: tự vẽ, frontend chưa có nơi dùng.
+- `SelectInput`: chữ trong danh sách mở theo cỡ mặc định của kit, nhỏ hơn chữ trong ô.
+
+## Điểm khác React của U6
+
+- File: `modals/confirm/ConfirmModal`, `modals/dateTimePicker/DateTimePickerModal`, `modals/profileFile/{ExportProfileModal,ImportPasswordModal}` để phẳng thành `gc/modals/{confirm_modal,date_time_picker_modal,export_profile_modal,import_password_modal}.rs`; `modals/header/ModalHeader` là `gc/modals/header/modal_header.rs`.
+- Ô số bỏ cả lần gõ hay dán có ký tự sai, React chỉ bỏ ký tự đó; gõ `,` bị bỏ, React đổi thành `.`; gõ `-` sau số bị bỏ, React đảo dấu.
+- `Pin` chỉ nhận chữ số vì `OtpState` của kit, React nhận cả chữ cái.
+- `Color` chỉ hiểu hex 3, 4, 6, 8 chữ số, React hiểu cả `rgb()`, `hsl()`; bảng màu mở khi bấm ô màu, React mở cả khi focus ô chữ; chữ sai khi rời ô về màu cuối ở dạng `#rrggbb`, React về đúng chữ hợp lệ đã gõ; bảng màu là của kit, có alpha.
+- Modal ngày giờ: giờ, phút, giây chỉ chọn từ danh sách, React gõ số được.
+
+## Điểm khác React của U7
+
+- Tab bị đóng biến mất ngay, chỉ các tab bên cạnh trượt vào; React còn làm mờ và thu hẹp tab bị đóng.
+- Chân cong bị khung cuộn cắt một phần thì chỉ bị cắt, React ẩn cả chân.
+- Nút đóng dùng nền hover của nút `Quiet`, React dùng `CloseButton` của Mantine.
+- Mũi tên cuộn hiện ngay, không có hiệu ứng phóng to; con lăn ngang cũng được làm mượt.
+
+## Điểm khác React của U8
+
+- Ô số thứ tự của hàng mới, đã sửa, đã xoá không có tooltip trạng thái (`GridEditLabels` không có nhãn đó).
+- Menu chuột phải đóng khi lăn chuột trên lưới; React đóng ở mọi lần cuộn.
+- Double click mép cột cộng độ rộng từng ký tự như `fit_columns`; React đo nguyên chuỗi.

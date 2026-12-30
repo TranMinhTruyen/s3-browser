@@ -1,15 +1,16 @@
 //! U3 bước 7–8: zoom, lưới, minimap, lọc theo khung nhìn.
 //! U11 bước 8: giao diện canvas.
+//! U18: khung vùng đang xem trên minimap.
 
 mod fixtures;
 mod ui;
 
-use erd_gpui_trial::erd::Point;
 use erd_gpui_trial::erd::canvas::{
-    appearance, clamp_zoom, minimap_size, shows_minor_grid, visible_edges, visible_nodes, zoom_in,
-    zoom_out,
+    LENS_INSET, LENS_MIN, appearance, clamp_zoom, lens_frame, minimap_size, shows_minor_grid,
+    visible_edges, visible_nodes, zoom_in, zoom_out,
 };
 use erd_gpui_trial::erd::edge::EdgeEnds;
+use erd_gpui_trial::erd::{Extent, Point, Rect};
 use erd_gpui_trial::theme::{UiMode, UiSize, tokens::palette};
 use fixtures::{rect, square};
 use jellyflow_gpui_kit::{BackgroundPattern, CanvasAppearance, CanvasBackground, CanvasTheme};
@@ -166,5 +167,176 @@ fn u11_b8_nothing_else_in_the_appearance_changes() {
         want.lock_simplified_lod_size = true;
         want.minimap_show_edges = false;
         assert_eq!(appearance(mode), want, "{mode:?}");
+    }
+}
+
+// U18 bước 1: lens_frame
+
+fn panel() -> Rect {
+    rect(0.0, 0.0, 176.0, 120.0)
+}
+
+fn assert_frame(lens: Rect, panel: Rect, want: Rect) {
+    let what = format!("lens {lens:?} panel {panel:?}");
+    let got = lens_frame(lens, panel).unwrap_or_else(|| panic!("{what}: None"));
+    for (got, want, field) in [
+        (got.x, want.x, "x"),
+        (got.y, want.y, "y"),
+        (got.width, want.width, "width"),
+        (got.height, want.height, "height"),
+    ] {
+        assert!(
+            (got - want).abs() <= 1e-3,
+            "{what}: {field} = {got}, muốn {want}"
+        );
+    }
+}
+
+#[test]
+fn u18_b1_constants() {
+    let Extent { width, height } = LENS_MIN;
+    assert_eq!((width, height, LENS_INSET), (16.0, 10.0, 2.0));
+}
+
+#[test]
+fn u18_b1_tiny_lens_grows_around_its_center() {
+    let lens = rect(87.0, 59.0, 2.0, 2.0);
+    assert_frame(lens, panel(), rect(80.0, 55.0, 16.0, 10.0));
+}
+
+#[test]
+fn u18_b1_tiny_lens_in_a_corner_stays_inside_the_inset_panel() {
+    for (lens, want) in [
+        ((0.0, 0.0), (2.0, 2.0)),
+        ((174.0, 0.0), (158.0, 2.0)),
+        ((0.0, 118.0), (2.0, 108.0)),
+        ((174.0, 118.0), (158.0, 108.0)),
+    ] {
+        assert_frame(
+            rect(lens.0, lens.1, 2.0, 2.0),
+            panel(),
+            rect(want.0, want.1, 16.0, 10.0),
+        );
+    }
+}
+
+#[test]
+fn u18_b1_only_the_short_side_grows() {
+    for (lens, want) in [
+        // Rộng đủ, thấp.
+        (rect(50.0, 40.0, 30.0, 6.0), rect(50.0, 38.0, 30.0, 10.0)),
+        // Cao đủ, hẹp.
+        (rect(60.0, 30.0, 4.0, 20.0), rect(54.0, 30.0, 16.0, 20.0)),
+    ] {
+        assert_frame(lens, panel(), want);
+    }
+}
+
+#[test]
+fn u18_b1_just_below_the_minimum_on_one_side_still_gets_a_frame() {
+    assert_frame(
+        rect(50.0, 40.0, 15.9, 10.0),
+        panel(),
+        rect(49.95, 40.0, 16.0, 10.0),
+    );
+    assert_frame(
+        rect(50.0, 40.0, 16.0, 9.9),
+        panel(),
+        rect(50.0, 39.95, 16.0, 10.0),
+    );
+}
+
+#[test]
+fn u18_b1_long_side_never_exceeds_the_inset_panel() {
+    assert_frame(
+        rect(60.0, -40.0, 4.0, 200.0),
+        panel(),
+        rect(54.0, 2.0, 16.0, 116.0),
+    );
+    assert_frame(
+        rect(-20.0, 50.0, 300.0, 4.0),
+        panel(),
+        rect(2.0, 47.0, 172.0, 10.0),
+    );
+}
+
+#[test]
+fn u18_b1_offset_panel_moves_the_frame_by_the_same_amount() {
+    let moved = rect(500.0, 300.0, 176.0, 120.0);
+    assert_frame(
+        rect(587.0, 359.0, 2.0, 2.0),
+        moved,
+        rect(580.0, 355.0, 16.0, 10.0),
+    );
+    assert_frame(
+        rect(500.0, 300.0, 2.0, 2.0),
+        moved,
+        rect(502.0, 302.0, 16.0, 10.0),
+    );
+    assert_frame(
+        rect(674.0, 418.0, 2.0, 2.0),
+        moved,
+        rect(658.0, 408.0, 16.0, 10.0),
+    );
+}
+
+#[test]
+fn u18_b1_panel_smaller_than_the_minimum_limits_the_frame() {
+    assert_frame(
+        rect(5.0, 3.0, 2.0, 2.0),
+        rect(0.0, 0.0, 12.0, 8.0),
+        rect(2.0, 2.0, 8.0, 4.0),
+    );
+}
+
+#[test]
+fn u18_b1_no_room_inside_the_panel_draws_nothing() {
+    let lens = rect(1.0, 1.0, 2.0, 2.0);
+    for panel in [
+        rect(0.0, 0.0, 4.0, 4.0),
+        rect(0.0, 0.0, 4.0, 120.0),
+        rect(0.0, 0.0, 176.0, 4.0),
+        rect(0.0, 0.0, 0.0, 0.0),
+        rect(0.0, 0.0, -176.0, -120.0),
+    ] {
+        assert_eq!(lens_frame(lens, panel), None, "{panel:?}");
+    }
+}
+
+#[test]
+fn u18_b1_non_finite_numbers_draw_nothing() {
+    fn with(mut rect: Rect, field: usize, value: f32) -> Rect {
+        *[&mut rect.x, &mut rect.y, &mut rect.width, &mut rect.height][field] = value;
+        rect
+    }
+    let lens = rect(87.0, 59.0, 2.0, 2.0);
+    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        for field in 0..4 {
+            assert_eq!(
+                lens_frame(with(lens, field, value), panel()),
+                None,
+                "lens field {field} = {value}"
+            );
+            assert_eq!(
+                lens_frame(lens, with(panel(), field, value)),
+                None,
+                "panel field {field} = {value}"
+            );
+        }
+    }
+}
+
+// RG-U18-01
+
+#[test]
+fn rg_u18_01_a_large_enough_lens_gets_no_extra_frame() {
+    for lens in [
+        rect(50.0, 40.0, 16.0, 10.0),
+        rect(50.0, 40.0, 22.0, 13.0),
+        rect(0.0, 0.0, 16.0, 10.0),
+        panel(),
+        rect(-50.0, -50.0, 400.0, 300.0),
+    ] {
+        assert_eq!(lens_frame(lens, panel()), None, "{lens:?}");
     }
 }

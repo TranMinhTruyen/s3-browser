@@ -80,7 +80,7 @@ if ($CleanBuild) {
     $env:CARGO_TARGET_DIR = $target
     try {
         $time = Measure-Command {
-            cmd /c "cargo build --release --locked --manifest-path `"$root\Cargo.toml`" --target x86_64-pc-windows-msvc >nul 2>&1"
+            cmd /c "cargo build --release --locked --features measure --manifest-path `"$root\Cargo.toml`" --target x86_64-pc-windows-msvc >nul 2>&1"
         }
         if ($LASTEXITCODE -ne 0) { throw 'build sạch lỗi' }
         Add-Row 0 '' 'cleanBuildS' 1 ([math]::Round($time.TotalSeconds, 1))

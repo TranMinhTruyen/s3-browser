@@ -2,13 +2,17 @@ pub mod buttons;
 pub mod display;
 pub mod inputs;
 pub mod layouts;
+pub mod modals;
+pub mod tabs;
 
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui_kit::base::animation::cubic_bezier;
+use gpui_kit::base::motion::Transition;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, ClickEvent, Div, ElementId, FocusHandle, Hsla, InteractiveElement, Stateful,
+    App, ClickEvent, Div, ElementId, FocusHandle, Hsla, InteractiveElement, Rgba, Stateful,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 
@@ -48,6 +52,24 @@ pub struct ComponentStyle {
     pub font_size: f32,
     pub padding_x: f32,
     pub opacity: f32,
+}
+
+/// Chuyển tiếp như CSS `<ms> ease` của Mantine. `App::reduce_motion` do `transition` tự xử lý.
+fn ease(theme: &AppTheme, ms: u64) -> Transition {
+    let ms = if theme.reduced_motion { 0 } else { ms };
+    Transition::new(Duration::from_millis(ms)).ease(cubic_bezier(0.25, 0.1, 0.25, 1.0))
+}
+
+/// Pha màu trong sRGB như trình duyệt; pha theo Hsla sẽ đi vòng qua các sắc màu khác.
+fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
+    let (a, b) = (Rgba::from(from), Rgba::from(to));
+    let lerp = |a: f32, b: f32| a + (b - a) * t;
+    Hsla::from(Rgba {
+        r: lerp(a.r, b.r),
+        g: lerp(a.g, b.g),
+        b: lerp(a.b, b.b),
+        a: lerp(a.a, b.a),
+    })
 }
 
 /// Handle focus giữ qua các khung hình và viền 2 px ngoài khi focus bằng phím.
@@ -91,3 +113,7 @@ fn clickable(
             this.on_click(move |event, window, cx| on_click(event, window, cx))
         })
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/gc.rs"]
+mod tests;

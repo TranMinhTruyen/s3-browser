@@ -7,8 +7,8 @@ use erd_gpui_trial::schema::{Column, FkAction, ForeignKey, Schema, Table};
 
 pub fn column(name: &str) -> Column {
     Column {
-        name: name.to_string(),
-        data_type: "bigint".to_string(),
+        name: name.into(),
+        data_type: "bigint".into(),
         not_null: false,
         is_pk: false,
         is_fk: false,
@@ -17,18 +17,18 @@ pub fn column(name: &str) -> Column {
 
 pub fn table(name: &str, columns: &[&str]) -> Table {
     Table {
-        name: name.to_string(),
+        name: name.into(),
         columns: columns.iter().map(|name| column(name)).collect(),
     }
 }
 
 pub fn foreign_key(name: &str, source: (&str, &[&str]), target: (&str, &[&str])) -> ForeignKey {
-    let owned = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
+    let owned = |names: &[&str]| names.iter().map(|&n| n.into()).collect();
     ForeignKey {
-        name: name.to_string(),
-        source_table: source.0.to_string(),
+        name: name.into(),
+        source_table: source.0.into(),
         source_columns: owned(source.1),
-        target_table: target.0.to_string(),
+        target_table: target.0.into(),
         target_columns: owned(target.1),
         on_delete: FkAction::NoAction,
         on_update: FkAction::NoAction,
@@ -49,7 +49,7 @@ pub fn edge(foreign_key: usize, source: usize, target: usize) -> Edge {
         target,
         source_column: Some(0),
         target_column: Some(0),
-        label: Some(format!("fk_{foreign_key}")),
+        label: Some(format!("fk_{foreign_key}").into()),
     }
 }
 

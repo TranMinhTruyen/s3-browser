@@ -1,7 +1,11 @@
 use jellyflow_gpui_kit::jellyflow;
 use jellyflow_layout::{DagreOptions, LayoutAlgorithm, LayoutRequest, ShoalOptions};
 
-use super::{Rect, graph::Graph};
+use super::{
+    Extent, Rect,
+    arrange::{shelf, wrap_layers},
+    graph::Graph,
+};
 use crate::theme::{UiSize, rem};
 
 const NODE_WIDTH_REM: f32 = 16.0;
@@ -9,7 +13,7 @@ const HEADER_REM: f32 = 2.0;
 const ROW_REM: f32 = 1.5;
 const NODE_SEP: f32 = 40.0;
 const RANK_SEP: f32 = 120.0;
-const TOLERANCE: f32 = 1.0;
+pub(super) const TOLERANCE: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LayoutEngine {
@@ -40,59 +44,149 @@ pub fn layout_graph(
     size: UiSize,
     engine: LayoutEngine,
 ) -> Result<Vec<Rect>, String> {
-    if graph.column_counts.is_empty() {
-        return Ok(Vec::new());
+    let mut nodes: Vec<Rect> = graph
+        .column_counts
+        .iter()
+        .map(|&columns| {
+            let Extent { width, height } = node_size(columns, size);
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width,
+                height,
+            }
+        })
+        .collect();
+    let mut blocks = Vec::new();
+    let mut extents = Vec::new();
+    let mut loose = Vec::new();
+    for group in groups(graph) {
+        if let [table] = group.tables[..] {
+            loose.push(table);
+        } else {
+            extents.push(layout_group(&mut nodes, &group, engine)?);
+            blocks.push(group.tables);
+        }
     }
-    let (source, ids) = layout_input(graph, size);
-    let result = jellyflow_layout::layout(&source, &LayoutRequest::new(algorithm(engine)))
-        .map_err(|error| error.to_string())?;
-    let positions = result.to_view_positions(&source);
-    let mut nodes = Vec::with_capacity(ids.len());
-    for (id, &columns) in ids.iter().zip(&graph.column_counts) {
-        let position = positions.get(id).ok_or("layout dropped a table")?;
-        let extent = node_size(columns, size);
-        nodes.push(Rect {
-            x: position.x,
-            y: position.y,
-            width: extent.width,
-            height: extent.height,
-        });
+    if !loose.is_empty() {
+        extents.push(layout_loose(&mut nodes, &loose));
+        blocks.push(loose);
     }
-    if let Some(all) = bounds(&nodes) {
-        for node in &mut nodes {
-            node.x -= all.x;
-            node.y -= all.y;
+    for (tables, origin) in blocks.iter().zip(shelf(&extents, RANK_SEP)) {
+        for &table in tables {
+            nodes[table].x += origin.x;
+            nodes[table].y += origin.y;
         }
     }
     Ok(nodes)
 }
 
-type LayoutSource = jellyflow::Graph<(), (), ()>;
+/// Tables connected by foreign keys. Self references do not affect placement.
+struct Group {
+    tables: Vec<usize>,
+    links: Vec<(usize, usize)>,
+}
 
-fn layout_input(graph: &Graph, size: UiSize) -> (LayoutSource, Vec<jellyflow::NodeId>) {
-    let mut source = LayoutSource::new();
-    let ids: Vec<_> = graph
-        .column_counts
+/// Ordered by the smallest table index of each group.
+fn groups(graph: &Graph) -> Vec<Group> {
+    let components = components(graph);
+    let mut slots = vec![None; components.len()];
+    let mut groups: Vec<Group> = Vec::new();
+    for (table, &component) in components.iter().enumerate() {
+        let slot = *slots[component].get_or_insert_with(|| {
+            groups.push(Group {
+                tables: Vec::new(),
+                links: Vec::new(),
+            });
+            groups.len() - 1
+        });
+        groups[slot].tables.push(table);
+    }
+    for edge in graph.edges.iter().filter(|e| e.source != e.target) {
+        if let Some(slot) = slots[components[edge.source]] {
+            groups[slot].links.push((edge.source, edge.target));
+        }
+    }
+    groups
+}
+
+/// Places one connected group with its bounds at (0, 0) and returns their size.
+fn layout_group(nodes: &mut [Rect], group: &Group, engine: LayoutEngine) -> Result<Extent, String> {
+    let source = layout_input(nodes, group);
+    let result = jellyflow_layout::layout(&source, &LayoutRequest::new(algorithm(engine)))
+        .map_err(|error| error.to_string())?;
+    let positions = result.to_view_positions(&source);
+    let mut placed = Vec::with_capacity(group.tables.len());
+    for &table in &group.tables {
+        let position = positions
+            .get(&node_id(table))
+            .ok_or("layout dropped a table")?;
+        placed.push(Rect {
+            x: position.x,
+            y: position.y,
+            ..nodes[table]
+        });
+    }
+    wrap_layers(&mut placed, NODE_SEP, RANK_SEP);
+    let all = bounds(&placed).ok_or("empty group")?;
+    for (&table, node) in group.tables.iter().zip(placed) {
+        nodes[table] = Rect {
+            x: node.x - all.x,
+            y: node.y - all.y,
+            ..node
+        };
+    }
+    Ok(Extent {
+        width: all.width,
+        height: all.height,
+    })
+}
+
+/// Packs the tables without relations into one block at (0, 0) and returns its size.
+fn layout_loose(nodes: &mut [Rect], tables: &[usize]) -> Extent {
+    let sizes: Vec<Extent> = tables
         .iter()
-        .enumerate()
-        .map(|(table, &columns)| {
-            let extent = node_size(columns, size);
-            let origin = jellyflow::CanvasPoint { x: 0.0, y: 0.0 };
-            let fixed = jellyflow::CanvasSize::new(extent.width, extent.height);
-            let mut node = jellyflow::Node::new("table", origin, ()).with_fixed_size(fixed);
-            // Dagre orders by id: random ids would give a new layout on every run.
-            node.id = jellyflow::NodeId::from_u128(table as u128);
-            source.add_node(node)
+        .map(|&table| Extent {
+            width: nodes[table].width,
+            height: nodes[table].height,
         })
         .collect();
-    // Self references do not affect placement; the other edges only need their endpoints.
-    let links = graph.edges.iter().filter(|e| e.source != e.target);
-    for (index, edge) in links.enumerate() {
-        let mut link = jellyflow::Edge::between_nodes(ids[edge.source], ids[edge.target]);
+    let mut block = Extent {
+        width: 0.0,
+        height: 0.0,
+    };
+    for (&table, point) in tables.iter().zip(shelf(&sizes, NODE_SEP)) {
+        let node = &mut nodes[table];
+        node.x = point.x;
+        node.y = point.y;
+        block.width = block.width.max(point.x + node.width);
+        block.height = block.height.max(point.y + node.height);
+    }
+    block
+}
+
+type LayoutSource = jellyflow::Graph<(), (), ()>;
+
+// Dagre orders by id: random ids would give a new layout on every run.
+fn node_id(table: usize) -> jellyflow::NodeId {
+    jellyflow::NodeId::from_u128(table as u128)
+}
+
+fn layout_input(nodes: &[Rect], group: &Group) -> LayoutSource {
+    let mut source = LayoutSource::new();
+    for &table in &group.tables {
+        let origin = jellyflow::CanvasPoint { x: 0.0, y: 0.0 };
+        let fixed = jellyflow::CanvasSize::new(nodes[table].width, nodes[table].height);
+        let mut node = jellyflow::Node::new("table", origin, ()).with_fixed_size(fixed);
+        node.id = node_id(table);
+        source.add_node(node);
+    }
+    for (index, &(from, to)) in group.links.iter().enumerate() {
+        let mut link = jellyflow::Edge::between_nodes(node_id(from), node_id(to));
         link.id = jellyflow::EdgeId::from_u128(index as u128);
         source.add_edge(link);
     }
-    (source, ids)
+    source
 }
 
 fn algorithm(engine: LayoutEngine) -> LayoutAlgorithm {

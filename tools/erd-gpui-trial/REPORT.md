@@ -5,7 +5,7 @@
 | Cổng | Kết quả | Căn cứ |
 |---|---|---|
 | 1. Khung hình ở 2000 bảng không kém bản hiện tại | KHÔNG ĐẠT | Sau U11: kém ở 3 trên 6 ô. Zoom 0,1 kéo: chậm nhất 22,1 ms (bản hiện tại 19,9). Zoom 1 zoom: trung bình 16,8 (16,7), chậm nhất 30,0 (19,7). Zoom 1 kéo: chậm nhất 29,2 (20,6). Mục 3. |
-| 2. RAM bản thử ≤ 50% phần tăng thêm khi mở ERD hiện tại | ĐẠT | 2000 bảng: bản thử 84,8 MB (cao nhất trong hai mức zoom), ngưỡng 109,2 MB (50% của 218,4 MB). |
+| 2. RAM bản thử ≤ 50% phần tăng thêm khi mở ERD hiện tại | ĐẠT | 2000 bảng, bản cuối (`u23a`): lúc đứng yên cao nhất 93,3 MB PWS (5 s sau khi dừng lăn qua ngưỡng), ngưỡng 109,2 MB (50% của 218,4 MB). Người dùng chốt chấm lúc đứng yên ngày 2026-12-30, sau khi xem số đo. Đỉnh khi pan 94,9 MB. Đỉnh khi zoom qua ngưỡng 108,5 MB, sát ngưỡng; trong 11 lần đo thêm có 1 lần vượt (109,4), và trong 3 lần đo của số này cũng có 1 lần vượt (110,4). Cách vẽ trước U23 có đỉnh khoảng 105 MB. Mục 3. |
 | 3. Chữ, bộ gõ, DPI không có lỗi chặn | chờ người dùng | Mục 9. |
 | 4. Không có chức năng "không làm được" | ĐẠT | Chấm theo tài liệu và source, chưa dựng phần chưa vẽ. Mục 6. |
 | 5. UI/UX giống hoàn toàn | chờ người dùng | Người dùng không đòi giống React 100%: blur nền (D5) và chữ không co khi nhấn (D7) đã được chấp nhận. Xem ảnh cặp đôi ở UAT, danh sách điểm khác ở mục 4. |
@@ -27,12 +27,27 @@ Số bản thử dưới đây đo lại sau U11 (`out/u11-b4-runs.csv`, `out/u1
 |---|---|---|---|---|
 | Từ lúc chạy tới khi thấy sơ đồ (ms) | 319 | 262 | 304 | 302 |
 | Sắp xếp sơ đồ (ms) | 10,3 | 8,9 | 16,5 | 17,3 |
-| RAM Private Working Set (MB) | 72,4 | 70,5 | 84,8 | 81,5 |
+| RAM Private Working Set (MB) | 72,4 | 70,5 | bảng RAM dưới | bảng RAM dưới |
 | GPU dedicated / shared (MB) | 0 / 56,2 | 0 / 55,5 | 0 / 58,1 | 0 / 57,0 |
 | Số bảng trong khung nhìn | 14 | 3 | 36 | 8 |
 | Pan: trung bình / p95 / chậm nhất (ms) | 16,8 / 19,0 / 28,1 | 30,2 / 37,4 / 47,6 | 16,7 / 18,3 / 22,2 | 16,7 / 18,1 / 21,0 |
 | Zoom: trung bình / p95 / chậm nhất (ms) | 16,7 / 18,5 / 25,1 | 16,7 / 18,9 / 23,3 | 16,7 / 18,2 / 21,3 | 16,8 / 19,7 / 30,0 |
 | Kéo bảng: trung bình / p95 / chậm nhất (ms) | 17,0 / 20,1 / 30,0 | 17,4 / 21,9 / 34,6 | 16,7 / 18,2 / 22,1 | 16,7 / 18,3 / 29,2 |
+
+**RAM của bản thử ở 2000 bảng.** Private Working Set (PWS), bản build thường, seed 1, trung vị 3 lần, đo bằng `scripts/measure-ram.ps1` (`out/ram-before.csv`, `out/ram-u19.csv`, `out/ram-u20.csv`, `out/ram-u21.csv`, `out/ram-u22.csv`, `out/ram-u23.csv`, `out/ram-u23a.csv`). Trong ngoặc là đỉnh PWS của ca có thao tác. `before`: trước U19; `u19`: sau U19; `u20`: sau U20 (cột chỉ dựng từ zoom 0,5, tên bảng ẩn khi chữ dưới 4 px); `u21`: sau U21 (từ 300 bảng, node trên minimap được gộp thành ít hình hơn); `u22`: sau U22 (chuỗi của schema dùng `SharedString`); `u23`: sau U23 (card thu gọn vẽ bằng quad trong một `canvas`); `u23a`: bản cuối, như `u23` nhưng tên bảng dựng lúc vẽ.
+
+| Ca (MB) | `before` | `u19` | `u20` | `u21` | `u22` | `u23` | `u23a` |
+|---|---|---|---|---|---|---|---|
+| Vừa khung | 108,9 | 104,5 | 97,2 | 92,3 | 89,3 | 85,9 | 83,5 |
+| Zoom 0,3 | 152,1 | 148,4 | không đo | không đo | không đo | không đo | không đo |
+| Zoom 0,5 (ngưỡng mới) | không đo | không đo | 102,9 | 92,3 | 88,9 | 87,9 | 88,9 |
+| Zoom 1 | 90,4 | 86,5 | 86,5 | 76,3 | 73,2 | 72,3 | 72,4 |
+| Pan | 112,1 (121,9) | 105,0 (116,3) | 98,8 (109,8) | 92,8 (103,8) | 90,1 (100,1) | 86,7 (96,0) | 85,0 (94,9) |
+| Zoom qua ngưỡng | 128,2 (142,2) | 123,0 (134,8) | 104,7 (115,6) | 97,9 (107,5) | 94,8 (104,6) | 93,6 (109,8) | 93,3 (108,5) |
+
+Dưới ngưỡng (zoom 0,49), PWS / đỉnh (MB), u22 so u23: vừa khung 89,1 / 85,7; zoom 0,49 71,5 / 71,5; pan 89,8 (99,7) / 86,6 (95,9); zoom qua ngưỡng 94,5 (104,7) / 93,8 (109,8) (`out/ram-u22-near.csv`, `out/ram-u23-near.csv`); số `u23` ở đây là của bản trước bản cuối. Đỉnh zoom qua ngưỡng cao hơn khoảng 5 MB ở cả hai lần đo u23; đo lại exe u22 cùng ngày ra 104,8 MB. Đo thêm chuỗi PWS theo từng nấc lăn, 5 vòng (`out/u23/zoom-series.csv`): đỉnh zoom qua ngưỡng trung vị u22 105,4, u23 109,6, `u23a` 109,1 MB; đỉnh nằm ở chiều thu nhỏ, zoom danh nghĩa 0,1–0,18. 11 lần đo `u23a` trong chuỗi này có đỉnh 107,7–109,4 MB, 1 lần vượt 109,2; các mẫu cách nhau khoảng 200 ms nên đỉnh thật có thể cao hơn (lượt đo cho cột `u23a` có 1 lần 110,4). `u23a` không thấp hơn u23 ở cả 5 vòng, và bản thử bỏ hẳn chữ trên card thu gọn chỉ có đỉnh thấp hơn ở 3/5 cặp đo (trung vị 108,6 so 108,4 MB của bản giữ chữ), nên chữ trên card không phải nguyên nhân của đỉnh; chưa tách được nguyên nhân trong phần còn lại.
+
+Ngưỡng 0,5 chọn từ ba mức: PWS tại ngưỡng không quá PWS vừa khung cộng 10 MB. Ở 0,4: 116,3 so 98,2 (không đạt); ở 0,5: 102,5 so 98,2 (đạt, mức nhỏ nhất đạt); ở 0,6: 94,7 so 98,1.
 
 Exe release: 33,28 MB. Build sạch: 355 s (đo ở U4, không đo lại).
 
@@ -104,9 +119,12 @@ Zoom 0,1 lấy từ `out/smooth/20261229-213615/`. Zoom 1 lấy từ lần đo l
 | Điểm khác | Sửa được không |
 |---|---|
 | Vị trí bảng và hình minimap khác do layout | Không (loại được chấp nhận) |
+| Từ 300 bảng, node trên minimap không bo góc, khe dưới 1 px khép lại | Cố ý, để bớt RAM (đổi `MINIMAP_MERGE_MIN`) |
 | Không làm mờ nền (blur) như CSS (D5) | Không với `gpui` 0.3.0; người dùng đã chấp nhận |
 | Hiệu ứng nhấn scale 0,95 không thu nhỏ chữ (D7) | Không; người dùng đã chấp nhận |
 | Cỡ chữ trong bảng của sơ đồ làm tròn tới 0,25 px khi zoom | Cố ý, để dùng lại cache layout chữ |
+| Tên bảng ẩn khi chữ dưới 4 px trên màn hình | Cố ý, để bớt RAM (đổi `HEADER_TEXT_MIN_PX`) |
+| Cột chỉ hiện từ zoom 0,5 | Cố ý, để bớt RAM (đổi `DETAIL_MIN_ZOOM`) |
 | Thanh tiêu đề thiếu biểu tượng và chữ "S3Browser ERD" | Được, chưa sửa |
 | Danh sách bảng thiếu biểu tượng bảng, thanh cuộn; thứ tự theo lúc sinh thay vì theo tên | Được, chưa sửa |
 | Góc trái dưới chỉ có nút vừa khung, thiếu nút thu nhỏ, phóng to và nền tròn | Được, chưa sửa |

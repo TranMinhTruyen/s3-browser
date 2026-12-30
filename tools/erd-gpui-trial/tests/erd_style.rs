@@ -15,16 +15,16 @@ const MODES: [UiMode; 2] = [UiMode::Light, UiMode::Dark];
 
 #[test]
 fn u3_b5_node_style_by_zoom_and_selection() {
-    assert_px(DETAIL_MIN_ZOOM, 0.3, "DETAIL_MIN_ZOOM");
+    let below = DETAIL_MIN_ZOOM - 0.01;
     for mode in MODES {
         let p = palette(mode);
         for (zoom, selected, compact, width) in [
             (1.0, false, false, 1.5),
             (1.0, true, false, 3.0),
-            (0.3, false, false, 1.5),
-            (0.3, true, false, 3.0),
-            (0.29, false, true, 5.0),
-            (0.29, true, true, 14.0),
+            (DETAIL_MIN_ZOOM, false, false, 1.5),
+            (DETAIL_MIN_ZOOM, true, false, 3.0),
+            (below, false, true, 5.0),
+            (below, true, true, 14.0),
             (0.1, false, true, 5.0),
             (2.0, true, false, 3.0),
         ] {

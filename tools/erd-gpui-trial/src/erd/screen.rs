@@ -1,7 +1,7 @@
 //! Cửa sổ ERD: thanh công cụ, danh sách đối tượng và sơ đồ.
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::{BTreeSet, HashMap},
     rc::Rc,
     sync::Arc,
@@ -12,29 +12,40 @@ use gpui_kit::assets::IconName as FullIcon;
 use gpui_kit::component::IconName;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, Entity, StyleRefinement, Subscription, Task, Window, div, fill, point,
-    px, relative, size,
+    App, BorderStyle, Bounds, ContentMask, Context, Div, Entity, FontWeight, HitboxBehavior, Hsla,
+    MouseButton, MouseDownEvent, MouseUpEvent, Pixels, ShapedLine, SharedString, StyleRefinement,
+    Subscription, Task, TextAlign, TruncateFrom, Window, canvas, div, fill, point, px, quad,
+    relative, size, transparent_black,
 };
 use jellyflow::{
-    CanvasEvent, CanvasPaintLayer, CanvasPoint, CanvasSize, EdgeAnchor, EdgeId, EdgeMarkerKind,
-    EdgeRoute, EdgeStyleTarget, GraphStore, HandlePosition, NodeId, SceneSettings, ViewPoint,
-    ViewSize, ViewportTransition, ZoomRange,
+    CanvasEvent, CanvasPaintLayer, CanvasPart, CanvasPoint, CanvasRect, CanvasSize, EdgeAnchor,
+    EdgeId, EdgeMarkerKind, EdgeRoute, EdgeStyleTarget, GraphStore, HandlePosition, NodeId,
+    SceneSettings, ViewPoint, ViewRect, ViewSize, ViewportTransition, ZoomRange,
+    minimap_node_display_rect,
 };
 use jellyflow_gpui_kit::{
-    EdgeStyle, FlowCanvas, FlowCanvasEvent, canvas_layer_painter, edge_label_renderer,
-    edge_style_resolver, jellyflow, node_renderer,
+    EdgeStyle, FlowCanvas, FlowCanvasEvent, MiniMapNodeStyle, MiniMapPaintContext,
+    MiniMapStyleResolver, canvas_layer_painter, edge_label_renderer, edge_style_resolver,
+    jellyflow, minimap_style_resolver, node_renderer,
 };
 
 use super::{
     Extent, Point, Rect,
-    canvas::{MAX_ZOOM, MIN_ZOOM, appearance, minimap_size, shows_minor_grid, zoom_in, zoom_out},
+    canvas::{
+        MAX_ZOOM, MIN_ZOOM, MINIMAP_MERGE_MIN, appearance, lens_frame, merge_minimap, minimap_size,
+        shows_minor_grid, zoom_in, zoom_out,
+    },
     chrome::{Sidebar, Toolbar, toolbar_height},
     edge::edge_style,
     graph::{Graph, build_graph},
     layout::{LAYOUT_ENGINE, bounds, layout_graph, node_size, row_center},
+    pointer::{IDLE_MODE, hand_cursor, is_click, press},
     positions::Positions,
     selection::{Focus, Selection, fit, focus_foreign_key, focus_table},
-    table_node::{column_view, node_style, quantize_font, visible_rows},
+    table_node::{
+        NodeStyle, column_view, compact_card, node_style, quantize_font, shows_header_text,
+        visible_rows,
+    },
 };
 use crate::{
     gc::{
@@ -49,14 +60,140 @@ use crate::{
 };
 
 pub mod measure;
+#[cfg(feature = "measure")]
+mod measure_run;
 
 const FIT_MARGIN: f32 = 0.05;
 const GRID_MINOR: f32 = 20.0;
 const GRID_MAJOR: f32 = 100.0;
 const SIDEBAR_WIDTH: f32 = 0.18;
 const MOVE_MS: u32 = 300;
+/// Border and corner of the extra minimap frame.
+const LENS_STROKE: f32 = 2.0;
 
 type Store = GraphStore<usize, (), ()>;
+/// Visible canvas and its frame color: the minimap painter has no `App` to read them.
+type SeenView = Rc<Cell<Option<(CanvasRect, Hsla)>>>;
+
+/// Node that shows its header only: three quads and the name instead of an element tree.
+struct CompactCard {
+    /// `None` when the text would be too small to read.
+    name: Option<SharedString>,
+    style: NodeStyle,
+    ink: Hsla,
+    zoom: f32,
+    ui_size: UiSize,
+}
+
+impl CompactCard {
+    fn element(self, extent: Extent) -> impl IntoElement {
+        let (width, height) = (px(extent.width * self.zoom), px(extent.height * self.zoom));
+        // The name is shaped at paint so that no per-card prepaint state holds a `ShapedLine`
+        // (about 3 KB) in the element arena.
+        canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                let name = self.shape_name(bounds, window, cx);
+                self.paint(bounds, name, window, cx)
+            },
+        )
+        .w(width)
+        .h(height)
+    }
+
+    /// Side padding of the header, rounded to device pixels as layout rounds it: the name must
+    /// be cut at the same character as in an element tree.
+    fn padding(&self, window: &Window) -> Pixels {
+        window.pixel_snap(px(rem(self.ui_size, 0.5) * self.zoom))
+    }
+
+    /// The name cut to the card width, or `None` for a card outside the clip area.
+    fn shape_name(
+        &self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<ShapedLine> {
+        let name = self.name.as_ref()?;
+        if !bounds.intersects(&window.content_mask().bounds) {
+            return None;
+        }
+        // `shape_line` takes a single line only.
+        let text = if name.contains('\n') {
+            name.replace('\n', " ").into()
+        } else {
+            name.clone()
+        };
+        let font_size = px(quantize_font(font_sizes(self.ui_size).sm * self.zoom));
+        let mut text_style = window.text_style();
+        text_style.color = self.ink;
+        text_style.font_weight = FontWeight::SEMIBOLD;
+        let runs = [text_style.to_run(text.len())];
+        let line = window
+            .text_system()
+            .shape_line(text.clone(), font_size, &runs, None);
+        let available = bounds.size.width - self.padding(window) * 2.0;
+        if line.width <= available {
+            return Some(line);
+        }
+        let mut wrapper = cx.text_system().line_wrapper(text_style.font(), font_size);
+        let (text, runs) = wrapper.truncate_line(text, available, "…", &runs, TruncateFrom::End);
+        Some(
+            window
+                .text_system()
+                .shape_line(text, font_size, &runs, None),
+        )
+    }
+
+    fn paint(
+        &self,
+        bounds: Bounds<Pixels>,
+        name: Option<ShapedLine>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let [card, header, border] = compact_card(bounds, &self.style, self.zoom, self.ui_size);
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            window.paint_quad(card);
+            window.paint_quad(header);
+            if let Some(name) = name {
+                let mut text_style = window.text_style();
+                text_style.font_size = name.font_size.into();
+                let line_height = text_style.line_height_in_pixels(window.rem_size());
+                // The header centers its text above its 1 px bottom line.
+                let height = window.pixel_snap(px(rem(self.ui_size, 2.0) * self.zoom))
+                    - window.pixel_snap(px(1.0));
+                let offset = point(
+                    self.padding(window),
+                    window.pixel_snap((height - line_height) / 2.0),
+                );
+                // A failed glyph raster leaves the card without its name for this frame.
+                name.paint(
+                    bounds.origin + offset,
+                    line_height,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                )
+                .ok();
+            }
+            window.paint_quad(border);
+        });
+    }
+}
+
+/// Minimap nodes of the frame being painted, for diagrams large enough to merge them. The
+/// lists are emptied every frame and keep their capacity.
+#[derive(Default)]
+struct MinimapNodes {
+    /// Rectangle of each node and whether it is selected.
+    all: Vec<(ViewRect, bool)>,
+    /// Window rectangles of the unselected ones, the input of `merge_minimap`.
+    plain: Vec<Rect>,
+    color: Hsla,
+    selected_color: Hsla,
+}
 
 struct Diagram {
     canvas: Entity<FlowCanvas<Store>>,
@@ -76,6 +213,10 @@ pub struct Screen {
     /// Shared with the canvas renderers and the sidebar.
     selection: Rc<Cell<Selection>>,
     diagram: Option<Diagram>,
+    /// Window position of a left press on the background.
+    pressed: Option<Point>,
+    /// Part under the held left button: changing the mode drops the hit frame of the canvas.
+    held: Option<CanvasPart>,
     error: Option<String>,
     /// `--zoom`, applied once after the first fit.
     start_zoom: Option<f32>,
@@ -111,6 +252,8 @@ impl Screen {
             sidebar,
             selection,
             diagram: None,
+            pressed: None,
+            held: None,
             error: None,
             start_zoom,
             positions,
@@ -175,15 +318,23 @@ impl Screen {
         let minimap = minimap_size(ui_size);
         let mut scene = SceneSettings::default();
         scene.minimap.size = ViewSize::new(minimap.width, minimap.height);
+        let seen = SeenView::default();
+        let merged = (nodes.len() >= MINIMAP_MERGE_MIN).then(Rc::<RefCell<MinimapNodes>>::default);
         let canvas = cx.new(|cx| {
-            FlowCanvas::new("erd", store.clone(), renderer, cx)
+            let flow = FlowCanvas::new("erd", store.clone(), renderer, cx)
                 .with_appearance(appearance)
                 .with_scene_settings(scene)
                 .with_zoom_range(ZoomRange::new(MIN_ZOOM, MAX_ZOOM))
                 .with_edge_label_renderer(labels)
                 .with_edge_style_resolver(styles)
-                .with_layer_painter(grid_painter())
+                .with_layer_painter(grid_painter(seen.clone()))
+                .with_minimap_overlay_painter(lens_painter(seen, merged.clone()));
+            match merged {
+                Some(merged) => flow.with_minimap_style_resolver(collect_minimap_nodes(merged)),
+                None => flow,
+            }
         });
+        canvas.update(cx, |canvas, cx| canvas.set_tool_mode(IDLE_MODE, cx));
         let events = cx.subscribe_in(&canvas, window, Self::on_canvas_event);
         self.diagram = Some(Diagram {
             canvas,
@@ -230,6 +381,7 @@ impl Screen {
             if selection != Selection::None {
                 screen.select(selection, true, window, cx);
             }
+            #[cfg(feature = "measure")]
             screen.start_measure(window, cx);
         });
     }
@@ -253,70 +405,79 @@ impl Screen {
             let font = font_sizes(ui_size);
             let radius = scaled(radii(ui_size).md);
             ctx.set_corner_radius(radii(ui_size).md * zoom);
+            if style.compact {
+                let name =
+                    shows_header_text(font.sm * zoom).then(|| schema.tables[table].name.clone());
+                let ink = palette.ink;
+                let card = CompactCard {
+                    name,
+                    style,
+                    ink,
+                    zoom,
+                    ui_size,
+                };
+                return card.element(extent).into_any_element();
+            }
             let header = div()
                 .flex()
                 .items_center()
                 .h(scaled(rem(ui_size, 2.0)))
                 .px(scaled(rem(ui_size, 0.5)))
                 .bg(style.header_bg)
+                // The card clips to a rectangle only, so the header rounds its own corners.
+                .rounded_t(radius)
                 .border_b(px(1.0))
                 .border_color(style.header_border)
                 .text_size(text_px(font.sm))
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .child(
+                .font_weight(FontWeight::SEMIBOLD)
+                .children(shows_header_text(font.sm * zoom).then(|| {
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(schema.tables[table].name.clone()),
-                );
+                        .child(schema.tables[table].name.clone())
+                }));
             // Only the rows the window can show are built.
-            let visible = (!style.compact).then(|| {
-                visible_rows(
-                    ctx.item.screen_top_left.y,
-                    zoom,
-                    f32::from(window.viewport_size().height),
-                    schema.tables[table].columns.len(),
-                    ui_size,
-                )
-            });
-            let above = visible
-                .as_ref()
-                .map(|visible| div().h(scaled(rem(ui_size, 1.5) * visible.start as f32)));
-            let rows = visible.map(|visible| {
-                schema.tables[table].columns[visible].iter().map(|column| {
-                    let view = column_view(column, &palette);
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(scaled(rem(ui_size, 0.375)))
-                        .h(scaled(rem(ui_size, 1.5)))
-                        .px(scaled(rem(ui_size, 0.5)))
-                        .text_size(text_px(font.xs))
-                        .child(
-                            div()
-                                .w(scaled(rem(ui_size, 1.5)))
-                                .flex_none()
-                                .text_size(text_px(font.micro))
-                                .text_color(view.key_color)
-                                .child(view.key),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .font_weight(gpui_kit::FontWeight(f32::from(view.name_weight)))
-                                .child(view.name),
-                        )
-                        .child(
-                            div()
-                                .max_w(relative(0.4))
-                                .truncate()
-                                .text_color(view.type_color)
-                                .child(column.data_type.clone()),
-                        )
-                })
+            let visible = visible_rows(
+                ctx.item.screen_top_left.y,
+                zoom,
+                f32::from(window.viewport_size().height),
+                schema.tables[table].columns.len(),
+                ui_size,
+            );
+            let above = div().h(scaled(rem(ui_size, 1.5) * visible.start as f32));
+            let rows = schema.tables[table].columns[visible].iter().map(|column| {
+                let view = column_view(column, &palette);
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(scaled(rem(ui_size, 0.375)))
+                    .h(scaled(rem(ui_size, 1.5)))
+                    .px(scaled(rem(ui_size, 0.5)))
+                    .text_size(text_px(font.xs))
+                    .child(
+                        div()
+                            .w(scaled(rem(ui_size, 1.5)))
+                            .flex_none()
+                            .text_size(text_px(font.micro))
+                            .text_color(view.key_color)
+                            .child(view.key),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(gpui_kit::FontWeight(f32::from(view.name_weight)))
+                            .child(view.name),
+                    )
+                    .child(
+                        div()
+                            .max_w(relative(0.4))
+                            .truncate()
+                            .text_color(view.type_color)
+                            .child(column.data_type.clone()),
+                    )
             });
             div()
                 .relative()
@@ -327,8 +488,8 @@ impl Screen {
                 .bg(style.bg)
                 .text_color(palette.ink)
                 .child(header)
-                .children(above)
-                .children(rows.into_iter().flatten())
+                .child(above)
+                .children(rows)
                 // An overlay, so the border never pushes rows away from their edges.
                 .child(
                     div()
@@ -338,6 +499,7 @@ impl Screen {
                         .border(scaled(style.border_width))
                         .border_color(style.border),
                 )
+                .into_any_element()
         })
     }
 
@@ -588,6 +750,87 @@ impl Screen {
         window.refresh();
     }
 
+    /// The listeners run in the capture phase, so the tool mode is set before the canvas
+    /// sees the press.
+    fn canvas_host(&self, diagram: &Diagram, cx: &mut Context<Self>) -> Div {
+        let flow = diagram.canvas.clone();
+        let held = self.held;
+        // Over the canvas so its cursor wins. It listens to nothing and blocks nothing.
+        let cursor = gpui_kit::canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |_, hitbox, window, cx| {
+                let flow = flow.read(cx);
+                let part = held.or(flow.hovered_part());
+                if let Some(style) = hand_cursor(part, flow.cursor_style()) {
+                    window.set_cursor_style(style, &hitbox);
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        div()
+            .size_full()
+            .capture_any_mouse_down(cx.listener(Self::on_press))
+            .capture_any_mouse_up(cx.listener(|screen, event: &MouseUpEvent, window, cx| {
+                if event.button == MouseButton::Left {
+                    screen.release(event.position, window, cx);
+                }
+            }))
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|screen, event: &MouseUpEvent, window, cx| {
+                    screen.release(event.position, window, cx);
+                }),
+            )
+            .child(diagram.canvas.clone())
+            .child(cursor)
+    }
+
+    fn on_press(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if event.button != MouseButton::Left {
+            return;
+        }
+        let Some(diagram) = &self.diagram else {
+            return;
+        };
+        let (part, press) = diagram.canvas.update(cx, |canvas, cx| {
+            // Picking first: changing the mode drops the hit frame.
+            let part = canvas.pick_detail(event.position).map(|hit| hit.part);
+            let press = press(part, event.modifiers.shift);
+            canvas.set_tool_mode(press.mode, cx);
+            (part, press)
+        });
+        self.pressed = press.background.then(|| window_point(event.position));
+        self.held = part;
+        cx.notify();
+    }
+
+    fn release(
+        &mut self,
+        position: gpui_kit::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let pressed = self.pressed.take();
+        // Deferred so the canvas ends its gesture before the mode changes.
+        cx.defer_in(window, move |screen, window, cx| {
+            screen.held = None;
+            cx.notify();
+            let Some(diagram) = &screen.diagram else {
+                return;
+            };
+            diagram
+                .canvas
+                .update(cx, |canvas, cx| canvas.set_tool_mode(IDLE_MODE, cx));
+            let clicked = pressed.is_some_and(|down| is_click(down, window_point(position)));
+            if clicked && screen.selection.get() != Selection::None {
+                screen.select(Selection::None, false, window, cx);
+            }
+        });
+    }
+
     fn zoom_buttons(&self, size: UiSize, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .absolute()
@@ -628,7 +871,7 @@ impl Render for Screen {
         let theme = *cx.global::<AppTheme>();
         let p = palette(theme.mode);
         let content = match (&self.diagram, &self.error) {
-            (Some(diagram), _) => div().size_full().child(diagram.canvas.clone()),
+            (Some(diagram), _) => self.canvas_host(diagram, cx),
             (None, error) => div()
                 .size_full()
                 .flex()
@@ -690,6 +933,13 @@ impl Render for Screen {
     }
 }
 
+fn window_point(position: gpui_kit::Point<Pixels>) -> Point {
+    Point {
+        x: f32::from(position.x),
+        y: f32::from(position.y),
+    }
+}
+
 /// Canvas document, the node of each table and the edge of each `Graph::edges` item.
 fn canvas_graph(
     graph: &Graph,
@@ -725,7 +975,7 @@ fn canvas_graph(
             link.target_anchor = anchor(HandlePosition::Left, edge.target, edge.target_column);
             link.route = EdgeRoute::smooth_step();
             link.target_marker = EdgeMarkerKind::ArrowClosed;
-            link.label = edge.label.clone();
+            link.label = edge.label.as_ref().map(ToString::to_string);
             link.deletable = Some(false);
             source.add_edge(link)
         })
@@ -733,15 +983,112 @@ fn canvas_graph(
     (source, nodes, edges)
 }
 
-fn grid_painter() -> jellyflow_gpui_kit::CanvasLayerPainter<Store> {
-    canvas_layer_painter(|_, ctx, window, cx: &mut App| {
+/// Records each node instead of letting the kit paint it: `lens_painter` paints them merged.
+fn collect_minimap_nodes(merged: Rc<RefCell<MinimapNodes>>) -> MiniMapStyleResolver<Store> {
+    minimap_style_resolver(move |_: &Entity<Store>, node, cx: &App| {
+        let rect = minimap_node_display_rect(node);
+        // Read once per frame, at its first node.
+        let colors = merged
+            .borrow()
+            .all
+            .is_empty()
+            .then(|| appearance(cx.global::<AppTheme>().mode).theme.minimap);
+        let mut merged = merged.borrow_mut();
+        if let Some(colors) = colors {
+            (merged.color, merged.selected_color) = (colors.node, colors.node_selected);
+        }
+        merged.all.push((rect, node.selected));
+        let mut style = MiniMapNodeStyle::default();
+        style.fill = Some(transparent_black());
+        style.border = Some(transparent_black());
+        style
+    })
+}
+
+fn paint_minimap_nodes(
+    merged: &RefCell<MinimapNodes>,
+    ctx: &MiniMapPaintContext,
+    window: &mut Window,
+) {
+    // Taken out so that nothing stays borrowed across the calls into the kit.
+    let mut nodes = std::mem::take(&mut *merged.borrow_mut());
+    nodes.plain.extend(
+        nodes
+            .all
+            .iter()
+            .filter(|(_, selected)| !selected)
+            .map(|&(rect, _)| window_rect(ctx.view_rect_to_window(rect))),
+    );
+    for shape in merge_minimap(&nodes.plain, window_rect(ctx.panel_rect)) {
+        window.paint_quad(fill(window_bounds(shape), nodes.color));
+    }
+    for &(rect, _) in nodes.all.iter().filter(|(_, selected)| *selected) {
+        let bounds = ctx.view_rect_to_window(rect);
+        window.paint_quad(fill(bounds, nodes.selected_color));
+    }
+    nodes.all.clear();
+    nodes.plain.clear();
+    *merged.borrow_mut() = nodes;
+}
+
+/// Paints the merged nodes, if any, then a frame of a visible size where the view frame of
+/// the minimap is only a few pixels.
+fn lens_painter(
+    seen: SeenView,
+    merged: Option<Rc<RefCell<MinimapNodes>>>,
+) -> impl Fn(&Store, &MiniMapPaintContext, &mut Window) {
+    move |_, ctx, window| {
+        if let Some(merged) = &merged {
+            paint_minimap_nodes(merged, ctx, window);
+        }
+        let Some((visible, color)) = seen.get() else {
+            return;
+        };
+        let Some(lens) = ctx.canvas_rect_to_window(visible) else {
+            return;
+        };
+        let Some(frame) = lens_frame(window_rect(lens), window_rect(ctx.panel_rect)) else {
+            return;
+        };
+        window.paint_quad(quad(
+            window_bounds(frame),
+            px(LENS_STROKE),
+            transparent_black(),
+            px(LENS_STROKE),
+            color,
+            BorderStyle::Solid,
+        ));
+    }
+}
+
+fn window_rect(bounds: Bounds<Pixels>) -> Rect {
+    let origin = window_point(bounds.origin);
+    Rect {
+        x: origin.x,
+        y: origin.y,
+        width: f32::from(bounds.size.width),
+        height: f32::from(bounds.size.height),
+    }
+}
+
+fn window_bounds(rect: Rect) -> Bounds<Pixels> {
+    Bounds::new(
+        point(px(rect.x), px(rect.y)),
+        size(px(rect.width), px(rect.height)),
+    )
+}
+
+/// Also records the view for `lens_painter`, which runs later in the same frame.
+fn grid_painter(seen: SeenView) -> jellyflow_gpui_kit::CanvasLayerPainter<Store> {
+    canvas_layer_painter(move |_, ctx, window, cx: &mut App| {
         if ctx.layer != CanvasPaintLayer::BehindBackdrop {
             return;
         }
+        let p = palette(cx.global::<AppTheme>().mode);
+        seen.set(ctx.visible_canvas.map(|visible| (visible, p.accent)));
         let Some(visible) = ctx.visible_canvas else {
             return;
         };
-        let p = palette(cx.global::<AppTheme>().mode);
         let mut lines = |step: f32, color| {
             let first = (visible.origin.x / step).floor() * step;
             let count = (visible.size.width / step).ceil() as usize + 1;

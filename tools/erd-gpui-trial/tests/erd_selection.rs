@@ -4,6 +4,7 @@ mod fixtures;
 mod ui;
 
 use erd_gpui_trial::erd::selection::{Focus, Selection, fit, focus_foreign_key, focus_table};
+use erd_gpui_trial::erd::table_node::DETAIL_MIN_ZOOM;
 use erd_gpui_trial::erd::{Extent, Rect};
 use fixtures::rect;
 use ui::assert_px;
@@ -79,7 +80,14 @@ fn u3_b9_fit_is_capped_by_max_zoom_and_zoom_range() {
 #[test]
 fn u3_b9_focus_table_centers_and_raises_zoom_to_detail_level() {
     let node = rect(100.0, 200.0, 256.0, 80.0);
-    for (zoom, want) in [(0.1, 0.3), (0.29, 0.3), (0.3, 0.3), (1.0, 1.0), (2.0, 2.0)] {
+    let detail = DETAIL_MIN_ZOOM;
+    for (zoom, want) in [
+        (0.1, detail),
+        (detail - 0.01, detail),
+        (detail, detail),
+        (1.0, 1.0),
+        (2.0, 2.0),
+    ] {
         assert_focus(focus_table(node, zoom), (228.0, 240.0), want, "table");
     }
 }

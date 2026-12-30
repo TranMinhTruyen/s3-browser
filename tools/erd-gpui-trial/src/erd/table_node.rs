@@ -1,17 +1,22 @@
 use std::ops::Range;
 
-use gpui_kit::Hsla;
+use gpui_kit::{
+    BorderStyle, Bounds, Corners, Edges, Hsla, PaintQuad, Pixels, SharedString, Size, px, quad,
+    transparent_black,
+};
 
 use crate::{
     schema::Column,
     theme::{
         UiSize, rem,
-        tokens::{Palette, mix},
+        tokens::{Palette, mix, radii},
     },
 };
 
 /// Below this zoom a node shows its header only.
-pub const DETAIL_MIN_ZOOM: f32 = 0.3;
+pub const DETAIL_MIN_ZOOM: f32 = 0.5;
+/// Header text shorter than this on screen cannot be read, so it is not drawn.
+pub const HEADER_TEXT_MIN_PX: f32 = 4.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodeStyle {
@@ -28,9 +33,13 @@ pub struct NodeStyle {
 pub struct ColumnView {
     pub key: &'static str,
     pub key_color: Hsla,
-    pub name: String,
+    pub name: SharedString,
     pub name_weight: u16,
     pub type_color: Hsla,
+}
+
+pub fn shows_header_text(font_px: f32) -> bool {
+    font_px >= HEADER_TEXT_MIN_PX
 }
 
 pub fn node_style(zoom: f32, selected: bool, palette: &Palette) -> NodeStyle {
@@ -53,6 +62,49 @@ pub fn node_style(zoom: f32, selected: bool, palette: &Palette) -> NodeStyle {
         },
         border_width,
     }
+}
+
+/// Card, header and border of a node that shows its header only, in paint order; the name goes
+/// between the last two.
+pub fn compact_card(
+    bounds: Bounds<Pixels>,
+    style: &NodeStyle,
+    zoom: f32,
+    ui_size: UiSize,
+) -> [PaintQuad; 3] {
+    let radius = px(radii(ui_size).md * zoom);
+    let corners = Corners::all(radius);
+    let top = Corners {
+        top_left: radius,
+        top_right: radius,
+        ..Corners::default()
+    };
+    let header = Size::new(bounds.size.width, px(rem(ui_size, 2.0) * zoom));
+    let underline = Edges {
+        bottom: px(1.0),
+        ..Edges::default()
+    };
+    let solid = BorderStyle::Solid;
+    let clear = transparent_black();
+    [
+        quad(bounds, corners, style.bg, px(0.0), clear, solid),
+        quad(
+            Bounds::new(bounds.origin, header),
+            top,
+            style.header_bg,
+            underline,
+            style.header_border,
+            solid,
+        ),
+        quad(
+            bounds,
+            corners,
+            clear,
+            px(style.border_width * zoom),
+            style.border,
+            solid,
+        ),
+    ]
 }
 
 /// Column rows inside the screen band `0..view_height`; `node_top` and
@@ -83,7 +135,6 @@ pub fn column_view(column: &Column, palette: &Palette) -> ColumnView {
         (false, true) => "FK",
         (false, false) => "",
     };
-    let marker = if column.not_null { " *" } else { "" };
     ColumnView {
         key,
         key_color: if column.is_pk {
@@ -91,7 +142,11 @@ pub fn column_view(column: &Column, palette: &Palette) -> ColumnView {
         } else {
             palette.muted
         },
-        name: format!("{}{marker}", column.name),
+        name: if column.not_null {
+            format!("{} *", column.name).into()
+        } else {
+            column.name.clone()
+        },
         name_weight: if column.is_pk { 600 } else { 400 },
         type_color: palette.muted,
     }

@@ -40,6 +40,14 @@ pub struct Palette {
     pub disabled_bg: Hsla,
     pub input_bg: Hsla,
     pub input_border: Hsla,
+    pub status_on: Hsla,
+    pub status_off: Hsla,
+    pub warning_icon: Hsla,
+    /// Màu loại `info` của modal và toast.
+    pub info: Hsla,
+    /// Hàng mới, hàng đã sửa trên lưới dữ liệu.
+    pub row_new: Hsla,
+    pub row_edited: Hsla,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -123,6 +131,12 @@ fn light() -> Palette {
         disabled_bg: hex(0xf0f0f0),
         input_bg: hex(0xffffff),
         input_border: hex(0xd2d2d7),
+        status_on: hex(0x40c057),
+        status_off: hex(0xfa5252),
+        warning_icon: hex(0xfab005),
+        info: hex(0x3b5bdb),
+        row_new: hex(0x40c057),
+        row_edited: hex(0xfab005),
     }
 }
 
@@ -154,6 +168,10 @@ fn dark() -> Palette {
         disabled_bg: hex(0x2a2a2c),
         input_bg: hex(0x2a2a2c),
         input_border: hex(0x424245),
+        warning_icon: hex(0xffd43b),
+        info: hex(0x66abec),
+        row_new: hex(0x2f9e44),
+        row_edited: hex(0xf08c00),
         ..light()
     }
 }

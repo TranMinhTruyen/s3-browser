@@ -1,5 +1,7 @@
 //! Schema giả tất định: cùng `(tables, seed)` cho cùng kết quả.
 
+use gpui_kit::SharedString;
+
 use super::{Column, FkAction, ForeignKey, Schema, Table};
 
 /// Từ số bảng này trở lên, các bảng đầu mang dạng đặc biệt cố định (đúng với mọi seed).
@@ -149,29 +151,32 @@ fn table(index: usize, count: usize, special: bool, rng: &mut Rng) -> Table {
         .map(|position| {
             let is_pk = position == 0 || (composite && position == 1);
             let (name, data_type) = match position {
-                0 => ("id".to_string(), rng.pick(&KEY_TYPES)),
+                0 => (SharedString::new_static("id"), rng.pick(&KEY_TYPES)),
                 _ => {
                     let word = rng.pick(&COLUMN_WORDS);
-                    (format!("{word}_{position}"), rng.pick(&TYPES))
+                    (format!("{word}_{position}").into(), rng.pick(&TYPES))
                 }
             };
             Column {
                 name,
-                data_type: data_type.to_string(),
+                data_type: SharedString::new_static(data_type),
                 not_null: is_pk || rng.below(2) == 0,
                 is_pk,
                 is_fk: false,
             }
         })
         .collect();
-    Table { name, columns }
+    Table {
+        name: name.into(),
+        columns,
+    }
 }
 
 /// Biến các cột thường còn trống của `source` thành FK trỏ tới khoá chính của `target`;
 /// không đủ cột thì bỏ qua.
 fn add_foreign_key(schema: &mut Schema, source: usize, target: usize, rng: &mut Rng) {
     let parent = &schema.tables[target];
-    let (target_table, key): (String, Vec<(String, String)>) = (
+    let (target_table, key): (SharedString, Vec<(SharedString, SharedString)>) = (
         parent.name.clone(),
         parent
             .columns
@@ -191,13 +196,13 @@ fn add_foreign_key(schema: &mut Schema, source: usize, target: usize, rng: &mut 
     let mut source_columns = Vec::with_capacity(key.len());
     for (&position, (_, data_type)) in free.iter().zip(&key) {
         let column = &mut child.columns[position];
-        column.name = format!("ref_{target}_{position}");
+        column.name = format!("ref_{target}_{position}").into();
         column.data_type.clone_from(data_type);
         column.is_fk = true;
         source_columns.push(column.name.clone());
     }
     schema.foreign_keys.push(ForeignKey {
-        name: format!("fk_{}", schema.foreign_keys.len()),
+        name: format!("fk_{}", schema.foreign_keys.len()).into(),
         source_table: child.name.clone(),
         source_columns,
         target_table,

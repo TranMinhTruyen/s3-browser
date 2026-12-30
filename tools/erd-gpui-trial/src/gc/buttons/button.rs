@@ -5,12 +5,12 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, ClickEvent, Div, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, px, transparent_black,
+    SharedString, Styled, Task, Window, div, px, transparent_black,
 };
 
-use super::{ButtonShell, ButtonVariant, colors, font_size};
+use super::{ButtonShell, ButtonVariant, OnClick, bind_click, colors, font_size};
 use crate::gc::display::truncated_text::TruncatedText;
-use crate::gc::{ClickHandler, ComponentStyle, ControlSize, VisualState};
+use crate::gc::{ComponentStyle, ControlSize, VisualState};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
 pub fn style(
@@ -51,7 +51,7 @@ pub struct Button {
     pill: bool,
     disabled: bool,
     loading: bool,
-    on_click: Option<ClickHandler>,
+    on_click: Option<OnClick>,
 }
 
 impl Button {
@@ -96,7 +96,15 @@ impl Button {
         mut self,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_click = Some(Rc::new(on_click));
+        self.on_click = Some(OnClick::Now(Rc::new(on_click)));
+        self
+    }
+
+    pub fn on_click_async(
+        mut self,
+        run: impl Fn(&mut Window, &mut App) -> Task<()> + 'static,
+    ) -> Self {
+        self.on_click = Some(OnClick::Async(Rc::new(run)));
         self
     }
 }
@@ -120,14 +128,16 @@ fn loading_spinner(style: ComponentStyle) -> Div {
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<AppTheme>();
+        let (busy, on_click) = bind_click(&self.id, self.on_click, window, cx);
+        let loading = self.loading || busy;
         let shell = ButtonShell {
             id: self.id,
             state: VisualState {
                 disabled: self.disabled,
-                loading: self.loading,
+                loading,
                 ..VisualState::default()
             },
-            on_click: self.on_click,
+            on_click,
         };
         let style_of = |state| style(self.variant, self.size, self.pill, state, &theme);
         let built = shell.build(style_of, window, cx);
@@ -136,7 +146,7 @@ impl RenderOnce for Button {
             .relative()
             .min_w_0()
             .max_w_full()
-            .when(self.loading, |this| this.invisible())
+            .when(loading, |this| this.invisible())
             .child(TruncatedText::new("label", self.label));
         built
             .element
@@ -145,6 +155,6 @@ impl RenderOnce for Button {
             .px(px(built.style.padding_x))
             .font_weight(FontWeight::SEMIBOLD)
             .child(label)
-            .children(self.loading.then(|| loading_spinner(built.style)))
+            .children(loading.then(|| loading_spinner(built.style)))
     }
 }
