@@ -244,4 +244,18 @@
 | 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/108-planner.md | SẴN SÀNG (U8 bước 7: 3 nút gallery) → rust-ui |
 | 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/109-rust-ui.md | XONG U8 bước 7 → người dùng thử tay; rust-tester U9 |
 | 2026-12-30 | erd_gpui_trial | - | orchestrator | erd_gpui_trial/checkpoint.md | Bàn giao chuyển máy: rust-tester U9 (chưa có log 110) → sửa tab → U9 |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/110-rust-tester.md | Tiếp tục: test U9 (dở) + test hồi quy lỗi tab |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/111-planner.md | 110 XONG (U9 red); 2 câu hỏi của tester → planner |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/112-rust-tester.md | 111: chờ Q34; test tab U7 b5 + siết U9 b2 |
+| 2026-12-30 | erd_gpui_trial | 3b | planner | erd_gpui_trial/113-planner.md | Q34 = 25/60/35 MB → điền trần |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/114-rust-ui.md | 112 XONG (test tab red) → U7 b5 sửa tab |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/115-rust-ui.md | 114 XONG (sửa tab) → U9 |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/116-rust-tester.md | 115 U9 XONG (lần 2) → test bổ sung |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/117-rust-ui.md | 116 XONG (1 lỗi split_zone) → sửa |
+| 2026-12-30 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/118-rust-ui.md | 117 XONG (sửa split_zone) → U10 |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/119-rust-ui.md | 118 U10 dở (hết lượt) → tiếp tục |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/120-rust-tester.md | 119 U10 XONG → test bổ sung |
+| 2026-12-31 | erd_gpui_trial | 8bb | — | — | 120 XONG (487 PASS); dừng trước 8b theo người dùng |
+| 2026-12-31 | erd_gpui_trial | 8bb | git-flow | — | Commit WIP + push để chuyển máy |
+| 2026-12-31 | erd_gpui_trial | 8bb | git-flow | — | 861201c5, 4c9d7ad3 đã push; commit thêm 3 file sprint chung (người dùng đồng ý) |
 <!-- end -->
