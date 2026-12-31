@@ -6,6 +6,7 @@ use gpui_kit::{
 
 use crate::gc::ComponentStyle;
 use crate::gc::display::truncated_text::TruncatedText;
+use crate::theme::glass;
 use crate::theme::{AppTheme, UiMode, even_px, rem, tokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +63,12 @@ impl Badge {
 
 impl RenderOnce for Badge {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let style = style(self.variant, self.tint, cx.global::<AppTheme>());
+        let theme = cx.global::<AppTheme>();
+        let style = style(self.variant, self.tint, theme);
+        let bg = match glass::active(cx) {
+            Some(_) => glass::badge(style.bg, theme),
+            None => style.bg,
+        };
         div()
             .flex()
             .items_center()
@@ -71,7 +77,7 @@ impl RenderOnce for Badge {
             .h(px(style.height))
             .px(px(style.padding_x))
             .rounded(px(style.radius))
-            .bg(style.bg)
+            .bg(bg)
             .when(style.border_width > 0.0, |this| {
                 this.border_1().border_color(style.border)
             })

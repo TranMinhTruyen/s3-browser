@@ -132,6 +132,7 @@ impl RenderOnce for Button {
         let loading = self.loading || busy;
         let shell = ButtonShell {
             id: self.id,
+            variant: self.variant,
             state: VisualState {
                 disabled: self.disabled,
                 loading,

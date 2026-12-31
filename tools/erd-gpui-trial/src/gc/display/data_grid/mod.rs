@@ -3,4 +3,5 @@
 #[allow(clippy::module_inception)]
 pub mod data_grid;
 pub mod edit;
+pub mod rows;
 pub mod selection;

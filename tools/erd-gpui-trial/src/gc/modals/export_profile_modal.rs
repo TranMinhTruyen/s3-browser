@@ -88,7 +88,7 @@ impl ExportProfileModal {
             let theme = *cx.global::<AppTheme>();
             let locked = view.read(cx).submitting;
             let submit = view.clone();
-            frame(dialog, 27.5, &theme)
+            frame(dialog, 27.5, &theme, cx)
                 .overlay_closable(!locked)
                 .keyboard(!locked)
                 .on_ok(move |_, window, cx| {

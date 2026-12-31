@@ -7,7 +7,8 @@ use gpui_kit::{
     App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
 };
 
-use super::{ToggleHandler, ToggleRow};
+use super::{ToggleHandler, ToggleRow, accent_glass, glassy};
+use crate::gc::glass::framed;
 use crate::gc::{ComponentStyle, VisualState, ease, mix};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
@@ -95,14 +96,20 @@ impl RenderOnce for CheckBoxInput {
             .items_center()
             .justify_center()
             .size(px(on.height))
-            .rounded(px(on.radius))
-            .bg(mix(off.bg, on.bg, t))
-            .border_1()
-            .border_color(mix(off.border, on.border, t))
-            .when(t > 0.0, |this| {
-                let drop = rem(theme.size, TICK_DROP) * (1.0 - t);
-                this.child(div().relative().top(px(drop)).child(tick))
-            });
+            .rounded(px(on.radius));
+        let square = if glassy(self.disabled, cx) {
+            let face = accent_glass(on.bg, t, theme.mode);
+            framed(square.relative(), face, on.radius)
+        } else {
+            square
+                .bg(mix(off.bg, on.bg, t))
+                .border_1()
+                .border_color(mix(off.border, on.border, t))
+        };
+        let square = square.when(t > 0.0, |this| {
+            let drop = rem(theme.size, TICK_DROP) * (1.0 - t);
+            this.child(div().relative().top(px(drop)).child(tick))
+        });
         let row = ToggleRow {
             id: self.id,
             label: self.label,

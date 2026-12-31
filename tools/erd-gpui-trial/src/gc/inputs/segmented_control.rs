@@ -1,14 +1,18 @@
 use std::rc::Rc;
 
-use gpui_kit::base::motion::transition;
+use gpui_kit::base::motion::{spring, transition};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, Bounds, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Pixels, RenderOnce, SharedString, Styled, Window, canvas, div, px, transparent_black,
+    App, Bounds, Corners, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, canvas, div, px,
+    transparent_black,
 };
 
 use crate::gc::display::truncated_text::TruncatedText;
+use crate::gc::glass::layer;
+use crate::gc::inputs::glassy;
 use crate::gc::{ClickHandler, ComponentStyle, VisualState, clickable, ease, focus_ring, mix};
+use crate::theme::glass::{self, SLIDE_DAMPING, Surface};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
 /// Nền trượt và màu chữ, như `SegmentedControl` của Mantine.
@@ -96,6 +100,42 @@ impl SegmentedControl {
         self
     }
 
+    /// Nền chọn trượt tới `slot` (mép trái, rộng).
+    fn indicator(&self, slot: (f32, f32), window: &mut Window, cx: &mut App) -> Div {
+        let theme = *cx.global::<AppTheme>();
+        let on = style(
+            VisualState {
+                selected: true,
+                disabled: self.disabled,
+                ..VisualState::default()
+            },
+            &theme,
+        );
+        let glassy = glassy(self.disabled, cx);
+        let mut slide = |name: &'static str, target: f32| {
+            let key = (self.id.clone(), name);
+            if glassy {
+                let motion = glass::glide(SLIDE_DAMPING, theme.reduced_motion);
+                spring(key, target, motion, window, cx)
+            } else {
+                transition(key, target, ease(&theme, SLIDE_MS), window, cx)
+            }
+        };
+        let (left, width) = (slide("left", slot.0), slide("width", slot.1));
+        let bar = div()
+            .absolute()
+            .top(px(2.0))
+            .left(px(left))
+            .w(px(width))
+            .h(px(on.height))
+            .rounded(px(on.radius));
+        if glassy {
+            bar.child(layer(glass::filled(on.bg), Corners::all(px(on.radius))))
+        } else {
+            bar.bg(on.bg)
+        }
+    }
+
     /// `sliding`: nền chọn đã do lớp trượt vẽ.
     fn segment(
         &self,
@@ -174,27 +214,7 @@ impl RenderOnce for SegmentedControl {
         let track = style(VisualState::default(), &theme);
         let slots = window.use_keyed_state((self.id.clone(), "slots"), cx, |_, _| Slots::default());
         let selected = slots.read(cx).items.get(self.selected).copied();
-        let indicator = selected.map(|(left, width)| {
-            let on = style(
-                VisualState {
-                    selected: true,
-                    disabled: self.disabled,
-                    ..VisualState::default()
-                },
-                &theme,
-            );
-            let policy = ease(&theme, SLIDE_MS);
-            let left = transition((self.id.clone(), "left"), left, policy.clone(), window, cx);
-            let width = transition((self.id.clone(), "width"), width, policy, window, cx);
-            div()
-                .absolute()
-                .top(px(2.0))
-                .left(px(left))
-                .w(px(width))
-                .h(px(on.height))
-                .rounded(px(on.radius))
-                .bg(on.bg)
-        });
+        let indicator = selected.map(|slot| self.indicator(slot, window, cx));
         let segments: Vec<_> = (0..self.options.len())
             .map(|index| self.segment(index, &slots, indicator.is_some(), window, cx))
             .collect();
@@ -211,7 +231,13 @@ impl RenderOnce for SegmentedControl {
             .p(px(2.0))
             .gap(px(2.0))
             .rounded(px(track.radius))
-            .bg(tokens::palette(theme.mode).fill)
+            .map(|this| {
+                if !glassy(self.disabled, cx) {
+                    return this.bg(tokens::palette(theme.mode).fill);
+                }
+                let face = glass::surface(Surface::Control, theme.mode);
+                this.child(layer(face, Corners::all(px(track.radius))))
+            })
             .text_size(px(track.font_size))
             .font_weight(FontWeight::SEMIBOLD)
             .child(origin)

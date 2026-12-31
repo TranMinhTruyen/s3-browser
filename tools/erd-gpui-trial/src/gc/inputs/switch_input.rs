@@ -1,13 +1,15 @@
 use std::rc::Rc;
 
-use gpui_kit::base::motion::transition;
+use gpui_kit::base::motion::{spring, transition};
 use gpui_kit::{
-    App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
-    transparent_black,
+    App, Corners, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
+    div, px, transparent_black,
 };
 
-use super::{ToggleHandler, ToggleRow};
+use super::{ToggleHandler, ToggleRow, accent_glass, glassy};
+use crate::gc::glass::layer;
 use crate::gc::{ComponentStyle, VisualState, ease, mix};
+use crate::theme::glass::{self, SPRING_DAMPING};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
 /// Khoảng hở giữa núm và mép rãnh.
@@ -65,6 +67,18 @@ impl SwitchInput {
         self.on_change = Some(Rc::new(on_change));
         self
     }
+
+    /// 0 (tắt) tới 1 (bật); kính bật thì núm đi theo lò xo, vượt 1 một chút.
+    fn progress(&self, theme: &AppTheme, window: &mut Window, cx: &mut App) -> f32 {
+        let key = (self.id.clone(), "on");
+        let target = if self.checked { 1.0_f32 } else { 0.0 };
+        if glassy(self.disabled, cx) {
+            let motion = glass::glide(SPRING_DAMPING, theme.reduced_motion);
+            spring(key, target, motion, window, cx)
+        } else {
+            transition(key, target, ease(theme, SLIDE_MS), window, cx)
+        }
+    }
 }
 
 impl RenderOnce for SwitchInput {
@@ -79,13 +93,8 @@ impl RenderOnce for SwitchInput {
             style(state, &theme)
         };
         let (off, on) = (styled(false), styled(true));
-        let t = transition(
-            (self.id.clone(), "on"),
-            if self.checked { 1.0_f32 } else { 0.0 },
-            ease(&theme, SLIDE_MS),
-            window,
-            cx,
-        );
+        let t = self.progress(&theme, window, cx);
+        let shade = t.clamp(0.0, 1.0);
         let style = if self.checked { on } else { off };
         let width = even_px(rem(theme.size, 2.25));
         let thumb = style.height - 2.0 * style.padding_x;
@@ -95,17 +104,22 @@ impl RenderOnce for SwitchInput {
             .relative()
             .w(px(width))
             .h(px(style.height))
-            .rounded(px(style.radius))
-            .bg(mix(off.bg, on.bg, t))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(style.padding_x))
-                    .left(px(left))
-                    .size(px(thumb))
-                    .rounded(px(style.radius))
-                    .bg(mix(off.fg, on.fg, t)),
-            );
+            .rounded(px(style.radius));
+        let track = if glassy(self.disabled, cx) {
+            let face = accent_glass(on.bg, t, theme.mode);
+            track.child(layer(face, Corners::all(px(style.radius))))
+        } else {
+            track.bg(mix(off.bg, on.bg, shade))
+        };
+        let track = track.child(
+            div()
+                .absolute()
+                .top(px(style.padding_x))
+                .left(px(left))
+                .size(px(thumb))
+                .rounded(px(style.radius))
+                .bg(mix(off.fg, on.fg, shade)),
+        );
         let row = ToggleRow {
             id: self.id,
             label: self.label,

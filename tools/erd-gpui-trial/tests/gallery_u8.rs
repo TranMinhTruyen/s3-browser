@@ -14,6 +14,7 @@ use erd_gpui_trial::gc::display::data_grid::data_grid::{
 use erd_gpui_trial::gc::display::data_grid::edit::{
     EditAction, GridEdit, GridPicker, key_action, should_save,
 };
+use erd_gpui_trial::gc::display::data_grid::rows::GridRows;
 use erd_gpui_trial::gc::display::data_grid::selection::{
     Arrow, Cell, GridSelection, SelKind, to_tsv,
 };
@@ -743,6 +744,244 @@ fn u8_b4_row_state_tokens_match_the_mantine_colors() {
             p.row_edited,
             hex(row_edited),
             &format!("{mode:?} row_edited"),
+        );
+    }
+}
+
+// ---------- b8: GridRows, mọi ô đã tải trong một bộ đệm chữ ----------
+
+/// Mọi ô trong lưới đọc lại đúng như `rows`; hàng và cột ngay ngoài lưới là `None`.
+fn assert_cells(cols: usize, rows: &[Vec<Option<String>>], label: &str) {
+    let grid = GridRows::new(cols, rows.iter().cloned());
+    assert_eq!(grid.len(), rows.len(), "{label}: len");
+    assert_eq!(grid.is_empty(), rows.is_empty(), "{label}: is_empty");
+    for (r, source) in rows.iter().enumerate() {
+        for c in 0..cols {
+            let expected = source.get(c).and_then(|cell| cell.as_deref());
+            assert_eq!(grid.get(r, c), expected, "{label}: ({r}, {c})");
+        }
+        assert_eq!(grid.get(r, cols), None, "{label}: ({r}, {cols}) quá cột");
+    }
+    for c in 0..cols {
+        assert_eq!(grid.get(rows.len(), c), None, "{label}: quá hàng, cột {c}");
+    }
+}
+
+#[test]
+fn u8_b8_reads_back_text_of_every_kind() {
+    assert_cells(
+        3,
+        &[
+            row(&[Some("abc"), Some("Nguyễn Thị Ệ"), Some("日本語のテキスト")]),
+            row(&[Some("a😀👨‍👩‍👧b"), Some("a\tb"), Some("dòng 1\ndòng 2\r\n")]),
+            row(&[Some("NULL"), Some(" "), Some("\0")]),
+        ],
+        "chữ",
+    );
+}
+
+#[test]
+fn u8_b8_a_million_character_cell_does_not_shift_its_neighbours() {
+    // Ký tự 3 byte: vị trí trong bộ đệm khác số ký tự.
+    let long = "あ".repeat(1_000_000);
+    assert_cells(
+        3,
+        &[
+            row(&[Some("trước"), Some(&long), Some("sau")]),
+            row(&[Some("x"), None, Some("y")]),
+        ],
+        "ô dài",
+    );
+}
+
+#[test]
+fn u8_b8_null_and_empty_stay_different_wherever_they_are() {
+    for (rows, label) in [
+        (
+            vec![
+                row(&[None, Some("a"), Some("b")]),
+                row(&[Some("c"), None, Some("d")]),
+                row(&[Some("e"), Some("f"), None]),
+            ],
+            "NULL ở đầu, giữa, cuối",
+        ),
+        (
+            vec![
+                row(&[Some(""), Some("a"), Some("b")]),
+                row(&[Some("c"), Some(""), Some("d")]),
+                row(&[Some("e"), Some("f"), Some("")]),
+            ],
+            "rỗng ở đầu, giữa, cuối",
+        ),
+        (
+            vec![
+                row(&[None, None, None]),
+                row(&[Some(""), Some(""), Some("")]),
+                row(&[None, Some(""), None]),
+                row(&[Some(""), None, Some("日")]),
+                row(&[Some("z"), None, None]),
+                row(&[None, None, Some("cuối")]),
+            ],
+            "liền nhau",
+        ),
+    ] {
+        assert_cells(3, &rows, label);
+    }
+}
+
+#[test]
+fn u8_b8_short_rows_are_padded_with_null_and_long_rows_are_cut() {
+    let grid = GridRows::new(
+        3,
+        [
+            row(&[Some("a")]),
+            row(&[Some("b"), Some("c"), Some("d"), Some("thừa"), None]),
+            Vec::new(),
+            row(&[Some("e"), Some(""), Some("f")]),
+        ],
+    );
+    assert_eq!(grid.len(), 4);
+    for (r, expected) in [
+        [Some("a"), None, None],
+        [Some("b"), Some("c"), Some("d")],
+        [None, None, None],
+        [Some("e"), Some(""), Some("f")],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for (c, value) in expected.into_iter().enumerate() {
+            assert_eq!(grid.get(r, c), value, "({r}, {c})");
+        }
+        assert_eq!(grid.get(r, 3), None, "hàng {r}: cột thừa");
+    }
+}
+
+#[test]
+fn u8_b8_zero_rows_and_zero_columns() {
+    let empty = GridRows::new(3, Vec::<Vec<Option<String>>>::new());
+    assert_eq!(empty.len(), 0);
+    assert!(empty.is_empty());
+    assert_eq!(empty.get(0, 0), None);
+
+    let no_cols = GridRows::new(
+        0,
+        [Vec::new(), row(&[Some("thừa")]), row(&[None, Some("x")])],
+    );
+    assert_eq!(no_cols.len(), 3, "số hàng không suy từ số ô");
+    assert!(!no_cols.is_empty());
+    for r in 0..4 {
+        assert_eq!(no_cols.get(r, 0), None, "hàng {r}");
+    }
+
+    let nothing = GridRows::new(0, Vec::<Vec<Option<String>>>::new());
+    assert_eq!(nothing.len(), 0);
+    assert!(nothing.is_empty());
+    assert_eq!(nothing.get(0, 0), None);
+}
+
+#[test]
+fn u8_b8_indexes_outside_the_grid_are_none() {
+    let grid = GridRows::new(
+        2,
+        [row(&[Some("a"), Some("b")]), row(&[Some("c"), Some("d")])],
+    );
+    for (r, c) in [
+        (2, 0),
+        (0, 2),
+        // `row * cols + col` vẫn nằm trong mảng: không được đọc sang hàng kế.
+        (0, 3),
+        (2, 2),
+        (usize::MAX, 0),
+        (0, usize::MAX),
+        (usize::MAX, usize::MAX),
+        // `row * cols` tràn về 0.
+        (usize::MAX / 2 + 1, 0),
+        (1, usize::MAX),
+    ] {
+        assert_eq!(grid.get(r, c), None, "({r}, {c})");
+    }
+}
+
+/// Chữ của các ô nằm nối nhau trong một bộ đệm; `get` trả lát cắt của nó, không dựng chuỗi mới.
+#[test]
+fn u8_b8_cells_share_one_text_buffer() {
+    let grid = GridRows::new(
+        3,
+        [
+            row(&[Some("ab"), None, Some("cde")]),
+            row(&[Some(""), Some("日本"), Some("f")]),
+        ],
+    );
+    let filled = [(0, 0), (0, 2), (1, 1), (1, 2)];
+    for pair in filled.windows(2) {
+        let [(r, c), (next_r, next_c)] = [pair[0], pair[1]];
+        let cell = grid.get(r, c).expect("ô có chữ");
+        let next = grid.get(next_r, next_c).expect("ô có chữ");
+        assert_eq!(
+            next.as_ptr() as usize,
+            cell.as_ptr() as usize + cell.len(),
+            "({next_r}, {next_c}) không nối sau ({r}, {c})"
+        );
+    }
+}
+
+#[test]
+fn u8_b8_a_hundred_thousand_rows_read_back_at_both_ends_and_the_middle() {
+    const ROWS: usize = 100_000;
+    const COLS: usize = 12;
+    let cell = |r: usize, c: usize| match (r + c) % 5 {
+        0 => None,
+        1 => Some(String::new()),
+        2 => Some(format!("Đà Nẵng {r}:{c}")),
+        _ => Some(format!("{r}:{c}")),
+    };
+    let grid = GridRows::new(
+        COLS,
+        (0..ROWS).map(|r| (0..COLS).map(|c| cell(r, c)).collect()),
+    );
+    assert_eq!(grid.len(), ROWS);
+    for r in [0, 1, ROWS / 2 - 1, ROWS / 2, ROWS - 2, ROWS - 1] {
+        for c in 0..COLS {
+            assert_eq!(grid.get(r, c), cell(r, c).as_deref(), "({r}, {c})");
+        }
+    }
+    assert_eq!(grid.get(ROWS, 0), None);
+}
+
+// ---------- RG-U8-01: copy từ hàng đã nén ra đúng như từ hàng gốc ----------
+
+#[test]
+fn u8_b8_rg_u8_01_tsv_of_rows_read_back_matches_the_source_rows() {
+    let names = columns(&["id", "ghi chú", "tên"]);
+    let rows = [
+        row(&[Some("1"), None, Some("日本語")]),
+        row(&[Some(""), Some("a\tb"), None]),
+        row(&[None, Some("dòng 1\ndòng 2"), Some("")]),
+        row(&[None, None, None]),
+        row(&[Some("5"), Some("say \"hi\""), Some("cuối")]),
+    ];
+    let grid = GridRows::new(names.len(), rows.iter().cloned());
+    let back: Vec<Vec<Option<String>>> = (0..grid.len())
+        .map(|r| {
+            (0..names.len())
+                .map(|c| grid.get(r, c).map(str::to_string))
+                .collect()
+        })
+        .collect();
+    assert_eq!(back, rows);
+
+    let body =
+        "1\t\t日本語\n\t\"a\tb\"\t\n\t\"dòng 1\ndòng 2\"\t\n\t\t\n5\t\"say \"\"hi\"\"\"\tcuối";
+    for (headers, expected) in [
+        (false, body.to_string()),
+        (true, format!("id\tghi chú\ttên\n{body}")),
+    ] {
+        assert_eq!(to_tsv(&names, &rows, headers), expected, "gốc {headers}");
+        assert_eq!(
+            to_tsv(&names, &back, headers),
+            expected,
+            "đọc lại {headers}"
         );
     }
 }

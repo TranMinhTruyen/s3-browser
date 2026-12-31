@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use gpui_kit::base::motion::spring;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
@@ -14,6 +15,7 @@ use super::{
     Built, ButtonShell, ButtonVariant, GROUP, OnClick, bind_click, colors, font_size, press_scale,
 };
 use crate::gc::{ComponentStyle, ControlSize, TOOLTIP_DELAY, VisualState};
+use crate::theme::glass::{self, SPRING_DAMPING};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
 pub fn style(
@@ -137,7 +139,14 @@ impl ActionIcon {
 }
 
 impl ActionIcon {
-    fn content(&self, built: &Built, state: VisualState, theme: &AppTheme) -> AnyElement {
+    /// `scale`: hệ số co của icon khi nút có kính.
+    fn content(
+        &self,
+        built: &Built,
+        state: VisualState,
+        theme: &AppTheme,
+        scale: Option<f32>,
+    ) -> AnyElement {
         let (color, hover_color) = (built.style.fg, built.hover.fg);
         let size = even_px(rem(theme.size, self.icon_rem));
         if self.loading {
@@ -146,14 +155,20 @@ impl ActionIcon {
                 .with_size(px(size))
                 .into_any_element();
         }
-        let pressed = size * press_scale(true, state, theme.reduced_motion);
         let icon = svg()
             .path(self.icon.path())
             .id("icon")
-            .size(px(size))
             .text_color(color)
-            .group_hover(GROUP, move |s| s.text_color(hover_color))
-            .group_active(GROUP, move |s| s.size(px(pressed)));
+            .group_hover(GROUP, move |s| s.text_color(hover_color));
+        // Có kính thì icon co bằng lò xo, mặt nút đứng yên.
+        let icon = match scale {
+            Some(scale) => icon.size(px(size * scale)),
+            None => {
+                let pressed = size * press_scale(true, state, theme.reduced_motion);
+                icon.size(px(size))
+                    .group_active(GROUP, move |s| s.size(px(pressed)))
+            }
+        };
         // Khung giữ cỡ cố định để icon co tại chỗ.
         div()
             .relative()
@@ -178,12 +193,20 @@ impl RenderOnce for ActionIcon {
         };
         let shell = ButtonShell {
             id: self.id.clone(),
+            variant: self.variant,
             state,
             on_click,
         };
         let style_of = |state| style(self.variant, self.size, self.pill, state, &theme);
         let built = shell.build(style_of, window, cx);
-        let content = self.content(&built, state, &theme);
+        let scale = built.pressed.map(|pressed| {
+            let reduced = theme.reduced_motion;
+            let enabled = !state.disabled && !state.loading;
+            let target = glass::press_target(pressed, enabled, reduced);
+            let policy = glass::glide(SPRING_DAMPING, reduced);
+            spring((self.id.clone(), "icon"), target, policy, window, cx)
+        });
+        let content = self.content(&built, state, &theme, scale);
         let label = self.label;
         built
             .element

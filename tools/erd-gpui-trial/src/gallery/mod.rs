@@ -5,6 +5,7 @@ pub mod combobox;
 pub mod data_grid;
 pub mod display;
 pub mod inputs;
+pub mod look;
 pub mod modals;
 pub mod mongo;
 pub mod tabs;
@@ -12,15 +13,17 @@ pub mod tabs;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    AnyView, App, AppContext, Context, Div, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyView, App, AppContext, BoxShadow, Context, Corners, Div, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
+    fill, linear_color_stop, linear_gradient, point, px, size,
 };
 use serde_json::Value;
 
 use crate::cli::{OpenId, Section, UiMode, UiSize};
+use crate::gallery::look::set_look;
 use crate::gc::inputs::segmented_control::SegmentedControl;
 use crate::gc::inputs::switch_input::SwitchInput;
-use crate::theme::{AppTheme, rem, set_app_theme, tokens};
+use crate::theme::{AppTheme, GlassMode, glass, rem, tokens};
 
 const SECTIONS: [Section; 8] = [
     Section::Buttons,
@@ -67,6 +70,10 @@ impl Gallery {
             }
             return;
         }
+        if let Ok(section) = self.view.clone().downcast::<mongo::MongoSection>() {
+            section.update(cx, |section, cx| section.open(id, window, cx));
+            return;
+        }
         match self.view.clone().downcast::<combobox::ComboboxSection>() {
             Ok(section) if id == OpenId::Combobox => {
                 section.update(cx, |section, cx| section.open(window, cx));
@@ -88,6 +95,7 @@ impl Gallery {
     /// Thanh đổi mục, theme, cỡ và giảm chuyển động.
     fn top_bar(&self, cx: &mut Context<Self>) -> Div {
         let theme = *cx.global::<AppTheme>();
+        let mode_of_glass = current_glass(cx);
         let gallery = cx.weak_entity();
         let names = |list: &[&'static str]| list.iter().map(|name| (*name).into()).collect();
         let sections = SegmentedControl::new(
@@ -105,7 +113,7 @@ impl Gallery {
         )
         .on_change(move |index, _, cx| {
             let mode = MODES[index];
-            set_app_theme(AppTheme { mode, ..theme }, cx);
+            set_look(AppTheme { mode, ..theme }, mode_of_glass, cx);
         });
         let sizes = SegmentedControl::new(
             "size",
@@ -114,7 +122,7 @@ impl Gallery {
         )
         .on_change(move |index, _, cx| {
             let size = SIZES[index];
-            set_app_theme(AppTheme { size, ..theme }, cx);
+            set_look(AppTheme { size, ..theme }, mode_of_glass, cx);
         });
         div()
             .flex()
@@ -127,7 +135,28 @@ impl Gallery {
             .child(sections)
             .child(modes)
             .child(sizes)
-            .child(motion_switch(theme))
+            .child(motion_switch(theme, mode_of_glass))
+    }
+
+    /// Công tắc kính ở đáy cửa sổ, để toạ độ nội dung phía trên không đổi.
+    fn glass_bar(&self, cx: &mut Context<Self>) -> Div {
+        let theme = *cx.global::<AppTheme>();
+        let on = current_glass(cx) != GlassMode::Off;
+        let switch = SwitchInput::new("glass", "Kiểu kính", on).on_change(move |on, _, cx| {
+            let mode = if on {
+                GlassMode::Sample
+            } else {
+                GlassMode::Off
+            };
+            set_look(theme, mode, cx);
+        });
+        div()
+            .flex()
+            .items_center()
+            .p(px(rem(theme.size, 0.625)))
+            .border_t_1()
+            .border_color(tokens::palette(theme.mode).hairline)
+            .child(switch)
     }
 }
 
@@ -135,11 +164,13 @@ impl Render for Gallery {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<AppTheme>();
         let p = tokens::palette(theme.mode);
-        div()
-            .size_full()
+        let root = match glass::active(cx) {
+            None => div().bg(p.surface),
+            Some(_) => div().relative().child(sample_backdrop(theme.mode)),
+        };
+        root.size_full()
             .flex()
             .flex_col()
-            .bg(p.surface)
             .text_color(p.ink)
             .text_size(px(tokens::font_sizes(theme.size).sm))
             .child(self.top_bar(cx))
@@ -152,21 +183,50 @@ impl Render for Gallery {
                     .p(px(rem(theme.size, 1.0)))
                     .child(self.view.clone()),
             )
+            .child(self.glass_bar(cx))
     }
 }
 
-fn motion_switch(theme: AppTheme) -> SwitchInput {
+fn motion_switch(theme: AppTheme, mode_of_glass: GlassMode) -> SwitchInput {
     SwitchInput::new("motion", "Giảm chuyển động", theme.reduced_motion).on_change(
         move |reduced_motion, _, cx| {
-            set_app_theme(
-                AppTheme {
-                    reduced_motion,
-                    ..theme
-                },
-                cx,
-            );
+            let theme = AppTheme {
+                reduced_motion,
+                ..theme
+            };
+            set_look(theme, mode_of_glass, cx);
         },
     )
+}
+
+fn current_glass(cx: &App) -> GlassMode {
+    glass::active(cx).unwrap_or_default()
+}
+
+/// Nền chéo và ba đốm màu của `GlassMode::Sample`; mỗi đốm là một bóng nhoè rộng.
+fn sample_backdrop(mode: UiMode) -> impl IntoElement {
+    let backdrop = glass::backdrop(mode);
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            let gradient = linear_gradient(
+                135.0,
+                linear_color_stop(backdrop.from, 0.0),
+                linear_color_stop(backdrop.to, 1.0),
+            );
+            window.paint_quad(fill(bounds, gradient));
+            for spot in backdrop.spots {
+                let center =
+                    bounds.origin + point(bounds.size.width * spot.x, bounds.size.height * spot.y);
+                let half = px(spot.radius);
+                let shape = gpui_kit::Bounds::centered_at(center, size(half * 2.0, half * 2.0));
+                let shadow = BoxShadow::new(px(0.0), px(0.0), spot.color).blur_radius(half / 2.0);
+                window.paint_drop_shadows(shape, Corners::all(half), &[shadow]);
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 fn position<T: PartialEq>(list: &[T], value: T) -> usize {

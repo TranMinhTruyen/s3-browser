@@ -262,6 +262,15 @@ impl MongoDocumentView {
         cx.notify();
     }
 
+    /// Sang chế độ Cây, mở hết và mở sẵn một ô sửa; cho `--open` của gallery.
+    pub fn open_sample(&mut self, edit: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_mode(ViewMode::Tree, window, cx);
+        self.set_all(true, cx);
+        if let Body::Tree(tree) = &self.body {
+            tree.update(cx, |tree, cx| tree.open_first(edit, window, cx));
+        }
+    }
+
     fn json_list(&self, cx: &mut Context<JsonDocumentList>) -> JsonDocumentList {
         let labels = &self.source.labels;
         let labels = JsonLabels {

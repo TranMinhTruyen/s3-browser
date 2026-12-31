@@ -6,10 +6,10 @@ use gpui_kit::component::IconName;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, CursorStyle, DispatchPhase, Div, ElementId, Entity, FocusHandle,
+    AnyElement, App, Corners, CursorStyle, DispatchPhase, Div, ElementId, Entity, FocusHandle,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, RenderOnce, ScrollEvent, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Window, canvas, div, px,
+    MouseUpEvent, ParentElement, Pixels, RenderOnce, ScrollEvent, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, canvas, div, px, transparent_black,
 };
 
 use super::fixed_tab::fixed_gap;
@@ -21,7 +21,9 @@ use super::tab_state::{Drag, TabState};
 use crate::gc::buttons::ButtonVariant;
 use crate::gc::buttons::action_icon::ActionIcon;
 use crate::gc::display::truncated_text::TruncatedText;
+use crate::gc::glass::layer;
 use crate::gc::{ControlSize, TOOLTIP_DELAY, focus_ring};
+use crate::theme::glass::{self, GlassStyle, Surface};
 use crate::theme::{AppTheme, tokens};
 
 #[derive(Clone)]
@@ -184,12 +186,17 @@ impl RenderOnce for TabFrame {
             handlers: self.handlers,
         };
         let strip_row = strip_row(&ctx, &self.tabs, focus, self.leading, cx);
+        let mut radius = Corners::all(px(metrics.radius));
+        if square {
+            radius.top_left = px(0.0);
+        }
+        let glassy = glass::active(cx).is_some();
         div()
             .flex()
             .flex_col_reverse()
             .size_full()
             .min_w_0()
-            .child(content_box(&theme, metrics, square, self.content))
+            .child(content_box(&theme, radius, glassy, self.content))
             .child(strip_row)
     }
 }
@@ -243,20 +250,33 @@ fn corner_is_square(state: &TabState, strip: &Strip, ids: &[SharedString], leadi
 
 fn content_box(
     theme: &AppTheme,
-    metrics: Metrics,
-    square: bool,
+    radius: Corners<Pixels>,
+    glassy: bool,
     content: Option<AnyElement>,
 ) -> Div {
     let p = tokens::palette(theme.mode);
-    div()
-        .flex_1()
-        .min_h_0()
-        .border_1()
-        .border_color(p.hairline)
-        .bg(p.surface)
-        .rounded(px(metrics.radius))
-        .when(square, |this| this.rounded_tl(px(0.0)))
-        .children(content)
+    let frame = div().flex_1().min_h_0().border_1();
+    let frame = if glassy {
+        // Không `lit`: tránh vạch sáng cắt ngang dưới tab đang chọn.
+        let style = GlassStyle {
+            lit: transparent_black(),
+            ..glass::surface(Surface::Panel, theme.mode)
+        };
+        // Viền trong suốt giữ bố cục, lớp kính phủ ra ngoài nó.
+        frame
+            .relative()
+            .border_color(transparent_black())
+            .child(layer(style, radius).inset(px(-1.0)))
+    } else {
+        frame
+            .border_color(p.hairline)
+            .bg(p.surface)
+            .rounded_tl(radius.top_left)
+            .rounded_tr(radius.top_right)
+            .rounded_bl(radius.bottom_left)
+            .rounded_br(radius.bottom_right)
+    };
+    frame.children(content)
 }
 
 fn strip_row(
@@ -416,7 +436,8 @@ fn tab_row(ctx: &Ctx, tabs: &[TabItem], focus: Vec<(FocusHandle, bool)>, state: 
     if let Some(drag) = state.drag.as_ref().filter(|drag| drag.started)
         && let Some(item) = tabs.get(drag.active)
     {
-        let preview = tab_drag_preview(item.label.clone(), drag.left, &ctx.theme);
+        let left_foot = has_left_foot(ctx.place, drag.left, state.pos, ctx.metrics.foot);
+        let preview = tab_drag_preview(item.label.clone(), drag.left, left_foot, &ctx.theme);
         row = row.child(preview);
     }
     row

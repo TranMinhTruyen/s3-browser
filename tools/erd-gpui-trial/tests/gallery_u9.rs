@@ -6,15 +6,21 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
 use erd_gpui_trial::assets::AppAssets;
+use erd_gpui_trial::gc::buttons::{ButtonVariant, action_icon};
 use erd_gpui_trial::gc::display::data_grid::edit::GridEdit;
 use erd_gpui_trial::gc::display::mongo_view::expansion::Expansion;
 use erd_gpui_trial::gc::display::mongo_view::mongo_docs::{DocChanges, DocState, MongoDocs};
-use erd_gpui_trial::gc::display::mongo_view::mongo_tree::{TreeRow, tree_rows};
+use erd_gpui_trial::gc::display::mongo_view::mongo_tree::{
+    TreeLineStyle, TreeRow, line_style, tree_rows,
+};
 use erd_gpui_trial::gc::display::mongo_view::mongo_value::{
     ADD_TYPES, BsonType, EDITABLE, MongoEditError, NO_VALUE_TYPES, Path, PathPart, bson_type,
     display_value, format_relaxed, get_at, parse_input, remove_at, same_value, set_at,
 };
-use gpui_kit::AssetSource;
+use erd_gpui_trial::gc::inputs::{field_input, select_input};
+use erd_gpui_trial::gc::{ComponentStyle, ControlSize, VisualState};
+use erd_gpui_trial::theme::{AppTheme, UiMode, UiSize, tokens};
+use gpui_kit::{AssetSource, Hsla, Rgba};
 use serde_json::{Value, json};
 
 /// Đếm lần cấp phát của luồng đang chạy, cho PERF-U9-01.
@@ -1428,5 +1434,206 @@ fn u9_b1_date_text_in_a_cell_round_trips() {
         let value = date_value(ms);
         let text = display_value(&value, &summary_document, &summary_array).expect("chữ trong ô");
         assert_eq!(parse_input(&text, BsonType::Date), Some(value), "{text}");
+    }
+}
+
+// ---------- b7: kích thước dòng của cây ----------
+
+/// 2 theme × 3 cỡ; số thứ hai là vị trí cỡ (small, medium, large).
+fn themes() -> Vec<(AppTheme, usize)> {
+    let mut all = Vec::new();
+    for mode in [UiMode::Light, UiMode::Dark] {
+        for (at, size) in [UiSize::Small, UiSize::Medium, UiSize::Large]
+            .into_iter()
+            .enumerate()
+        {
+            let theme = AppTheme {
+                mode,
+                size,
+                reduced_motion: false,
+            };
+            all.push((theme, at));
+        }
+    }
+    all
+}
+
+fn every_state() -> impl Iterator<Item = VisualState> {
+    (0u8..64).map(|bits| VisualState {
+        hovered: bits & 1 != 0,
+        selected: bits & 2 != 0,
+        focused: bits & 4 != 0,
+        disabled: bits & 8 != 0,
+        loading: bits & 16 != 0,
+        error: bits & 32 != 0,
+    })
+}
+
+#[test]
+fn u9_rg_01_select_input_style_is_the_field_input_one() {
+    for (theme, at) in themes() {
+        for state in every_state() {
+            let got = select_input::style(state, &theme);
+            let label = format!("{:?} {:?} {state:?}", theme.mode, theme.size);
+            assert_eq!(got, field_input::style(false, state, &theme), "{label}");
+            assert_eq!(got.height, [32.0, 36.0, 40.0][at], "{label}");
+        }
+    }
+}
+
+#[test]
+fn u9_b7_line_style_of_the_tree() {
+    // row_height (gồm viền dưới), input_height, editor_height theo cỡ; chiều cao đều chẵn.
+    let by_size = [(29.0, 24.0, 22.0), (33.0, 28.0, 24.0), (37.0, 32.0, 28.0)];
+    for (theme, at) in themes() {
+        let (row_height, input_height, editor_height) = by_size[at];
+        let expected = TreeLineStyle {
+            row_height,
+            border_width: 1.0,
+            input_height,
+            editor_height,
+        };
+        assert_eq!(
+            line_style(&theme),
+            expected,
+            "{:?} {:?}",
+            theme.mode,
+            theme.size
+        );
+    }
+}
+
+#[test]
+fn u9_b7_style_xs_is_the_small_select() {
+    for (theme, at) in themes() {
+        let height: f32 = [24.0, 28.0, 32.0][at];
+        for state in every_state() {
+            let got = select_input::style_xs(state, &theme);
+            let label = format!("{:?} {:?} {state:?}", theme.mode, theme.size);
+            assert_eq!(got.height, height, "{label}");
+            assert_eq!(got.font_size, [10.0, 12.0, 14.0][at], "{label}");
+            assert_eq!(got.font_size, tokens::font_sizes(theme.size).xs, "{label}");
+            assert_eq!(got.padding_x, height / 3.0, "{label}");
+            // Màu, bo góc, độ mờ bằng đúng `style` cùng trạng thái; viền thường đổi sang `line`.
+            let base = select_input::style(state, &theme);
+            let palette = tokens::palette(theme.mode);
+            let border = if base.border == palette.input_border {
+                palette.line
+            } else {
+                base.border
+            };
+            let expected = ComponentStyle {
+                height: got.height,
+                font_size: got.font_size,
+                padding_x: got.padding_x,
+                border,
+                ..base
+            };
+            assert_eq!(got, expected, "{label}");
+        }
+    }
+}
+
+// ---------- b8: ô nhập trong dòng phải nhìn rõ ----------
+
+#[test]
+fn u9_b8_a_field_in_a_row_has_a_visible_border() {
+    let idle = VisualState::default();
+    let disabled = VisualState {
+        disabled: true,
+        ..idle
+    };
+    let focused = VisualState {
+        focused: true,
+        ..idle
+    };
+    let error = VisualState {
+        error: true,
+        ..idle
+    };
+    for (theme, _) in themes() {
+        let p = tokens::palette(theme.mode);
+        for (name, state, border) in [
+            ("default", idle, p.line),
+            ("disabled", disabled, p.line),
+            ("focused", focused, p.accent_fill),
+            ("error", error, p.danger),
+        ] {
+            assert_eq!(
+                select_input::style_xs(state, &theme).border,
+                border,
+                "{name} {:?} {:?}",
+                theme.mode,
+                theme.size
+            );
+        }
+    }
+}
+
+/// Độ lệch lớn nhất giữa một kênh màu của hai màu đục, thang 0–255.
+fn channel_gap(a: Hsla, b: Hsla) -> f32 {
+    let (a, b) = (Rgba::from(a), Rgba::from(b));
+    [a.r - b.r, a.g - b.g, a.b - b.b]
+        .into_iter()
+        .fold(0.0, |max, d| f32::max(max, d.abs() * 255.0))
+}
+
+#[test]
+fn u9_b8_a_field_in_a_row_stands_out_from_the_row() {
+    for mode in [UiMode::Light, UiMode::Dark] {
+        let theme = AppTheme {
+            mode,
+            size: UiSize::Medium,
+            reduced_motion: false,
+        };
+        let p = tokens::palette(mode);
+        let field = select_input::style_xs(VisualState::default(), &theme);
+        let selected = tokens::mix(p.accent, p.surface, 0.12);
+        for (name, row) in [
+            ("surface", p.surface),
+            ("selected", selected),
+            ("new", tokens::mix(p.row_new, p.surface, 0.14)),
+            ("edited", tokens::mix(p.row_edited, p.surface, 0.14)),
+        ] {
+            let gap = channel_gap(field.border, row);
+            assert!(gap >= 75.0, "viền trên nền {name} lệch {gap} ({mode:?})");
+        }
+        let gap = channel_gap(field.bg, selected);
+        assert!(gap >= 20.0, "nền ô trên hàng chọn lệch {gap} ({mode:?})");
+    }
+}
+
+#[test]
+fn u9_b7_every_control_is_centered_between_the_two_lines() {
+    for (theme, at) in themes() {
+        let line = line_style(&theme);
+        // Đường kẻ trên là viền của hàng trước, đường kẻ dưới là viền của hàng này.
+        let room = line.row_height - line.border_width;
+        assert_eq!(room, [28.0, 32.0, 36.0][at], "{:?}", theme.size);
+        let button = action_icon::style(
+            ButtonVariant::Quiet,
+            ControlSize::Xs,
+            false,
+            VisualState::default(),
+            &theme,
+        )
+        .height;
+        assert_eq!(button, [16.0, 18.0, 20.0][at], "{:?}", theme.size);
+        let select = select_input::style_xs(VisualState::default(), &theme).height;
+        assert_eq!(select, line.input_height, "{:?}", theme.size);
+        // Hở mỗi phía (trên = dưới) theo cỡ small, medium, large.
+        for (name, height, gap) in [
+            ("input", line.input_height, [2.0, 2.0, 2.0]),
+            ("editor", line.editor_height, [3.0, 4.0, 4.0]),
+            ("select", select, [2.0, 2.0, 2.0]),
+            ("action_icon", button, [6.0, 7.0, 8.0]),
+        ] {
+            assert_eq!(
+                (room - height) / 2.0,
+                gap[at],
+                "{name} cao {height} trong {room} ({:?})",
+                theme.size
+            );
+        }
     }
 }

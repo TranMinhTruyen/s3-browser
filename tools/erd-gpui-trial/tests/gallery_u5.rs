@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use erd_gpui_trial::assets::AppAssets;
 use erd_gpui_trial::cli::{
-    GALLERY_USAGE, GalleryArgs, OpenId, Section, UiMode, UiSize, parse, parse_gallery,
+    GALLERY_USAGE, GalleryArgs, GlassMode, OpenId, Section, UiMode, UiSize, parse, parse_gallery,
 };
 use erd_gpui_trial::gc::buttons::loading::LoadingState;
 use erd_gpui_trial::gc::buttons::{ButtonVariant, action_icon, close_button};
@@ -60,7 +60,7 @@ const SECTIONS: [(&str, Section); 8] = [
 ];
 
 /// (id, `OpenId`, mục chứa nó).
-const OPENS: [(&str, OpenId, Section); 7] = [
+const OPENS: [(&str, OpenId, Section); 9] = [
     ("combobox", OpenId::Combobox, Section::Combobox),
     ("confirm", OpenId::Confirm, Section::Modals),
     ("date_time", OpenId::DateTime, Section::Modals),
@@ -68,6 +68,8 @@ const OPENS: [(&str, OpenId, Section); 7] = [
     ("import_password", OpenId::ImportPassword, Section::Modals),
     ("toast", OpenId::Toast, Section::Modals),
     ("grid_menu", OpenId::GridMenu, Section::DataGrid),
+    ("mongo_add", OpenId::MongoAdd, Section::Mongo),
+    ("mongo_edit", OpenId::MongoEdit, Section::Mongo),
 ];
 
 #[track_caller]
@@ -82,6 +84,8 @@ fn gallery_defaults() -> GalleryArgs {
         theme: UiMode::Light,
         size: UiSize::Medium,
         ready_file: None,
+        glass: GlassMode::Off,
+        still: false,
     }
 }
 

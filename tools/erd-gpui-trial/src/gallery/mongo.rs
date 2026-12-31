@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::data_grid::toggle_delete;
 use super::{row, text};
+use crate::cli::OpenId;
 use crate::gc::buttons::ButtonVariant;
 use crate::gc::buttons::button::Button;
 use crate::gc::display::data_grid::data_grid::Handler;
@@ -37,6 +38,31 @@ impl MongoSection {
         let view =
             cx.new(|cx| MongoDocumentView::new(shown, labels, Some(hooks), None, window, cx));
         Self { data, main, view }
+    }
+
+    /// Mở sẵn ô sửa của chế độ Cây, trên hai document ngắn để mọi dòng vừa màn hình.
+    pub fn open(&mut self, id: OpenId, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(id, OpenId::MongoAdd | OpenId::MongoEdit) {
+            return;
+        }
+        let doc = |oid: &str, name: &str| raw(&json!({ "_id": { "$oid": oid }, "name": name }));
+        let rows = vec![
+            doc("65a4f0c2e1b2c3d400000001", "Bàn phím"),
+            doc("65a4f0c2e1b2c3d400000002", "Chuột"),
+        ];
+        let edit = GridEdit {
+            new_rows: Vec::new(),
+            edited: Default::default(),
+            deleted: Default::default(),
+        };
+        let data = MongoData {
+            edit: Some(Rc::new(edit)),
+            ..read_only(rows)
+        };
+        self.show(data, cx);
+        let edit = id == OpenId::MongoEdit;
+        self.view
+            .update(cx, |view, cx| view.open_sample(edit, window, cx));
     }
 
     fn show(&mut self, data: MongoData, cx: &mut Context<Self>) {

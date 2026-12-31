@@ -74,3 +74,20 @@ fn rg_u7_01_without_a_fixed_tab_the_left_foot_needs_room_from_the_edge() {
         }
     }
 }
+
+// ---------- RG-U7-02 ----------
+
+/// Tab đầu bị kéo đi giữa 0 và `foot` khi dải chưa cuộn: chân theo cùng luật với tab đứng yên.
+#[test]
+fn rg_u7_02_a_first_tab_dragged_near_the_edge_keeps_the_foot_rule() {
+    for pos in [0.0, 0.5] {
+        for x in [0.0, 5.0, FOOT - 0.1, FOOT] {
+            assert!(has_left_foot(AFTER_FIXED, x, pos, FOOT), "x {x}, pos {pos}");
+            assert_eq!(
+                has_left_foot(NO_FIXED, x, pos, FOOT),
+                x == FOOT,
+                "x {x}, pos {pos}"
+            );
+        }
+    }
+}

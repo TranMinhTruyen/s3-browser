@@ -7,14 +7,16 @@ use std::rc::Rc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, Stateful, StatefulInteractiveElement, Styled, Task, Window, div, px,
-    relative, transparent_black,
+    AnyElement, App, Corners, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, SharedString, Stateful, StatefulInteractiveElement, Styled, Task, Window, black,
+    div, px, relative, transparent_black,
 };
 
 use self::loading::LoadingState;
 use crate::gc::display::truncated_text::TruncatedText;
+use crate::gc::glass::{Pane, layer};
 use crate::gc::{ClickHandler, ComponentStyle, ControlSize, VisualState, clickable, focus_ring};
+use crate::theme::glass::{self, GlassStyle, Surface};
 use crate::theme::{AppTheme, tokens};
 
 /// Tên nhóm hover/nhấn; nút không lồng nhau nên dùng chung một tên.
@@ -142,7 +144,14 @@ impl RenderOnce for GroupSection {
             .h(px(style.height))
             .px(px(style.padding_x))
             .rounded(px(style.radius))
-            .bg(p.fill)
+            .map(|this| match glass::active(cx) {
+                Some(_) => {
+                    let pane = glass::surface(Surface::Panel, theme.mode);
+                    this.relative()
+                        .child(layer(pane, Corners::all(px(style.radius))))
+                }
+                None => this.bg(p.fill),
+            })
             .text_color(p.ink)
             .text_size(px(style.font_size))
             .child(TruncatedText::new(self.id, self.label))
@@ -206,6 +215,35 @@ fn font_size(size: ControlSize, theme: &AppTheme) -> f32 {
     }
 }
 
+/// Ba mức thường, rê, nhấn của mặt kính; `None` thì nút vẽ như khi kính tắt. Bỏ qua
+/// `state.hovered`; chữ vẫn lấy từ `colors`.
+pub fn glass_steps(
+    variant: ButtonVariant,
+    state: VisualState,
+    theme: &AppTheme,
+) -> Option<[GlassStyle; 3]> {
+    use ButtonVariant::*;
+
+    let bg = |hovered| {
+        let state = VisualState {
+            hovered,
+            ..VisualState::default()
+        };
+        colors(variant, state, theme).0
+    };
+    let base = match variant {
+        Filled | Gray | Green | Red => {
+            let hover = bg(true);
+            let pressed = tokens::mix(black(), hover, 0.10);
+            return (!state.disabled).then(|| [bg(false), hover, pressed].map(glass::filled));
+        }
+        Quiet => glass::surface(Surface::Control, theme.mode),
+        QuietDanger => glass::thin(glass::surface(Surface::Panel, theme.mode)),
+        Nav | NavClose => return None,
+    };
+    (!state.disabled && !state.loading).then(|| glass::tint_steps(base, bg(true)))
+}
+
 /// Nền là lớp riêng để co khi nhấn mà chữ và chỗ của nút giữ nguyên.
 fn background(style: ComponentStyle, hover: ComponentStyle, inset: f32) -> Stateful<Div> {
     div()
@@ -229,6 +267,7 @@ fn background(style: ComponentStyle, hover: ComponentStyle, inset: f32) -> State
 /// Khung chung của mọi nút; bên gọi thêm nội dung.
 struct ButtonShell {
     id: ElementId,
+    variant: ButtonVariant,
     state: VisualState,
     on_click: Option<ClickHandler>,
 }
@@ -238,9 +277,20 @@ struct Built {
     element: Stateful<Div>,
     style: ComponentStyle,
     hover: ComponentStyle,
+    /// Đang nhấn; `None` khi nút không có kính.
+    pressed: Option<bool>,
 }
 
 impl ButtonShell {
+    fn pane(&self, window: &mut Window, cx: &mut App) -> Option<Pane> {
+        glass::active(cx)?;
+        let steps = glass_steps(self.variant, self.state, cx.global::<AppTheme>())?;
+        Some(Pane {
+            enabled: !self.state.disabled && !self.state.loading,
+            ..Pane::new(&self.id, steps, window, cx)
+        })
+    }
+
     fn build(
         self,
         style_of: impl Fn(VisualState) -> ComponentStyle,
@@ -255,7 +305,16 @@ impl ButtonShell {
         let reduced_motion = cx.global::<AppTheme>().reduced_motion;
         let inset = (1.0 - press_scale(true, self.state, reduced_motion)) / 2.0;
         let (focus, ring) = focus_ring(&self.id, style.radius, window, cx);
-        let element = div()
+        let glass = self.pane(window, cx);
+        let face = match &glass {
+            Some(pane) => {
+                let focused = focus.is_focused(window);
+                let pane_style = pane.style(&self.id, focused, window, cx);
+                layer(pane_style, Corners::all(px(style.radius))).into_any_element()
+            }
+            None => background(style, hover, inset).into_any_element(),
+        };
+        let mut element = div()
             .id(self.id)
             .group(GROUP)
             .relative()
@@ -266,15 +325,19 @@ impl ButtonShell {
             .text_size(px(style.font_size))
             .text_color(style.fg)
             .hover(move |s| s.text_color(hover.fg))
-            .child(background(style, hover, inset))
+            .child(face)
             .children(ring)
             .when(!self.state.disabled && !self.state.loading, |this| {
                 clickable(this, &focus, self.on_click)
             });
+        if let Some(pane) = &glass {
+            element = pane.watch(element);
+        }
         Built {
             element,
             style,
             hover,
+            pressed: glass.map(|pane| pane.pressed(cx)),
         }
     }
 }

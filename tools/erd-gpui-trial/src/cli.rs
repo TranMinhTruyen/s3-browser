@@ -24,9 +24,13 @@ const SCENARIOS: [(&str, Scenario); 3] = [
 pub const GALLERY_USAGE: &str = "\
 Usage:
   erd-gpui-gallery [--section buttons|display|inputs|combobox|modals|tabs|data_grid|mongo]
-                   [--open combobox|confirm|date_time|export_profile|import_password|toast|grid_menu]
-                   [--theme light|dark] [--size small|medium|large] [--ready-file <file.json>]";
+                   [--open combobox|confirm|date_time|export_profile|import_password|toast|grid_menu
+                           |mongo_add|mongo_edit]
+                   [--theme light|dark] [--size small|medium|large] [--glass off|sample]
+                   [--ready-file <file.json>] [--still]";
 
+const GLASS_MODES: [(&str, GlassMode); 2] =
+    [("off", GlassMode::Off), ("sample", GlassMode::Sample)];
 const SECTIONS: [(&str, Section); 8] = [
     ("buttons", Section::Buttons),
     ("display", Section::Display),
@@ -37,7 +41,7 @@ const SECTIONS: [(&str, Section); 8] = [
     ("data_grid", Section::DataGrid),
     ("mongo", Section::Mongo),
 ];
-const OPEN_IDS: [(&str, OpenId); 7] = [
+const OPEN_IDS: [(&str, OpenId); 9] = [
     ("combobox", OpenId::Combobox),
     ("confirm", OpenId::Confirm),
     ("date_time", OpenId::DateTime),
@@ -45,6 +49,8 @@ const OPEN_IDS: [(&str, OpenId); 7] = [
     ("import_password", OpenId::ImportPassword),
     ("toast", OpenId::Toast),
     ("grid_menu", OpenId::GridMenu),
+    ("mongo_add", OpenId::MongoAdd),
+    ("mongo_edit", OpenId::MongoEdit),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -77,6 +83,8 @@ pub enum OpenId {
     ImportPassword,
     Toast,
     GridMenu,
+    MongoAdd,
+    MongoEdit,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -85,7 +93,19 @@ pub struct GalleryArgs {
     pub open: Option<OpenId>,
     pub theme: UiMode,
     pub size: UiSize,
+    pub glass: GlassMode,
     pub ready_file: Option<PathBuf>,
+    /// Đứng yên mọi chuyển động của kit, để đo và chụp.
+    pub still: bool,
+}
+
+/// Kiểu kính của gallery, cờ `--glass`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum GlassMode {
+    #[default]
+    Off,
+    /// Kính trên nền màu mẫu do gallery vẽ.
+    Sample,
 }
 
 /// `args` không gồm tên exe; `Err` là một dòng lý do.
@@ -95,7 +115,9 @@ pub fn parse_gallery(args: &[String]) -> Result<GalleryArgs, String> {
         open: None,
         theme: UiMode::Light,
         size: UiSize::Medium,
+        glass: GlassMode::Off,
         ready_file: None,
+        still: false,
     };
     let mut section = None;
     let mut rest = args.iter();
@@ -106,7 +128,9 @@ pub fn parse_gallery(args: &[String]) -> Result<GalleryArgs, String> {
             "--open" => parsed.open = Some(choice(flag, value()?, &OPEN_IDS)?),
             "--theme" => parsed.theme = choice(flag, value()?, &THEMES)?,
             "--size" => parsed.size = choice(flag, value()?, &SIZES)?,
+            "--glass" => parsed.glass = choice(flag, value()?, &GLASS_MODES)?,
             "--ready-file" => parsed.ready_file = Some(PathBuf::from(value()?)),
+            "--still" => parsed.still = true,
             _ => return Err(format!("unknown flag: {flag:?}")),
         }
     }
@@ -114,6 +138,7 @@ pub fn parse_gallery(args: &[String]) -> Result<GalleryArgs, String> {
         None => Section::Buttons,
         Some(OpenId::Combobox) => Section::Combobox,
         Some(OpenId::GridMenu) => Section::DataGrid,
+        Some(OpenId::MongoAdd | OpenId::MongoEdit) => Section::Mongo,
         Some(_) => Section::Modals,
     });
     Ok(parsed)

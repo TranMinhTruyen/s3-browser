@@ -13,19 +13,22 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, AppContext, ClipboardItem, Context, CursorStyle, DismissEvent, DispatchPhase,
-    Div, Entity, FocusHandle, Focusable, Font, FontWeight, Hsla, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    Point, Render, ScrollEvent, ScrollHandle, SharedString, Size, Stateful,
+    AnyElement, App, AppContext, ClipboardItem, Context, Corners, CursorStyle, DismissEvent,
+    DispatchPhase, Div, Entity, FocusHandle, Focusable, Font, FontWeight, Hsla, InteractiveElement,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Point, Render, ScrollEvent, ScrollHandle, SharedString, Size, Stateful,
     StatefulInteractiveElement, Styled, Subscription, TextRun, WeakEntity, Window, canvas, div,
     point, px, transparent_black,
 };
 
 use super::edit::{EditAction, GridEdit, GridPicker, key_action, should_save};
+use super::rows::GridRows;
 use super::selection::{Arrow, Cell, GridSelection, SelKind, to_tsv};
 use crate::gc::buttons::ButtonVariant;
 use crate::gc::buttons::action_icon::ActionIcon;
+use crate::gc::glass::layer;
 use crate::gc::{ComponentStyle, ControlSize, TOOLTIP_DELAY, VisualState};
+use crate::theme::glass::{self, Surface};
 use crate::theme::{AppTheme, rem, tokens};
 
 /// Độ rộng cột tính bằng px ở cỡ medium, như bản React.
@@ -59,7 +62,7 @@ pub struct GridEditLabels {
 #[derive(Clone)]
 pub struct GridData {
     pub columns: Rc<Vec<String>>,
-    pub rows: Rc<Vec<Vec<Option<String>>>>,
+    pub rows: Rc<GridRows>,
     pub has_more: bool,
     pub loading: bool,
     pub edit: Option<Rc<GridEdit>>,
@@ -84,7 +87,7 @@ impl GridData {
             .and_then(|edit| edit.edited.get(&loaded)?.get(&col));
         match edited {
             Some(value) => value.as_deref(),
-            None => self.rows.get(loaded)?.get(col)?.as_deref(),
+            None => self.rows.get(loaded, col),
         }
     }
 
@@ -248,6 +251,8 @@ struct Frame {
     total: Size<f32>,
     row_height: f32,
     index_width: f32,
+    /// Nền đục của header và cột số thứ tự.
+    chrome: Hsla,
 }
 
 pub struct DataGrid {
@@ -671,6 +676,7 @@ impl DataGrid {
             total,
             row_height,
             index_width: rem(theme.size, 3.5),
+            chrome: tokens::palette(theme.mode).chrome,
         }
     }
 
@@ -871,7 +877,7 @@ impl DataGrid {
             .right_0()
             .h(px(frame.row_height))
             .overflow_hidden()
-            .bg(p.chrome)
+            .bg(frame.chrome)
             .border_b_1()
             .border_color(p.grid)
             .font_weight(FontWeight::SEMIBOLD)
@@ -957,7 +963,7 @@ impl DataGrid {
             .bottom_0()
             .w(px(frame.index_width))
             .overflow_hidden()
-            .bg(p.chrome)
+            .bg(frame.chrome)
             .border_r_1()
             .border_color(p.grid_major)
             .children(rows)
@@ -972,7 +978,7 @@ impl DataGrid {
             .left_0()
             .w(px(frame.index_width))
             .h(px(frame.row_height))
-            .bg(p.chrome)
+            .bg(frame.chrome)
             .border_r_1()
             .border_b_1()
             .border_color(p.grid_major)
@@ -1379,14 +1385,22 @@ impl Render for DataGrid {
         let theme = *cx.global::<AppTheme>();
         let p = tokens::palette(theme.mode);
         self.font = window.text_style().font();
-        let frame = self.frame(theme);
+        let mut frame = self.frame(theme);
+        let panel = glass::active(cx).map(|_| {
+            let panel = glass::surface(Surface::Panel, theme.mode);
+            frame.chrome = glass::over(panel.top, p.surface);
+            glass::split(panel)
+        });
         self.load_more(&frame, window, cx);
         div()
             .id("grid")
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(p.surface)
+            .map(|this| match panel {
+                Some([body, _]) => this.child(layer(body, Corners::default())),
+                None => this.bg(p.surface),
+            })
             .text_color(p.ink)
             .text_size(px(tokens::font_sizes(theme.size).sm))
             .track_focus(&self.focus)
@@ -1398,6 +1412,9 @@ impl Render for DataGrid {
             .child(self.header(&frame, cx))
             .child(self.index_column(&frame, cx))
             .child(self.corner(&frame))
+            .when_some(panel, |this, [_, edge]| {
+                this.child(layer(edge, Corners::default()))
+            })
             .child(self.listeners(cx))
             .context_menu(self.menu_builder(cx))
     }

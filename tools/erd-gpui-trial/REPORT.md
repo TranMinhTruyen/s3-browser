@@ -93,6 +93,8 @@ Số bảng trong khung nhìn khác nhau giữa hai bản vì layout khác (bả
 
 ### Mượt hơn React (U11, bước 6d)
 
+**Còn nợ, chưa đạt.** Mọi số của mục này đo ở 120 Hz, trước khi sửa vòng 1 của U11 bước 8. Bản hiện tại chưa được đo so với React. Còn phải làm: đo thu hẹp (8b) và chấm cuối (8c) ở màn hình 60 Hz, ngưỡng một nhịp 16,7 ms. Người dùng chốt ngày 2026-12-31: ship trước, bổ sung số đo sau.
+
 Đo ở màn hình **120 Hz** bằng PresentMon 2.6.1 (`scripts/measure-smooth.ps1`), cùng vị trí bảng, 2000 bảng, 5 lần mỗi ô. Bảng cổng 1 ở trên đo ở **60 Hz** và khác cách đo, nên không so số giữa hai bảng. Khung lỡ là tổng 5 lần; chậm nhất và trung bình là trung vị 5 lần; `drawMs` là lớn nhất của 5 lần.
 
 | Zoom, kịch bản | Số bảng trong khung nhìn | Khung lỡ: thử / React | Chậm nhất (ms): thử / React | Trung bình (ms): thử / React | `drawMs` dài nhất của bản thử (ms) | Kết quả |
@@ -246,6 +248,8 @@ Nền của từng component, điểm kit không chỉnh được và `file:line
 | `mongo` | `MongoDocumentView`, `MongoGrid`, `MongoTree`, `JsonDocumentList` | tự vẽ trên danh sách ảo |
 | – | `title_bar`, `window_controls` (không có ảnh cặp đôi) | `title_bar` bọc `TitleBar`; nút cửa sổ tự vẽ |
 
+RAM đứng yên (Private Working Set, trung vị 3 lần) của mục `data_grid` với lưới 100.000 dòng × 12 cột: 101,3 MB trước khi nén dữ liệu lưới, 67,6 MB sau khi nén.
+
 ### D1–D10
 
 "Đạt" ở đây là theo ảnh tĩnh. Hover, focus bằng phím, nhấn và tooltip không hiện trên ảnh: chưa xem tay.
@@ -274,6 +278,8 @@ Nền của từng component, điểm kit không chỉnh được và `file:line
 | `inputs` | Mũi tên của `SelectInput` chỉ xuống, React hai chiều; khoảng dòng của textarea khác | Được, chưa sửa |
 | `tabs` | GPUI vẽ viền khung nội dung; chữ trong khung là id tab (dữ liệu của gallery) | Được, chưa sửa |
 | `mongo` | Hàng đã xoá có gạch ngang; nút mở, thu cột không có nền; `SegmentedControl` lớn hơn | Được, chưa sửa |
+| `mongo` (chế độ Cây, không có trong ảnh cặp đôi) | Dòng của cây cao hơn React 1 px, ô chọn kiểu cao bằng ô nhập, để hở trên và hở dưới bằng nhau | Không phải lỗi (người dùng yêu cầu) |
+| `mongo` (chế độ Cây, không có trong ảnh cặp đôi) | Ô trên dòng thêm trường có nền ô nhập riêng và viền đậm hơn React, để không chìm vào nền hàng đang chọn | Không phải lỗi (người dùng yêu cầu) |
 | `open_date_time` | Nhãn lịch tiếng Việt từ props (React locale `en`), luôn đủ 6 tuần; giờ, phút, giây là ba ô chọn | Không phải lỗi (dữ liệu gallery, thiết kế U6) |
 | `open_confirm` | Nút đóng không có viền focus khi mở, React có | Chưa kiểm |
 | `open_toast` | Icon viền (React tô đặc), nút đóng chỉ hiện khi rê chuột, theme tối nền tối (React giữ nền sáng) | Chưa kiểm |

@@ -79,6 +79,7 @@ Quy tắc (Quyết định 9): bọc thành phần `gpui-kit` khi chỉnh đư�
 - `TagsInput`: tooltip của nút xoá thẻ là tên thẻ, vì `gc/` không giữ chữ cố định.
 - `Group`, `GroupSection`: tự vẽ, frontend chưa có nơi dùng.
 - `SelectInput`: chữ trong danh sách mở theo cỡ mặc định của kit, nhỏ hơn chữ trong ô.
+- `SelectInput` cỡ `xs`: viền là token `line`, đậm hơn viền ô nhập thường, để ô không chìm vào nền hàng của cây.
 
 ## Điểm khác React của U6
 
@@ -94,7 +95,7 @@ Quy tắc (Quyết định 9): bọc thành phần `gpui-kit` khi chỉnh đư�
 - Chân cong bị khung cuộn cắt một phần thì chỉ bị cắt, React ẩn cả chân.
 - Nút đóng dùng nền hover của nút `Quiet`, React dùng `CloseButton` của Mantine.
 - Mũi tên cuộn hiện ngay, không có hiệu ứng phóng to; con lăn ngang cũng được làm mượt.
-- Chân trái của tab đầu sau tab cố định hiện đủ như tab giữa; React cắt phần tràn, chỉ còn khoảng 1 px (`--chrome-spill-start`).
+- Chân trái của tab đầu sau tab cố định hiện đủ như tab giữa; React cắt phần tràn, chỉ còn khoảng 1 px (`--chrome-spill-start`). Khi kéo cũng vậy; React bỏ chân trái của hình đang kéo ở đầu dải.
 
 ## Điểm khác React của U8
 
@@ -106,3 +107,26 @@ Quy tắc (Quyết định 9): bọc thành phần `gpui-kit` khi chỉnh đư�
 
 - Ô kiểu Date chỉ nhận ISO 8601 (`YYYY-MM-DD`, có thể kèm giờ và múi; không ghi múi thì coi là UTC). React dùng `Date.parse`, nhận thêm các dạng khác và coi ngày giờ không ghi múi là giờ máy.
 - `trash-2` không có trong bộ icon của `gpui-kit` nên được nhúng từ `src/icons/trash-2.svg`.
+
+## Kiểu kính trong gallery (M4)
+
+Chỉ trong `erd-gpui-gallery`, khi bật kính; tắt thì mọi component như cũ. "Đổi màu" là chuyển màu 140 ms khi rê và nhấn; "giảm chuyển động" thì mọi chuyển động thành tức thời.
+
+| Component | Mặt kính | Đổi màu | Viền sáng lên | Lò xo |
+|---|---|---|---|---|
+| `Button`, `ActionIcon`, `CloseButton`: `Filled`, `Gray`, `Green`, `Red` | khối phẳng, không viền | có | không | icon của `ActionIcon` co khi nhấn |
+| như trên: `Quiet` / `QuietDanger` | `Control` / `Panel` viền mảnh | có | không | như trên |
+| như trên: `Nav`, `NavClose` | như cũ | không | không | như trên |
+| `GroupSection` (nhãn nhóm) | `Panel` | không | không | không |
+| `CheckBoxInput`, `SwitchInput` | rãnh và ô `Control`, bật thì màu nhấn phẳng | chuyển theo trạng thái bật | không | núm của `SwitchInput` |
+| `SegmentedControl` | rãnh `Control`, đoạn chọn phẳng | không | không | đoạn chọn trượt, không vượt đích |
+| `SliderInput` | rãnh `Control`, phần đã kéo phẳng | không | không | không |
+| Ô nhập (`FieldInput`, `SearchInput`, `TagsInput`, ...) | mặt ô nhập | không | không | không |
+| `ProfileCard` | `Panel` | không | có (khi rê, nhấn) | không |
+| `Badge` | chỉ đổi nền | không | không | không |
+| `EmptyState`, `TabFrame`, `JsonDocumentList`, `MongoTree` | một lớp `Panel` | không | không | không |
+| `SortableTab` | đổi nền theo `Panel` | không | không | không |
+| `DataGrid`, `MongoGrid` | `Panel` tách hai lớp | không | không | không |
+| Danh sách của `Combobox`, hộp thoại | `Floating` đục | không | không | không |
+| Toast | đục, pha màu theo loại | không | không | không |
+| Menu chuột phải, danh sách `Select` của kit | chỉ màu `popover` đục, không viền sáng | không | không | không |

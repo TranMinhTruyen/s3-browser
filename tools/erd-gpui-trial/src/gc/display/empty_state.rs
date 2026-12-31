@@ -2,11 +2,13 @@ use gpui_kit::component::empty::Empty;
 use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
+    App, Corners, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
     transparent_black,
 };
 
+use crate::gc::glass::layer;
 use crate::gc::{ComponentStyle, VisualState};
+use crate::theme::glass::{self, Surface};
 use crate::theme::{AppTheme, rem, tokens};
 
 pub fn style(state: VisualState, theme: &AppTheme) -> ComponentStyle {
@@ -66,6 +68,11 @@ impl RenderOnce for EmptyState {
             .gap(px(rem(theme.size, 0.625)))
             .p(px(style.padding_x))
             .rounded(px(style.radius))
+            .when(glass::active(cx).is_some(), |this| {
+                let face = glass::surface(Surface::Panel, theme.mode);
+                this.relative()
+                    .child(layer(face, Corners::all(px(style.radius))))
+            })
             .when(self.error, |this| this.child(icon))
             .child(message)
     }

@@ -41,7 +41,7 @@ impl ConfirmModal {
         window.open_dialog(cx, move |dialog, _, cx| {
             let theme = *cx.global::<AppTheme>();
             // Enter không tự đóng: chỉ nút được bấm mới quyết định.
-            frame(dialog, 23.75, &theme)
+            frame(dialog, 23.75, &theme, cx)
                 .on_ok(|_, _, _| false)
                 .child(self.clone())
         });

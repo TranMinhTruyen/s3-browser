@@ -93,3 +93,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gallery.ps1
 - Phần GPUI: mở `erd-gpui-gallery.exe` từng mục, chụp vùng vẽ bằng `PrintWindow`. Màn hình không được khoá.
 - Kết quả: `report-images/components/<id>-<theme>-<react|gpui>.png` (cỡ medium, 30 cặp), `out/gallery/` (GPUI cỡ small, large).
 - `-SkipReact`, `-SkipGpui`: chỉ chạy một phía.
+- `-Glass sample`: chụp gallery kiểu kính, chỉ cỡ medium, vào `out/gallery-glass/<id>-<theme>-<glass>.png`; không chụp React, không ghi vào `report-images/` (ảnh đưa vào báo cáo được chép tay sang `report-images/glass/`).
+- `-Ram -Label <tên> [-Glass off|sample] [-Runs 3] [-Sections a,b]`: đo Private Working Set của từng mục (theme sáng, medium, đọc 15 s sau khi cửa sổ sẵn sàng), in bảng trung vị, ghi `out/gallery-ram-<tên>-<glass>.csv`. Đo thêm CPU lúc đứng yên trong 10 giây ngay sau khi đọc PWS (cột `cpuPct` trong CSV, % của một nhân), để thấy kính có làm app vẽ lại liên tục không.
+- `-Exe before|u24|u25|u26|u27` (đi với `-Ram`, `-TabDrag`, `-MongoRow`): chạy exe mốc `out/glass/<tên>.exe` thay cho bản build release, để so giữa các bản.
+- Script luôn mở gallery với `--still` (chuyển động của kit đứng yên) để spinner không làm số đo và ảnh thay đổi; trừ `-Exe before`, `-Exe u24` (hai bản không biết cờ). Gallery mở tay không có cờ thì chuyển động theo công tắc "Giảm chuyển động", không theo "Animation effects" của Windows.
+- `-Motion` (chỉ đi với `-Ram`): không truyền `--still`, đo khi chuyển động đang chạy; ghi `out/gallery-ram-<tên>-<glass>-motion.csv`.
+- `-TabDrag`: chỉ kéo tab đầu của hai dải ở mục `tabs` bằng `PostMessage` (không di chuyển con trỏ thật), ảnh vào `out/tab-drag/`, in số điểm ảnh khác giữa lúc đang kéo và lúc chưa bấm ở vùng chân trái và nút đóng.
+- `-MongoRow`: chỉ mở `--open mongo_add`, `--open mongo_edit` ở hai theme, ba cỡ, ảnh vào `out/mongo-row/`; mỗi cửa sổ `mongo_add` được bấm thêm một lần vào dòng `_id` để chụp `mongo_add_selected` (dòng thêm trường ở hàng đang chọn). In số điểm ảnh hở trên và hở dưới của từng ô, nút so với hai đường kẻ của dòng, và độ lệch màu của nền ô, viền ba ô so với nền hàng; không đo được hoặc không chọn được hàng thì dừng.

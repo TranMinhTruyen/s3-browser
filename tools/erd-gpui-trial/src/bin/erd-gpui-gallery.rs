@@ -3,7 +3,9 @@ use std::process::ExitCode;
 use erd_gpui_trial::assets::AppAssets;
 use erd_gpui_trial::cli::{GALLERY_USAGE, GalleryArgs, parse_gallery};
 use erd_gpui_trial::gallery::Gallery;
-use erd_gpui_trial::theme::{AppTheme, set_app_theme};
+use erd_gpui_trial::gallery::look::set_look;
+use erd_gpui_trial::theme::AppTheme;
+use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 use gpui_kit::{AppContext, Bounds, TaskExt, WindowBounds, WindowOptions, px, size};
 
 fn main() -> ExitCode {
@@ -33,7 +35,10 @@ fn open(args: GalleryArgs) {
                 size: args.size,
                 ..AppTheme::default()
             };
-            set_app_theme(theme, cx);
+            set_look(theme, args.glass, cx);
+            if args.still {
+                set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
+            }
             let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

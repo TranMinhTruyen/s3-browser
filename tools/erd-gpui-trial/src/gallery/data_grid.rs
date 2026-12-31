@@ -14,6 +14,7 @@ use crate::gc::display::data_grid::data_grid::{
     DataGrid, GridData, GridEditHooks, GridEditLabels, GridLabels, Handler,
 };
 use crate::gc::display::data_grid::edit::{GridEdit, GridPicker};
+use crate::gc::display::data_grid::rows::GridRows;
 use crate::theme::{AppTheme, rem};
 
 const ROWS: usize = 100_000;
@@ -39,9 +40,10 @@ impl DataGridSection {
             .collect();
         let samples: Vec<Row> = serde_json::from_value(data["rows"].clone())
             .expect("data_grid rows are strings or null");
+        let rows = GridRows::new(columns.len(), generate(&samples, ROWS));
         let main = GridData {
             columns: Rc::new(columns),
-            rows: Rc::new(generate(&samples, ROWS)),
+            rows: Rc::new(rows),
             has_more: false,
             loading: false,
             edit: Some(Rc::new(GridEdit {
@@ -189,14 +191,13 @@ fn labels(data: &Value) -> GridLabels {
 }
 
 /// Lặp các dòng mẫu; cột đầu là số thứ tự.
-fn generate(samples: &[Row], count: usize) -> Vec<Row> {
+fn generate(samples: &[Row], count: usize) -> impl Iterator<Item = Row> {
     let rows = samples.iter().cycle().take(count).enumerate();
     rows.map(|(index, sample)| {
         let mut row = sample.clone();
         row[0] = Some((index + 1).to_string());
         row
     })
-    .collect()
 }
 
 fn wide_data(samples: &[Row]) -> GridData {
@@ -209,7 +210,7 @@ fn wide_data(samples: &[Row]) -> GridData {
     });
     GridData {
         columns: Rc::new(columns.collect()),
-        rows: Rc::new(rows.collect()),
+        rows: Rc::new(GridRows::new(WIDE_COLUMNS, rows)),
         has_more: false,
         loading: false,
         edit: None,

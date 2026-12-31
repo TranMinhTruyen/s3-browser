@@ -163,7 +163,7 @@ impl ModalsSection {
                     show_toast(kind, text(data, "toast"), window, cx);
                 }
             }
-            OpenId::Combobox | OpenId::GridMenu => {}
+            OpenId::Combobox | OpenId::GridMenu | OpenId::MongoAdd | OpenId::MongoEdit => {}
         }
     }
 

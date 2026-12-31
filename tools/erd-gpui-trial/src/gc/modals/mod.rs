@@ -5,19 +5,25 @@ pub mod header;
 pub mod import_password_modal;
 
 use gpui_kit::component::dialog::Dialog;
-use gpui_kit::{Div, ParentElement, Styled, div, px};
+use gpui_kit::{App, Div, ParentElement, Styled, div, px};
 
+use crate::gc::glass::floating;
+use crate::theme::glass::{self, Surface};
 use crate::theme::{AppTheme, rem, tokens};
 
 /// Khung chung: giữa màn hình, đầu, thân, chân tự chia nên bỏ lề và nút đóng của kit.
-fn frame(dialog: Dialog, width_rem: f32, theme: &AppTheme) -> Dialog {
-    dialog
+fn frame(dialog: Dialog, width_rem: f32, theme: &AppTheme, cx: &App) -> Dialog {
+    let dialog = dialog
         .p_0()
         .gap_0()
         .close_button(false)
         .shadow(Vec::new())
         .centered()
-        .w(px(rem(theme.size, width_rem)))
+        .w(px(rem(theme.size, width_rem)));
+    match glass::active(cx) {
+        Some(_) => floating(dialog, glass::surface(Surface::Floating, theme.mode)),
+        None => dialog,
+    }
 }
 
 fn divider(theme: &AppTheme) -> Div {

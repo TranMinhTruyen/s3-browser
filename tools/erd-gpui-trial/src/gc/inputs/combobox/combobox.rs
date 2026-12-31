@@ -16,8 +16,10 @@ use gpui_kit::{
 use super::clear_button::clear_button;
 use super::options::ComboboxOptions;
 use crate::gc::display::truncated_text::TruncatedText;
-use crate::gc::inputs::field_input;
+use crate::gc::glass::framed;
+use crate::gc::inputs::{field_input, input_frame};
 use crate::gc::{ComponentStyle, VisualState};
+use crate::theme::glass::{self, Surface};
 use crate::theme::{AppTheme, rem, tokens};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -235,7 +237,7 @@ impl Combobox {
     fn trigger(
         &self,
         theme: &AppTheme,
-        style: ComponentStyle,
+        (state, style): (VisualState, ComponentStyle),
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let p = tokens::palette(theme.mode);
@@ -266,7 +268,7 @@ impl Combobox {
         };
         let bounds = self.trigger.clone();
         let probe = canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {});
-        div()
+        let frame = div()
             .id("trigger")
             .track_focus(&self.focus)
             .relative()
@@ -277,11 +279,9 @@ impl Combobox {
             .h(px(style.height))
             .px(px(style.padding_x))
             .rounded(px(style.radius))
-            .bg(style.bg)
-            .border_1()
-            .border_color(style.border)
             .text_color(style.fg)
-            .opacity(style.opacity)
+            .opacity(style.opacity);
+        input_frame(frame, state, style, cx)
             .child(probe.absolute().top_0().left_0().size_full())
             .child(text.flex_1().min_w_0())
             .child(right)
@@ -297,17 +297,23 @@ impl Combobox {
             })
     }
 
-    fn dropdown(&self, theme: &AppTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// Dòng ô tìm đầu danh sách, khi có.
+    fn search_row(&self, theme: &AppTheme) -> Option<Div> {
         let p = tokens::palette(theme.mode);
-        let trigger = self.trigger.clone();
-        let width = dropdown_width(self.content_width, f32::from(trigger.get().size.width));
-        let search = self.search.as_ref().map(|(input, _)| {
+        self.search.as_ref().map(|(input, _)| {
             div()
                 .px(px(rem(theme.size, 0.625)))
                 .border_b_1()
                 .border_color(p.hairline)
                 .child(Input::new(input).appearance(false).px_0())
-        });
+        })
+    }
+
+    fn dropdown(&self, theme: &AppTheme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let p = tokens::palette(theme.mode);
+        let trigger = self.trigger.clone();
+        let width = dropdown_width(self.content_width, f32::from(trigger.get().size.width));
+        let search = self.search_row(theme);
         let this = cx.weak_entity();
         let options = ComboboxOptions {
             items: self.items.clone(),
@@ -329,10 +335,15 @@ impl Combobox {
             .text_size(px(tokens::font_sizes(theme.size).sm))
             .mt(px(rem(theme.size, 0.25)))
             .py(px(rem(theme.size, 0.25)))
-            .rounded(px(tokens::radii(theme.size).md))
-            .bg(p.surface)
-            .border_1()
-            .border_color(p.hairline)
+            .rounded(px(tokens::radii(theme.size).md));
+        let list = match glass::active(cx) {
+            Some(_) => {
+                let face = glass::surface(Surface::Floating, theme.mode);
+                framed(list.relative(), face, tokens::radii(theme.size).md)
+            }
+            None => list.bg(p.surface).border_1().border_color(p.hairline),
+        };
+        let list = list
             .on_mouse_down_out(
                 cx.listener(move |this, event: &gpui_kit::MouseDownEvent, _, cx| {
                     // Bấm vào chính ô chọn thì `on_click` của ô lo việc đóng.
@@ -374,7 +385,7 @@ impl Render for Combobox {
                     this.child(div().text_color(p.danger).child("*"))
                 })
         });
-        let trigger = self.trigger(&theme, style, cx);
+        let trigger = self.trigger(&theme, (state, style), cx);
         let dropdown = self.open.then(|| self.dropdown(&theme, cx));
         div()
             // Phím mũi tên, Enter, Escape của `Combobox` trong kit; ô tìm chuyển tiếp chúng lên đây.

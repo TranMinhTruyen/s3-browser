@@ -1,9 +1,10 @@
+pub mod glass;
 pub mod tokens;
 
 use gpui_kit::component::{Theme, ThemeColor, ThemeMode};
 use gpui_kit::{App, Global, px};
 
-pub use crate::cli::{UiMode, UiSize};
+pub use crate::cli::{GlassMode, UiMode, UiSize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AppTheme {

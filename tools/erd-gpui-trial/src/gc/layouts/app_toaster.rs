@@ -6,6 +6,8 @@ use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::component::{Theme, WindowExt};
 use gpui_kit::{Anchor, App, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
 
+use crate::gc::glass::floating;
+use crate::theme::glass;
 use crate::theme::{AppTheme, rem, tokens};
 
 const DURATION: Duration = Duration::from_millis(5000);
@@ -41,5 +43,9 @@ pub fn show_toast(
         .text_color(color)
         .text_size(px(tokens::font_sizes(theme.size).sm))
         .shadow_none();
+    let note = match glass::active(cx) {
+        Some(_) => floating(note, glass::toast(color, theme.mode)),
+        None => note,
+    };
     window.push_notification(note, cx);
 }

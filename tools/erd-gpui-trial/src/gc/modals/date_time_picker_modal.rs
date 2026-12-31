@@ -323,7 +323,7 @@ impl DateTimePickerModal {
         let view = cx.new(|cx| Self::new(labels, kind, parts, now, on_ok, cx));
         window.open_dialog(cx, move |dialog, _, cx| {
             let theme = *cx.global::<AppTheme>();
-            frame(dialog, 19.0, &theme)
+            frame(dialog, 19.0, &theme, cx)
                 .on_ok(|_, _, _| false)
                 .child(view.clone())
         });

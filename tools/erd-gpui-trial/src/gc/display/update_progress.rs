@@ -68,7 +68,7 @@ impl RenderOnce for UpdateProgress {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<AppTheme>();
         let style = style(VisualState::default(), &theme);
-        // Kit chỉ theo cài đặt giảm chuyển động của hệ điều hành.
+        // Kit không biết công tắc của app: gallery nối công tắc vào kit, ERD để kit theo hệ điều hành.
         let animated = self.view.animated && !theme.reduced_motion;
         let bar = Progress::new(self.id.clone())
             .value(self.view.percent.unwrap_or(100.0))

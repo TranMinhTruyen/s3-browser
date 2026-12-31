@@ -12,15 +12,42 @@ use std::rc::Rc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
-    Window, div, px,
+    App, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, Window, div, px,
 };
 
 use crate::gc::display::truncated_text::TruncatedText;
-use crate::gc::{ClickHandler, clickable, focus_ring};
-use crate::theme::{AppTheme, rem, tokens};
+use crate::gc::glass::framed;
+use crate::gc::{ClickHandler, ComponentStyle, VisualState, clickable, focus_ring};
+use crate::theme::glass::{self, GlassStyle, Surface};
+use crate::theme::{AppTheme, UiMode, rem, tokens};
 
 pub type ToggleHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
+/// Kính bật; điều khiển bị khoá giữ cách vẽ cũ.
+fn glassy(disabled: bool, cx: &App) -> bool {
+    !disabled && glass::active(cx).is_some()
+}
+
+/// Nền và viền của ô nhập.
+fn input_frame<E: Styled + ParentElement>(
+    element: E,
+    state: VisualState,
+    style: ComponentStyle,
+    cx: &App,
+) -> E {
+    if !glassy(state.disabled, cx) {
+        return element.bg(style.bg).border_1().border_color(style.border);
+    }
+    let face = glass::input(state.focused, state.error, cx.global::<AppTheme>());
+    framed(element.relative(), face, style.radius)
+}
+
+/// Mặt của ô, rãnh bật tắt: `t` đi từ kính (tắt) tới màu nhấn phẳng (bật).
+fn accent_glass(accent: Hsla, t: f32, mode: UiMode) -> GlassStyle {
+    let on = glass::filled(accent);
+    glass::at(&[glass::surface(Surface::Control, mode), on, on], t)
+}
 
 /// Dòng "ô chọn + nhãn" của checkbox và switch; bấm cả dòng để đổi.
 struct ToggleRow {

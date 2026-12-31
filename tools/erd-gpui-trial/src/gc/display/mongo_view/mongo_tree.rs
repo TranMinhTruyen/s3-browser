@@ -13,7 +13,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{IndexPath, VirtualListScrollHandle, v_virtual_list};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Focusable,
+    AnyElement, App, AppContext, ClickEvent, Context, Corners, Div, Entity, FocusHandle, Focusable,
     FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Modifiers, ParentElement, Pixels,
     Render, SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Subscription, Task,
     Window, div, px, size,
@@ -30,16 +30,38 @@ use crate::gc::buttons::ButtonVariant;
 use crate::gc::buttons::action_icon::ActionIcon;
 use crate::gc::display::data_grid::data_grid::clip;
 use crate::gc::display::data_grid::edit::{EditAction, key_action, should_save};
-use crate::gc::inputs::select_input::SelectInput;
-use crate::gc::{ControlSize, TOOLTIP_DELAY};
-use crate::theme::{AppTheme, rem, tokens};
+use crate::gc::glass::layer;
+use crate::gc::inputs::select_input::{self, SelectInput};
+use crate::gc::{ControlSize, TOOLTIP_DELAY, VisualState};
+use crate::theme::glass::{self, Surface};
+use crate::theme::{AppTheme, even_px, rem, tokens};
 
-/// rem: chiều cao một dòng, rộng cột kiểu.
-const ROW_HEIGHT: f32 = 2.0;
+/// rem: rộng cột kiểu.
 const TYPE_WIDTH: f32 = 6.0;
 const DESELECT_DELAY: Duration = Duration::from_millis(250);
 const MAX_VALUE_CHARS: usize = 200;
 const MAX_TITLE_CHARS: usize = 1000;
+
+/// Kích thước (px) của một dòng cây, theo `MongoTree.module.css`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TreeLineStyle {
+    pub row_height: f32,
+    pub border_width: f32,
+    pub input_height: f32,
+    pub editor_height: f32,
+}
+
+pub fn line_style(theme: &AppTheme) -> TreeLineStyle {
+    // Mọi chiều cao chẵn, viền cộng ngoài: phần tử nằm giữa hai đường kẻ, không dư 1 px.
+    let even = |value| even_px(rem(theme.size, value));
+    let border_width = 1.0;
+    TreeLineStyle {
+        row_height: even(2.0) + border_width,
+        border_width,
+        input_height: even(1.75),
+        editor_height: even(1.5),
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TreeRow {
@@ -260,7 +282,7 @@ impl MongoTree {
         }
         let mut rows = tree_rows(&docs, &self.open.borrow());
         rows.shrink_to_fit();
-        let height = rem(cx.global::<AppTheme>().size, ROW_HEIGHT);
+        let height = line_style(cx.global::<AppTheme>()).row_height;
         self.sizes = Rc::new(vec![size(px(0.), px(height)); rows.len()]);
         if let Some(editing) = &self.editing
             && !rows.iter().any(|item| item.id() == editing.id)
@@ -462,6 +484,22 @@ impl MongoTree {
         cx.notify();
     }
 
+    /// Cho `--open` của gallery: sửa tại chỗ giá trị đơn đầu tiên, hoặc mở dòng thêm trường đầu tiên.
+    pub(super) fn open_first(&mut self, edit: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let at = self.rows.iter().position(|item| match item {
+            TreeRow::Add { .. } => !edit,
+            TreeRow::Node { row, path, .. } => {
+                edit && self.source.docs.borrow().edit_type(*row, path).is_some()
+                    && !self.is_container(*row, path)
+            }
+        });
+        match at {
+            Some(at) if edit => self.start_edit(at, window, cx),
+            Some(at) => self.open_add(at, window, cx),
+            None => {}
+        }
+    }
+
     fn add_kind(adding: &Adding, cx: &App) -> BsonType {
         let selected = adding.kind.read(cx).selected_value();
         let found = ADD_TYPES
@@ -555,17 +593,18 @@ impl MongoTree {
             DocState::Loaded => None,
         };
         let selected = self.selected.contains(&row);
+        let style = line_style(&theme);
         div()
             .id(("mongo-line", at))
             .group("mongo-line")
             .flex()
             .items_center()
             .w_full()
-            .h(px(rem(theme.size, ROW_HEIGHT)))
+            .h(px(style.row_height))
             .gap(px(rem(theme.size, 0.25)))
             .pl(px(rem(theme.size, depth as f32 + 0.25)))
             .pr(px(rem(theme.size, 0.5)))
-            .border_b_1()
+            .border_b(px(style.border_width))
             .border_color(p.hairline)
             .when_some(tint, |this, tint| this.bg(tint))
             .when(selected, |this| this.bg(tokens::fade(p.accent, 0.12)))
@@ -645,12 +684,17 @@ impl MongoTree {
     fn editor_box(&self, cx: &mut Context<Self>) -> Div {
         let theme = *cx.global::<AppTheme>();
         let p = tokens::palette(theme.mode);
+        let height = line_style(&theme).editor_height;
+        // Trừ viền 2px hai phía của khung.
         let input = Input::new(&self.editor)
             .appearance(false)
-            .h(px(rem(theme.size, 1.75)));
+            .h(px(height - 4.0));
         div()
             .flex_1()
             .min_w_0()
+            .h(px(height))
+            .flex()
+            .items_center()
             .rounded(px(tokens::radii(theme.size).md))
             .border_2()
             .border_color(p.accent)
@@ -734,14 +778,22 @@ impl MongoTree {
             .into_any_element()
     }
 
-    fn add_line(&self, at: usize, item: &TreeRow, cx: &mut Context<Self>) -> AnyElement {
+    fn add_line(
+        &self,
+        at: usize,
+        item: &TreeRow,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = *cx.global::<AppTheme>();
         let TreeRow::Add { id, row, depth, .. } = item else {
             return div().into_any_element();
         };
         let line = self.line(at, *depth, *row, theme);
         match self.adding.as_ref().filter(|adding| adding.id == *id) {
-            Some(adding) => line.child(self.add_form(adding, cx)).into_any_element(),
+            Some(adding) => line
+                .child(self.add_form(adding, window, cx))
+                .into_any_element(),
             None => {
                 let label = self.source.labels.add_field.clone();
                 let button = ActionIcon::new(
@@ -761,21 +813,35 @@ impl MongoTree {
         }
     }
 
-    fn add_form(&self, adding: &Adding, cx: &mut Context<Self>) -> Div {
+    fn add_form(&self, adding: &Adding, window: &Window, cx: &mut Context<Self>) -> Div {
         let theme = *cx.global::<AppTheme>();
-        let p = tokens::palette(theme.mode);
         let no_value = NO_VALUE_TYPES.contains(&Self::add_kind(adding, cx));
         let labels = &self.source.labels;
-        let boxed = |input: Input| {
+        let height = line_style(&theme).input_height;
+        let boxed = |state: &Entity<InputState>, disabled: bool| {
+            let focused = state.read(cx).focus_handle(cx).is_focused(window);
+            let visual = VisualState {
+                focused,
+                disabled,
+                ..VisualState::default()
+            };
+            let style = select_input::style_xs(visual, &theme);
+            // Không đặt thì kit dùng chiều cao mặc định và chữ lệch tâm.
+            let input = Input::new(state)
+                .disabled(disabled)
+                .appearance(false)
+                .h(px(height - 2.0));
             div()
-                .h(px(rem(theme.size, 1.75)))
+                .h(px(height))
                 .flex()
                 .items_center()
                 .px(px(rem(theme.size, 0.5)))
+                .bg(style.bg)
                 .border_1()
-                .border_color(p.hairline)
-                .rounded(px(tokens::radii(theme.size).md))
-                .child(input.appearance(false))
+                .border_color(style.border)
+                .rounded(px(style.radius))
+                .opacity(style.opacity)
+                .child(input)
         };
         let confirm = ActionIcon::new(
             "mongo-add-ok",
@@ -799,17 +865,12 @@ impl MongoTree {
             .flex()
             .items_center()
             .gap(px(rem(theme.size, 0.25)))
-            .child(boxed(Input::new(&adding.name)).w(px(rem(theme.size, 8.0))))
-            .child(
-                boxed(Input::new(&adding.value).disabled(no_value))
-                    .flex_1()
-                    .min_w_0()
-                    .when(no_value, |this| this.opacity(0.5)),
-            )
+            .child(boxed(&adding.name, false).w(px(rem(theme.size, 8.0))))
+            .child(boxed(&adding.value, no_value).flex_1().min_w_0())
             .child(
                 div()
                     .w(px(rem(theme.size, 7.0)))
-                    .child(SelectInput::new(&adding.kind, labels.field_type.clone())),
+                    .child(SelectInput::new(&adding.kind, labels.field_type.clone()).xs()),
             )
             .child(confirm)
             .child(cancel)
@@ -836,7 +897,7 @@ impl MongoTree {
         range
             .map(|at| match &rows[at] {
                 item @ TreeRow::Node { .. } => self.node_line(at, item, cx),
-                item @ TreeRow::Add { .. } => self.add_line(at, item, cx),
+                item @ TreeRow::Add { .. } => self.add_line(at, item, window, cx),
             })
             .collect()
     }
@@ -857,7 +918,13 @@ impl Render for MongoTree {
         div()
             .size_full()
             .track_focus(&self.focus)
-            .bg(p.surface)
+            .map(|this| match glass::active(cx) {
+                Some(_) => {
+                    let panel = glass::surface(Surface::Panel, theme.mode);
+                    this.relative().child(layer(panel, Corners::default()))
+                }
+                None => this.bg(p.surface),
+            })
             .text_color(p.ink)
             .text_size(px(tokens::font_sizes(theme.size).sm))
             .child(list)

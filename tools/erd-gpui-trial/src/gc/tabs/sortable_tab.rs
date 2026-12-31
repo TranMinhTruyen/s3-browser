@@ -7,6 +7,7 @@ use gpui_kit::{
 
 use super::tab_const::Metrics;
 use crate::gc::{ComponentStyle, VisualState};
+use crate::theme::glass::{self, Surface};
 use crate::theme::{AppTheme, rem, tokens};
 
 pub fn style(state: VisualState, theme: &AppTheme) -> ComponentStyle {
@@ -71,12 +72,42 @@ pub(super) fn tab_box(
     left_foot: bool,
     theme: &AppTheme,
 ) -> Stateful<Div> {
+    if selected {
+        return selected_box(id, left_foot, theme, false);
+    }
+    let own = style(VisualState::default(), theme);
+    let hover = style(
+        VisualState {
+            hovered: true,
+            ..VisualState::default()
+        },
+        theme,
+    );
+    base_box(id, own)
+        .bg(own.bg)
+        .border_color(own.border)
+        .hover(move |s| s.bg(hover.bg))
+}
+
+/// `floating`: tab đang kéo nằm trên các tab khác nên nền phải đục.
+pub(super) fn selected_box(
+    id: impl Into<ElementId>,
+    left_foot: bool,
+    theme: &AppTheme,
+    floating: bool,
+) -> Stateful<Div> {
     let state = VisualState {
-        selected,
+        selected: true,
         ..VisualState::default()
     };
     let own = style(state, theme);
-    let element = div()
+    base_box(id, own)
+        .border_color(transparent_black())
+        .child(shape(*theme, own, left_foot, floating))
+}
+
+fn base_box(id: impl Into<ElementId>, own: ComponentStyle) -> Stateful<Div> {
+    div()
         .id(id)
         .relative()
         .flex()
@@ -86,25 +117,7 @@ pub(super) fn tab_box(
         .border_1()
         .rounded(px(own.radius))
         .text_size(px(own.font_size))
-        .text_color(own.fg);
-    if selected {
-        return element.border_color(transparent_black()).child(shape(
-            own,
-            Metrics::of(theme),
-            left_foot,
-        ));
-    }
-    let hover = style(
-        VisualState {
-            hovered: true,
-            ..state
-        },
-        theme,
-    );
-    element
-        .bg(own.bg)
-        .border_color(own.border)
-        .hover(move |s| s.bg(hover.bg))
+        .text_color(own.fg)
 }
 
 /// Viền focus nằm trong tab vì khung cuộn cắt viền vẽ ra ngoài.
@@ -120,10 +133,28 @@ pub(super) fn focus_outline(theme: &AppTheme) -> Div {
         .border_color(tokens::palette(theme.mode).focus)
 }
 
-fn shape(own: ComponentStyle, metrics: Metrics, left_foot: bool) -> impl gpui_kit::IntoElement {
+fn shape(
+    theme: AppTheme,
+    own: ComponentStyle,
+    left_foot: bool,
+    floating: bool,
+) -> impl gpui_kit::IntoElement {
+    let metrics = Metrics::of(&theme);
     canvas(
         |_, _, _| {},
-        move |bounds, _, window, _| {
+        move |bounds, _, window, cx| {
+            // Kính: cùng màu đỉnh của khung nội dung để hai phần liền nhau.
+            let bg = match glass::active(cx) {
+                None => own.bg,
+                Some(_) => {
+                    let top = glass::surface(Surface::Panel, theme.mode).top;
+                    if floating {
+                        glass::over(top, own.bg)
+                    } else {
+                        top
+                    }
+                }
+            };
             let mut fill = PathBuilder::fill();
             let (start, end) = outline(&mut fill, bounds, metrics, left_foot);
             fill.line_to(point(end, bounds.bottom()));
@@ -131,7 +162,7 @@ fn shape(own: ComponentStyle, metrics: Metrics, left_foot: bool) -> impl gpui_ki
             fill.close();
             let mut stroke = PathBuilder::stroke(px(1.0));
             outline(&mut stroke, bounds, metrics, left_foot);
-            for (path, color) in [(fill, own.bg), (stroke, own.border)] {
+            for (path, color) in [(fill, bg), (stroke, own.border)] {
                 if let Ok(path) = path.build() {
                     window.paint_path(path, color);
                 }

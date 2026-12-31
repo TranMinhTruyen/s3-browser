@@ -11,6 +11,7 @@ use gpui_kit::{
 
 use crate::gc::buttons::ButtonVariant;
 use crate::gc::buttons::action_icon::ActionIcon;
+use crate::gc::inputs::input_frame;
 use crate::gc::{ComponentStyle, ControlSize, VisualState};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
@@ -374,7 +375,7 @@ impl FieldInput {
         }
     }
 
-    fn frame(&self, focused: bool, theme: &AppTheme) -> (ComponentStyle, Div) {
+    fn frame(&self, focused: bool, theme: &AppTheme, cx: &App) -> (ComponentStyle, Div) {
         let state = VisualState {
             focused,
             disabled: self.disabled,
@@ -388,11 +389,8 @@ impl FieldInput {
             .w_full()
             .px(px(style.padding_x))
             .rounded(px(style.radius))
-            .bg(style.bg)
-            .border_1()
-            .border_color(style.border)
             .opacity(style.opacity);
-        (style, frame)
+        (style, input_frame(frame, state, style, cx))
     }
 
     fn line(
@@ -404,7 +402,7 @@ impl FieldInput {
         cx: &mut App,
     ) -> AnyElement {
         let focused = state.read(cx).focus_handle(cx).is_focused(window);
-        let (style, frame) = self.frame(focused, theme);
+        let (style, frame) = self.frame(focused, theme, cx);
         let frame = frame.h(px(style.height));
         if self.kind() == FieldKind::Number {
             let number = NumberInput::new(state)
@@ -441,7 +439,7 @@ impl FieldInput {
             Control::Line { state, icon, .. } => self.line(state, icon.clone(), theme, window, cx),
             Control::Area(_, state) => {
                 let focused = state.read(cx).focus_handle(cx).is_focused(window);
-                let (style, frame) = self.frame(focused, theme);
+                let (style, frame) = self.frame(focused, theme, cx);
                 let area = Textarea::new(state)
                     .appearance(false)
                     .disabled(self.disabled)
@@ -466,7 +464,7 @@ impl FieldInput {
         cx: &mut App,
     ) -> AnyElement {
         let focused = input.read(cx).focus_handle(cx).is_focused(window);
-        let (style, frame) = self.frame(focused, theme);
+        let (style, frame) = self.frame(focused, theme, cx);
         let side = px(rem(theme.size, 1.25));
         // Bộ chọn màu của kit không có `disabled`: ô khoá chỉ vẽ màu.
         let swatch = if self.disabled {

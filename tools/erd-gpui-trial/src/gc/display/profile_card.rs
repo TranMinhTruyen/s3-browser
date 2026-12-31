@@ -5,13 +5,16 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, App, ClickEvent, Corners, Div, ElementId, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, SharedString, Stateful, StatefulInteractiveElement,
+    Styled, Window, div, px,
 };
 
 use crate::gc::display::badge::{Badge, BadgeVariant};
 use crate::gc::display::truncated_text::TruncatedText;
+use crate::gc::glass::{Pane, layer};
 use crate::gc::{ClickHandler, ComponentStyle, VisualState};
+use crate::theme::glass::{self, Surface};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
 /// React `CARD_HEIGHT`: cố định, không theo cỡ giao diện.
@@ -162,32 +165,46 @@ impl ProfileCard {
     }
 }
 
-impl RenderOnce for ProfileCard {
-    fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+impl ProfileCard {
+    /// Nền và viền của thẻ; kính bật thì viền sáng lên khi rê, nhấn. Gọi trước mọi `child` khác.
+    fn face(&self, card: Stateful<Div>, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         let theme = *cx.global::<AppTheme>();
-        let style = style(VisualState::default(), &theme);
-        let hover = self::style(
-            VisualState {
+        let idle = style(VisualState::default(), &theme);
+        if glass::active(cx).is_none() {
+            let state = VisualState {
                 hovered: true,
                 ..VisualState::default()
-            },
-            &theme,
-        );
+            };
+            let hover = style(state, &theme);
+            return card
+                .bg(idle.bg)
+                .border_1()
+                .border_color(idle.border)
+                .hover(move |s| s.bg(hover.bg));
+        }
+        let steps = glass::edge_steps(glass::surface(Surface::Panel, theme.mode));
+        let pane = Pane::new(&self.id, steps, window, cx);
+        let face = pane.style(&self.id, false, window, cx);
+        let layer = layer(face, Corners::all(px(idle.radius)));
+        // Lề 1 px thế chỗ viền, để lớp kính phủ tới mép mà bố cục không đổi.
+        pane.watch(card.relative().p(px(idle.border_width)).child(layer))
+    }
+}
+
+impl RenderOnce for ProfileCard {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.global::<AppTheme>();
+        let style = style(VisualState::default(), &theme);
         let status = self.status(&theme);
         let content = self.content(&theme, style.padding_x);
-        div()
-            .id(self.id)
-            .flex()
+        let card = self.face(div().id(self.id.clone()), window, cx);
+        card.flex()
             .w_full()
             .h(px(style.height))
             .overflow_hidden()
             .rounded(px(style.radius))
-            .bg(style.bg)
-            .border_1()
-            .border_color(style.border)
             .text_size(px(style.font_size))
             .text_color(style.fg)
-            .hover(move |s| s.bg(hover.bg))
             .when_some(self.on_double_click.take(), |this, handler| {
                 this.on_click(move |event, window, cx| {
                     if event.click_count() == 2 {

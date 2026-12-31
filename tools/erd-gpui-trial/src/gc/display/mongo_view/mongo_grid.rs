@@ -14,11 +14,11 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, AppContext, ClipboardItem, Context, CursorStyle, DismissEvent, DispatchPhase,
-    Div, Entity, FocusHandle, Focusable, FontWeight, Hsla, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Point,
-    Render, ScrollEvent, ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement,
-    Styled, Subscription, WeakEntity, Window, canvas, div, point, px,
+    AnyElement, App, AppContext, ClipboardItem, Context, Corners, CursorStyle, DismissEvent,
+    DispatchPhase, Div, Entity, FocusHandle, Focusable, FontWeight, Hsla, InteractiveElement,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels,
+    Point, Render, ScrollEvent, ScrollHandle, SharedString, Size, Stateful,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, canvas, div, point, px,
 };
 
 use super::expansion::Expansion;
@@ -31,7 +31,9 @@ use crate::gc::buttons::action_icon::ActionIcon;
 use crate::gc::display::data_grid::data_grid::{clip, visible_range};
 use crate::gc::display::data_grid::edit::{EditAction, key_action, should_save};
 use crate::gc::display::data_grid::selection::{Arrow, Cell, GridSelection, to_tsv};
+use crate::gc::glass::layer;
 use crate::gc::{ControlSize, TOOLTIP_DELAY};
+use crate::theme::glass::{self, Surface};
 use crate::theme::{AppTheme, rem, tokens};
 
 /// px ở cỡ medium, như bản React.
@@ -1063,12 +1065,17 @@ impl Render for MongoGrid {
             self.source.docs.borrow_mut().keep_parsed(first..last + 1);
             self.source.load_more(last, window, cx);
         }
+        let panel =
+            glass::active(cx).map(|_| glass::split(glass::surface(Surface::Panel, theme.mode)));
         div()
             .id("mongo-grid")
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(p.surface)
+            .map(|this| match panel {
+                Some([body, _]) => this.child(layer(body, Corners::default())),
+                None => this.bg(p.surface),
+            })
             .text_color(p.ink)
             .text_size(px(tokens::font_sizes(theme.size).sm))
             .track_focus(&self.focus)
@@ -1100,6 +1107,9 @@ impl Render for MongoGrid {
                     .border_r_1()
                     .border_color(p.grid_major),
             )
+            .when_some(panel, |this, [_, edge]| {
+                this.child(layer(edge, Corners::default()))
+            })
             .child(self.listeners(cx))
             .context_menu(self.menu_builder(cx))
     }

@@ -9,13 +9,15 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, VirtualListScrollHandle, v_virtual_list};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Pixels, Render,
+    AnyElement, Context, Corners, InteractiveElement, IntoElement, ParentElement, Pixels, Render,
     SharedString, Size, StatefulInteractiveElement, Styled, Window, div, px, size,
 };
 
 use crate::gc::display::data_grid::data_grid::Handler;
 use crate::gc::display::data_grid::edit::GridEdit;
 use crate::gc::display::mongo_view::mongo_value::format_relaxed;
+use crate::gc::glass::layer;
+use crate::theme::glass::{self, Surface};
 use crate::theme::{AppTheme, rem, tokens};
 
 const MAX_ROWS: usize = 15;
@@ -242,7 +244,13 @@ impl Render for JsonDocumentList {
             .id("json-list")
             .relative()
             .size_full()
-            .bg(p.chrome)
+            .map(|this| match glass::active(cx) {
+                Some(_) => {
+                    let panel = glass::surface(Surface::Panel, theme.mode);
+                    this.child(layer(panel, Corners::default()))
+                }
+                None => this.bg(p.chrome),
+            })
             .text_color(p.ink)
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(

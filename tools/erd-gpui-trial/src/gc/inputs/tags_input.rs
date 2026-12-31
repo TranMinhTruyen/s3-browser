@@ -10,6 +10,7 @@ use super::field_input;
 use crate::gc::buttons::ButtonVariant;
 use crate::gc::buttons::action_icon::ActionIcon;
 use crate::gc::display::truncated_text::TruncatedText;
+use crate::gc::inputs::input_frame;
 use crate::gc::{ComponentStyle, ControlSize, VisualState};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
@@ -188,7 +189,7 @@ impl Render for TagsInput {
                 weak.update(cx, |this, cx| this.paste(item, window, cx))
                     .unwrap_or(false)
             });
-        div()
+        let frame = div()
             .flex()
             .flex_wrap()
             .items_center()
@@ -198,12 +199,10 @@ impl Render for TagsInput {
             .px(px(style.padding_x))
             .py(px(2.0))
             .rounded(px(style.radius))
-            .bg(style.bg)
-            .border_1()
-            .border_color(style.border)
             .text_size(px(style.font_size))
             .text_color(style.fg)
-            .opacity(style.opacity)
+            .opacity(style.opacity);
+        input_frame(frame, state, style, cx)
             .capture_action(cx.listener(|this, _: &Backspace, _, cx| {
                 let empty = this.input.read(cx).value().is_empty();
                 if empty && !this.disabled && this.tags.pop().is_some() {

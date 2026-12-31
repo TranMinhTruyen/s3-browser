@@ -7,7 +7,7 @@ use gpui_kit::{
     SharedString, Styled, Window, div, px,
 };
 
-use super::field_input;
+use super::{field_input, input_frame};
 use crate::gc::buttons::ButtonVariant;
 use crate::gc::buttons::action_icon::ActionIcon;
 use crate::gc::{ComponentStyle, ControlSize, VisualState};
@@ -136,7 +136,7 @@ impl SearchInput {
             .on_click(move |_, window, cx| submit.clear(window, cx));
             input = input.suffix(clear);
         }
-        div()
+        let field = div()
             .flex()
             .flex_1()
             .items_center()
@@ -144,11 +144,8 @@ impl SearchInput {
             .h(px(style.height))
             .px(px(style.padding_x))
             .rounded(px(style.radius))
-            .bg(style.bg)
-            .border_1()
-            .border_color(style.border)
-            .opacity(style.opacity)
-            .child(input)
+            .opacity(style.opacity);
+        input_frame(field, state, style, cx).child(input)
     }
 }
 

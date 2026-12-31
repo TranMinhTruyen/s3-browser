@@ -3,13 +3,17 @@ use std::rc::Rc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, AppContext, Bounds, Div, DragMoveEvent, ElementId, Empty, FocusHandle, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Window, canvas, div, px, relative,
+    App, AppContext, Bounds, Corners, Div, DragMoveEvent, ElementId, Empty, FocusHandle,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement,
+    Pixels, RenderOnce, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, canvas,
+    div, px, relative,
 };
 
 use crate::gc::display::truncated_text::TruncatedText;
+use crate::gc::glass::layer;
+use crate::gc::inputs::glassy;
 use crate::gc::{ComponentStyle, VisualState, focus_ring};
+use crate::theme::glass::{self, Surface};
 use crate::theme::{AppTheme, even_px, rem, tokens};
 
 /// Bề rộng chỗ của nhãn một mốc, tính bằng rem.
@@ -139,24 +143,24 @@ impl SliderInput {
         self
     }
 
-    fn rail(&self, style: ComponentStyle, theme: &AppTheme) -> impl IntoElement + use<> {
+    fn rail(&self, style: ComponentStyle, theme: &AppTheme, cx: &App) -> impl IntoElement + use<> {
         let thickness = rem(theme.size, 0.5);
         let filled = fraction(self.value, self.range.min, self.range.max);
-        div()
+        let rail = div()
             .absolute()
             .top(px((style.height - thickness) / 2.0))
             .left_0()
             .w_full()
             .h(px(thickness))
-            .rounded(px(style.radius))
-            .bg(style.bg)
-            .child(
-                div()
-                    .h_full()
-                    .w(relative(filled))
-                    .rounded(px(style.radius))
-                    .bg(style.border),
-            )
+            .rounded(px(style.radius));
+        let bar = div().h_full().w(relative(filled)).rounded(px(style.radius));
+        if !glassy(self.disabled, cx) {
+            return rail.bg(style.bg).child(bar.bg(style.border));
+        }
+        let corners = Corners::all(px(style.radius));
+        let base = glass::surface(Surface::Control, theme.mode);
+        let on = layer(glass::filled(style.border), corners);
+        rail.child(layer(base, corners)).child(bar.child(on))
     }
 
     fn thumb(&self, style: ComponentStyle, theme: &AppTheme) -> Div {
@@ -199,7 +203,7 @@ impl SliderInput {
             .w_full()
             .h(px(style.height))
             .child(probe)
-            .child(self.rail(style, &theme))
+            .child(self.rail(style, &theme, cx))
             .child(self.thumb(style, &theme).children(ring));
         let Some(on_change) = self.on_change.clone().filter(|_| !self.disabled) else {
             return track;
