@@ -10,6 +10,8 @@
 - 2026-11-02 [minio-go] NewSTSCertificateIdentity panic nil pointer — minio-go ghi vào Transport.TLSClientConfig — newHTTPClient luôn đặt `&tls.Config{}`.
 - 2026-11-02 [frontend] Nút thứ hai trong ternary bị disabled/loading — React tái dùng instance Button có useAutoLoading — đặt `key` khác nhau.
 - 2026-11-02 [frontend] Lần gọi IPC đã huỷ settle muộn ghi đè state mới — thiếu kiểm abort sau await — `if (signal.aborted) return` sau callIPC.
+- 2026-12-31 [rust] [sprint-23] gpui: không làm mờ được nội dung trong cửa sổ, viền `Quad` chỉ một màu, bóng ngoài lộ qua nền trong suốt — giới hạn của gpui 0.3.0 — chỉ có mờ cấp cửa sổ (`Blurred`); hiệu ứng kính phải tự vẽ viền và không đặt bóng dưới mặt trong suốt.
+- 2026-12-31 [rust] [sprint-23] nền `Blurred` chỉ ra xám đặc — Windows tắt Transparency effects (`EnableTransparency=0`) — kiểm cài đặt này trước khi thiết kế hay thử hiệu ứng mờ cửa sổ.
 - 2026-11-02 [test] findBy/waitFor treo khi dùng vi.useFakeTimers — chỉ giả setTimeout/clearTimeout/Date và dùng `await act(async () => {})` + getBy.
 - 2026-11-02 [test] Set mức module (vd. `relogging`) phải settle hết promise trong afterEach (runtime đã mock toàn cục trong `setup.ts`).
 - 2026-11-02 [test-env] MinIO TLS chờ OpenID — phải chạy Keycloak trước, nếu không thì `docker restart s3b-test-minio-tls`.
@@ -78,7 +80,6 @@
 - 2026-11-22 [qa] `docs/node_modules` không có `exceljs` nên `bun run --cwd docs evidence` không chạy được — cần `bun install --cwd docs` (theo lockfile) trước khi sinh Excel.
 - 2026-11-22 [qa] Wails server mode in banner "Browser Environment Detected" (console.warn của @wailsio/runtime system.js) mỗi lần nạp trang trình duyệt, không có cờ tắt trong v3.1.0, app desktop không in — người dùng chốt lọc ở harness Playwright bằng `page.addInitScript` (chỉ nuốt đúng chuỗi banner, đếm `bannerCount`); không đổi code app.
 - 2026-11-22 [test] Unit test MySQL cho `shutdown` dựa `Aborted_clients` toàn server nên fail giả nếu hai `cargo test` chạy song song — chạy tuần tự.
-- 2026-12-29 [go] [test] [sprint-23] CI `quality.yml` không chạy `go test` (job Go chỉ lint, vet, build) — test Go hỏng vẫn xanh trên PR — chạy test Go bằng `s3b-check verify` trên máy trước khi ship.
 - 2026-11-22 [rust] `#[path]` của `mod tests;` tính từ thư mục chứa file nguồn (kể cả `mod.rs`), không phải cwd — file mới thêm `mod tests;` cần đúng số cấp `../` tới `rust/tests/unit/`; `tests/unit/main.rs` sẽ khiến cargo biên dịch thêm một target.
 - 2026-11-22 [quy trình] Commit "chore(temp file)" dc5d07e đẩy thẳng vào release đã comment out deny Edit `.claude/**` và `CLAUDE.md` (người dùng sửa lại ở PR #49) — kiểm diff `.claude/**` của mọi commit người dùng đẩy thẳng vào release trước khi promote.
 - 2026-11-22 [test-env] Container `s3b-db-test` mount cert từ `test-env/certs` của thư mục chạy `docker compose`; `gen-certs.sh` sinh lại cả CA (đổi cả cert MinIO) — đổi thư mục chạy thì chép cùng bộ cert rồi `up -d` lại, giữ volume.
@@ -126,7 +127,6 @@
 - 2026-12-29 [rust] [sprint-23] sqlite actor: nhận biết giao dịch bằng `sql.starts_with("BEGIN")` — đoán trạng thái từ chữ SQL — bên gọi truyền rõ lệnh hoàn tác; không xét autocommit vì connection có thể đang trong transaction của người dùng
 - 2026-12-29 [frontend] [sprint-23] db objects: util import hằng từ store làm store bị kéo vào bundle ERD — hằng dùng chung đặt trong store — đặt hằng ở module không phụ thuộc store
 - 2026-12-29 [go] [frontend] [wails] [sprint-23] output handler: giá trị zero hợp lệ (0, false, "") biến mất khỏi kết quả IPC — `Output.Body` có `json:"body,omitempty"` (models/common/output.go), FE nhận `undefined` và `?? null` biến thành "chưa có dữ liệu" — handler trả body vô hướng thì FE coi thiếu body khi thành công là zero, hoặc trả body dạng struct
-- 2026-12-30 [rust] [sprint-23] gpui ERD/RAM: màn nhiều node tốn RAM (2000 bảng ~113 MB, zoom 0,3 đỉnh ~153 MB) — không đặt trần RAM theo trạng thái khi làm; mỗi node dựng element/quad mỗi khung (kể cả minimap), gpui giữ mức đỉnh arena, feature `profiler` bật ở bản thường (~5 MB) — đo Private Working Set ở fit, ngưỡng hiện chi tiết và sau pan/zoom; tắt feature đo đạc ở bản thường; giảm element theo mức zoom
 <!-- Khi file vượt 150 dòng: gộp các mục cũ nhất thành dòng ngắn ở đây (giữ ngày, sprint). -->
 
 - (chưa có)

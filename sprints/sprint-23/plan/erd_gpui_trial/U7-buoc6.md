@@ -1,0 +1,18 @@
+# U7 bước 6: chân tab khi kéo — SP-23/erd_gpui_trial
+
+- Phần của [U7.md](U7.md); chữ ký ở file đó.
+
+  6. XONG (log 132, cả 6a–6g). Sửa lỗi người dùng báo: giữ và kéo tab đầu tiên sau tab cố định thì chân cong bên trái mất. Nguyên nhân: hình tab đang kéo tự tính chân bằng `x >= metrics.foot` (`tab_drag_preview.rs:11`), còn tab đứng yên dùng `has_left_foot`. Yêu cầu: tab đang kéo và tab đứng yên ở cùng chỗ có cùng chân. File: `gc/tabs/{tab_drag_preview,tab_frame}.rs`, `gt/scripts/{gallery.ps1,README.md}`, `gt/COMPONENTS.md`.
+     a. XONG (log 132): **Trước khi sửa code Rust và trước khi build lại**: thêm `-TabDrag` vào `gallery.ps1` (điểm b–d), chạy trên exe release đang có (bản còn lỗi).
+     b. `-TabDrag` chỉ chạy phần này (không chụp mục khác, không đụng `report-images/`): `--section tabs` × 2 theme × 3 cỡ, mỗi lượt một process mới, chụp bằng `Save-Shot` vào `gt/out/tab-drag/<dải>-<trạng thái>-<theme>-<size>.png`. Chuột giả gửi bằng `PostMessage` tới cửa sổ, chép `Send-Mouse` của `measure-ram.ps1:119-122` (con trỏ thật của người dùng không bị dời): `0x200` wparam 0 tới điểm nhấn, chờ 100 ms, `0x201` wparam 1, rồi `0x200` wparam 1 tới từng vị trí. Điểm nhấn nằm trên chữ của tab đầu (24 px logic từ mép trái tab, giữa chiều cao), không trên nút đóng. Mọi số logic nhân `$scale`. Không gửi `0x202`: chụp xong thì dừng process như đang làm.
+     c. Trạng thái cần chụp, chờ 600 ms sau lần di chuột cuối. Dải 1 là "30 tab" có tab cố định, dải 2 là "3 tab" không có tab cố định; tab đầu của cả hai đang chọn sẵn, chưa cuộn.
+        | Dải | Trạng thái | Chuột so với điểm nhấn |
+        |---|---|---|
+        | 1, 2 | `rest` | chưa nhấn, chụp trước khi gửi chuột |
+        | 1, 2 | `held` | đi +8 px (qua ngưỡng 5 px) rồi về 0: tab đang kéo, mép trái đúng chỗ cũ |
+        | 1 | `moved` | tiếp từ `held`, đi +6 px: mép trái nằm giữa 0 và `foot` |
+     d. Số đo, so `held` với `rest` của cùng dải (cùng process, đọc ảnh bằng `LockBits`; điểm ảnh khác = có kênh màu lệch quá 2). Vùng chân: ngang từ mép trái tab trừ `foot` tới mép trái tab cộng 2 px, dọc `foot` px cuối ngay trên khung nội dung, gồm đường viền trên của khung. Vùng nút đóng: ô nút đóng của tab đó. In bảng `ảnh, scale, dải, vùng chân khác, vùng nút đóng khác`, 12 dòng. Toạ độ tab theo từng cỡ là hằng trong script, tính từ `Metrics` và bố cục gallery, đối chiếu trên ảnh `rest`. Vùng nút đóng khác = 0 nghĩa là chưa vào trạng thái kéo (hình đang kéo không có nút đóng) → script báo lỗi, không in số 0. Thêm một gạch đầu dòng cho `-TabDrag` vào `scripts/README.md`.
+     e. XONG (log 132): `tab_drag_preview(label, x, left_foot: bool, theme)`: bỏ điều kiện `x >= metrics.foot` và ghi chú của nó, truyền `left_foot` thẳng vào `tab_box`.
+     f. XONG (log 132): `COMPONENTS.md` §Điểm khác React của U7, dòng cuối (chân trái của tab đầu sau tab cố định): thêm câu "Khi kéo cũng vậy; React bỏ chân trái của hình đang kéo ở đầu dải.".
+     g. XONG (log 132, 12 dòng đạt). Build release như U9 7g, chạy lại `-TabDrag`. **Chỉ báo XONG khi** cả 12 dòng có vùng chân khác = 0 và vùng nút đóng khác > 0. Tự mở xem đủ 6 ảnh `1-moved-*`: chân trái cong đủ, liền với khung nội dung, không đè lên chữ của tab cố định. Đã sửa một lần mà vẫn lệch, hoặc `PostMessage` không đưa được tab vào trạng thái kéo → dừng, "Báo cho planner" kèm bảng và ảnh; không chuyển sang điều khiển chuột thật. Exe bị giữ hay màn hình khoá → BLOCKED như U9 7g. Ghi hai bảng (trước, sau) và đường dẫn ảnh vào log.
+     h. "Người dùng cần thử" trong log: giữ kéo tab đầu ở dải 1 sang phải, rồi về đầu, rồi thả; kéo tab thứ hai về đầu dải; cuộn dải đi rồi kéo một tab về mép trái (khi dải còn đang cuộn, chân ở mép bị cắt là đúng).

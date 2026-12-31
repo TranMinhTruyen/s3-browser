@@ -258,4 +258,35 @@
 | 2026-12-31 | erd_gpui_trial | 8bb | — | — | 120 XONG (487 PASS); dừng trước 8b theo người dùng |
 | 2026-12-31 | erd_gpui_trial | 8bb | git-flow | — | Commit WIP + push để chuyển máy |
 | 2026-12-31 | erd_gpui_trial | 8bb | git-flow | — | 861201c5, 4c9d7ad3 đã push; commit thêm 3 file sprint chung (người dùng đồng ý) |
+| 2026-12-31 | erd_gpui_trial | 8bb | planner | erd_gpui_trial/121-planner.md | Tiếp tục; người dùng chọn review + ship trước khi đo (Q35) → sửa plan |
+| 2026-12-31 | erd_gpui_trial | 8bb | planner | erd_gpui_trial/121-planner.md | XONG: plan theo Q35 |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/122-rust-ui.md | Build lại exe theo yêu cầu người dùng |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/123-rust-ui.md | REPORT.md: đoạn "Còn nợ, chưa đạt" |
+| 2026-12-31 | erd_gpui_trial | 8d | — | erd_gpui_trial/122, 123 | XONG; dừng chờ /clear trước bước 9 |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/124-rust-tester.md | Lỗi thử tay dòng thêm trường mongo → test tái hiện |
+| 2026-12-31 | erd_gpui_trial | 8bb | planner | erd_gpui_trial/125-planner.md | 124 DỪNG: chốt tên hàm test hình học dòng thêm |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-tester | erd_gpui_trial/126-rust-tester.md | 125 SẴN SÀNG → viết trước U9 b7, RG-U9-01 |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/127-rust-ui.md | 126 đỏ đúng → U9 bước 7 |
+| 2026-12-31 | erd_gpui_trial | 8bb | — | erd_gpui_trial/127-rust-ui.md | 127 XONG (491/491); chờ người dùng xem tay |
+| 2026-12-31 | erd_gpui_trial | 8bb | planner | erd_gpui_trial/128-planner.md | Người dùng: dòng thêm trường vẫn chưa nằm giữa |
+| 2026-12-31 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/129-rust-tester.md | 128 planner SẴN SÀNG; thêm lỗi kéo tab đầu (ảnh 3) |
+| 2026-12-31 | erd_gpui_trial | 3b | planner | erd_gpui_trial/130-planner.md | 129 XONG: b7 đỏ đúng; lỗi tab chưa có test, cần plan |
+| 2026-12-31 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/131-rust-tester.md | 130 SẴN SÀNG: U7 bước 6, RG-U7-02 |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/132-rust-ui.md | 131 XONG (gallery_tabs 6/6) → U7 bước 6 + U9 bước 7 |
+| 2026-12-31 | erd_gpui_trial | 8bb | — | erd_gpui_trial/132-rust-ui.md | 132 XONG, verify ui ĐẠT; chờ người dùng thử tay |
+| 2026-12-31 | erd_gpui_trial | 3b | planner | erd_gpui_trial/133-planner.md | Người dùng (ảnh 4): ô nhập dòng thêm trường chìm vào nền hàng |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/134-rust-ui.md | Người dùng: data_grid RAM > 100 MB → đo |
+| 2026-12-31 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/135-rust-tester.md | 133 SẴN SÀNG: U9 bước 8, case b8 |
+| 2026-12-31 | erd_gpui_trial | 3b | planner | erd_gpui_trial/136-planner.md | Ghi mục bài đo người dùng làm sau vào cuối plan |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/137-rust-ui.md | 134: RAM do dữ liệu 100.000 hàng (60,5 MB); 135 đỏ đúng → U9 bước 8 |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/137-rust-ui.md | XONG U9 bước 8: ô nhập có nền và viền, verify ui ĐẠT |
+| 2026-12-31 | erd_gpui_trial | 3b | planner | erd_gpui_trial/138-planner.md | Người dùng chọn nén dữ liệu lưới → lập bước |
+| 2026-12-31 | erd_gpui_trial | 5b | rust-tester | erd_gpui_trial/139-rust-tester.md | 138 SẴN SÀNG: U8 bước 8, case U8 b8, RG-U8-01 → viết test |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/140-rust-ui.md | 139 XONG: 9 test u8_b8 đỏ đúng → nén dữ liệu lưới |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/141-rust-ui.md | 140 BLOCKED (màn hình khoá): code xong, test đạt → đo nốt 8e, 8f |
+| 2026-12-31 | erd_gpui_trial | 3b | planner | erd_gpui_trial/142-planner.md | 141: RAM 101,3 → 70,9 MB, vượt trần 70 → quyết trần |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/143-rust-ui.md | 142: giữ trần 70, U8 bước 8g (ends u32) |
+| 2026-12-31 | erd_gpui_trial | - | planner | erd_gpui_trial/144-planner.md | tách plan theo task (người dùng yêu cầu): file chung 23 KB + 42 file, không thiếu mã |
+| 2026-12-31 | erd_gpui_trial | 8bb | rust-ui | erd_gpui_trial/169-rust-ui.md | U28 dở (2 lần chạm trần); người dùng tạm dừng chuyển máy |
+| 2026-12-31 | erd_gpui_trial | bàn giao | git-flow | — | Commit WIP + push, không PR (chuyển máy lần 5) |
 <!-- end -->

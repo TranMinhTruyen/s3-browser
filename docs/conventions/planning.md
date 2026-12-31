@@ -66,14 +66,21 @@ Branch có tiêu chí kéo file từ ngoài vào app (Wails `EnableFileDrop`, `d
 - **Kéo thật của hệ điều hành**: case `auto-desktop` dùng `dropFiles` (`e2e-spec.md`), mong đợi giống case giả lập; máy khoá màn hình → `BLOCKED`, vào báo cáo B5.
 
 ## UI Rust (task U)
-Branch có task `U` (`rust-ui`): `plan/<slug>.md` có mục **"API component"**, mỗi component hay API của egui/GPUI Kit mà task dùng một dòng gọn: tên, phiên bản đã ghim, chữ ký hoặc builder/props cần dùng, ví dụ ≤ 6 dòng, link tài liệu. Chỉ ghi phần task dùng, không chép cả trang. Thư mục crate nằm ngoài `rust/` (ví dụ `tools/erd-gpui-trial/`), test ở `<crate>/tests/`.
+Branch có task `U` (`rust-ui`): `plan/<slug>.md` (plan đã tách: file task) có mục **"API component"**, mỗi component hay API của egui/GPUI Kit mà task dùng một dòng gọn: tên, phiên bản đã ghim, chữ ký hoặc builder/props cần dùng, ví dụ ≤ 6 dòng, link tài liệu. Chỉ ghi phần task dùng, không chép cả trang. Thư mục crate nằm ngoài `rust/` (ví dụ `tools/erd-gpui-trial/`), test ở `<crate>/tests/`.
+
+## Plan lớn: tách theo task
+`plan/<slug>.md` sắp vượt 25 KB (branch nhiều task, task U nhiều bước đo, sửa nhiều vòng) → tách, vẫn **một branch**:
+- `plan/<slug>.md` (≤ 25 KB) giữ phần chung của branch: Thứ tự chạy, Hiện trạng và bảng tác động, Quyết định kỹ thuật, "Hợp đồng giữa các lớp" **chỉ phần ≥ 2 task dùng**, bảng **Task** (mã, tên, file task, tester, phụ thuộc), Test hồi quy, Checklist verifier, Verify Playwright, Checklist review, Tiêu chí xong của branch.
+- Mỗi task một file `plan/<slug>/<mã>.md` (≤ 12 KB, mẫu `sprints/_template/plan-task.md`): hợp đồng riêng của task (chữ ký, dữ liệu), "API component" mà task dùng (task U), các dòng của §Chuẩn task, "Case mới" của task.
+- Agent code và tester đọc file task của mình thay cho mục task trong `plan/<slug>.md`; trong `plan/<slug>.md` vẫn đọc đúng các mục prompt của họ nêu.
+- **Sửa giữa sprint** (mọi plan, tách hay không): sửa tại chỗ, plan chỉ giữ bản đang áp dụng. Bước đã xong rút còn một dòng `XONG (log NN): <kết quả>`; bước, ngưỡng hay cách đo bị thay chỉ để lại một dòng ở `plan/history.md` (không chép nguyên văn). Branch đang làm có plan vượt trần: không viết lại cả plan (tốn hơn phần tiết kiệm); task nào planner sửa thì chuyển task đó sang file riêng, chỉ giữ bản đang áp dụng.
 
 ## Tài liệu người dùng (PDF)
 Branch sửa `docs/user-guide/**` (branch tài liệu người dùng, vd `SP-NN/user_docs`) **luôn đứng cuối bảng Branch** và là ngoại lệ của §Branch: tách từ `origin/SP-NN/release` sau khi người dùng merge mọi PR tính năng, nên task của nó được dựa vào code của các branch trước (ảnh chụp, tên nút, luồng mới). Plan ghi rõ branch tính năng nào nó cần. PDF vẫn dựng bằng `docs/scripts/build-pdf.mjs` (không thay bằng cách khác). "Checklist verifier" có dòng "`python docs/scripts/check-pdf.py docs/user-guide` ĐẠT" (mở được, đủ heading, đúng hệ chữ của từng ngôn ngữ, đủ ảnh, các ngôn ngữ cùng số mục và ảnh). Case `manual` chỉ còn xem bằng mắt vài trang có ảnh và bảng (chữ vỡ thành ô vuông). Task ghi: script báo lỗi về font, ảnh hay mục lục → agent đọc `.claude/skills/pdf/SKILL.md` để tìm nguyên nhân trong PDF.
 
 ## Tự kiểm (trước khi trả kết quả)
 - [ ] Không còn câu hỏi mở; mọi câu trả lời đã áp vào task của nó.
-- [ ] Mọi task có đủ dòng bắt buộc, không có chữ bị cấm: chạy `grep -nE 'tuỳ agent|nếu cần|có thể|v\.v\.|tương tự|\.\.\.' plan/<slug>.md`; mỗi dòng trúng đã sửa, hoặc là trích nguyên văn yêu cầu/code mẫu.
+- [ ] Mọi task có đủ dòng bắt buộc, không có chữ bị cấm: chạy `grep -nE 'tuỳ agent|nếu cần|có thể|v\.v\.|tương tự|\.\.\.' plan/<slug>.md plan/<slug>/*.md`; mỗi dòng trúng đã sửa, hoặc là trích nguyên văn yêu cầu/code mẫu.
 - [ ] Mọi bước của "Bước thực hiện" có case trong "Test" (hoặc lý do không test được); mọi "Tiêu chí xong" đủ tên để viết test trước code; mọi task chạm đường nóng có case `PERF`.
 - [ ] Hợp đồng Rust ↔ Go ↔ FE, mã thông báo (chữ `en`), key i18n (chữ `en`), event đã chốt, và task của mọi lớp dùng đúng các tên đó. Go ↔ FE ghi đủ đường dẫn module binding TS, tên hàm và kiểu, vì tester viết trước của mọi lớp viết test trước khi có code.
 - [ ] Mọi symbol bị sửa trong bảng ảnh hưởng và mọi file trong "File bị ảnh hưởng" của `investigation.md` có `RG` hoặc lý do.
@@ -81,7 +88,7 @@ Branch sửa `docs/user-guide/**` (branch tài liệu người dùng, vd `SP-NN/
 - [ ] Task UI nói rõ cách giữ đúng ở cả 3 cỡ UI.
 - [ ] Mọi branch có task F có bảng **Verify Playwright** với ≥ 1 case `auto-ui` có kết quả mong đợi thấy được trên UI.
 - [ ] Mọi `plan/<slug>.md` có **Thứ tự chạy**; mọi nhóm song song đạt **Nhóm chạy** kèm lý do.
-- [ ] Mọi branch trong bảng Branch có `plan/<slug>.md` đầy đủ ngay trong lần này (không branch nào "lập sau"). Các branch độc lập; mỗi task nằm ở đúng một branch và trong `plan/<slug>.md` của branch đó; `plan.md` chỉ chứa phần dùng chung (không có task, RG, checklist hay hợp đồng chỉ một branch dùng).
+- [ ] Mọi branch trong bảng Branch có `plan/<slug>.md` đầy đủ ngay trong lần này (không branch nào "lập sau"). Các branch độc lập; mỗi task nằm ở đúng một branch và trong `plan/<slug>.md` (hoặc `plan/<slug>/<mã>.md`) của branch đó; `plan.md` chỉ chứa phần dùng chung (không có task, RG, checklist hay hợp đồng chỉ một branch dùng).
 - [ ] Mỗi `plan/<slug>.md` tự đủ: task trỏ tới "Hợp đồng giữa các lớp" của nó (hoặc `plan.md` §4 nếu dùng chung), không chép lại, không trỏ tới task của branch khác.
 - [ ] Mọi thứ trong "Hiện trạng" lấy từ `investigation.md` (hoặc dòng đã đọc theo nó), hoặc được ghi "chưa xác minh".
-- [ ] `wc -c` trong giới hạn (`plan.md` 12 KB, `plan/<slug>.md` 25 KB); không chép chữ từ investigation/quy ước/`plan.md`; không có dòng task chỉ nói "không có".
+- [ ] `wc -c` trong giới hạn (`plan.md` 12 KB, `plan/<slug>.md` 25 KB, file task 12 KB; vượt → §Plan lớn); không chép chữ từ investigation/quy ước/`plan.md`; không có dòng task chỉ nói "không có".

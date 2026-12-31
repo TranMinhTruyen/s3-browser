@@ -1,0 +1,37 @@
+# API component: sơ đồ — SP-23/erd_gpui_trial
+
+- Phần chung của `plan/erd_gpui_trial.md`. API GPUI Kit chung: [api-gpui-kit.md](api-gpui-kit.md).
+
+### Sơ đồ (U3)
+| API | Chữ ký, lưu ý | Tài liệu |
+|---|---|---|
+| `FlowCanvas<S>` | `new(id, Entity<S>, NodeRenderer<S>, cx)`, `.with_appearance(..)`, `.with_edge_label_renderer(..)`, `.with_zoom_range(ZoomRange)`; `fit_view(padding_px, transition, window, cx)`, `fit_bounds(rect, padding_px, transition, window, cx) -> bool`, `center_on(point, zoom, transition, window, cx) -> bool`, `set_zoom(zoom, transition, window, cx)`, `viewport()`, `selection()`; phát `FlowCanvasEvent`. Nút phóng to, thu nhỏ gọi `set_zoom` | https://docs.rs/jellyflow-gpui-kit/0.21.0/jellyflow_gpui_kit/struct.FlowCanvas.html |
+| `node_renderer`, `NodeRenderContext` | `node_renderer(\|&Entity<S>, &NodeRenderContext, &mut Window, &mut App\| el)`; `ctx.track_port(PortId, HandlePosition, el)`, `ctx.scale_px(f32)`, `ctx.font_px(base, min, max)`, `ctx.zoom`, `ctx.id()`, `ctx.set_corner_radius(f32)` | cùng crate |
+| `edge_label_renderer` | `edge_label_renderer(\|&Entity<S>, &EdgeLabelRenderContext, &mut Window, &mut App\| el)` | cùng crate |
+| `CanvasAppearance` | `.with_theme(CanvasTheme)`, `.with_background(CanvasBackground)`, `.with_minimap_style(MiniMapStyle)`, `.with_edge_width(f32)`, `.with_default_edge_labels(false)`; cỡ khung minimap: lấy `SceneSettings::default()`, gán `minimap.size` (`ViewSize`) theo `minimap_size`, đưa vào bằng `with_scene_settings(..)` hoặc `set_scene_settings(.., cx)`. Field `minimap_show_edges: bool` (mặc định `true`): `false` thì minimap không duyệt và không vẽ cạnh | cùng crate; `bs-7` ý 1 |
+| `Entity<T: Render>::cached` | `entity.cached(StyleRefinement) -> ViewElement<Entity<T>>`: dùng lại hình cũ tới khi chính entity (hay view con của nó) được notify, đổi khung, đổi kiểu chữ thừa kế, hoặc `window.refresh()`. Cỡ lấy từ style truyền vào, không đo từ nội dung | `gpui-0.3.0/src/view.rs:252-258, 540-575`; `bs-7` ý 5 |
+| Đổi nhãn cạnh sau khi tạo | `GraphStore::remote_transaction(\|tx\| ..)`, trong đó `tx.set_edge_label(EdgeId, Option<String>) -> Result<bool, StoreError>`; gọi trong `store.update(cx, ..)` rồi `cx.notify()`. Không ghi undo, không tính lại route | `bs-8` ý 1 |
+| `canvas`, `paint_quad`, `shape_line`, `truncate_line`, `with_content_mask` | chữ ký và lưu ý ở bảng của `bs-8` ý 2; mẫu có sẵn `gt/src/gc/display/truncated_text.rs:49, 87-101` | `bs-8` ý 2 |
+| Mode chuột (U13) | `FlowCanvas::set_tool_mode(ToolMode, cx)`: mode khác thì huỷ cử chỉ đang giữ và bỏ khung hit test, cùng mode thì không làm gì. `pick_detail(&self, pos: Point<Pixels>) -> Option<HitDetail>`: toạ độ cửa sổ, đọc `.part: CanvasPart` (`#[non_exhaustive]`); trả `None` từ lúc đổi mode tới khi vẽ lại, nên gọi **trước** `set_tool_mode` | `bs-9` §2; `jellyflow-gpui-kit-0.21.0/src/shared/canvas/picking.rs:19`; `jellyflow-0.21.0/src/scene/hit.rs:27` |
+| Bắt chuột ở div cha (U13) | `capture_any_mouse_down(Fn(&MouseDownEvent, &mut Window, &mut App))`, `capture_any_mouse_up(Fn(&MouseUpEvent, ..))`, `on_mouse_up_out(MouseButton, Fn(&MouseUpEvent, ..))`; chạy ở pha capture, trước khi canvas nhận sự kiện (suy luận, chưa chạy) | https://docs.rs/gpui, trait `InteractiveElement`; `bs-9` §2 |
+| Bo riêng góc trên của div (U14) | `Styled::rounded_t(radius)`; `overflow_hidden` của div cha chỉ cắt theo hình chữ nhật, không theo góc bo | `bs-10` §c |
+| Nguồn asset (U16) | `gpui_kit::assets::icon_assets!(ExtraIcons, [ZoomIn, ZoomOut, Table2, Spline]);` sinh struct có `AssetSource`, trả `Ok(None)` với đường dẫn không khai. `AssetSource`: `load(&self, &str) -> Result<Option<Cow<'static, [u8]>>>`, `list(&self, &str) -> Result<Vec<SharedString>>`. Trait và `Result` lấy qua `gpui_kit` (suy từ `pub use ::gpui::*`, chưa biên dịch). Mẫu ghép | `gpui-kit-assets-1.2.0/examples/extra_assets.rs` |
+| Đặt con trỏ (U17) | `canvas(prepaint, paint)` của `gpui`: prepaint gọi `window.insert_hitbox(bounds, HitboxBehavior::Normal) -> Hitbox`, paint gọi `window.set_cursor_style(CursorStyle, &Hitbox)`. Yêu cầu đẩy sau thắng yêu cầu đẩy trước. `FlowCanvas::cursor_style() -> CursorStyle`, `hovered_part() -> Option<CanvasPart>` | https://docs.rs/gpui/0.3.0/gpui/struct.Window.html; `bs-11` U17 mục 1, 3 |
+| Lớp phủ minimap (U18) | `.with_minimap_overlay_painter(\|&S, &MiniMapPaintContext, &mut Window\| ..)`: không có `App`; vẽ dưới khung của kit, bị cắt theo panel. `ctx.canvas_rect_to_window(CanvasRect) -> Option<Bounds<Pixels>>`, `ctx.panel_rect: Bounds<Pixels>` | `bs-11` U18 mục 5 |
+| Kiểu node minimap (U21) | `FlowCanvas::with_minimap_style_resolver(minimap_style_resolver(\|&Entity<S>, &MiniMapNodeTarget, &App\| -> MiniMapNodeStyle))`; chạy cho từng node ở mỗi lượt vẽ, trước lớp phủ. `MiniMapNodeTarget` có `rect: ViewRect` (đã gồm vị trí đang kéo), `selected`. `MiniMapNodeStyle` là `#[non_exhaustive]`: tạo bằng `default()` rồi gán `fill`, `border` = `Some(transparent_black())`; để `border` là `None` thì node được chọn vẫn có viền. Quad nền và viền đều trong suốt thì gpui bỏ qua | `jellyflow-gpui-kit-0.21.0/src/shared/node.rs:936-944`, `shared/canvas/mod.rs:659`, `shared/paint/minimap.rs:45-145`; `bs-14` |
+| Khung node trên minimap (U21) | `jellyflow_gpui_kit::jellyflow::minimap_node_display_rect(&MiniMapNodeTarget) -> ViewRect` (tối thiểu 3×2,5 px); trong lớp phủ `ctx.view_rect_to_window(ViewRect) -> Bounds<Pixels>` | `jellyflow-0.21.0/src/scene/minimap.rs:293`; `jellyflow-gpui-kit-0.21.0/src/shared/node.rs:159` |
+| `SharedString` (U22) | `new_static(&'static str)` không cấp phát; ≤ 23 byte nằm trong struct; dài hơn là `Arc<str>` | `gpui_shared_string-0.3.0/gpui_shared_string.rs` |
+| Quad (U23) | `quad(bounds, corner_radii, background, border_widths, border_color, border_style) -> PaintQuad`; `PaintQuad` có các field `pub` cùng tên, chỉ `derive(Clone)` nên test so từng field; `Window::paint_quad(PaintQuad)` tự làm tròn `bounds` theo pixel. Lấy qua `gpui_kit` là suy từ `pub use ::gpui::*`, chưa biên dịch | `gpui-0.3.0/src/window.rs`; `bs-8` ý 2 |
+| Vẽ card (U23) | `canvas(prepaint: FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> T, paint: FnOnce(Bounds<Pixels>, T, &mut Window, &mut App))`: không tự cắt, phải đặt `.w()`, `.h()`. Cắt bằng `window.with_content_mask(Some(ContentMask { bounds }), \|window\| ..)` | `bs-8` ý 2; `bs-13` |
+| Tên bảng (U23) | `window.text_system().shape_line(text, font_size, &[TextRun], None) -> ShapedLine`: không nhận `\n`, không thêm `…`, đọc `.width`. `ShapedLine::paint(origin, line_height, align, align_width, window, cx) -> Result`. Cắt chữ: `cx.text_system().line_wrapper(font, font_size).truncate_line(line, width, "…", runs, TruncateFrom::End)`; `div` chỉ gọi nó khi chữ đã shape rộng hơn chỗ | `bs-8` ý 2 |
+| `EdgeRoute::SmoothStep`, cổng, `ZoomRange` | `bs-1` §2 (có `file:line`); `jellyflow_gpui_kit::jellyflow::ZoomRange::new(0.1, 2.0)` | – |
+| `jellyflow_layout::layout` | ví dụ 5; `LayoutResult { bounds, .. }`, `to_view_positions(&graph) -> BTreeMap<NodeId, CanvasPoint>`. `dagre` cần feature Cargo `dagre`, `DagreOptions` cùng trường. Trái sang phải: `LayoutDirection::LeftToRight` (mặc định) | https://docs.rs/jellyflow-layout/0.21.0/jellyflow_layout/ |
+
+```rust
+// 5
+let mut options = ShoalOptions::default(); // non_exhaustive
+options.spacing.nodesep = 40.0;
+options.spacing.ranksep = 120.0;
+let request = LayoutRequest::new(LayoutAlgorithm::Shoal(options));
+let result = jellyflow_layout::layout(&graph, &request)?;
+```

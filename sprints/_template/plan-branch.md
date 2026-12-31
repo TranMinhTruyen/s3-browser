@@ -31,6 +31,13 @@
 |---|---|---|---|
 ### Migration / query
 
+## Task
+(Chỉ khi plan sắp vượt 25 KB, `planning.md` §Plan lớn: bỏ các mục "Task ..." và "Case mới" bên dưới, phần riêng của mỗi task sang `plan/<slug>/<mã>.md` theo `plan-task.md`; "Hợp đồng giữa các lớp" ở trên chỉ giữ phần ≥ 2 task dùng.)
+
+| Mã | Tên | File task | Tester | Phụ thuộc |
+|---|---|---|---|---|
+| N1 | ... | [plan/<slug>/N1.md](<slug>/N1.md) | rust-tester | không |
+
 ## Task native (rust-native)
 ### N1: <tên> (R1)
 - Mục tiêu / File / Bước thực hiện / Dùng lại / Hiệu năng / Hành vi cũ phải giữ / Không được làm / Phụ thuộc / Tiêu chí xong

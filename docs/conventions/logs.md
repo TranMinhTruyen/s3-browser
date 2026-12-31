@@ -23,7 +23,7 @@ Mục đích: orchestrator chỉ truyền đường dẫn log, và sprint bị n
 - **Tiếp tục**: nếu prompt đưa đường dẫn log cũ, hoặc nói "tiếp tục", đọc log cũ nếu có và `git diff` các file, chỉ làm tiếp phần còn thiếu, và điền "Tiếp tục từ".
 - Chỉ đụng vào log. Không ghi secret, endpoint thật hay dữ liệu query.
 - Được gọi thẳng ngoài sprint: không ghi log; trả kết quả đầy đủ theo mẫu của agent.
-- PR của branch commit và push **mọi** file trong `plan/<slug>.md`, `logs/<slug>/` (log, checkpoint của branch, `review-<n>.diff`), `verify/<slug>/`, `evidence/<slug>/`, chỉ trừ file lộ secret/thông tin máy và ship một phần (`process.md`). File sprint chung (checkpoint sprint, `progress.md`, `plan.md`, ...) và file sinh ra sau khi ship vào `SP-NN/sprint_docs`.
+- PR của branch commit và push **mọi** file trong `plan/<slug>.md`, `plan/<slug>/` (file task), `logs/<slug>/` (log, checkpoint của branch, `review-<n>.diff`), `verify/<slug>/`, `evidence/<slug>/`, chỉ trừ file lộ secret/thông tin máy và ship một phần (`process.md`). File sprint chung (checkpoint sprint, `progress.md`, `plan.md`, ...) và file sinh ra sau khi ship vào `SP-NN/sprint_docs`.
 
 ## Báo cho planner (không làm theo plan được)
 Dành cho agent code (`rust-native`, `go-backend`, `react-frontend`, `rust-ui`) khi một bước trong plan thiếu thông tin, API/thư viện không làm được như plan nói, làm theo plan sẽ phá hành vi cũ hoặc một quy ước, hoặc plan mâu thuẫn với code. Dừng task đó, làm tiếp các task độc lập, ghi vấn đề dưới **"Báo cho planner"**. Không tự chọn cách khác và không hỏi người dùng (planner sẽ tạo poll nếu cần). Mỗi vấn đề:
